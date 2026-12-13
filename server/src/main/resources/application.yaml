@@ -36,6 +36,13 @@ spring:
   mvc:
     problemdetails:
       enabled: false
+  # Server-side sessions in PostgreSQL, so any server task can serve any request (guide §8.2).
+  session:
+    timeout: 12h
+    jdbc:
+      table-name: framework.spring_session
+      initialize-schema: never
+      cleanup-cron: "0 */5 * * * *"
 
 server:
   port: ${LABOS_PORT:8080}
@@ -74,3 +81,11 @@ labos:
     audit:
       sealing-interval: 5s
       sealing-batch-size: 500
+    idempotency:
+      retention: 72h
+      cleanup-interval: 1h
+    sign-in:
+      issuer: ${LABOS_KEYCLOAK_ISSUER}
+      client-id: ${LABOS_KEYCLOAK_CLIENT_ID:labos-staff-web}
+      client-secret: ${LABOS_KEYCLOAK_CLIENT_SECRET}
+      max-session-lifetime: 12h

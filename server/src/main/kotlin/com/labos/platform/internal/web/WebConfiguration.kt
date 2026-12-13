@@ -1,0 +1,34 @@
+package com.labos.platform.internal.web
+
+import com.labos.platform.Policy
+import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer
+import org.springframework.boot.web.servlet.FilterRegistrationBean
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.core.Ordered
+import org.springframework.http.ProblemDetail
+import org.springframework.http.converter.json.ProblemDetailJacksonMixin
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
+
+@Configuration(proxyBeanMethods = false)
+internal class WebConfiguration(
+    private val policy: Policy,
+) : WebMvcConfigurer {
+    override fun addInterceptors(registry: InterceptorRegistry) {
+        registry.addInterceptor(PermissionInterceptor(policy)).addPathPatterns("/api/**")
+    }
+
+    /** First of all filters, so even a request the security filters refuse has an ID. */
+    @Bean
+    fun requestIdFilter(): FilterRegistrationBean<RequestIdFilter> =
+        FilterRegistrationBean(RequestIdFilter()).apply { order = Ordered.HIGHEST_PRECEDENCE }
+
+    /**
+     * Writes a problem's extra members, such as `code`, at the top level as RFC 9457 requires,
+     * for responses from Spring MVC and from filters alike.
+     */
+    @Bean
+    fun problemDetailJson(): JsonMapperBuilderCustomizer =
+        JsonMapperBuilderCustomizer { builder -> builder.addMixIn(ProblemDetail::class.java, ProblemDetailJacksonMixin::class.java) }
+}

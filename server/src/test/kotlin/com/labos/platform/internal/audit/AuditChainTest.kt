@@ -4,10 +4,10 @@ import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
 import com.labos.platform.Ids
 import com.labos.platform.Purpose
-import com.labos.platform.internal.app.ProvisionedTenant
 import com.labos.platform.internal.db.jooq.Tables.AUDIT_EVENT
 import com.labos.test.IntegrationTest
 import com.labos.test.TestDatabase
+import com.labos.test.TestTenant
 import com.labos.test.TestTenants
 import com.labos.test.asAdmin
 import com.labos.test.asSystem
@@ -178,9 +178,9 @@ internal class AuditChainTest
             tenant.asSystem { verifier.verifyCurrentTenant() }.anchorsChecked shouldBe 2
         }
 
-        private fun tenant(): ProvisionedTenant = tenants.create()
+        private fun tenant(): TestTenant = tenants.create()
 
-        private fun ProvisionedTenant.recordEvents(count: Int) =
+        private fun TestTenant.recordEvents(count: Int) =
             asAdmin {
                 transactions.executeWithoutResult {
                     repeat(count) { index ->
@@ -197,12 +197,12 @@ internal class AuditChainTest
                 }
             }
 
-        private fun ProvisionedTenant.unsealedCount(): Int =
+        private fun TestTenant.unsealedCount(): Int =
             asSystem { requireNotNull(transactions.execute { dsl.fetchCount(AUDIT_EVENT, AUDIT_EVENT.SEQ.isNull) }) }
 
         /** Runs SQL as the database owner with the append-only trigger off: what an intruder could do. */
         private fun tamper(
-            tenant: ProvisionedTenant,
+            tenant: TestTenant,
             sql: String,
         ) {
             TestDatabase.ownerConnection().use { connection ->
@@ -220,7 +220,7 @@ internal class AuditChainTest
          * Recomputes every hash and the chain head from the current content, as an intruder would.
          * The hashes need no secret, which is why the anchors live outside the database.
          */
-        private fun rehashChain(tenant: ProvisionedTenant) {
+        private fun rehashChain(tenant: TestTenant) {
             val hashing = AuditHashing(JsonMapper())
             val events =
                 tenant.asSystem {

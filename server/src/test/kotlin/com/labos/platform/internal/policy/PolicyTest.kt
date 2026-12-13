@@ -1,0 +1,99 @@
+package com.labos.platform.internal.policy
+
+import com.labos.platform.Actor
+import com.labos.platform.ActorContext
+import com.labos.platform.ActorType
+import com.labos.platform.PermissionDenied
+import com.labos.platform.Purpose
+import com.labos.platform.SiteId
+import com.labos.platform.StandardRole
+import com.labos.platform.TenantContext
+import com.labos.test.IntegrationTest
+import com.labos.test.TestDatabase
+import com.labos.test.TestStaffMember
+import com.labos.test.TestTenant
+import com.labos.test.TestTenants
+import com.labos.test.asAdmin
+import com.labos.test.asSystem
+import com.labos.testkit.Verifies
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import java.util.UUID
+
+@IntegrationTest
+@Verifies("REQ-SEC-005")
+internal class PolicyTest
+    @Autowired
+    constructor(
+        private val policy: PolicyService,
+        private val tenants: TestTenants,
+    ) {
+        @Test
+        fun `a grant for one site covers that site only, and a grant for every site covers any`() {
+            val tenant = tenants.create()
+            val elsewhere = SiteId.new()
+            val atMainSite = tenants.addStaff(tenant, StandardRole.TECHNOLOGIST, site = tenant.siteId)
+            val everywhere = tenants.addStaff(tenant, StandardRole.TECHNOLOGIST)
+
+            tenant.asUser(atMainSite) {
+                policy.allows("probe.record.validate", tenant.siteId) shouldBe true
+                policy.allows("probe.record.validate", elsewhere) shouldBe false
+                policy.allows("probe.record.validate") shouldBe true
+            }
+            tenant.asUser(everywhere) { policy.allows("probe.record.validate", elsewhere) shouldBe true }
+        }
+
+        @Test
+        fun `a permission is used only for the purposes it allows`() {
+            val tenant = tenants.create()
+
+            tenant.asAdmin {
+                policy.require("probe.record.export", Purpose.STATUTORY)
+                shouldThrow<PermissionDenied> { policy.require("probe.record.export", Purpose.CARE) }
+            }
+        }
+
+        @Test
+        fun `the system may act, but support and device actors may not yet`() {
+            val tenant = tenants.create()
+
+            tenant.asSystem { policy.require("probe.record.validate", Purpose.CARE) }
+            TenantContext.runAs(tenant.tenantId) {
+                ActorContext.runAs(Actor(ActorType.SUPPORT, UUID.randomUUID())) {
+                    policy.allows("probe.record.view") shouldBe false
+                }
+            }
+        }
+
+        @Test
+        fun `deactivating a user or revoking a grant takes effect at once`() {
+            val tenant = tenants.create()
+            val deactivated = tenants.addStaff(tenant, StandardRole.FRONT_DESK)
+            val revoked = tenants.addStaff(tenant, StandardRole.FRONT_DESK)
+            tenant.asUser(deactivated) { policy.allows("probe.record.create") shouldBe true }
+
+            TestDatabase.executeAsOwner("update platform.app_user set status = 'deactivated' where id = '${deactivated.userId}'")
+            TestDatabase.executeAsOwner(
+                "update platform.role_grant set revoked_at = now(), revoked_by = '${tenant.adminUserId}' " +
+                    "where user_id = '${revoked.userId}'",
+            )
+
+            tenant.asUser(deactivated) { policy.permissionsOfCurrentActor().shouldBeEmpty() }
+            tenant.asUser(revoked) { policy.allows("probe.record.create") shouldBe false }
+        }
+
+        @Test
+        fun `naming a permission no module defines is a programming error`() {
+            tenants.create().asAdmin {
+                shouldThrow<IllegalArgumentException> { policy.allows("probe.record.unknown") }
+            }
+        }
+
+        private fun <T> TestTenant.asUser(
+            staff: TestStaffMember,
+            block: () -> T,
+        ): T = TenantContext.runAs(tenantId) { ActorContext.runAs(Actor.user(staff.userId), block) }
+    }

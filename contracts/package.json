@@ -1,0 +1,12 @@
+{
+  "name": "@labos/contracts",
+  "private": true,
+  "description": "Lints and bundles the staff API contract (implementation guide §7.1)",
+  "scripts": {
+    "lint": "redocly lint",
+    "bundle": "redocly bundle --output build/bundled"
+  },
+  "devDependencies": {
+    "@redocly/cli": "2.91.0"
+  }
+}

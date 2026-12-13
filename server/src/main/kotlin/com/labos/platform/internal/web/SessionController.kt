@@ -1,0 +1,58 @@
+package com.labos.platform.internal.web
+
+import com.labos.platform.Actor
+import com.labos.platform.ActorContext
+import com.labos.platform.NoPermissionRequired
+import com.labos.platform.TenantContext
+import com.labos.platform.TenantId
+import com.labos.platform.internal.app.StaffIdentity
+import com.labos.platform.internal.app.StaffSessions
+import com.labos.platform.internal.policy.PolicyService
+import com.labos.platform.internal.security.StaffAuthentications
+import com.labos.platform.internal.web.api.SessionApi
+import com.labos.platform.internal.web.api.model.CurrentTenant
+import com.labos.platform.internal.web.api.model.StaffSession
+import com.labos.platform.internal.web.api.model.TenantSelection
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.RestController
+import com.labos.platform.internal.web.api.model.TenantMembership as TenantMembershipView
+
+/** The signed-in staff member's session: who they are, their labs, and what they may do. */
+@RestController
+internal class SessionController(
+    private val authentications: StaffAuthentications,
+    private val sessions: StaffSessions,
+    private val policy: PolicyService,
+) : SessionApi {
+    @NoPermissionRequired("Every signed-in staff member may see their own session")
+    override fun getSession(): ResponseEntity<StaffSession> {
+        val staff = authentications.current()
+        return ResponseEntity.ok(viewOf(staff, policy.permissionsOfCurrentActor()))
+    }
+
+    @NoPermissionRequired("Every signed-in staff member may choose among the labs they work for")
+    override fun selectTenant(tenantSelection: TenantSelection): ResponseEntity<StaffSession> {
+        val staff = sessions.selectTenant(authentications.current(), TenantId(tenantSelection.tenantId))
+        authentications.replace(staff)
+        val current = checkNotNull(staff.current)
+        val permissions =
+            TenantContext.runAs(current.tenantId) {
+                ActorContext.runAs(Actor.user(current.userId)) { policy.permissionsOfCurrentActor() }
+            }
+        return ResponseEntity.ok(viewOf(staff, permissions))
+    }
+
+    private fun viewOf(
+        staff: StaffIdentity,
+        permissions: Set<String>,
+    ): StaffSession =
+        StaffSession(
+            displayName = staff.displayName,
+            memberships = staff.memberships.map { TenantMembershipView(tenantId = it.tenantId.value, tenantName = it.tenantName) },
+            permissions = permissions,
+            current =
+                staff.current?.let {
+                    CurrentTenant(tenantId = it.tenantId.value, tenantName = it.tenantName, userId = it.userId.value)
+                },
+        )
+}

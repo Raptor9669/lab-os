@@ -15,6 +15,7 @@ import com.tngtech.archunit.lang.SimpleConditionEvent
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import org.junit.jupiter.api.Test
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.RestController
@@ -103,6 +104,19 @@ class ArchitectureTest {
             .because("every endpoint is checked by the policy layer (guide §8.4)")
             .allowEmptyShould(true)
             .check(classes)
+    }
+
+    @Test
+    fun `tests send CSRF tokens the way the staff web does`() {
+        val tests = ClassFileImporter().withImportOption(ImportOption.OnlyIncludeTests()).importPackages("com.labos")
+
+        noClasses()
+            .should()
+            .callMethod(SecurityMockMvcRequestPostProcessors::class.java, "csrf")
+            .because(
+                "spring-security-test's csrf() swaps the shared CsrfFilter's token repository for the rest of the run, " +
+                    "which hides the CSRF cookie the application sends: use com.labos.test.csrfToken()",
+            ).check(tests)
     }
 
     private val notSynthetic =

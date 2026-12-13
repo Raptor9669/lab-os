@@ -1,0 +1,12 @@
+{
+  "name": "lab-os",
+  "private": true,
+  "description": "pnpm workspace for the staff API contract and the web apps (implementation guide §3, §9)",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "lint:contracts": "pnpm --filter @labos/contracts lint"
+  }
+}

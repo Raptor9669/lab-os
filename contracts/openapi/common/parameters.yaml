@@ -1,0 +1,21 @@
+# Parameters shared by every module's contract (implementation guide §7.2).
+
+IdempotencyKey:
+  name: Idempotency-Key
+  in: header
+  required: true
+  description: >
+    A UUID the client generates once per action and reuses on every retry. The same key with the
+    same body returns the stored response for 72 hours; with a different body it is refused.
+  schema:
+    type: string
+    format: uuid
+
+IfMatch:
+  name: If-Match
+  in: header
+  required: true
+  description: The ETag from when the record was loaded. A stale one is refused with 412.
+  schema:
+    type: string
+    example: '"3"'

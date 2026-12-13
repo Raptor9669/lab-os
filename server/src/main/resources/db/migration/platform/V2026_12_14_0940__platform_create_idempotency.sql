@@ -8,7 +8,7 @@ create table platform.idempotency_key (
   operation       text not null,
   request_hash    bytea not null,
   response_status integer not null,
-  response_body   jsonb,
+  response_body   jsonb not null,
   created_at      timestamptz not null,
   expires_at      timestamptz not null,
   primary key (tenant_id, idempotency_key),

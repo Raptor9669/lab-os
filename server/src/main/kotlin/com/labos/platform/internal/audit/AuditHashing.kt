@@ -1,8 +1,7 @@
 package com.labos.platform.internal.audit
 
-import org.erdtman.jcs.JsonCanonicalizer
+import com.labos.platform.internal.json.CanonicalJson
 import tools.jackson.databind.json.JsonMapper
-import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -56,18 +55,13 @@ internal class AuditHashing(
                 put("deviceId", event.deviceId?.toString())
                 set("detail", mapper.readTree(event.detailJson))
             }
-        return JsonCanonicalizer(mapper.writeValueAsString(node)).encodedUTF8
+        return CanonicalJson.canonicalize(mapper.writeValueAsString(node))
     }
 
     fun chainHash(
         previousHash: ByteArray?,
         event: SealedEventContent,
-    ): ByteArray {
-        val digest = MessageDigest.getInstance("SHA-256")
-        previousHash?.let(digest::update)
-        digest.update(canonicalJson(event))
-        return digest.digest()
-    }
+    ): ByteArray = CanonicalJson.sha256(previousHash, canonicalJson(event))
 
     private companion object {
         /** UTC with exactly six fractional digits: the precision PostgreSQL stores. */

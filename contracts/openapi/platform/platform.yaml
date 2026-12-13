@@ -1,0 +1,121 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, platform module
+  version: v1
+  description: >
+    The signed-in staff member, the labs they work for, and the permissions they hold
+    (implementation guide §8.1–8.4).
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: session
+    description: The staff member's browser session.
+paths:
+  /api/v1/platform/session:
+    get:
+      tags: [session]
+      operationId: getSession
+      summary: Get the signed-in staff member, their labs and their permissions
+      x-permission: authenticated
+      responses:
+        '200':
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffSession'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+  /api/v1/platform/session/tenant:
+    put:
+      tags: [session]
+      operationId: selectTenant
+      summary: Choose the lab to work for
+      description: >
+        Needed when the staff member works for more than one lab; with one lab it is chosen at
+        sign-in. A lab they don't work for is reported as not found.
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantSelection'
+      responses:
+        '200':
+          description: The session, now working for the chosen lab.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffSession'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+      description: >
+        The server-side session cookie (guide §8.2). Requests that change data also send the
+        XSRF-TOKEN cookie's value in an X-XSRF-TOKEN header.
+  schemas:
+    StaffSession:
+      type: object
+      required: [displayName, memberships, permissions]
+      properties:
+        displayName:
+          type: string
+          example: Asha Verma
+        memberships:
+          type: array
+          description: The labs the staff member works for.
+          items:
+            $ref: '#/components/schemas/TenantMembership'
+        current:
+          $ref: '#/components/schemas/CurrentTenant'
+        permissions:
+          type: array
+          description: The permissions held in the current lab, at one site or more. Empty until a lab is chosen.
+          uniqueItems: true
+          items:
+            type: string
+            example: identity.patient.register
+    TenantMembership:
+      type: object
+      required: [tenantId, tenantName]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        tenantName:
+          type: string
+          example: Demo Diagnostics
+    CurrentTenant:
+      type: object
+      description: The lab the session works for, and the staff member's account there.
+      required: [tenantId, tenantName, userId]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        tenantName:
+          type: string
+        userId:
+          type: string
+          format: uuid
+    TenantSelection:
+      type: object
+      required: [tenantId]
+      properties:
+        tenantId:
+          type: string
+          format: uuid

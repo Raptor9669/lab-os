@@ -16,11 +16,9 @@ dependencies {
     implementation(libs.spring.boot.starter.oauth2.client)
     implementation(libs.spring.boot.starter.session.jdbc)
     implementation(libs.spring.boot.starter.actuator)
-    implementation(libs.spring.boot.starter.cache)
     implementation(libs.spring.modulith.starter.core)
     implementation(libs.spring.modulith.starter.jdbc)
     implementation(libs.jackson.module.kotlin)
-    implementation(libs.caffeine)
     implementation(libs.db.scheduler)
     implementation(libs.java.uuid.generator)
     implementation(libs.icu4j)
@@ -41,6 +39,7 @@ dependencies {
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.springmockk)
     testImplementation(libs.archunit)
+    testImplementation(libs.jackson.dataformat.yaml)
 }
 
 val migrationsDir = layout.projectDirectory.dir("src/main/resources/db/migration")
@@ -75,8 +74,13 @@ sourceSets {
     }
 }
 
+val contractsDir = rootProject.layout.projectDirectory.dir("contracts/openapi")
+
 tasks.test {
     systemProperty("labos.db.bootstrap", bootstrapSql.asFile.absolutePath)
+    // The contract test compares each operation's x-permission with its controller's @Requires.
+    systemProperty("labos.contracts.dir", contractsDir.asFile.absolutePath)
+    inputs.dir(contractsDir).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("labos.db.image", postgresImageName.get())
     inputs.file(bootstrapSql).withPathSensitivity(PathSensitivity.RELATIVE)
     maxHeapSize = "2g"

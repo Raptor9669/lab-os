@@ -1,0 +1,81 @@
+# Lint rules for the staff API contract (implementation guide §7.1). One document per module:
+# each generates its own server interfaces, inside that module's package.
+
+apis:
+  platform:
+    root: openapi/platform/platform.yaml
+
+extends:
+  - recommended
+
+rules:
+  # Internal API of a proprietary product: no licence to declare.
+  info-license: off
+  operation-operationId: error
+  operation-summary: error
+  operation-4xx-response: error
+  no-unused-components: error
+
+  rule/operation-declares-permission:
+    subject:
+      type: Operation
+      property: x-permission
+    message: >
+      Every operation names the permission it needs in x-permission, or `authenticated` when any
+      signed-in staff member may call it (guide §7.1, §8.4).
+    severity: error
+    assertions:
+      defined: true
+      pattern: '/^(authenticated|[a-z][a-z0-9]*\.[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*)$/'
+
+  rule/operation-needs-unauthorized-response:
+    subject:
+      type: Responses
+    message: Every operation can answer 401, because every operation needs a session.
+    severity: error
+    assertions:
+      required: ['401']
+
+  rule/errors-are-problems:
+    subject:
+      type: MediaTypesMap
+    where:
+      - subject:
+          type: Response
+          filterInParentKeys: ['400', '401', '403', '404', '409', '412', '422', '429', '500']
+        assertions:
+          defined: true
+    message: Error responses are RFC 9457 problems, as application/problem+json only (guide §7.2).
+    severity: error
+    assertions:
+      enum: [application/problem+json]
+      required: [application/problem+json]
+
+  rule/lists-are-paged:
+    subject:
+      type: Schema
+      property: type
+    where:
+      - subject:
+          type: Response
+          filterInParentKeys: ['200', '201']
+        assertions:
+          defined: true
+      - subject:
+          type: MediaType
+          filterInParentKeys: [application/json]
+        assertions:
+          defined: true
+    message: >
+      A list is returned as a page, { items, nextCursor }, never as a bare array (guide §7.2).
+    severity: error
+    assertions:
+      notPattern: '/^array$/'
+
+  rule/paths-are-versioned-by-module:
+    subject:
+      type: Paths
+    message: Paths are /api/v1/<module>/<resources> (guide §7.2).
+    severity: error
+    assertions:
+      pattern: '/^\/api\/v1\/[a-z][a-z0-9]*\/[a-z0-9{}\/-]+$/'

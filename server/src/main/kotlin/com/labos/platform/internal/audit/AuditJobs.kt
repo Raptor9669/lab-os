@@ -3,61 +3,31 @@ package com.labos.platform.internal.audit
 import com.github.kagkarlsson.scheduler.task.helper.RecurringTask
 import com.github.kagkarlsson.scheduler.task.helper.Tasks
 import com.github.kagkarlsson.scheduler.task.schedule.Schedules
-import com.labos.platform.Actor
-import com.labos.platform.ActorContext
 import com.labos.platform.IST
-import com.labos.platform.TenantContext
-import com.labos.platform.TenantId
 import com.labos.platform.internal.audit.AuditProperties.AnchorStoreType
-import com.labos.platform.internal.db.TenantRepository
-import org.slf4j.LoggerFactory
+import com.labos.platform.internal.jobs.TenantJobs
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 import java.time.LocalTime
 
-/**
- * Runs the audit jobs across tenants (implementation guide §5.5): it loops over them and sets each
- * tenant before that tenant's transactions start. One tenant's failure never stops the others.
- */
+/** Runs the audit jobs for every tenant; [TenantJobs] sets each tenant before its transactions. */
 @Component
 internal class AuditJobRunner(
-    private val tenants: TenantRepository,
+    private val tenantJobs: TenantJobs,
     private val sealer: AuditSealer,
     private val anchoring: AuditAnchoring,
     private val properties: AuditProperties,
 ) {
     fun sealAllTenants() =
-        forEachTenant("seal") {
+        tenantJobs.forEachTenant("platform.audit-sealing") {
             do {
                 val sealed = sealer.sealNextBatch()
             } while (sealed == properties.sealingBatchSize)
         }
 
-    fun anchorAllTenants() = forEachTenant("anchor") { anchoring.anchorChainHead() }
-
-    private fun forEachTenant(
-        job: String,
-        work: () -> Unit,
-    ) {
-        tenants.idsWithData().forEach { tenantId ->
-            try {
-                runFor(tenantId, work)
-            } catch (exception: Exception) {
-                log.error("Audit {} job failed for tenant {}", job, tenantId, exception)
-            }
-        }
-    }
-
-    private fun runFor(
-        tenantId: TenantId,
-        work: () -> Unit,
-    ) = TenantContext.runAs(tenantId) { ActorContext.runAs(Actor.SYSTEM, work) }
-
-    private companion object {
-        val log = LoggerFactory.getLogger(AuditJobRunner::class.java)
-    }
+    fun anchorAllTenants() = tenantJobs.forEachTenant("platform.audit-anchoring") { anchoring.anchorChainHead() }
 }
 
 @Configuration(proxyBeanMethods = false)

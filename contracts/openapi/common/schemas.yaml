@@ -1,0 +1,49 @@
+# Schemas shared by every module's contract (implementation guide §7.2).
+
+Problem:
+  type: object
+  description: >
+    An RFC 9457 problem. Clients show the translation of `i18nKey`, and quote `requestId` when
+    reporting it. Problems never contain patient details, stack traces or SQL.
+  required: [type, title, status, code, i18nKey]
+  properties:
+    type:
+      type: string
+      format: uri
+      example: urn:labos:problem:BILLING_CASH_LIMIT
+    title:
+      type: string
+      description: An English title, for logs and developers.
+      example: Cash payments above the limit need another payment method
+    status:
+      type: integer
+      format: int32
+      example: 422
+    code:
+      type: string
+      description: Stable and machine-readable, prefixed by the module that defines it.
+      pattern: '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$'
+      example: BILLING_CASH_LIMIT
+    i18nKey:
+      type: string
+      example: errors.BILLING_CASH_LIMIT
+    requestId:
+      type: string
+      description: The request's `X-Request-Id`, which the logs and traces carry too.
+    errors:
+      type: array
+      description: For invalid input, each field that failed and why. Never the submitted value.
+      items:
+        $ref: '#/FieldError'
+
+FieldError:
+  type: object
+  required: [field, code]
+  properties:
+    field:
+      type: string
+      example: displayName
+    code:
+      type: string
+      description: The constraint that failed, such as `NotBlank` or `Size`.
+      example: NotBlank

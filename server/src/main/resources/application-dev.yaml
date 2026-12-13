@@ -8,6 +8,13 @@ spring:
 
 labos:
   platform:
+    # The local Keycloak from ./dev up. Its client secret is for that container only.
+    sign-in:
+      issuer: http://localhost:8081/realms/staff
+      client-id: labos-staff-web
+      client-secret: local-development-only
+      # Plain http://localhost, where Safari refuses Secure cookies.
+      secure-cookies: false
     audit:
       anchor-store:
         type: filesystem

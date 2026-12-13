@@ -69,6 +69,9 @@ class ResourceNotFound(
 /** The client's copy is stale: its If-Match doesn't match the current version (412). */
 class StaleVersion : ApplicationProblem("PLATFORM_STALE_VERSION", "The record has changed since you loaded it", PRECONDITION_FAILED)
 
+/** A request that needs a lab came before the staff member chose one (403). */
+class TenantNotSelected : ApplicationProblem("PLATFORM_TENANT_NOT_SELECTED", "Choose the lab you are working for first", FORBIDDEN)
+
 /** The policy layer refused the action (403). */
 class PermissionDenied(
     permission: String,

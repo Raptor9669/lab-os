@@ -1,0 +1,54 @@
+# Error responses shared by every module's contract (implementation guide §7.2). Every error is
+# an RFC 9457 problem.
+
+BadRequest:
+  description: The input is invalid.
+  content:
+    application/problem+json:
+      schema:
+        $ref: 'schemas.yaml#/Problem'
+
+Unauthorized:
+  description: Not signed in, or the session has ended.
+  content:
+    application/problem+json:
+      schema:
+        $ref: 'schemas.yaml#/Problem'
+
+Forbidden:
+  description: Not permitted, no lab chosen yet, or the CSRF token is missing.
+  content:
+    application/problem+json:
+      schema:
+        $ref: 'schemas.yaml#/Problem'
+
+NotFound:
+  description: >
+    Not found. Another lab's records are reported the same way, so their existence never leaks.
+  content:
+    application/problem+json:
+      schema:
+        $ref: 'schemas.yaml#/Problem'
+
+Conflict:
+  description: >
+    The request conflicts with the record's state, or a request with the same idempotency key is
+    still in progress.
+  content:
+    application/problem+json:
+      schema:
+        $ref: 'schemas.yaml#/Problem'
+
+PreconditionFailed:
+  description: The record has changed since it was loaded; its ETag no longer matches If-Match.
+  content:
+    application/problem+json:
+      schema:
+        $ref: 'schemas.yaml#/Problem'
+
+UnprocessableContent:
+  description: A business rule was broken, or an idempotency key was reused with a different body.
+  content:
+    application/problem+json:
+      schema:
+        $ref: 'schemas.yaml#/Problem'

@@ -49,6 +49,9 @@ val generators =
             generateApiDocumentation.set(false)
             generateModelDocumentation.set(false)
             cleanupOutput.set(true)
+            // Interfaces and models only: the supporting files serve default method bodies, which
+            // skipDefaultInterface turns off.
+            globalProperties.set(mapOf("apis" to "", "models" to ""))
             configOptions.set(
                 mapOf(
                     "interfaceOnly" to "true",
