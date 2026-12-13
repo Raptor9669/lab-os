@@ -1,0 +1,53 @@
+# Security and access, across modules.
+
+- id: REQ-SEC-001
+  title: Personal data never reaches the logs
+  statement: >
+    Code logs IDs, never values. As a safety net, log output masks mobile numbers, email addresses
+    and 12-digit numbers such as Aadhaar. Any test during which a canary value from the synthetic
+    data reaches a log fails.
+  source: [plan §4.2 DPDP Act 2023, plan §4.2 Aadhaar Act, guide §8.6]
+  risk: high
+  verify: automated
+
+- id: REQ-SEC-002
+  title: Every endpoint checks the permission it declares
+  statement: >
+    Every controller method declares the permission it needs, or that any signed-in staff member
+    may use it; an endpoint that declares neither is refused. Each declared permission is defined
+    by a module and allowed for the declared purpose, and it matches the x-permission of the
+    operation in the API contract.
+  source: [guide §7.1, guide §8.4]
+  risk: high
+  verify: automated
+
+- id: REQ-SEC-003
+  title: Staff sessions live on the server, and tokens never reach the browser
+  statement: >
+    The server runs the Keycloak sign-in (authorization code with PKCE) and keeps the tokens. The
+    browser holds only an HttpOnly, Secure, SameSite=Strict session cookie for a session stored in
+    PostgreSQL, and a CSRF token that every change must echo. A session ends after 12 hours,
+    however active. API calls without a session get a 401 problem, not a redirect.
+  source: [plan §6.5, guide §8.2]
+  risk: high
+  verify: automated
+
+- id: REQ-SEC-004
+  title: Responses carry the browser security headers
+  statement: >
+    Responses carry a Content-Security-Policy that allows no inline scripts and no framing, HSTS,
+    X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy same-origin.
+  source: [guide §8.7]
+  risk: medium
+  verify: automated
+
+- id: REQ-SEC-005
+  title: Access follows the user's roles, sites and purpose
+  statement: >
+    A user may act only with an active account in an active tenant and an unrevoked grant whose
+    role includes the permission, for the site concerned (a grant for every site covers any site),
+    and only for a purpose the permission allows. Deactivating a user or revoking a grant takes
+    effect at once. Support and device actors are refused until support sessions and devices exist.
+  source: [plan §6.5, guide §8.4]
+  risk: high
+  verify: automated

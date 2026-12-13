@@ -15,5 +15,6 @@ dependencies {
 }
 
 springBoot {
-    buildInfo()
+    // Without the build time, so an unchanged build is up to date and its jar is reproducible.
+    buildInfo { excludes.set(setOf("time")) }
 }

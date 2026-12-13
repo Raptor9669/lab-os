@@ -24,4 +24,5 @@ include(
     ":contracts",
     ":server",
     ":libs:testkit",
+    ":tools:validation-report",
 )

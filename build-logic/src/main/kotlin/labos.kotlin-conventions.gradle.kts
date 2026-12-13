@@ -61,11 +61,20 @@ tasks.withType<Detekt>().configureEach {
 
 val requirementResults = layout.buildDirectory.dir("test-results/requirements")
 
+// This project's requirement results, for the traceability matrix that tools/validation-report builds.
+configurations.consumable("requirementResultsElements") {
+    attributes { attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category::class.java, "requirement-results")) }
+    outgoing.artifact(requirementResults) { builtBy(tasks.named("test")) }
+}
+
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     // Mockito and MockK attach an agent at runtime; say so explicitly instead of relying on the JVM warning.
     jvmArgs("-XX:+EnableDynamicAgentLoading", "-Xshare:off")
     systemProperty("labos.requirements.dir", requirementResults.get().asFile.absolutePath)
+    // Runs libs/testkit's log-canary check in every test (guide §8.6), and no other library's extensions.
+    systemProperty("junit.jupiter.extensions.autodetection.enabled", "true")
+    systemProperty("junit.jupiter.extensions.autodetection.include", "com.labos.*")
     outputs.dir(requirementResults)
     // Only this run's results may reach the validation report.
     val resultsDirectory = requirementResults.get().asFile

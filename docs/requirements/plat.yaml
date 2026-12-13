@@ -1,0 +1,110 @@
+# Platform: tenancy, audit and the API conventions every module shares.
+
+- id: REQ-PLAT-001
+  title: A tenant's data is visible and writable only within that tenant
+  statement: >
+    Row-level security keeps each tenant's rows apart: within one tenant, another tenant's rows
+    can't be read, inserted or updated. The application connects as a role that owns no tables,
+    so row-level security always applies to it and it can't switch it off.
+  source: [plan §6.5, guide §6.3]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-002
+  title: Every transaction runs for at most one tenant, set before it starts
+  statement: >
+    Code names the tenant before a transaction starts. With no tenant set, tenant tables return
+    nothing. The tenant can't change inside a transaction, code running for one tenant can't
+    switch to another, and a pooled connection never carries one tenant into the next transaction.
+  source: [guide §5.6, guide §6.3]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-003
+  title: Every table is either isolated by tenant or listed as global
+  statement: >
+    Every table with a tenant_id column has row-level security enabled and the tenant isolation
+    policy. Every table without one is on the global-tables list, and every listed table exists.
+  source: [guide §6.3]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-004
+  title: Audit events can't be changed or deleted by the application
+  statement: >
+    Audit events are append-only: the application can neither update nor delete them. The one
+    change allowed is sealing an unsealed event once, and an event's content never changes.
+  source: [plan §4.3 ISO 15189, plan §6.5, guide §6.6]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-005
+  title: Each tenant's audit events form a hash chain that reveals tampering
+  statement: >
+    Sealing gives each tenant's events consecutive sequence numbers, and each event's hash covers
+    the previous hash and the event's RFC 8785 canonical JSON. The verifier reports every event
+    whose content changed and every gap where events were removed.
+  source: [guide §6.6, RFC 8785]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-006
+  title: Anchors outside the database reveal a rewritten audit chain
+  statement: >
+    Whenever a tenant's chain has moved, its latest sequence number and hash are anchored outside
+    the database. A chain rewritten after an anchor, even with consistent hashes, fails
+    verification against the anchor.
+  source: [guide §6.6]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-007
+  title: Retrying a create never does the work twice
+  statement: >
+    Every POST that creates something requires an Idempotency-Key. Within one tenant and for 72
+    hours, the same key with the same request returns the stored response without repeating the
+    work; with a different request it is refused (422); while the first request is still running
+    a retry is refused at once (409). A failed request stores nothing, and expired keys are
+    deleted.
+  source: [guide §7.2]
+  risk: medium
+  verify: automated
+
+- id: REQ-PLAT-008
+  title: Updates are refused when the record has changed since it was read
+  statement: >
+    Responses carry the record's version as a strong ETag, and updates require If-Match. An
+    If-Match that isn't one strong ETag for the current version is refused as stale (412).
+  source: [guide §7.2]
+  risk: medium
+  verify: automated
+
+- id: REQ-PLAT-009
+  title: The application deletes only from tables designed for deletion
+  statement: >
+    The application role holds DELETE only on the tables on the deletable-tables list. Clinical
+    and financial records are never deleted by the application; only the retention engine deletes
+    them, under its own role.
+  source: [plan §4.7, guide §6.1, guide §6.2]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-010
+  title: Every error is a problem detail with a stable code
+  statement: >
+    Error responses are RFC 9457 problem details (application/problem+json) with a stable code, an
+    English title, a translation key and the request ID. They never contain stack traces, SQL or
+    internal messages, and field errors name the field and the broken constraint, never the value.
+  source: [guide §7.2, RFC 9457]
+  risk: medium
+  verify: automated
+
+- id: REQ-PLAT-011
+  title: Every response carries a request ID that its logs share
+  statement: >
+    Every response carries X-Request-Id: the caller's own when it is 8 to 64 letters, digits, dots,
+    hyphens or underscores, and otherwise a new one. Log lines written for the request carry the
+    same ID.
+  source: [guide §7.2]
+  risk: low
+  verify: automated

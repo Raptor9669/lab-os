@@ -8,4 +8,5 @@ dependencies {
     api("org.junit.jupiter:junit-jupiter-api")
     implementation("org.junit.platform:junit-platform-launcher")
     implementation(libs.jackson.module.kotlin)
+    implementation("ch.qos.logback:logback-classic")
 }
