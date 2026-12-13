@@ -74,6 +74,24 @@ internal class PatientApiTest
                 .toList()
 
         @Test
+        @Verifies("REQ-SAAS-004")
+        fun `a lab whose plan leaves out the patient index can't register, find or open patients`() {
+            val privacyKitOnly = tenants.create(plan = "comply")
+            val desk = staffOf(privacyKitOnly, StandardRole.FRONT_DESK)
+
+            listOf(
+                register(desk, people[0].registration()),
+                search(desk, people[0].latinName.given),
+                mvc.get("$PATIENTS/${UUID.randomUUID()}") { with(desk) },
+            ).forEach { response ->
+                response.andExpect {
+                    status { isForbidden() }
+                    jsonPath("$.code") { value("PLATFORM_FEATURE_NOT_INCLUDED") }
+                }
+            }
+        }
+
+        @Test
         @Verifies("REQ-IDEN-001")
         fun `each lab numbers its patients in turn, and the response says where the patient is and its version`() {
             val first = register(frontDesk, people[0].registration()).andExpect { status { isCreated() } }.andReturn().response

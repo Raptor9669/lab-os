@@ -8,3 +8,5 @@ framework.scheduled_tasks
 framework.spring_session
 framework.spring_session_attributes
 platform.tenant
+saas.plan
+saas.plan_version

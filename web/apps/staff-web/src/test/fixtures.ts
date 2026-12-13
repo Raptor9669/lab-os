@@ -1,5 +1,7 @@
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
 import type { StaffSession } from '@labos/api-client/platform';
+import type { PlanEntitlements } from '@labos/api-client/saas';
+import { json } from './fake-api';
 
 // Invented people and labs only: never real patient data (guide §23).
 
@@ -15,6 +17,19 @@ export const deskSession: StaffSession = {
   },
   permissions: ['identity.patient.register', 'identity.patient.view'],
 };
+
+export const ENTITLEMENTS_PATH = '/api/v1/saas/entitlements';
+
+/** What a lab on an LIS plan may use. */
+export const lisEntitlements: PlanEntitlements = {
+  features: ['identity.patients'],
+  limits: [{ key: 'platform.users', value: 10 }],
+};
+
+/** The fake API's replies for someone signed in as [session], working for a lab with [entitlements]. */
+export function signedIn(session: StaffSession = deskSession, entitlements: PlanEntitlements = lisEntitlements) {
+  return { [`GET ${SESSION_PATH}`]: json(session), [`GET ${ENTITLEMENTS_PATH}`]: json(entitlements) };
+}
 
 export const patient: Patient = {
   id: '0b4f6c1e-3a52-4d8e-9a77-2f1d5c8e6b90',

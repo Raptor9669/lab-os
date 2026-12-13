@@ -6,6 +6,8 @@ apis:
     root: openapi/identity/identity.yaml
   platform:
     root: openapi/platform/platform.yaml
+  saas:
+    root: openapi/saas/saas.yaml
 
 extends:
   - recommended

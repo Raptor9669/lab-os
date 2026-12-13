@@ -45,10 +45,8 @@ class ProbeEventListener {
         tenantId: TenantId,
         type: Class<T>,
     ): List<T> =
-        deliveries.mapNotNull { delivery ->
-            type.cast(delivery.event).takeIf {
-                type.isInstance(delivery.event) &&
-                    delivery.event.tenantId == tenantId
-            }
-        }
+        deliveries
+            .map { it.event }
+            .filter { type.isInstance(it) && it.tenantId == tenantId }
+            .map { type.cast(it) }
 }

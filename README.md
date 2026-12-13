@@ -30,7 +30,12 @@ factor (implementation guide §8.1). `./dev otp` shows the current code, or add 
 Every demo account has that password and that authenticator: `admin`, `desk`, `phlebotomist`,
 `technologist`, `signatory`, `quality` and `accounts`, one per standard role. `newcomer` has no
 authenticator yet, so signing in as them shows a first sign-in: set one up, then sign in again
-with it. The demo lab, Demo Diagnostics, has two sites and 500 synthetic patients.
+with it. The demo lab, Demo Diagnostics, has two sites and 500 synthetic patients, and is on the
+Lab plan.
+
+Plans are data, in `server/src/main/resources/saas/plans.yaml`: each version lists the features it
+includes and the limits it sets (ADR-008). Code asks whether a lab's plan includes a feature,
+never which plan it is on. A published version never changes; add a new version instead.
 
 For hot reload of the staff web, run `./dev web` alongside `./dev server` and open
 http://localhost:5173.

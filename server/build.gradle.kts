@@ -20,6 +20,8 @@ dependencies {
     implementation(libs.spring.modulith.starter.core)
     implementation(libs.spring.modulith.starter.jdbc)
     implementation(libs.jackson.module.kotlin)
+    // The plan catalogue (src/main/resources/saas/plans.yaml).
+    implementation(libs.jackson.dataformat.yaml)
     implementation(libs.db.scheduler)
     implementation(libs.java.uuid.generator)
     implementation(libs.icu4j)
@@ -42,7 +44,6 @@ dependencies {
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.springmockk)
     testImplementation(libs.archunit)
-    testImplementation(libs.jackson.dataformat.yaml)
 }
 
 val migrationsDir = layout.projectDirectory.dir("src/main/resources/db/migration")
@@ -101,7 +102,7 @@ tasks.bootJar {
 // Local development (implementation guide §4). The `dev` source set holds tools for a developer's
 // machine, such as the demo tenant. Like the tests, it sees the server's internals and uses
 // libs/testkit's synthetic people; unlike the server, it never goes into the jar.
-val dev: SourceSet by sourceSets.creating
+val dev: SourceSet = sourceSets.create("dev")
 kotlin.target.compilations.named("dev") { associateWith(kotlin.target.compilations.getByName("main")) }
 configurations.named("devImplementation") { extendsFrom(configurations.implementation.get()) }
 configurations.named("devRuntimeOnly") { extendsFrom(configurations.runtimeOnly.get()) }

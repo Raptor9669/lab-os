@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
-import { deskSession, patient, SESSION_PATH, summaryOf } from '../../test/fixtures';
+import { patient, signedIn, summaryOf } from '../../test/fixtures';
 import { renderApp } from '../../test/render-app';
 
 const SEARCH = 'POST /api/v1/identity/patient-searches';
@@ -13,7 +13,7 @@ const second = summaryOf(patient, {
 describe('finding a patient', () => {
   it('searches what the desk types, in the request body, and shows more on request', async () => {
     const api = fakeApi({
-      [`GET ${SESSION_PATH}`]: json(deskSession),
+      ...signedIn(),
       [SEARCH]: [json({ items: [summaryOf(patient)], nextCursor: 'next-1' }), json({ items: [second] })],
     });
 
@@ -36,7 +36,7 @@ describe('finding a patient', () => {
   });
 
   it('says when nobody matches', async () => {
-    fakeApi({ [`GET ${SESSION_PATH}`]: json(deskSession), [SEARCH]: json({ items: [] }) });
+    fakeApi({ ...signedIn(), [SEARCH]: json({ items: [] }) });
 
     const { user } = renderApp('/patients');
     await user.type(await screen.findByRole('textbox', { name: 'Patient ID, mobile number or name' }), 'zz{Enter}');
@@ -45,7 +45,7 @@ describe('finding a patient', () => {
   });
 
   it('explains a search the server refuses', async () => {
-    fakeApi({ [`GET ${SESSION_PATH}`]: json(deskSession), [SEARCH]: problem(400, 'IDENTITY_SEARCH_QUERY_INVALID') });
+    fakeApi({ ...signedIn(), [SEARCH]: problem(400, 'IDENTITY_SEARCH_QUERY_INVALID') });
 
     const { user } = renderApp('/patients');
     await user.type(await screen.findByRole('textbox', { name: 'Patient ID, mobile number or name' }), 'a{Enter}');
@@ -58,7 +58,7 @@ describe('finding a patient', () => {
 
   it('remembers the search while the desk looks at a patient', async () => {
     fakeApi({
-      [`GET ${SESSION_PATH}`]: json(deskSession),
+      ...signedIn(),
       [SEARCH]: json({ items: [summaryOf(patient)] }),
       [`GET /api/v1/identity/patients/${patient.id}`]: json(patient),
     });

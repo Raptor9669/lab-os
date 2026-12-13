@@ -2,6 +2,8 @@ package com.labos.identity.internal
 
 import com.labos.identity.internal.app.IdentityProperties
 import com.labos.identity.internal.domain.MatchScorer
+import com.labos.platform.EntitlementSet
+import com.labos.platform.FeatureDefinition
 import com.labos.platform.PermissionDefinition
 import com.labos.platform.PermissionSet
 import com.labos.platform.Purpose
@@ -30,8 +32,27 @@ internal class IdentityConfiguration {
             ),
         )
 
+    /** What plans include of the identity module (plan §5.3): the patient index is the LIS's front desk. */
+    @Bean
+    fun identityEntitlements(): EntitlementSet =
+        EntitlementSet(
+            "identity",
+            features =
+                listOf(
+                    FeatureDefinition(IdentityFeatures.PATIENTS, "Registering, finding and matching the lab's patients"),
+                ),
+        )
+
     @Bean
     fun matchScorer(properties: IdentityProperties): MatchScorer = MatchScorer(properties.matching)
+}
+
+/**
+ * The identity module's features. Every LIS plan includes [PATIENTS]; Comply, which has only the
+ * privacy kit, doesn't (plan §5.2, §5.3).
+ */
+internal object IdentityFeatures {
+    const val PATIENTS = "identity.patients"
 }
 
 internal object IdentityPermissions {

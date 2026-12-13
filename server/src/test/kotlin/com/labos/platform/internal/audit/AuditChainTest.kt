@@ -40,7 +40,7 @@ internal class AuditChainTest
         @Test
         @Verifies("REQ-PLAT-005")
         fun `sealed events form a chain that verifies`() {
-            val tenant = tenants.create()
+            val tenant = tenant()
             tenant.recordEvents(count = 120)
 
             runner.sealAllTenants()
@@ -178,7 +178,8 @@ internal class AuditChainTest
             tenant.asSystem { verifier.verifyCurrentTenant() }.anchorsChecked shouldBe 2
         }
 
-        private fun tenant(): TestTenant = tenants.create()
+        /** A tenant on no plan, so that only provisioning's four events come before a test's own. */
+        private fun tenant(): TestTenant = tenants.create(plan = null)
 
         private fun TestTenant.recordEvents(count: Int) =
             asAdmin {

@@ -2,10 +2,10 @@ import { Kbd, cn, focusRing } from '@labos/ui';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PatientPermissions } from '../features/patients/permissions';
+import { PATIENTS_FEATURE, PatientPermissions } from '../features/patients/permissions';
 import { focusPatientSearch } from '../features/patients/search-page';
 import { LanguageSelect } from './language-select';
-import { useCan, useSession } from './session';
+import { useCan, useIncludes, useSession } from './session';
 import { type Shortcut, shortcuts, useShortcut } from './shortcuts';
 import { SignOutButton } from './sign-out';
 
@@ -15,8 +15,9 @@ export function Shell() {
   const session = useSession();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const canView = useCan(PatientPermissions.view);
-  const canRegister = useCan(PatientPermissions.register);
+  const patientsIncluded = useIncludes(PATIENTS_FEATURE);
+  const canView = useCan(PatientPermissions.view) && patientsIncluded;
+  const canRegister = useCan(PatientPermissions.register) && patientsIncluded;
 
   useShortcut(
     shortcuts.findPatient,

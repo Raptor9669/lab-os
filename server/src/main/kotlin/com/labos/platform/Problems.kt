@@ -76,3 +76,14 @@ class TenantNotSelected : ApplicationProblem("PLATFORM_TENANT_NOT_SELECTED", "Ch
 class PermissionDenied(
     permission: String,
 ) : ApplicationProblem("PLATFORM_PERMISSION_DENIED", "Not permitted: $permission", FORBIDDEN)
+
+/** The lab's plan doesn't include the feature (403): [Entitlements.require]. */
+class FeatureNotIncluded(
+    feature: String,
+) : ApplicationProblem("PLATFORM_FEATURE_NOT_INCLUDED", "The lab's plan doesn't include $feature", FORBIDDEN)
+
+/** One more would go over a limit of the lab's plan (422): [Entitlements.requireRoom]. */
+class PlanLimitReached(
+    limit: String,
+    value: Long,
+) : BusinessRuleViolation("PLATFORM_PLAN_LIMIT_REACHED", "The lab's plan allows $value for $limit")

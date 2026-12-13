@@ -1,6 +1,7 @@
 package com.labos.identity.internal.app
 
 import com.labos.identity.PatientId
+import com.labos.identity.internal.IdentityFeatures
 import com.labos.identity.internal.IdentityPermissions
 import com.labos.identity.internal.db.PatientRepository
 import com.labos.identity.internal.domain.MatchScore
@@ -11,6 +12,7 @@ import com.labos.identity.internal.domain.PatientPage
 import com.labos.identity.internal.domain.PatientQuery
 import com.labos.identity.internal.domain.PatientSummary
 import com.labos.identity.internal.domain.SearchCursor
+import com.labos.platform.Entitlements
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
@@ -28,6 +30,7 @@ data class PatientMatch(
 /** Finds the current lab's patients: by ID, by search, and as likely duplicates of a registration. */
 @Service
 internal class FindPatients(
+    private val entitlements: Entitlements,
     private val policy: Policy,
     private val patients: PatientRepository,
     private val scorer: MatchScorer,
@@ -37,6 +40,7 @@ internal class FindPatients(
     /** The patient, or [ResourceNotFound] when the lab has no such patient. */
     @Transactional(readOnly = true)
     fun get(id: PatientId): Patient {
+        entitlements.require(IdentityFeatures.PATIENTS)
         policy.require(IdentityPermissions.VIEW, Purpose.CARE)
         return patients.findById(id) ?: throw ResourceNotFound("patient")
     }
@@ -49,6 +53,7 @@ internal class FindPatients(
         limit: Int,
     ): PatientPage {
         require(limit in 1..MAX_PAGE_SIZE) { "A page has 1 to $MAX_PAGE_SIZE patients" }
+        entitlements.require(IdentityFeatures.PATIENTS)
         policy.require(IdentityPermissions.VIEW, Purpose.CARE)
         return patients.search(PatientQuery.of(query), cursor?.let(SearchCursor::decode), limit)
     }
@@ -56,6 +61,7 @@ internal class FindPatients(
     /** The lab's patients who may be the person [form] describes, most likely first. Nothing is merged. */
     @Transactional(readOnly = true)
     fun matches(form: PatientForm): List<PatientMatch> {
+        entitlements.require(IdentityFeatures.PATIENTS)
         policy.require(IdentityPermissions.VIEW, Purpose.CARE)
         val details = form.toDetails(clock.todayInIst())
         val scores = scorer.matches(details, patients.matchCandidates(details, properties.matching))

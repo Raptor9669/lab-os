@@ -26,6 +26,8 @@ import com.labos.platform.internal.db.RoleGrantRepository
 import com.labos.platform.internal.db.SiteRepository
 import com.labos.platform.internal.db.TenantRepository
 import com.labos.platform.nowMicros
+import com.labos.platform.todayInIst
+import com.labos.saas.internal.app.Subscriptions
 import com.labos.testkit.synthetic.SyntheticHousehold
 import com.labos.testkit.synthetic.SyntheticPeople
 import com.labos.testkit.synthetic.SyntheticPerson
@@ -41,8 +43,8 @@ import com.labos.testkit.synthetic.Sex as SyntheticSex
 
 /**
  * Loads the demo tenant into the local database (implementation guide §4): "Demo Diagnostics",
- * with two sites, one member of staff per standard role and 500 synthetic patients. It leaves an
- * existing demo tenant alone, so `./dev up` runs it every time.
+ * on the Lab plan, with two sites, one member of staff per standard role, a newcomer and 500
+ * synthetic patients. It leaves an existing demo tenant alone, so `./dev up` runs it every time.
  *
  * Everything goes through the server's own services and repositories, so the demo data keeps
  * every rule real data does: row-level security, patient numbers, audit events and tenant events.
@@ -75,10 +77,8 @@ private val LOADING_ONLY =
 internal class DemoTenant(
     private val tenants: TenantRepository,
     private val provisioning: TenantProvisioning,
-    private val sites: SiteRepository,
-    private val users: AppUserRepository,
-    private val grants: RoleGrantRepository,
-    private val auditLog: AuditLog,
+    private val subscriptions: Subscriptions,
+    private val staffing: DemoStaffing,
     private val registerPatient: RegisterPatient,
     private val transactions: TransactionTemplate,
     private val clock: Clock,
@@ -99,39 +99,16 @@ internal class DemoTenant(
                     firstAdmin = NewStaffMember(subject = admin.subject, displayName = admin.displayName, email = admin.email),
                 ),
             )
+        subscriptions.start(tenant.tenantId, PLAN, renewsOn = clock.todayInIst().plusYears(1))
         val staff =
             TenantContext.runAs(tenant.tenantId) {
                 ActorContext.runAs(Actor.user(tenant.adminUserId, tenant.siteId)) {
-                    transactions.execute { addSiteAndStaff(tenant.adminUserId) }
+                    transactions.execute { staffing.addSiteAndStaff(tenant.adminUserId) }
                 }
             }
         val desk = checkNotNull(staff).getValue(DemoStaff.DESK)
         val registered = registerPatients(tenant.tenantId, Actor.user(desk, tenant.siteId))
         log.info("Loaded the demo tenant: {} staff and {} synthetic patients", DemoStaff.entries.size, registered)
-    }
-
-    private fun addSiteAndStaff(adminId: UserId): Map<DemoStaff, UserId> {
-        val now = clock.nowMicros().atUtc()
-        val siteId = SiteId.new()
-        sites.insert(siteId, "NOIDA", "Demo Diagnostics collection centre, Noida", "IN-UP", "201301", now, adminId.value)
-        auditLog.record(AuditEntry("platform.site.created", "platform.site", siteId.value, purpose = null))
-
-        return DemoStaff.entries.filter { it != DemoStaff.ADMIN }.associateWith { member ->
-            val userId = UserId.new()
-            users.insert(userId, member.subject, member.displayName, member.email, now, adminId.value)
-            auditLog.record(AuditEntry("platform.user.created", "platform.app-user", userId.value, purpose = null))
-            val grantId = grants.grant(userId, member.role, siteId = null, now, adminId.value)
-            auditLog.record(
-                AuditEntry(
-                    "platform.role.granted",
-                    "platform.role-grant",
-                    grantId,
-                    purpose = null,
-                    detail = mapOf("userId" to userId.value, "role" to member.role.code),
-                ),
-            )
-            userId
-        } + (DemoStaff.ADMIN to adminId)
     }
 
     /** Registers the first [PATIENTS] synthetic people, household by household, as the front desk would. */
@@ -180,20 +157,64 @@ internal class DemoTenant(
         const val SLUG = "demo-diagnostics"
         const val PATIENTS = 500
 
+        /** Two sites and eight staff fit the Lab plan's limits (plan §5.2). */
+        const val PLAN = "lab"
+
         private val log = LoggerFactory.getLogger(DemoTenant::class.java)
 
         fun from(context: ApplicationContext) =
             DemoTenant(
                 tenants = context.getBean(TenantRepository::class.java),
                 provisioning = context.getBean(TenantProvisioning::class.java),
-                sites = context.getBean(SiteRepository::class.java),
-                users = context.getBean(AppUserRepository::class.java),
-                grants = context.getBean(RoleGrantRepository::class.java),
-                auditLog = context.getBean(AuditLog::class.java),
+                subscriptions = context.getBean(Subscriptions::class.java),
+                staffing =
+                    DemoStaffing(
+                        sites = context.getBean(SiteRepository::class.java),
+                        users = context.getBean(AppUserRepository::class.java),
+                        grants = context.getBean(RoleGrantRepository::class.java),
+                        auditLog = context.getBean(AuditLog::class.java),
+                        clock = context.getBean(Clock::class.java),
+                    ),
                 registerPatient = context.getBean(RegisterPatient::class.java),
                 transactions = context.getBean(TransactionTemplate::class.java),
                 clock = context.getBean(Clock::class.java),
             )
+    }
+}
+
+/**
+ * Adds the demo's second site and its staff, inside the caller's transaction, tenant and actor.
+ * There is no use case for this yet, so it writes the audit entries one would.
+ */
+internal class DemoStaffing(
+    private val sites: SiteRepository,
+    private val users: AppUserRepository,
+    private val grants: RoleGrantRepository,
+    private val auditLog: AuditLog,
+    private val clock: Clock,
+) {
+    fun addSiteAndStaff(adminId: UserId): Map<DemoStaff, UserId> {
+        val now = clock.nowMicros().atUtc()
+        val siteId = SiteId.new()
+        sites.insert(siteId, "NOIDA", "Demo Diagnostics collection centre, Noida", "IN-UP", "201301", now, adminId.value)
+        auditLog.record(AuditEntry("platform.site.created", "platform.site", siteId.value, purpose = null))
+
+        return DemoStaff.entries.filter { it != DemoStaff.ADMIN }.associateWith { member ->
+            val userId = UserId.new()
+            users.insert(userId, member.subject, member.displayName, member.email, now, adminId.value)
+            auditLog.record(AuditEntry("platform.user.created", "platform.app-user", userId.value, purpose = null))
+            val grantId = grants.grant(userId, member.role, siteId = null, now, adminId.value)
+            auditLog.record(
+                AuditEntry(
+                    "platform.role.granted",
+                    "platform.role-grant",
+                    grantId,
+                    purpose = null,
+                    detail = mapOf("userId" to userId.value, "role" to member.role.code),
+                ),
+            )
+            userId
+        } + (DemoStaff.ADMIN to adminId)
     }
 }
 

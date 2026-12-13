@@ -6,15 +6,18 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
-import { PermissionDenied } from '../../app/permission-denied';
+import { ScreenAccess } from '../../app/screen-access';
 import { ProblemAlert } from '../../app/problem-alert';
-import { useCan } from '../../app/session';
 import { formatMobile, languageOfScript, usePatientFormat } from './format';
-import { PatientPermissions } from './permissions';
+import { PATIENTS_FEATURE, PatientPermissions } from './permissions';
 
 export function PatientPage() {
   const { patientId } = useParams({ from: '/patients/$patientId' });
-  return useCan(PatientPermissions.view) ? <PatientRecord patientId={patientId} /> : <PermissionDenied />;
+  return (
+    <ScreenAccess feature={PATIENTS_FEATURE} permission={PatientPermissions.view}>
+      <PatientRecord patientId={patientId} />
+    </ScreenAccess>
+  );
 }
 
 function PatientRecord({ patientId }: { patientId: string }) {

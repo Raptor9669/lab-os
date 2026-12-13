@@ -24,11 +24,10 @@ import {
 } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useDebouncedValue, useDocumentTitle } from '../../app/hooks';
-import { PermissionDenied } from '../../app/permission-denied';
+import { ScreenAccess } from '../../app/screen-access';
 import { ProblemAlert } from '../../app/problem-alert';
-import { useCan } from '../../app/session';
 import { MatchesPanel } from './matches-panel';
-import { PatientPermissions } from './permissions';
+import { PATIENTS_FEATURE, PatientPermissions } from './permissions';
 import {
   type BirthMode,
   emptyRegistration,
@@ -45,7 +44,11 @@ const MATCH_DELAY_MS = 500;
 export function RegisterPatientPage() {
   const { t } = useTranslation('identity');
   useDocumentTitle(t('register.title'));
-  return useCan(PatientPermissions.register) ? <RegistrationForm /> : <PermissionDenied />;
+  return (
+    <ScreenAccess feature={PATIENTS_FEATURE} permission={PatientPermissions.register}>
+      <RegistrationForm />
+    </ScreenAccess>
+  );
 }
 
 /**

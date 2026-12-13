@@ -7,6 +7,7 @@ import {
   useGetSession,
   useSelectTenant,
 } from '@labos/api-client/platform';
+import { useGetEntitlements } from '@labos/api-client/saas';
 import { Button, Card, CardContent, CardHeader } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useContext, useState } from 'react';
@@ -22,6 +23,8 @@ export interface CurrentSession {
   readonly tenant: CurrentTenant;
   readonly memberships: readonly TenantMembership[];
   readonly permissions: ReadonlySet<string>;
+  /** The features the lab's plan includes (guide §9.4). */
+  readonly features: ReadonlySet<string>;
   /** Opens the lab picker, to work for another lab. */
   readonly chooseLab: () => void;
 }
@@ -39,6 +42,11 @@ export function useCan(permission: string): boolean {
   return useSession().permissions.has(permission);
 }
 
+/** Whether the current lab's plan includes [feature]. The server checks it anyway (guide §9.4). */
+export function useIncludes(feature: string): boolean {
+  return useSession().features.has(feature);
+}
+
 export interface SessionGateProps {
   /** Called after the user starts working for another lab. */
   onLabChanged: () => void;
@@ -47,12 +55,15 @@ export interface SessionGateProps {
 
 /**
  * Shows the app only to someone signed in and working for a lab: it sends anyone else to sign in,
- * and asks someone who works for several labs which one first.
+ * and asks someone who works for several labs which one first. It reads the lab's entitlements
+ * once, and again only after a change of lab, which drops them with everything else cached.
  */
 export function SessionGate({ onLabChanged, children }: SessionGateProps) {
   const { t } = useTranslation();
   const session = useGetSession({ query: { staleTime: 5 * 60_000 } });
   const [choosing, setChoosing] = useState(false);
+  const inLab = session.data?.current !== undefined && !choosing;
+  const entitlements = useGetEntitlements({ query: { enabled: inLab, staleTime: Infinity } });
 
   if (session.isPending) return <FullPage busy>{t('status.loading')}</FullPage>;
   if (session.isError) {
@@ -94,11 +105,20 @@ export function SessionGate({ onLabChanged, children }: SessionGateProps) {
       />
     );
   }
+  if (entitlements.isPending) return <FullPage busy>{t('status.loading')}</FullPage>;
+  if (entitlements.isError) {
+    return (
+      <FullPage>
+        <ProblemAlert problem={entitlements.error} onRetry={() => void entitlements.refetch()} />
+      </FullPage>
+    );
+  }
   const working: CurrentSession = {
     displayName,
     tenant: current,
     memberships,
     permissions: new Set(permissions),
+    features: new Set(entitlements.data.features),
     chooseLab: () => {
       setChoosing(true);
     },

@@ -1,0 +1,24 @@
+package com.labos.saas.internal.domain
+
+import com.labos.platform.BusinessRuleViolation
+import com.labos.platform.InvalidInput
+import com.labos.platform.StateConflict
+
+/** The plan catalogue has no plan with this code. */
+internal class UnknownPlan(
+    plan: String,
+) : InvalidInput("SAAS_PLAN_UNKNOWN", "No plan $plan")
+
+/** The lab is already on a plan: change it instead. */
+internal class AlreadySubscribed : StateConflict("SAAS_ALREADY_SUBSCRIBED", "The lab is already on a plan")
+
+/** The lab is on no plan yet: start one first. */
+internal class NotSubscribed : StateConflict("SAAS_NOT_SUBSCRIBED", "The lab is on no plan")
+
+/** A subscription's renewal date must be after today. */
+internal class RenewalNotInFuture : BusinessRuleViolation("SAAS_RENEWAL_NOT_IN_FUTURE", "The renewal date must be after today")
+
+/** An override needs a reason, and an end after its start. */
+internal class InvalidOverride(
+    message: String,
+) : InvalidInput("SAAS_OVERRIDE_INVALID", message)

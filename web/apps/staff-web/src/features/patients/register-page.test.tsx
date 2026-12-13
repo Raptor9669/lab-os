@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { fakeApi, json, problem, unreachable } from '../../test/fake-api';
-import { deskSession, likelyMatch, patient, SESSION_PATH } from '../../test/fixtures';
+import { deskSession, likelyMatch, patient, signedIn } from '../../test/fixtures';
 import { renderApp } from '../../test/render-app';
 
 const REGISTER = 'POST /api/v1/identity/patients';
@@ -18,7 +18,7 @@ async function fillIn(user: UserEvent) {
 describe('registering a patient', () => {
   it('warns of a likely duplicate, then registers the patient once', async () => {
     const api = fakeApi({
-      [`GET ${SESSION_PATH}`]: json(deskSession),
+      ...signedIn(),
       [MATCHES]: json({ items: [likelyMatch] }),
       [REGISTER]: json(patient, 201),
       [`GET /api/v1/identity/patients/${patient.id}`]: json(patient),
@@ -55,7 +55,7 @@ describe('registering a patient', () => {
   });
 
   it('drops the warning once the details no longer describe the patient', async () => {
-    fakeApi({ [`GET ${SESSION_PATH}`]: json(deskSession), [MATCHES]: json({ items: [likelyMatch] }) });
+    fakeApi({ ...signedIn(), [MATCHES]: json({ items: [likelyMatch] }) });
 
     const { user } = renderApp('/patients/new');
     await fillIn(user);
@@ -67,7 +67,7 @@ describe('registering a patient', () => {
   });
 
   it('points out what to fix before sending anything', async () => {
-    const api = fakeApi({ [`GET ${SESSION_PATH}`]: json(deskSession) });
+    const api = fakeApi(signedIn());
 
     const { user } = renderApp('/patients/new');
     await user.click(await screen.findByRole('button', { name: 'Register patient' }));
@@ -81,7 +81,7 @@ describe('registering a patient', () => {
   });
 
   it('refuses a mobile number listed twice', async () => {
-    fakeApi({ [`GET ${SESSION_PATH}`]: json(deskSession), [MATCHES]: json({ items: [] }) });
+    fakeApi({ ...signedIn(), [MATCHES]: json({ items: [] }) });
 
     const { user } = renderApp('/patients/new');
     await fillIn(user);
@@ -94,7 +94,7 @@ describe('registering a patient', () => {
 
   it('retries with the same idempotency key after a lost response', async () => {
     const api = fakeApi({
-      [`GET ${SESSION_PATH}`]: json(deskSession),
+      ...signedIn(),
       [MATCHES]: json({ items: [] }),
       [REGISTER]: [unreachable(), json(patient, 201)],
       [`GET /api/v1/identity/patients/${patient.id}`]: json(patient),
@@ -114,7 +114,7 @@ describe('registering a patient', () => {
 
   it('takes an age instead of a date of birth', async () => {
     const api = fakeApi({
-      [`GET ${SESSION_PATH}`]: json(deskSession),
+      ...signedIn(),
       [MATCHES]: json({ items: [] }),
       [REGISTER]: json(patient, 201),
       [`GET /api/v1/identity/patients/${patient.id}`]: json(patient),
@@ -138,7 +138,7 @@ describe('registering a patient', () => {
 
   it('explains what the server refused', async () => {
     fakeApi({
-      [`GET ${SESSION_PATH}`]: json(deskSession),
+      ...signedIn(),
       [MATCHES]: json({ items: [] }),
       [REGISTER]: problem(422, 'IDENTITY_AADHAAR_NOT_ALLOWED'),
     });
@@ -153,7 +153,7 @@ describe('registering a patient', () => {
   });
 
   it('is refused to staff who may not register patients', async () => {
-    fakeApi({ [`GET ${SESSION_PATH}`]: json({ ...deskSession, permissions: ['identity.patient.view'] }) });
+    fakeApi(signedIn({ ...deskSession, permissions: ['identity.patient.view'] }));
 
     renderApp('/patients/new');
 

@@ -5,13 +5,13 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '../../app/hooks';
-import { PermissionDenied } from '../../app/permission-denied';
+import { ScreenAccess } from '../../app/screen-access';
 import { ProblemAlert } from '../../app/problem-alert';
 import { useRememberedState } from '../../app/screen-memory';
 import { useCan } from '../../app/session';
 import { shortcuts } from '../../app/shortcuts';
 import { formatMobile, usePatientFormat } from './format';
-import { PatientPermissions } from './permissions';
+import { PATIENTS_FEATURE, PatientPermissions } from './permissions';
 
 const SEARCH_INPUT_ID = 'patient-search';
 const PAGE_SIZE = 20;
@@ -28,7 +28,11 @@ export function focusPatientSearch(): void {
 export function PatientSearchPage() {
   const { t } = useTranslation('identity');
   useDocumentTitle(t('search.title'));
-  return useCan(PatientPermissions.view) ? <PatientSearch /> : <PermissionDenied />;
+  return (
+    <ScreenAccess feature={PATIENTS_FEATURE} permission={PatientPermissions.view}>
+      <PatientSearch />
+    </ScreenAccess>
+  );
 }
 
 /**

@@ -1,0 +1,60 @@
+# The plans a lab can be on (plan §5.2, §5.3; ADR-008).
+#
+# Modules declare the features and limits they have, as EntitlementSet beans. A plan version
+# lists the features it includes and sets limits, as a number or `unlimited`. A feature it leaves
+# out is not included, and a limit it leaves out is zero; the latest version of every plan must
+# set every declared limit. Compliance features are never declared, so no plan can leave them out
+# (plan §5.2).
+#
+# A published version never changes: the server refuses to start when a version here differs
+# from the copy it imported. To change a plan, add a version and move labs to it. A move to a
+# higher tier is an upgrade, which starts at once; any other move starts at renewal.
+#
+# Prices are not here. They belong to our own subscription billing (plan §6.7).
+plans:
+  # Only the privacy kit, for a lab that keeps its current LIS. The plan sets no user limit.
+  - code: comply
+    tier: 1
+    versions:
+      - version: 1
+        published: 2026-12-14
+        features: []
+        limits:
+          platform.users: unlimited
+
+  - code: solo
+    tier: 2
+    versions:
+      - version: 1
+        published: 2026-12-14
+        features: [identity.patients]
+        limits:
+          platform.users: 3
+
+  - code: lab
+    tier: 3
+    versions:
+      - version: 1
+        published: 2026-12-14
+        features: [identity.patients]
+        limits:
+          platform.users: 10
+
+  - code: chain
+    tier: 4
+    versions:
+      - version: 1
+        published: 2026-12-14
+        features: [identity.patients]
+        limits:
+          platform.users: 30
+
+  # Limits are set by contract, as overrides on each lab's subscription.
+  - code: enterprise
+    tier: 5
+    versions:
+      - version: 1
+        published: 2026-12-14
+        features: [identity.patients]
+        limits:
+          platform.users: unlimited

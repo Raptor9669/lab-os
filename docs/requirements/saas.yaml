@@ -1,0 +1,57 @@
+# SaaS: plans, entitlements and subscriptions (implementation guide §22.4, ADR-008).
+
+- id: REQ-SAAS-001
+  title: Plans are versioned data, and a published version never changes
+  statement: >
+    The plans come from one versioned catalogue, which names only the features and limits the
+    modules declare, gives each plan its own tier, and has the latest version of every plan set
+    every declared limit. The server imports it at start-up and refuses to start when a version
+    it imported earlier has changed or gone. The application can add plan versions but not
+    change them.
+  source: [plan §5.2, plan §6.7, guide §22.4]
+  risk: medium
+  verify: automated
+
+- id: REQ-SAAS-002
+  title: What a lab may use comes from its plan and overrides, never from a plan's name
+  statement: >
+    A lab's features and limits are those of the plan version its subscription is on, changed
+    by the overrides in force: the one that started later wins, and an override ends when it
+    says. A lab on no plan has no feature and every limit is zero. Adding beyond a limit is
+    refused, and a limit the plan doesn't set allows any number. No product code compares a
+    plan's name.
+  source: [plan §5.2, plan §6.1, plan §7.3, guide §22.4]
+  risk: medium
+  verify: automated
+
+- id: REQ-SAAS-003
+  title: Upgrades start at once, and downgrades at renewal
+  statement: >
+    Moving a lab to a plan of a higher tier starts at once; any other move starts on the
+    renewal date. A move still waiting to start is cancelled by the next one, and moving to the
+    plan the lab is on keeps it there. Every subscription change is audited, and a plan change
+    tells other modules when it starts.
+  source: [plan §5.2, guide §22.4]
+  risk: medium
+  verify: automated
+
+- id: REQ-SAAS-004
+  title: The server refuses what a lab's plan leaves out, and the staff web hides it
+  statement: >
+    A request for a feature the lab's plan leaves out is refused with a problem the staff web
+    explains. The staff web reads the lab's entitlements once per session and hides what the
+    plan leaves out. A lab on Comply, which has only the privacy kit, can't register or find
+    patients.
+  source: [plan §5.3, guide §9.4]
+  risk: medium
+  verify: automated
+
+- id: REQ-SAAS-005
+  title: Compliance features are never behind a plan
+  statement: >
+    Everything a lab needs to stay legal is in every LIS plan (the baseline in plan §5.3), so no
+    module declares a feature for any of it, and no plan can leave it out. Each release's review
+    checks the declared features against the baseline.
+  source: [plan §5.2, plan §5.3]
+  risk: high
+  verify: inspection

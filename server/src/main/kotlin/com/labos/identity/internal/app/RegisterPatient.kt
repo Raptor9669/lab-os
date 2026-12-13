@@ -2,6 +2,7 @@ package com.labos.identity.internal.app
 
 import com.labos.identity.PatientId
 import com.labos.identity.events.PatientRegistered
+import com.labos.identity.internal.IdentityFeatures
 import com.labos.identity.internal.IdentityPermissions
 import com.labos.identity.internal.db.PatientNumberSeries
 import com.labos.identity.internal.db.PatientRepository
@@ -10,6 +11,7 @@ import com.labos.identity.internal.domain.PatientForm
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
+import com.labos.platform.Entitlements
 import com.labos.platform.IST
 import com.labos.platform.Ids
 import com.labos.platform.Policy
@@ -30,6 +32,7 @@ import java.time.Clock
  */
 @Service
 internal class RegisterPatient(
+    private val entitlements: Entitlements,
     private val policy: Policy,
     private val patients: PatientRepository,
     private val numbers: PatientNumberSeries,
@@ -39,6 +42,7 @@ internal class RegisterPatient(
 ) {
     @Transactional
     fun register(form: PatientForm): Patient {
+        entitlements.require(IdentityFeatures.PATIENTS)
         policy.require(IdentityPermissions.REGISTER, Purpose.CARE)
         val now = clock.nowMicros()
         val details = form.toDetails(today = now.atZone(IST).toLocalDate())

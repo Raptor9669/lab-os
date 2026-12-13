@@ -15,6 +15,8 @@ import com.labos.platform.internal.app.TenantProvisioning
 import com.labos.platform.internal.db.AppUserRepository
 import com.labos.platform.internal.db.RoleGrantRepository
 import com.labos.platform.nowMicros
+import com.labos.platform.todayInIst
+import com.labos.saas.internal.app.Subscriptions
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
@@ -40,12 +42,17 @@ data class TestStaffMember(
 @Component
 class TestTenants internal constructor(
     private val provisioning: TenantProvisioning,
+    private val subscriptions: Subscriptions,
     private val users: AppUserRepository,
     private val grants: RoleGrantRepository,
     private val transactions: TransactionTemplate,
     private val clock: Clock,
 ) {
-    fun create(name: String = "Test Lab"): TestTenant {
+    /** A new tenant on [plan]; null leaves it on none. */
+    fun create(
+        name: String = "Test Lab",
+        plan: String? = DEFAULT_PLAN,
+    ): TestTenant {
         val suffix = uniqueSuffix()
         val slug = "test-$suffix"
         val subject = "kc-$suffix"
@@ -59,6 +66,7 @@ class TestTenants internal constructor(
                     firstAdmin = NewStaffMember(subject = subject, displayName = "Admin $suffix", email = null),
                 ),
             )
+        plan?.let { subscriptions.start(provisioned.tenantId, it, renewsOn = clock.todayInIst().plusYears(1)) }
         return TestTenant(provisioned.tenantId, provisioned.siteId, provisioned.adminUserId, slug, subject)
     }
 
@@ -92,8 +100,10 @@ class TestTenants internal constructor(
 
     private fun uniqueSuffix(): String = UUID.randomUUID().toString().take(SUFFIX_LENGTH)
 
-    private companion object {
-        const val SUFFIX_LENGTH = 12
+    companion object {
+        /** A plan that includes every feature the tests use. */
+        const val DEFAULT_PLAN = "lab"
+        private const val SUFFIX_LENGTH = 12
     }
 }
 

@@ -1,0 +1,76 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, saas module
+  version: v1
+  description: >
+    What the current lab's plan includes and limits (implementation guide §9.4, §22.4).
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: entitlements
+    description: The features and limits of the lab's plan.
+paths:
+  /api/v1/saas/entitlements:
+    get:
+      tags: [entitlements]
+      operationId: getEntitlements
+      summary: Get what the current lab's plan includes and limits
+      description: >
+        The staff web reads this once per session, to hide or mark what the lab's plan leaves
+        out. The server checks every request anyway. Needs a chosen lab.
+      x-permission: authenticated
+      responses:
+        '200':
+          description: The lab's entitlements.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanEntitlements'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+      description: >
+        The server-side session cookie (guide §8.2). Requests that change data also send the
+        XSRF-TOKEN cookie's value in an X-XSRF-TOKEN header.
+  schemas:
+    PlanEntitlements:
+      type: object
+      description: >
+        The features the lab's plan includes, and every limit it sets. A feature that isn't listed
+        is not included. Compliance features are never listed, because no plan leaves them out.
+      required: [features, limits]
+      properties:
+        features:
+          type: array
+          description: Feature keys, `<module>.<feature>`, in alphabetical order.
+          items:
+            type: string
+            example: identity.patients
+        limits:
+          type: array
+          description: Every declared limit, in alphabetical order of key.
+          items:
+            $ref: '#/components/schemas/PlanLimit'
+    PlanLimit:
+      type: object
+      required: [key]
+      properties:
+        key:
+          type: string
+          description: The limit's key, `<module>.<thing>`.
+          example: platform.users
+        value:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The most the plan allows. Absent when the plan sets no limit.
+          example: 10

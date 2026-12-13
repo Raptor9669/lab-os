@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import { fakeApi, json, problem } from '../test/fake-api';
-import { deskSession, patient, SESSION_PATH } from '../test/fixtures';
+import { deskSession, ENTITLEMENTS_PATH, lisEntitlements, patient, SESSION_PATH, signedIn } from '../test/fixtures';
 import { renderApp } from '../test/render-app';
 
 const twoLabs = {
@@ -11,6 +11,9 @@ const twoLabs = {
   ],
   permissions: [],
 };
+
+const noPatientIndex = { features: [], limits: [{ key: 'platform.users', value: 3 }] };
+const NOT_IN_PLAN = "Your lab's plan doesn't include this. Ask your lab admin about upgrading.";
 
 describe('signing in', () => {
   it('sends someone signed out to sign in, remembering the screen they wanted', async () => {
@@ -28,7 +31,7 @@ describe('signing in', () => {
   it('returns to that screen once signed in', async () => {
     sessionStorage.setItem('labos.returnPath', `/patients/${patient.id}`);
     fakeApi({
-      [`GET ${SESSION_PATH}`]: json(deskSession),
+      ...signedIn(),
       [`GET /api/v1/identity/patients/${patient.id}`]: json(patient),
     });
 
@@ -74,7 +77,7 @@ describe('signing in', () => {
 
   it('asks which lab to work for, then works for it', async () => {
     const api = fakeApi({
-      [`GET ${SESSION_PATH}`]: json({ ...twoLabs, current: undefined }),
+      ...signedIn({ ...twoLabs, current: undefined }),
       [`PUT ${SESSION_PATH}/tenant`]: json({
         ...twoLabs,
         current: { tenantId: '22222222-2222-4222-8222-222222222222', tenantName: 'South Lab', userId: 'u' },
@@ -87,6 +90,7 @@ describe('signing in', () => {
 
     expect(await screen.findByRole('heading', { name: 'Find a patient' })).toBeInTheDocument();
     expect(screen.getByText('South Lab')).toBeInTheDocument();
+    expect(api.sentTo(`GET ${ENTITLEMENTS_PATH}`)).toHaveLength(1);
     expect(api.sentTo(`PUT ${SESSION_PATH}/tenant`)[0]?.body).toEqual({
       tenantId: '22222222-2222-4222-8222-222222222222',
     });
@@ -102,7 +106,7 @@ describe('the shell', () => {
   it('signs out at Keycloak too, so the next person must sign in', async () => {
     const keycloak = 'https://auth.example.in/realms/staff/protocol/openid-connect/logout?id_token_hint=x';
     const api = fakeApi({
-      [`GET ${SESSION_PATH}`]: json(deskSession),
+      ...signedIn(),
       'POST /logout': json({ redirectUrl: keycloak }),
     });
 
@@ -116,7 +120,7 @@ describe('the shell', () => {
   });
 
   it('offers only what the user may do', async () => {
-    fakeApi({ [`GET ${SESSION_PATH}`]: json({ ...deskSession, permissions: ['identity.patient.view'] }) });
+    fakeApi(signedIn({ ...deskSession, permissions: ['identity.patient.view'] }));
 
     const { user } = renderApp('/patients');
 
@@ -127,7 +131,7 @@ describe('the shell', () => {
   });
 
   it('opens screens from the keyboard', async () => {
-    fakeApi({ [`GET ${SESSION_PATH}`]: json(deskSession) });
+    fakeApi(signedIn());
 
     const { user } = renderApp('/patients');
     await screen.findByRole('heading', { name: 'Find a patient' });
@@ -142,8 +146,44 @@ describe('the shell', () => {
     expect(screen.getByRole('textbox', { name: 'Patient ID, mobile number or name' })).toHaveFocus();
   });
 
+  it("hides what the lab's plan leaves out, and says so on its screens", async () => {
+    fakeApi(signedIn(deskSession, noPatientIndex));
+
+    const { user } = renderApp('/patients');
+
+    expect(await screen.findByText(NOT_IN_PLAN)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Patients/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /New patient/ })).not.toBeInTheDocument();
+    await user.keyboard('{F2}');
+    expect(window.location.pathname).toBe('/patients');
+  });
+
+  it("reads the lab's entitlements once, and afresh for another lab", async () => {
+    const north = { tenantId: '11111111-1111-4111-8111-111111111111', tenantName: 'North Lab', userId: 'u' };
+    const south = { tenantId: '22222222-2222-4222-8222-222222222222', tenantName: 'South Lab', userId: 'u' };
+    const inNorth = { ...twoLabs, current: north, permissions: deskSession.permissions };
+    const api = fakeApi({
+      ...signedIn(inNorth),
+      [`GET ${ENTITLEMENTS_PATH}`]: [json(lisEntitlements), json(noPatientIndex)],
+      [`PUT ${SESSION_PATH}/tenant`]: json({ ...inNorth, current: south }),
+    });
+
+    const { user } = renderApp('/patients');
+    await screen.findByRole('heading', { name: 'Find a patient' });
+    await user.keyboard('{F2}');
+    await screen.findByRole('heading', { name: 'Register a patient' });
+    expect(api.sentTo(`GET ${ENTITLEMENTS_PATH}`)).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Switch lab' }));
+    await user.click(await screen.findByRole('button', { name: 'South Lab' }));
+
+    expect(await screen.findByText(NOT_IN_PLAN)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Patients/ })).not.toBeInTheDocument();
+    expect(api.sentTo(`GET ${ENTITLEMENTS_PATH}`)).toHaveLength(2);
+  });
+
   it('speaks Hindi when asked, and remembers', async () => {
-    fakeApi({ [`GET ${SESSION_PATH}`]: json(deskSession) });
+    fakeApi(signedIn());
 
     const { user } = renderApp('/patients');
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Language' }), 'hi');
@@ -154,7 +194,7 @@ describe('the shell', () => {
   });
 
   it('shows a page that does not exist as such', async () => {
-    fakeApi({ [`GET ${SESSION_PATH}`]: json(deskSession) });
+    fakeApi(signedIn());
 
     renderApp('/no-such-screen');
 

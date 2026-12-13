@@ -1,5 +1,7 @@
 package com.labos.platform.internal
 
+import com.labos.platform.EntitlementSet
+import com.labos.platform.LimitDefinition
 import com.labos.platform.internal.tenancy.TenantAwareTransactionManager
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan
@@ -34,4 +36,17 @@ class PlatformConfiguration {
     @Bean
     fun transactionTemplate(transactionManager: PlatformTransactionManager): TransactionTemplate =
         TransactionTemplate(transactionManager)
+
+    /** The limits plans set on what the platform counts (plan §5.2). */
+    @Bean
+    fun platformEntitlements(): EntitlementSet =
+        EntitlementSet(
+            "platform",
+            limits = listOf(LimitDefinition(PlatformLimits.USERS, "Active staff accounts in the lab")),
+        )
+}
+
+/** The platform's plan limits. Adding a staff member checks [USERS] against the active accounts. */
+internal object PlatformLimits {
+    const val USERS = "platform.users"
 }

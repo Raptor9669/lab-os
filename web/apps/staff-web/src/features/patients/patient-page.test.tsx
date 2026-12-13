@@ -1,12 +1,12 @@
 import { screen } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
-import { deskSession, patient, SESSION_PATH } from '../../test/fixtures';
+import { patient, signedIn } from '../../test/fixtures';
 import { renderApp } from '../../test/render-app';
 
 describe('a patient record', () => {
   it('shows the patient in Indian formats', async () => {
     fakeApi({
-      [`GET ${SESSION_PATH}`]: json(deskSession),
+      ...signedIn(),
       [`GET /api/v1/identity/patients/${patient.id}`]: json({
         ...patient,
         nameScript: 'Deva',
@@ -30,7 +30,7 @@ describe('a patient record', () => {
 
   it('says when there is no such patient to see', async () => {
     fakeApi({
-      [`GET ${SESSION_PATH}`]: json(deskSession),
+      ...signedIn(),
       [`GET /api/v1/identity/patients/${patient.id}`]: problem(404, 'PLATFORM_NOT_FOUND'),
     });
 
