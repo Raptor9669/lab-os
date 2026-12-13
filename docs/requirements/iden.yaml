@@ -1,0 +1,83 @@
+# Identity: each lab's patient master index (implementation guide §22.7).
+
+- id: REQ-IDEN-001
+  title: Each lab numbers its patients, and never reuses a number
+  statement: >
+    A patient gets the lab's next patient ID when registered, in the form P00012345. Numbers
+    count per lab, two registrations never get the same one, and a number is never given to
+    anyone else. The mobile number is never used as the patient ID.
+  source: [guide §6.4, guide §22.7]
+  risk: high
+  verify: automated
+
+- id: REQ-IDEN-002
+  title: A name is found in any script and its usual spellings
+  statement: >
+    The name is kept exactly as entered, with its script and a normalised Latin form. A patient
+    registered in Devanagari is found by a search typed in Latin letters and the other way
+    round, and the usual Indian spelling variants (Sharma and शर्मा, Aarti and आरती, Deepak and
+    Dipak) compare alike.
+  source: [plan §11 Identity, guide §22.7]
+  risk: medium
+  verify: automated
+
+- id: REQ-IDEN-003
+  title: The mobile number is never a key
+  statement: >
+    One mobile number can belong to many patients, as it does for a family that shares a phone,
+    and each contact number records whose it is. Registering a patient with a number another
+    patient has is never refused, and searching by a number finds everyone with it.
+  source: [plan §11 Identity, guide §22.7]
+  risk: high
+  verify: automated
+
+- id: REQ-IDEN-004
+  title: Aadhaar numbers are never stored
+  statement: >
+    An Aadhaar number is refused wherever the desk could type one: names can't contain digits,
+    and free text such as the address is checked for a 12-digit number with a valid Verhoeff
+    check digit. Nothing is stored when the check refuses a registration.
+  source: [plan §4.2 Aadhaar Act, guide §22.7]
+  risk: high
+  verify: automated
+
+- id: REQ-IDEN-005
+  title: Likely duplicates are shown before registering, and never merged automatically
+  statement: >
+    Before registering, the desk sees the lab's patients who may be the same person, each with a
+    score, likely or possible, and the reasons, scored with versioned weights and thresholds. The
+    same person registered in another script is a likely match; family members who share a mobile
+    number are not. Registering always creates a new patient; nothing is merged without a person
+    deciding.
+  source: [guide §22.7, plan §6.1 principle 10]
+  risk: high
+  verify: automated
+
+- id: REQ-IDEN-006
+  title: Birth dates carry their precision
+  statement: >
+    A birth date is exact, a year only, or estimated from an age in years, months or days on the
+    day of registration, and it says which. Every patient therefore has an age for reference
+    ranges, and nobody mistakes an estimate for a known date.
+  source: [plan §11 Identity, guide §22.7]
+  risk: medium
+  verify: automated
+
+- id: REQ-IDEN-007
+  title: A lab's patients are never seen by or linked to another lab
+  statement: >
+    Row-level security keeps each lab's patients apart. Another lab's patient is not found by ID,
+    search or matching, and asking for one by ID gets the same 404 as a patient who doesn't exist.
+  source: [guide §6.3, guide §22.7]
+  risk: high
+  verify: automated
+
+- id: REQ-IDEN-008
+  title: Registering a patient leaves evidence and tells other modules
+  statement: >
+    Registering writes an identity.patient.registered audit event in the same transaction, and
+    publishes PatientRegistered, carrying the patient's ID and no personal details, to listeners
+    that run after the transaction commits, in the lab's tenant.
+  source: [plan §4.8 evidence by default, guide §5.4, guide §6.6]
+  risk: medium
+  verify: automated

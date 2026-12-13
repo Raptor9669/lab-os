@@ -89,3 +89,21 @@ labos:
       client-id: ${LABOS_KEYCLOAK_CLIENT_ID:labos-staff-web}
       client-secret: ${LABOS_KEYCLOAK_CLIENT_SECRET}
       max-session-lifetime: 12h
+
+  # Likely-duplicate warnings (implementation guide §22.7). Versioned configuration (plan §6.1
+  # principle 10): change any value only together with the version.
+  identity:
+    matching:
+      version: "2026-12-14"
+      name-weight: 0.50
+      birth-weight: 0.25
+      mobile-weight: 0.15
+      pincode-weight: 0.10
+      same-year-birth-agreement: 0.8
+      birth-year-tolerance: 1
+      estimated-birth-year-tolerance: 5
+      possible-threshold: 0.60
+      likely-threshold: 0.80
+      name-similarity-threshold: 0.45
+      max-candidates: 200
+      max-matches: 10

@@ -2,6 +2,7 @@ package com.labos.platform
 
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -17,3 +18,6 @@ val IST: ZoneId = ZoneId.of("Asia/Kolkata")
 fun Clock.nowMicros(): Instant = instant().truncatedTo(ChronoUnit.MICROS)
 
 fun Instant.atUtc(): OffsetDateTime = atOffset(ZoneOffset.UTC)
+
+/** Today's date in India: the day ages, financial years and daily numbers count from. */
+fun Clock.todayInIst(): LocalDate = instant().atZone(IST).toLocalDate()

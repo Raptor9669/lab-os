@@ -1,0 +1,52 @@
+package com.labos.identity.internal.app
+
+import com.labos.identity.PatientId
+import com.labos.identity.events.PatientRegistered
+import com.labos.identity.internal.IdentityPermissions
+import com.labos.identity.internal.db.PatientNumberSeries
+import com.labos.identity.internal.db.PatientRepository
+import com.labos.identity.internal.domain.Patient
+import com.labos.identity.internal.domain.PatientForm
+import com.labos.platform.ActorContext
+import com.labos.platform.AuditEntry
+import com.labos.platform.AuditLog
+import com.labos.platform.IST
+import com.labos.platform.Ids
+import com.labos.platform.Policy
+import com.labos.platform.Purpose
+import com.labos.platform.TenantContext
+import com.labos.platform.nowMicros
+import org.springframework.context.ApplicationEventPublisher
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+
+/**
+ * Registers a patient in the current lab (implementation guide §22.7).
+ *
+ * This is the reference use case (guide §18, "the reference feature"): the policy check first,
+ * then the domain checks, the change, its audit event and its domain event, all in one
+ * transaction. Registering never merges: the desk checks [FindPatients.matches] first.
+ */
+@Service
+internal class RegisterPatient(
+    private val policy: Policy,
+    private val patients: PatientRepository,
+    private val numbers: PatientNumberSeries,
+    private val auditLog: AuditLog,
+    private val events: ApplicationEventPublisher,
+    private val clock: Clock,
+) {
+    @Transactional
+    fun register(form: PatientForm): Patient {
+        policy.require(IdentityPermissions.REGISTER, Purpose.CARE)
+        val now = clock.nowMicros()
+        val details = form.toDetails(today = now.atZone(IST).toLocalDate())
+        val patient = Patient(PatientId.new(), numbers.next(), details, registeredAt = now, version = 1)
+
+        patients.insert(patient, by = ActorContext.current().userId?.value)
+        auditLog.record(AuditEntry("identity.patient.registered", "identity.patient", patient.id.value, Purpose.CARE))
+        events.publishEvent(PatientRegistered(Ids.new(), TenantContext.current(), now, patient.id))
+        return patient
+    }
+}

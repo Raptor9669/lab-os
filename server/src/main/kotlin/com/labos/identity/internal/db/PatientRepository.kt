@@ -1,0 +1,349 @@
+package com.labos.identity.internal.db
+
+import com.labos.identity.PatientId
+import com.labos.identity.internal.db.jooq.Tables.PATIENT
+import com.labos.identity.internal.db.jooq.Tables.PATIENT_CONTACT
+import com.labos.identity.internal.db.jooq.Tables.PATIENT_NAME_TOKEN
+import com.labos.identity.internal.db.jooq.Tables.PATIENT_NUMBER_SERIES
+import com.labos.identity.internal.db.jooq.tables.records.PatientRecord
+import com.labos.identity.internal.domain.Address
+import com.labos.identity.internal.domain.BirthDate
+import com.labos.identity.internal.domain.BirthDatePrecision
+import com.labos.identity.internal.domain.Contact
+import com.labos.identity.internal.domain.ContactRelationship
+import com.labos.identity.internal.domain.MatchCandidate
+import com.labos.identity.internal.domain.MatchingRules
+import com.labos.identity.internal.domain.MobileNumber
+import com.labos.identity.internal.domain.Patient
+import com.labos.identity.internal.domain.PatientDetails
+import com.labos.identity.internal.domain.PatientName
+import com.labos.identity.internal.domain.PatientNumber
+import com.labos.identity.internal.domain.PatientPage
+import com.labos.identity.internal.domain.PatientQuery
+import com.labos.identity.internal.domain.PatientSummary
+import com.labos.identity.internal.domain.Pincode
+import com.labos.identity.internal.domain.SearchCursor
+import com.labos.identity.internal.domain.Sex
+import com.labos.platform.Ids
+import com.labos.platform.TenantContext
+import com.labos.platform.atUtc
+import org.jooq.Condition
+import org.jooq.DSLContext
+import org.jooq.Field
+import org.jooq.Record
+import org.jooq.Record1
+import org.jooq.Select
+import org.jooq.impl.DSL
+import org.jooq.impl.SQLDataType
+import org.springframework.stereotype.Repository
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * The current tenant's patients (implementation guide §22.7). Row-level security limits every
+ * query to that tenant.
+ *
+ * Every query finds rows through B-tree indexes: patient number, mobile number, name tokens, and
+ * sex with birth date. pg_trgm only scores the rows found, because under row-level security its
+ * operators can't use an index (see the extensions migration).
+ */
+@Repository
+internal class PatientRepository(
+    private val dsl: DSLContext,
+) {
+    fun insert(
+        patient: Patient,
+        by: UUID?,
+    ) {
+        val tenantId = TenantContext.current().value
+        val at = patient.registeredAt.atUtc()
+        val details = patient.details
+        dsl
+            .insertInto(PATIENT)
+            .set(PATIENT.ID, patient.id.value)
+            .set(PATIENT.TENANT_ID, tenantId)
+            .set(PATIENT.PATIENT_NUMBER, patient.number.value)
+            .set(PATIENT.FULL_NAME, details.name.asEntered)
+            .set(PATIENT.NAME_SCRIPT, details.name.script)
+            .set(PATIENT.NAME_LATIN, details.name.latin)
+            .set(PATIENT.NAME_KEY, details.name.key)
+            .set(PATIENT.SEX, details.sex.code)
+            .set(PATIENT.BIRTH_DATE, details.birthDate.date)
+            .set(PATIENT.BIRTH_DATE_PRECISION, details.birthDate.precision.code)
+            .set(PATIENT.ADDRESS_LINE, details.address?.line)
+            .set(PATIENT.PINCODE, details.address?.pincode?.value)
+            .set(PATIENT.RETENTION_CLASS, RETENTION_CLASS)
+            .set(PATIENT.VERSION, patient.version)
+            .set(PATIENT.CREATED_AT, at)
+            .set(PATIENT.CREATED_BY, by)
+            .set(PATIENT.UPDATED_AT, at)
+            .set(PATIENT.UPDATED_BY, by)
+            .execute()
+
+        if (details.contacts.isNotEmpty()) {
+            val contacts =
+                dsl.insertInto(
+                    PATIENT_CONTACT,
+                    PATIENT_CONTACT.ID,
+                    PATIENT_CONTACT.TENANT_ID,
+                    PATIENT_CONTACT.PATIENT_ID,
+                    PATIENT_CONTACT.POSITION,
+                    PATIENT_CONTACT.MOBILE,
+                    PATIENT_CONTACT.RELATIONSHIP,
+                )
+            details.contacts
+                .foldIndexed(contacts) { index, insert, contact ->
+                    val position = (index + 1).toShort()
+                    insert.values(Ids.new(), tenantId, patient.id.value, position, contact.mobile.digits, contact.relationship.code)
+                }.execute()
+        }
+
+        val tokens =
+            dsl.insertInto(
+                PATIENT_NAME_TOKEN,
+                PATIENT_NAME_TOKEN.TENANT_ID,
+                PATIENT_NAME_TOKEN.TOKEN,
+                PATIENT_NAME_TOKEN.PATIENT_ID,
+            )
+        details.name.tokens
+            .fold(tokens) { insert, token -> insert.values(tenantId, token, patient.id.value) }
+            .execute()
+    }
+
+    fun findById(id: PatientId): Patient? {
+        val record = dsl.selectFrom(PATIENT).where(PATIENT.ID.eq(id.value)).fetchOne() ?: return null
+        val contacts =
+            dsl
+                .select(PATIENT_CONTACT.MOBILE, PATIENT_CONTACT.RELATIONSHIP)
+                .from(PATIENT_CONTACT)
+                .where(PATIENT_CONTACT.PATIENT_ID.eq(id.value))
+                .orderBy(PATIENT_CONTACT.POSITION)
+                .fetch { Contact(MobileNumber.of(it.value1()), ContactRelationship.fromCode(it.value2())) }
+        return record.toPatient(contacts)
+    }
+
+    /** One page of [query]'s results after [after], best first, then by ID. */
+    fun search(
+        query: PatientQuery,
+        after: SearchCursor?,
+        limit: Int,
+    ): PatientPage {
+        val (found, score) =
+            when (query) {
+                is PatientQuery.ByNumber -> PATIENT.PATIENT_NUMBER.eq(query.number.value) to EXACT
+                is PatientQuery.ByMobile -> hasMobile(listOf(query.mobile.digits)) to EXACT
+                is PatientQuery.ByName -> DSL.and(query.wordPrefixes.map(::hasWordStartingWithAnyOf)) to similarity(query.key)
+            }
+        val afterCursor = after?.let { score.lt(it.score).or(score.eq(it.score).and(PATIENT.ID.gt(it.id))) } ?: DSL.noCondition()
+        val rows =
+            dsl
+                .select(SUMMARY_FIELDS)
+                .select(score)
+                .from(PATIENT)
+                .where(found)
+                .and(afterCursor)
+                .orderBy(score.desc(), PATIENT.ID.asc())
+                .limit(limit + 1)
+                .fetch()
+        val page = rows.take(limit)
+        val endings = mobileEndingsOf(page.map { it.get(PATIENT.ID) })
+        val next = if (rows.size > limit) page.last().let { SearchCursor(it.get(score), it.get(PATIENT.ID)) } else null
+        return PatientPage(page.map { it.toSummary(endings) }, next)
+    }
+
+    /**
+     * The patients who may be the person [details] describes, from the blocks [MatchingRules]
+     * describes, most alike in name first.
+     */
+    fun matchCandidates(
+        details: PatientDetails,
+        rules: MatchingRules,
+    ): List<MatchCandidate> {
+        val mobiles = details.mobiles.map { it.digits }
+        val nameSimilarity = similarity(details.name.key)
+        val sharesMobile: Field<Boolean> = if (mobiles.isEmpty()) DSL.inline(false) else DSL.field(hasMobile(mobiles))
+        return dsl
+            .select(PATIENT.ID, PATIENT.BIRTH_DATE, PATIENT.BIRTH_DATE_PRECISION, PATIENT.PINCODE, nameSimilarity, sharesMobile)
+            .from(PATIENT)
+            .where(PATIENT.ID.`in`(candidateIds(details, rules, mobiles)))
+            .orderBy(nameSimilarity.desc(), PATIENT.ID.asc())
+            .limit(rules.maxCandidates)
+            .fetch {
+                MatchCandidate(
+                    patientId = PatientId(it.value1()),
+                    nameSimilarity = it.value5(),
+                    birthDate = BirthDate(it.value2(), BirthDatePrecision.fromCode(it.value3())),
+                    pincode = it.value4()?.let(Pincode::of),
+                    sharesMobile = it.value6(),
+                )
+            }
+    }
+
+    /** The summaries of [ids], by ID. IDs of no patient of this tenant are left out. */
+    fun summaries(ids: Collection<PatientId>): Map<PatientId, PatientSummary> {
+        if (ids.isEmpty()) return emptyMap()
+        val values = ids.map { it.value }
+        val endings = mobileEndingsOf(values)
+        return dsl
+            .select(SUMMARY_FIELDS)
+            .from(PATIENT)
+            .where(PATIENT.ID.`in`(values))
+            .fetch { it.toSummary(endings) }
+            .associateBy { it.id }
+    }
+
+    /**
+     * The union of the blocks: patients sharing a mobile number, and patients of the same sex born
+     * within the tolerance who have the same pincode or a name word in common.
+     */
+    private fun candidateIds(
+        details: PatientDetails,
+        rules: MatchingRules,
+        mobiles: List<String>,
+    ): Select<Record1<UUID>> {
+        val blocked = PATIENT.`as`("blocked")
+        val years = rules.birthYearWindow(details.birthDate)
+        val sameSexAndAge =
+            blocked.SEX
+                .eq(details.sex.code)
+                .and(blocked.BIRTH_DATE.between(LocalDate.of(years.first, 1, 1), LocalDate.of(years.last, DECEMBER, LAST_DAY)))
+        val byName: Select<Record1<UUID>> =
+            DSL
+                .select(PATIENT_NAME_TOKEN.PATIENT_ID)
+                .from(PATIENT_NAME_TOKEN)
+                .join(blocked)
+                .on(blocked.TENANT_ID.eq(PATIENT_NAME_TOKEN.TENANT_ID), blocked.ID.eq(PATIENT_NAME_TOKEN.PATIENT_ID))
+                .where(PATIENT_NAME_TOKEN.TOKEN.`in`(details.name.tokens))
+                .and(sameSexAndAge)
+        val byMobile =
+            mobiles.takeIf { it.isNotEmpty() }?.let {
+                DSL.select(PATIENT_CONTACT.PATIENT_ID).from(PATIENT_CONTACT).where(PATIENT_CONTACT.MOBILE.`in`(it))
+            }
+        val byPincode =
+            details.address?.pincode?.let {
+                DSL.select(blocked.ID).from(blocked).where(blocked.PINCODE.eq(it.value)).and(sameSexAndAge)
+            }
+        return listOfNotNull(byMobile, byPincode).fold(byName) { union, block -> union.union(block) }
+    }
+
+    private fun hasMobile(mobiles: Collection<String>): Condition =
+        DSL.exists(
+            DSL
+                .selectOne()
+                .from(PATIENT_CONTACT)
+                .where(PATIENT_CONTACT.TENANT_ID.eq(PATIENT.TENANT_ID))
+                .and(PATIENT_CONTACT.PATIENT_ID.eq(PATIENT.ID))
+                .and(PATIENT_CONTACT.MOBILE.`in`(mobiles)),
+        )
+
+    /**
+     * A name token starting with one of [prefixes]: one range on the token index for each, since
+     * tokens are [a-z]+ compared in byte order.
+     */
+    private fun hasWordStartingWithAnyOf(prefixes: Set<String>): Condition =
+        DSL.exists(
+            DSL
+                .selectOne()
+                .from(PATIENT_NAME_TOKEN)
+                .where(PATIENT_NAME_TOKEN.TENANT_ID.eq(PATIENT.TENANT_ID))
+                .and(PATIENT_NAME_TOKEN.PATIENT_ID.eq(PATIENT.ID))
+                .and(DSL.or(prefixes.map { PATIENT_NAME_TOKEN.TOKEN.ge(it).and(PATIENT_NAME_TOKEN.TOKEN.lt(it + AFTER_LAST_LETTER)) })),
+        )
+
+    /** The last four digits of each patient's contact numbers, in order. */
+    private fun mobileEndingsOf(patientIds: Collection<UUID>): Map<UUID, List<String>> {
+        if (patientIds.isEmpty()) return emptyMap()
+        val ending = DSL.right(PATIENT_CONTACT.MOBILE, MOBILE_ENDING_DIGITS)
+        return dsl
+            .select(PATIENT_CONTACT.PATIENT_ID, ending)
+            .from(PATIENT_CONTACT)
+            .where(PATIENT_CONTACT.PATIENT_ID.`in`(patientIds))
+            .orderBy(PATIENT_CONTACT.PATIENT_ID, PATIENT_CONTACT.POSITION)
+            .fetchGroups(PATIENT_CONTACT.PATIENT_ID, ending)
+    }
+
+    private fun Record.toSummary(endings: Map<UUID, List<String>>): PatientSummary {
+        val id = get(PATIENT.ID)
+        return PatientSummary(
+            id = PatientId(id),
+            number = PatientNumber.fromStored(get(PATIENT.PATIENT_NUMBER)),
+            fullName = get(PATIENT.FULL_NAME),
+            sex = Sex.fromCode(get(PATIENT.SEX)),
+            birthDate = BirthDate(get(PATIENT.BIRTH_DATE), BirthDatePrecision.fromCode(get(PATIENT.BIRTH_DATE_PRECISION))),
+            mobileEndings = endings[id].orEmpty(),
+            pincode = get(PATIENT.PINCODE)?.let(Pincode::of),
+        )
+    }
+
+    private fun PatientRecord.toPatient(contacts: List<Contact>): Patient =
+        Patient(
+            id = PatientId(id),
+            number = PatientNumber.fromStored(patientNumber),
+            details =
+                PatientDetails(
+                    name = PatientName(fullName, nameScript, nameLatin, nameKey),
+                    sex = Sex.fromCode(sex),
+                    birthDate = BirthDate(birthDate, BirthDatePrecision.fromCode(birthDatePrecision)),
+                    contacts = contacts,
+                    address = if (addressLine == null && pincode == null) null else Address(addressLine, pincode?.let(Pincode::of)),
+                ),
+            registeredAt = createdAt.toInstant(),
+            version = version,
+        )
+
+    private companion object {
+        /** Patients are kept as long as their reports are; the retention engine sets the date (plan §4.7). */
+        const val RETENTION_CLASS = "identity.patient"
+        const val MOBILE_ENDING_DIGITS = 4
+        const val DECEMBER = 12
+        const val LAST_DAY = 31
+
+        /** The character after 'z' in byte order, so [prefix, prefix + this) holds every token starting with prefix. */
+        const val AFTER_LAST_LETTER = "{"
+
+        /** Number and mobile searches match exactly; every result scores 1 and they come in ID order. */
+        val EXACT: Field<Double> = DSL.inline(1.0)
+
+        val SUMMARY_FIELDS =
+            listOf(
+                PATIENT.ID,
+                PATIENT.PATIENT_NUMBER,
+                PATIENT.FULL_NAME,
+                PATIENT.SEX,
+                PATIENT.BIRTH_DATE,
+                PATIENT.BIRTH_DATE_PRECISION,
+                PATIENT.PINCODE,
+            )
+
+        /** pg_trgm similarity of a patient's name key to [key], as a double so that cursors compare exactly. */
+        fun similarity(key: String): Field<Double> =
+            DSL.field("extensions.similarity({0}, {1})::double precision", SQLDataType.DOUBLE, PATIENT.NAME_KEY, DSL.`val`(key))
+    }
+}
+
+/** The tenant's patient number counter (guide §6.4). */
+@Repository
+internal class PatientNumberSeries(
+    private val dsl: DSLContext,
+) {
+    /**
+     * Allots the tenant's next patient number. The counter row stays locked until the transaction
+     * ends, so concurrent registrations queue for it, and a registration that rolls back leaves
+     * no gap.
+     */
+    fun next(): PatientNumber {
+        val series = PATIENT_NUMBER_SERIES
+        val allotted =
+            dsl
+                .insertInto(series)
+                .set(series.TENANT_ID, TenantContext.current().value)
+                .set(series.NEXT_VALUE, 2L)
+                .onConflict(series.TENANT_ID)
+                .doUpdate()
+                .set(series.NEXT_VALUE, series.NEXT_VALUE.plus(1L))
+                .returningResult(series.NEXT_VALUE.minus(1L))
+                .fetchSingle()
+                .value1()
+        return PatientNumber.of(allotted)
+    }
+}

@@ -1,0 +1,75 @@
+package com.labos.identity.internal.web
+
+import com.labos.identity.PatientId
+import com.labos.identity.internal.IdentityPermissions
+import com.labos.identity.internal.app.FindPatients
+import com.labos.identity.internal.app.RegisterPatient
+import com.labos.identity.internal.web.api.PatientsApi
+import com.labos.identity.internal.web.api.model.PatientMatches
+import com.labos.identity.internal.web.api.model.PatientPage
+import com.labos.identity.internal.web.api.model.PatientRegistration
+import com.labos.identity.internal.web.api.model.PatientSearch
+import com.labos.platform.ETags
+import com.labos.platform.Idempotency
+import com.labos.platform.IdempotentResponse
+import com.labos.platform.Requires
+import com.labos.platform.execute
+import com.labos.platform.todayInIst
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.RestController
+import java.net.URI
+import java.time.Clock
+import java.util.UUID
+import com.labos.identity.internal.web.api.model.Patient as PatientView
+
+/** The current lab's patients (contract: contracts/openapi/identity/identity.yaml). */
+@RestController
+internal class PatientController(
+    private val registration: RegisterPatient,
+    private val patients: FindPatients,
+    private val idempotency: Idempotency,
+    private val clock: Clock,
+) : PatientsApi {
+    @Requires(IdentityPermissions.REGISTER)
+    override fun registerPatient(
+        idempotencyKey: UUID,
+        patientRegistration: PatientRegistration,
+    ): ResponseEntity<PatientView> =
+        idempotency
+            .execute(idempotencyKey, REGISTER_OPERATION, patientRegistration) {
+                val patient = registration.register(patientRegistration.toForm())
+                IdempotentResponse.created(patient.toView(clock.todayInIst()))
+            }.toResponseEntity { patient ->
+                location(URI.create("$PATIENTS/${patient.id}"))
+                eTag(ETags.of(patient.version))
+            }
+
+    @Requires(IdentityPermissions.VIEW)
+    override fun getPatient(patientId: UUID): ResponseEntity<PatientView> {
+        val patient = patients.get(PatientId(patientId))
+        return ResponseEntity
+            .ok()
+            .eTag(ETags.of(patient.version))
+            .body(patient.toView(clock.todayInIst()))
+    }
+
+    @Requires(IdentityPermissions.VIEW)
+    override fun searchPatients(patientSearch: PatientSearch): ResponseEntity<PatientPage> {
+        val page = patients.search(patientSearch.query, patientSearch.cursor, patientSearch.limit ?: DEFAULT_PAGE_SIZE)
+        val today = clock.todayInIst()
+        return ResponseEntity.ok(PatientPage(items = page.items.map { it.toView(today) }, nextCursor = page.next?.encode()))
+    }
+
+    @Requires(IdentityPermissions.VIEW)
+    override fun findPatientMatches(patientRegistration: PatientRegistration): ResponseEntity<PatientMatches> {
+        val matches = patients.matches(patientRegistration.toForm())
+        val today = clock.todayInIst()
+        return ResponseEntity.ok(PatientMatches(items = matches.map { it.toView(today) }))
+    }
+
+    private companion object {
+        const val PATIENTS = "/api/v1/identity/patients"
+        const val REGISTER_OPERATION = "identity.patient.register"
+        const val DEFAULT_PAGE_SIZE = 20
+    }
+}

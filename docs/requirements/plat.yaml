@@ -108,3 +108,14 @@
   source: [guide §7.2]
   risk: low
   verify: automated
+
+- id: REQ-PLAT-012
+  title: Tenant events reach their listeners after commit, inside their tenant
+  statement: >
+    An event published in a transaction is stored with that transaction and delivered after it
+    commits, to each listener on another thread, inside the event's tenant and as the system
+    actor. An event from a transaction that rolls back is never delivered. A delivery that
+    finishes is recorded as complete, so only unfinished ones are delivered again.
+  source: [guide §5.4]
+  risk: high
+  verify: automated

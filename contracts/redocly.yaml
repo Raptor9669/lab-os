@@ -2,6 +2,8 @@
 # each generates its own server interfaces, inside that module's package.
 
 apis:
+  identity:
+    root: openapi/identity/identity.yaml
   platform:
     root: openapi/platform/platform.yaml
 
@@ -75,7 +77,7 @@ rules:
   rule/paths-are-versioned-by-module:
     subject:
       type: Paths
-    message: Paths are /api/v1/<module>/<resources> (guide §7.2).
+    message: Paths are /api/v1/<module>/<resources>, in kebab-case with camelCase parameters (guide §7.2).
     severity: error
     assertions:
-      pattern: '/^\/api\/v1\/[a-z][a-z0-9]*\/[a-z0-9{}\/-]+$/'
+      pattern: '/^\/api\/v1\/[a-z][a-z0-9]*(\/([a-z0-9]+(-[a-z0-9]+)*|\{[a-z][a-zA-Z0-9]*\}))+$/'

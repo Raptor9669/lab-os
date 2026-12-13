@@ -43,7 +43,7 @@ class SessionApiTest
                 jsonPath("$.current.tenantId") { value(tenant.tenantId.toString()) }
                 jsonPath("$.current.tenantName") { value("Solo Lab") }
                 jsonPath("$.current.userId") { value(tenant.adminUserId.toString()) }
-                jsonPath("$.permissions") { value(contains("probe.record.export")) }
+                jsonPath("$.permissions") { value(contains("identity.patient.register", "identity.patient.view", "probe.record.export")) }
             }
             tenant.asSystem {
                 transactions.execute { dsl.fetchCount(AUDIT_EVENT, AUDIT_EVENT.ACTION.eq("platform.session.started")) }
@@ -59,10 +59,12 @@ class SessionApiTest
             val technologist = tenants.addStaff(tenant, StandardRole.TECHNOLOGIST)
 
             mvc.get("/api/v1/platform/session") { with(signIn.asStaff(tenant, frontDesk)) }.andExpect {
-                jsonPath("$.permissions") { value(contains("probe.record.create", "probe.record.view")) }
+                jsonPath("$.permissions") {
+                    value(contains("identity.patient.register", "identity.patient.view", "probe.record.create", "probe.record.view"))
+                }
             }
             mvc.get("/api/v1/platform/session") { with(signIn.asStaff(tenant, technologist)) }.andExpect {
-                jsonPath("$.permissions") { value(contains("probe.record.validate", "probe.record.view")) }
+                jsonPath("$.permissions") { value(contains("identity.patient.view", "probe.record.validate", "probe.record.view")) }
             }
         }
 
@@ -127,7 +129,7 @@ class SessionApiTest
                     }.andExpect {
                         status { isOk() }
                         jsonPath("$.current.tenantName") { value("Lab B") }
-                        jsonPath("$.permissions") { value(contains("probe.record.validate", "probe.record.view")) }
+                        jsonPath("$.permissions") { value(contains("identity.patient.view", "probe.record.validate", "probe.record.view")) }
                     }.andReturn()
                     .response
 

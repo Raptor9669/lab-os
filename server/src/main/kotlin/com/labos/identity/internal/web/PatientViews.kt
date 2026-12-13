@@ -1,0 +1,89 @@
+package com.labos.identity.internal.web
+
+import com.labos.identity.internal.app.PatientMatch
+import com.labos.identity.internal.domain.AgeUnit
+import com.labos.identity.internal.domain.BirthDate
+import com.labos.identity.internal.domain.BirthInput
+import com.labos.identity.internal.domain.ContactRelationship
+import com.labos.identity.internal.domain.InvalidBirthInput
+import com.labos.identity.internal.domain.Patient
+import com.labos.identity.internal.domain.PatientForm
+import com.labos.identity.internal.domain.PatientSummary
+import com.labos.identity.internal.domain.Sex
+import com.labos.identity.internal.web.api.model.PatientRegistration
+import com.labos.platform.atUtc
+import java.time.LocalDate
+import com.labos.identity.internal.web.api.model.Address as AddressView
+import com.labos.identity.internal.web.api.model.Age as AgeView
+import com.labos.identity.internal.web.api.model.BirthDate as BirthDateView
+import com.labos.identity.internal.web.api.model.BirthInput as BirthInputView
+import com.labos.identity.internal.web.api.model.Contact as ContactView
+import com.labos.identity.internal.web.api.model.Patient as PatientView
+import com.labos.identity.internal.web.api.model.PatientMatch as PatientMatchView
+import com.labos.identity.internal.web.api.model.PatientSummary as PatientSummaryView
+import com.labos.identity.internal.web.api.model.Sex as SexView
+
+// Mapping between the contract's models and the domain. The contract's enum values are the
+// domain's codes, so enums map by code.
+
+internal fun PatientRegistration.toForm(): PatientForm =
+    PatientForm(
+        fullName = fullName,
+        sex = Sex.fromCode(sex.value),
+        birth = birth.toInput(),
+        contacts = contacts.orEmpty().map { PatientForm.ContactForm(it.mobile, ContactRelationship.fromCode(it.relationship.value)) },
+        addressLine = address?.line,
+        pincode = address?.pincode,
+    )
+
+/** Exactly one of the date, the year or the age. */
+private fun BirthInputView.toInput(): BirthInput {
+    val given =
+        listOfNotNull(
+            dateOfBirth?.let(BirthInput::OnDate),
+            birthYear?.let(BirthInput::InYear),
+            age?.let { BirthInput.AtAge(it.value, AgeUnit.fromCode(it.unit.value)) },
+        )
+    return given.singleOrNull() ?: throw InvalidBirthInput()
+}
+
+internal fun Patient.toView(today: LocalDate): PatientView =
+    PatientView(
+        id = id.value,
+        patientNumber = number.value,
+        fullName = details.name.asEntered,
+        nameScript = details.name.script,
+        sex = details.sex.toView(),
+        birthDate = details.birthDate.toView(),
+        age = details.birthDate.ageToday(today),
+        contacts = details.contacts.map { ContactView(it.mobile.digits, ContactView.Relationship.forValue(it.relationship.code)) },
+        address = details.address?.let { AddressView(line = it.line, pincode = it.pincode?.value) },
+        registeredAt = registeredAt.atUtc(),
+        version = version,
+    )
+
+internal fun PatientSummary.toView(today: LocalDate): PatientSummaryView =
+    PatientSummaryView(
+        id = id.value,
+        patientNumber = number.value,
+        fullName = fullName,
+        sex = sex.toView(),
+        birthDate = birthDate.toView(),
+        age = birthDate.ageToday(today),
+        mobileEndings = mobileEndings,
+        pincode = pincode?.value,
+    )
+
+internal fun PatientMatch.toView(today: LocalDate): PatientMatchView =
+    PatientMatchView(
+        patient = patient.toView(today),
+        score = score.score,
+        strength = PatientMatchView.Strength.forValue(score.strength.code),
+        reasons = score.reasons.sortedBy { it.ordinal }.map { PatientMatchView.Reasons.forValue(it.code) },
+    )
+
+private fun Sex.toView(): SexView = SexView.forValue(code)
+
+private fun BirthDate.toView(): BirthDateView = BirthDateView(date, BirthDateView.Precision.forValue(precision.code))
+
+private fun BirthDate.ageToday(today: LocalDate): AgeView = ageOn(today).let { AgeView(it.years, it.months, it.days) }

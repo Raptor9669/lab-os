@@ -1,0 +1,31 @@
+package com.labos.identity.internal.domain
+
+import com.labos.platform.BusinessRuleViolation
+import com.labos.platform.InvalidInput
+
+// Expected failures of the identity module (implementation guide §5.3). Titles never contain
+// what was entered, because problems can reach logs.
+
+class InvalidPatientName : InvalidInput("IDENTITY_NAME_INVALID", "The name must have letters, and only letters, spaces and . ' -")
+
+class InvalidBirthInput : InvalidInput("IDENTITY_BIRTH_INPUT_INVALID", "Give exactly one of date of birth, birth year or age")
+
+class BirthDateOutOfRange : InvalidInput(
+    "IDENTITY_BIRTH_DATE_OUT_OF_RANGE",
+    "The birth date must be today or earlier, and at most 150 years ago",
+)
+
+class InvalidMobileNumber : InvalidInput("IDENTITY_MOBILE_INVALID", "A mobile number has ten digits and starts with 6, 7, 8 or 9")
+
+class DuplicateContact : InvalidInput("IDENTITY_CONTACT_DUPLICATE", "Each mobile number may be given once")
+
+class AddressTooLong : InvalidInput("IDENTITY_ADDRESS_TOO_LONG", "An address line has at most ${Address.MAX_LINE_LENGTH} characters")
+
+class InvalidPincode : InvalidInput("IDENTITY_PINCODE_INVALID", "A pincode has six digits and doesn't start with 0")
+
+class InvalidSearchQuery : InvalidInput("IDENTITY_SEARCH_QUERY_INVALID", "Search for a name, a mobile number or a patient ID")
+
+class InvalidSearchCursor : InvalidInput("IDENTITY_SEARCH_CURSOR_INVALID", "The cursor doesn't come from a previous page of this search")
+
+/** Aadhaar numbers are never stored (plan §4.2, Aadhaar Act), not even typed into a free-text field. */
+class AadhaarNumberNotAllowed : BusinessRuleViolation("IDENTITY_AADHAAR_NOT_ALLOWED", "Aadhaar numbers may not be stored")

@@ -1,0 +1,361 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, identity module
+  version: v1
+  description: >
+    The current lab's patient master index (implementation guide §22.7): registering patients,
+    finding them, and warning about likely duplicates before registering. Patients are never
+    linked across labs. Searches and match checks send their terms in the request body, so names
+    and mobile numbers never appear in URLs or access logs.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: patients
+    description: The lab's patients.
+paths:
+  /api/v1/identity/patients:
+    post:
+      tags: [patients]
+      operationId: registerPatient
+      summary: Register a patient
+      description: >
+        Gives the patient the lab's next patient ID. Registering never merges records: check for
+        likely duplicates first with findPatientMatches, and use the existing patient if it is the
+        same person.
+      x-permission: identity.patient.register
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientRegistration'
+      responses:
+        '201':
+          description: The patient is registered.
+          headers:
+            Location:
+              description: The new patient's URL.
+              schema:
+                type: string
+            ETag:
+              description: The patient's version, for later updates.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/identity/patients/{patientId}:
+    get:
+      tags: [patients]
+      operationId: getPatient
+      summary: Get a patient
+      x-permission: identity.patient.view
+      parameters:
+        - name: patientId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The patient.
+          headers:
+            ETag:
+              description: The patient's version, for later updates.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/identity/patient-searches:
+    post:
+      tags: [patients]
+      operationId: searchPatients
+      summary: Search patients by name, mobile number or patient ID
+      description: >
+        A patient ID (P12345 or P00012345) finds that patient, and a mobile number finds everyone
+        with it. Anything else is a name search: it finds the patients with a word starting with
+        each word typed, in any script and the usual spelling variants ("Sharma", "शर्मा"), most
+        alike first.
+      x-permission: identity.patient.view
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientSearch'
+      responses:
+        '200':
+          description: One page of patients.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPage'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/identity/patient-matches:
+    post:
+      tags: [patients]
+      operationId: findPatientMatches
+      summary: Find patients who may be the person about to be registered
+      description: >
+        Takes the registration form as it stands and returns the lab's patients who may be the
+        same person, most likely first. Nothing is merged; the desk decides.
+      x-permission: identity.patient.view
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientRegistration'
+      responses:
+        '200':
+          description: The likely and possible matches.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientMatches'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  schemas:
+    PatientRegistration:
+      type: object
+      required: [fullName, sex, birth]
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The name as the patient gives it, in any script. A single name is fine.
+        sex:
+          $ref: '#/components/schemas/Sex'
+        birth:
+          $ref: '#/components/schemas/BirthInput'
+        contacts:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/Contact'
+        address:
+          $ref: '#/components/schemas/Address'
+    BirthInput:
+      type: object
+      description: >
+        Exactly one of dateOfBirth, birthYear or age. With an age, the birth date is estimated
+        from today.
+      properties:
+        dateOfBirth:
+          type: string
+          format: date
+        birthYear:
+          type: integer
+          minimum: 1850
+          maximum: 2200
+        age:
+          $ref: '#/components/schemas/AgeInput'
+    AgeInput:
+      type: object
+      required: [value, unit]
+      properties:
+        value:
+          type: integer
+          minimum: 0
+          maximum: 150
+        unit:
+          type: string
+          enum: [years, months, days]
+    Sex:
+      type: string
+      enum: [female, male, other]
+    Contact:
+      type: object
+      required: [mobile, relationship]
+      properties:
+        mobile:
+          type: string
+          pattern: '^[6-9][0-9]{9}$'
+          description: An Indian mobile number, ten digits.
+        relationship:
+          type: string
+          enum: [self, parent, spouse, child, sibling, guardian, relative, other]
+          description: Whose number it is, relative to the patient.
+    Address:
+      type: object
+      properties:
+        line:
+          type: string
+          maxLength: 500
+        pincode:
+          type: string
+          pattern: '^[1-9][0-9]{5}$'
+    BirthDate:
+      type: object
+      required: [date, precision]
+      properties:
+        date:
+          type: string
+          format: date
+        precision:
+          type: string
+          enum: [exact, year, estimated]
+    Age:
+      type: object
+      required: [years, months, days]
+      description: The patient's age today, for display as 45Y, 8M or 12D.
+      properties:
+        years:
+          type: integer
+        months:
+          type: integer
+        days:
+          type: integer
+    Patient:
+      type: object
+      required: [id, patientNumber, fullName, nameScript, sex, birthDate, age, contacts, registeredAt, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        patientNumber:
+          type: string
+          example: P00012345
+        fullName:
+          type: string
+        nameScript:
+          type: string
+          description: The script of the name as entered, as an ISO 15924 code such as Latn or Deva.
+        sex:
+          $ref: '#/components/schemas/Sex'
+        birthDate:
+          $ref: '#/components/schemas/BirthDate'
+        age:
+          $ref: '#/components/schemas/Age'
+        contacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Contact'
+        address:
+          $ref: '#/components/schemas/Address'
+        registeredAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    PatientSummary:
+      type: object
+      required: [id, patientNumber, fullName, sex, birthDate, age, mobileEndings]
+      properties:
+        id:
+          type: string
+          format: uuid
+        patientNumber:
+          type: string
+        fullName:
+          type: string
+        sex:
+          $ref: '#/components/schemas/Sex'
+        birthDate:
+          $ref: '#/components/schemas/BirthDate'
+        age:
+          $ref: '#/components/schemas/Age'
+        mobileEndings:
+          type: array
+          description: The last four digits of each contact number, for confirming with the patient.
+          items:
+            type: string
+        pincode:
+          type: string
+    PatientSearch:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 100
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+        cursor:
+          type: string
+          maxLength: 200
+          description: The nextCursor of the previous page.
+    PatientPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientSummary'
+        nextCursor:
+          type: string
+          description: Present when there are more results.
+    PatientMatches:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientMatch'
+    PatientMatch:
+      type: object
+      required: [patient, score, strength, reasons]
+      properties:
+        patient:
+          $ref: '#/components/schemas/PatientSummary'
+        score:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        strength:
+          type: string
+          enum: [likely, possible]
+        reasons:
+          type: array
+          items:
+            type: string
+            enum: [similar_name, same_birth_date, close_birth_year, shared_mobile, same_pincode]

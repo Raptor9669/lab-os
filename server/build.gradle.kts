@@ -35,6 +35,8 @@ dependencies {
     testImplementation(libs.spring.boot.starter.security.test)
     testImplementation(libs.spring.boot.testcontainers)
     testImplementation(libs.spring.modulith.starter.test)
+    // The event serializer, to check that every event survives the publication table.
+    testImplementation(libs.spring.modulith.events.core)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.springmockk)
