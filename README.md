@@ -23,9 +23,14 @@ pnpm build:web
 ./dev server        # http://localhost:8080
 ```
 
-Sign in as `desk`, with the password `demo`. Every demo account has that password: `admin`,
-`desk`, `phlebotomist`, `technologist`, `signatory`, `quality` and `accounts`, one per standard
-role. The demo lab, Demo Diagnostics, has two sites and 500 synthetic patients.
+Sign in as `desk`, with the password `demo` and a one-time code: every sign-in needs a second
+factor (implementation guide §8.1). `./dev otp` shows the current code, or add the key
+`NRQWE33TFVSGK3LPFV2G65DQEE` to an authenticator app. Each code works once.
+
+Every demo account has that password and that authenticator: `admin`, `desk`, `phlebotomist`,
+`technologist`, `signatory`, `quality` and `accounts`, one per standard role. `newcomer` has no
+authenticator yet, so signing in as them shows a first sign-in: set one up, then sign in again
+with it. The demo lab, Demo Diagnostics, has two sites and 500 synthetic patients.
 
 For hot reload of the staff web, run `./dev web` alongside `./dev server` and open
 http://localhost:5173.
@@ -39,6 +44,7 @@ http://localhost:5173.
 | `pnpm lint:contracts` | Lints the API contracts |
 | `./dev e2e` | Runs the end-to-end journeys in a browser, against the server and Keycloak |
 | `./dev reset` | Deletes the local data and starts again from empty |
+| `./dev otp` | Shows the demo authenticator's current one-time code |
 | `./dev help` | Lists every `./dev` command |
 
 The `Check` workflow in `.github/workflows/` runs all of these on every pull request, with the

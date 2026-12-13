@@ -1,11 +1,12 @@
-import { SIGN_IN_FAILED_PARAMETER, SIGN_IN_PATH } from '@labos/api-client';
+import { SIGN_IN_PATH, SIGN_IN_PROBLEM_PARAMETER, SIGN_IN_PROBLEMS, type SignInProblem } from '@labos/api-client';
 import { browser } from './browser';
 
 const RETURN_PATH_KEY = 'labos.returnPath';
 
-/** Whether the server sent the browser back because signing in failed. */
-export function signInFailed(): boolean {
-  return new URLSearchParams(window.location.search).get(SIGN_IN_FAILED_PARAMETER) === 'failed';
+/** Why the server sent the browser back from signing in without a session, if it did. */
+export function signInProblem(): SignInProblem | undefined {
+  const value = new URLSearchParams(window.location.search).get(SIGN_IN_PROBLEM_PARAMETER);
+  return SIGN_IN_PROBLEMS.find((problem) => problem === value);
 }
 
 /**

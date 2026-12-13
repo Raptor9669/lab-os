@@ -62,3 +62,14 @@
   source: [guide §8.2]
   risk: high
   verify: automated
+
+- id: REQ-SEC-007
+  title: Staff sign in with a second factor, every time
+  statement: >
+    A staff session starts only when Keycloak reports a second factor for that sign-in: a one-time
+    code, or a passkey once the realm offers them. A password alone is refused, even if the realm's
+    sign-in flow were changed. Someone who has just set up their authenticator is asked to sign in
+    once more, and that sign-in asks for every factor afresh rather than reusing Keycloak's session.
+  source: [guide §8.1, plan §5.3, plan §6.5]
+  risk: high
+  verify: automated

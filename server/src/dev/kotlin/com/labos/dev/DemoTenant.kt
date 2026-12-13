@@ -211,6 +211,9 @@ internal enum class DemoStaff(
     SIGNATORY("3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d05", "signatory", "Sunita Signatory", StandardRole.SIGNATORY),
     QUALITY("3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d06", "quality", "Qasim Quality", StandardRole.QUALITY_MANAGER),
     ACCOUNTS("3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d07", "accounts", "Arjun Accounts", StandardRole.ACCOUNTS),
+
+    /** New at the front desk, with no authenticator yet: shows a first sign-in (REQ-SEC-007). */
+    NEWCOMER("3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d08", "newcomer", "Naina Newcomer", StandardRole.FRONT_DESK),
     ;
 
     val email: String get() = "$username@demo-diagnostics.example"

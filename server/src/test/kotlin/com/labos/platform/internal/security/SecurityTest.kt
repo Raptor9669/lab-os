@@ -8,6 +8,7 @@ import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import jakarta.servlet.http.Cookie
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -135,6 +136,20 @@ class SecurityTest
             location shouldContain "http://keycloak.invalid/realms/staff/protocol/openid-connect/auth"
             location shouldContain "code_challenge_method=S256"
             location shouldContain "scope=openid%20organization"
+            location shouldNotContain "prompt="
+        }
+
+        @Test
+        @Verifies("REQ-SEC-007")
+        fun `signing in again asks Keycloak for every factor afresh, and no other prompt passes through`() {
+            fun signInFrom(path: String): String =
+                checkNotNull(mvc.get(path).andExpect { status { is3xxRedirection() } }.andReturn().response.redirectedUrl)
+
+            val afresh = signInFrom("/oauth2/authorization/staff?prompt=login")
+            afresh shouldContain "prompt=login"
+            afresh shouldContain "code_challenge_method=S256"
+            afresh shouldContain "nonce="
+            signInFrom("/oauth2/authorization/staff?prompt=none") shouldNotContain "prompt="
         }
 
         @Test

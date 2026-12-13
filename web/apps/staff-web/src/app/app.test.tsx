@@ -47,7 +47,29 @@ describe('signing in', () => {
     expect(leaveFor).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Sign in again' }));
-    expect(leaveFor).toHaveBeenCalledWith('/oauth2/authorization/staff');
+    expect(leaveFor).toHaveBeenCalledWith('/oauth2/authorization/staff?prompt=login');
+  });
+
+  it('asks for the authenticator when a sign-in had no second factor', async () => {
+    fakeApi({ [`GET ${SESSION_PATH}`]: problem(401, 'PLATFORM_NOT_SIGNED_IN') });
+
+    const { user, leaveFor } = renderApp('/?sign-in=second-factor');
+
+    expect(await screen.findByRole('heading', { name: 'Sign in again with your authenticator' })).toBeInTheDocument();
+    expect(leaveFor).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Sign in again' }));
+    expect(leaveFor).toHaveBeenCalledWith('/oauth2/authorization/staff?prompt=login');
+  });
+
+  it('treats an unknown sign-in problem as no problem at all', async () => {
+    fakeApi({ [`GET ${SESSION_PATH}`]: problem(401, 'PLATFORM_NOT_SIGNED_IN') });
+
+    const { leaveFor } = renderApp('/?sign-in=anything');
+
+    await waitFor(() => {
+      expect(leaveFor).toHaveBeenCalledWith('/oauth2/authorization/staff');
+    });
   });
 
   it('asks which lab to work for, then works for it', async () => {

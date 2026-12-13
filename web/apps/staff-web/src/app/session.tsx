@@ -1,4 +1,4 @@
-import { SIGN_IN_PATH } from '@labos/api-client';
+import { SIGN_IN_AFRESH_PATH, type SignInProblem } from '@labos/api-client';
 import {
   type CurrentTenant,
   getGetSessionQueryKey,
@@ -13,7 +13,7 @@ import { createContext, type ReactNode, useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { browser } from './browser';
 import { ProblemAlert } from './problem-alert';
-import { signInFailed } from './sign-in';
+import { signInProblem } from './sign-in';
 import { SignOutButton } from './sign-out';
 
 /** The signed-in staff member, working for one lab. */
@@ -64,7 +64,12 @@ export function SessionGate({ onLabChanged, children }: SessionGateProps) {
       );
     }
     // The query client has already sent the browser to sign in, unless signing in just failed.
-    return signInFailed() ? <SignInFailed /> : <FullPage busy>{t('status.redirectingToSignIn')}</FullPage>;
+    const problem = signInProblem();
+    return problem === undefined ? (
+      <FullPage busy>{t('status.redirectingToSignIn')}</FullPage>
+    ) : (
+      <SignInDidNotWork problem={problem} />
+    );
   }
 
   const { displayName, memberships, current, permissions } = session.data;
@@ -157,16 +162,18 @@ function LabPicker({ session, onChosen, onCancel }: LabPickerProps) {
   );
 }
 
-function SignInFailed() {
+/** Says why signing in didn't work; signing in again asks for every factor afresh. */
+function SignInDidNotWork({ problem }: { problem: SignInProblem }) {
   const { t } = useTranslation();
+  const strings = problem === 'second-factor' ? 'session.secondFactorNeeded' : 'session.signInFailed';
   return (
     <Notice
-      title={t('session.signInFailed.title')}
-      body={t('session.signInFailed.body')}
+      title={t(`${strings}.title`)}
+      body={t(`${strings}.body`)}
       action={
         <Button
           onClick={() => {
-            browser.leaveFor(SIGN_IN_PATH);
+            browser.leaveFor(SIGN_IN_AFRESH_PATH);
           }}
         >
           {t('actions.signInAgain')}

@@ -51,6 +51,18 @@
       ],
       "optionalClientScopes": [
         "organization"
+      ],
+      "protocolMappers": [
+        {
+          "name": "authentication methods",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-amr-mapper",
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
       ]
     }
   ],
@@ -68,6 +80,12 @@
           "type": "password",
           "value": "demo",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Demo authenticator",
+          "secretData": "{\"value\": \"NRQWE33TFVSGK3LPFV2G65DQEE\"}",
+          "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\", \"secretEncoding\": \"BASE32\"}"
         }
       ],
       "requiredActions": []
@@ -85,6 +103,12 @@
           "type": "password",
           "value": "demo",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Demo authenticator",
+          "secretData": "{\"value\": \"NRQWE33TFVSGK3LPFV2G65DQEE\"}",
+          "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\", \"secretEncoding\": \"BASE32\"}"
         }
       ],
       "requiredActions": []
@@ -102,6 +126,12 @@
           "type": "password",
           "value": "demo",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Demo authenticator",
+          "secretData": "{\"value\": \"NRQWE33TFVSGK3LPFV2G65DQEE\"}",
+          "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\", \"secretEncoding\": \"BASE32\"}"
         }
       ],
       "requiredActions": []
@@ -119,6 +149,12 @@
           "type": "password",
           "value": "demo",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Demo authenticator",
+          "secretData": "{\"value\": \"NRQWE33TFVSGK3LPFV2G65DQEE\"}",
+          "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\", \"secretEncoding\": \"BASE32\"}"
         }
       ],
       "requiredActions": []
@@ -136,6 +172,12 @@
           "type": "password",
           "value": "demo",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Demo authenticator",
+          "secretData": "{\"value\": \"NRQWE33TFVSGK3LPFV2G65DQEE\"}",
+          "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\", \"secretEncoding\": \"BASE32\"}"
         }
       ],
       "requiredActions": []
@@ -153,6 +195,12 @@
           "type": "password",
           "value": "demo",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Demo authenticator",
+          "secretData": "{\"value\": \"NRQWE33TFVSGK3LPFV2G65DQEE\"}",
+          "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\", \"secretEncoding\": \"BASE32\"}"
         }
       ],
       "requiredActions": []
@@ -170,9 +218,32 @@
           "type": "password",
           "value": "demo",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Demo authenticator",
+          "secretData": "{\"value\": \"NRQWE33TFVSGK3LPFV2G65DQEE\"}",
+          "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\", \"secretEncoding\": \"BASE32\"}"
         }
       ],
       "requiredActions": []
+    },
+    {
+      "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d08",
+      "username": "newcomer",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Naina",
+      "lastName": "Newcomer",
+      "email": "newcomer@demo-diagnostics.example",
+      "requiredActions": [],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
     }
   ],
   "organizations": [
@@ -215,8 +286,140 @@
         {
           "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d07",
           "username": "accounts"
+        },
+        {
+          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d08",
+          "username": "newcomer"
         }
       ]
     }
-  ]
+  ],
+  "authenticationFlows": [
+    {
+      "alias": "staff browser",
+      "description": "Sign-in for lab staff: organization identity-first, then a password and a one-time code, for everyone (implementation guide §8.1).",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false,
+          "authenticatorFlow": false,
+          "authenticator": "auth-cookie"
+        },
+        {
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true,
+          "authenticatorFlow": true,
+          "flowAlias": "staff organization"
+        },
+        {
+          "requirement": "ALTERNATIVE",
+          "priority": 30,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true,
+          "authenticatorFlow": true,
+          "flowAlias": "staff password and second factor"
+        }
+      ]
+    },
+    {
+      "alias": "staff organization",
+      "description": "Finds the person and their lab from the username they type first.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "requirement": "CONDITIONAL",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "autheticatorFlow": true,
+          "authenticatorFlow": true,
+          "flowAlias": "staff conditional organization"
+        }
+      ]
+    },
+    {
+      "alias": "staff conditional organization",
+      "description": "Runs only until the person is known.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false,
+          "authenticatorFlow": false,
+          "authenticator": "conditional-user-configured"
+        },
+        {
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false,
+          "authenticatorFlow": false,
+          "authenticator": "organization"
+        }
+      ]
+    },
+    {
+      "alias": "staff password and second factor",
+      "description": "Both factors, always. A person without an authenticator is asked to set one up.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false,
+          "authenticatorFlow": false,
+          "authenticator": "auth-username-password-form",
+          "authenticatorConfig": "staff password reference"
+        },
+        {
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false,
+          "authenticatorFlow": false,
+          "authenticator": "auth-otp-form",
+          "authenticatorConfig": "staff one-time code reference"
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "staff password reference",
+      "config": {
+        "default.reference.value": "pwd",
+        "default.reference.maxAge": "43200"
+      }
+    },
+    {
+      "alias": "staff one-time code reference",
+      "config": {
+        "default.reference.value": "otp",
+        "default.reference.maxAge": "43200"
+      }
+    }
+  ],
+  "browserFlow": "staff browser",
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "ssoSessionMaxLifespan": 43200,
+  "otpPolicyLookAheadWindow": 1,
+  "otpPolicyCodeReusable": false
 }

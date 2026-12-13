@@ -98,9 +98,10 @@ internal class SecurityConfiguration {
             .oauth2Login { login ->
                 login
                     .loginPage(LOGIN_PATH)
+                    .authorizationEndpoint { it.authorizationRequestResolver(StaffAuthorizationRequestResolver(clientRegistrations)) }
                     .userInfoEndpoint { it.oidcUserService(oidcUserService) }
                     .defaultSuccessUrl("/", true)
-                    .failureUrl("/?sign-in=failed")
+                    .failureHandler(SignInFailureHandler())
             }.logout { logout ->
                 logout.logoutSuccessHandler(
                     OidcClientInitiatedLogoutSuccessHandler(clientRegistrations).apply {
@@ -197,7 +198,7 @@ internal class SecurityConfiguration {
         const val SESSION_COOKIE = "LABOS_SESSION"
         const val SAME_SITE = "Strict"
         const val REGISTRATION_ID = "staff"
-        const val LOGIN_PATH = "/oauth2/authorization/$REGISTRATION_ID"
+        const val LOGIN_PATH = "${StaffAuthorizationRequestResolver.AUTHORIZATION_BASE_URI}/$REGISTRATION_ID"
         const val HSTS_MAX_AGE_SECONDS = 31_536_000L
     }
 }

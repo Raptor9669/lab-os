@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * End-to-end tests of the staff web as staff use it: through the real server, the real database
  * and the real Keycloak, from `./dev up`. They sign in as the demo staff and use the demo tenant.
+ * The sign-in project signs in the staff the journeys need once, with a one-time code
+ * (tests/staff.setup.ts).
  *
  * With LABOS_E2E_BASE_URL unset, Playwright starts the server itself, or uses one already
  * running on port 8080. The server serves the built staff web, so build it first.
@@ -25,7 +27,10 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'sign-in', testMatch: /\.setup\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', testMatch: /\.spec\.ts$/, use: { ...devices['Desktop Chrome'] }, dependencies: ['sign-in'] },
+  ],
   ...(external === undefined
     ? {
         webServer: {

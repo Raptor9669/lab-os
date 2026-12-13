@@ -8,14 +8,14 @@ import { createQueryClient } from './query-client';
 import { createAppRouter } from './router';
 import { ScreenMemory } from './screen-memory';
 import { SessionGate } from './session';
-import { signInFailed, startSignIn } from './sign-in';
+import { signInProblem, startSignIn } from './sign-in';
 
 /** The staff web: translations, the API cache, the session and then the screens. */
 export function App() {
   const [i18n] = useState(() => createI18n(storedLanguage()));
   const [queryClient] = useState(() =>
     createQueryClient(() => {
-      if (!signInFailed()) startSignIn();
+      if (signInProblem() === undefined) startSignIn();
     }),
   );
   const [router] = useState(() => createAppRouter());

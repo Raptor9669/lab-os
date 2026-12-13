@@ -9,13 +9,14 @@
 #   ./dev e2e      Build the staff web and run the end-to-end journeys against the server
 #   ./dev logs     Follow the containers' logs (name one to see only its own)
 #   ./dev psql     Open psql on the local database, as the application role
+#   ./dev otp      Show the demo authenticator's one-time code, for signing in locally
 set -euo pipefail
 
 cd "$(dirname "$0")"
 compose=(docker compose --file tools/dev/compose.yaml)
 
 usage() {
-  sed -n '4,11s/^# \{0,1\}//p' "$0"
+  sed -n '4,12s/^# \{0,1\}//p' "$0"
 }
 
 up() {
@@ -27,7 +28,8 @@ Ready.
   Staff web     ./dev server, then http://localhost:8080 (after `pnpm build:web`)
                 or ./dev web, then http://localhost:5173 (hot reload)
   Sign in as    desk, admin, phlebotomist, technologist, signatory, quality or accounts,
-                with the password "demo"
+                with the password "demo" and the code from ./dev otp
+                (or add the key NRQWE33TFVSGK3LPFV2G65DQEE to an authenticator app)
   Keycloak      http://localhost:8081 (admin / admin)
   Email         http://localhost:8025
 DONE
@@ -46,6 +48,12 @@ case "${1:-}" in
   e2e) pnpm e2e:web ;;
   logs) shift; "${compose[@]}" logs --follow "$@" ;;
   psql) "${compose[@]}" exec postgres psql --username=labos_app --dbname=labos ;;
+  otp) node --no-warnings --input-type=module --eval "$(cat <<'NODE'
+import { demoAuthenticatorKey, oneTimeCode, PERIOD_MS, timeStep } from './web/e2e/tests/support/one-time-code.ts';
+const left = Math.ceil((PERIOD_MS - (Date.now() % PERIOD_MS)) / 1000);
+console.log(`${oneTimeCode(demoAuthenticatorKey(), timeStep())}  (for ${left} more seconds; each code works once)`);
+NODE
+)" ;;
   help | -h | --help) usage ;;
   *) usage >&2; exit 64 ;;
 esac

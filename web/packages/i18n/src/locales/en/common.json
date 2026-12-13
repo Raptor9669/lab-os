@@ -25,6 +25,10 @@
       "title": "Sign-in didn't work",
       "body": "Your account may not be set up for a lab yet. Sign in again, or ask your lab admin to check your account."
     },
+    "secondFactorNeeded": {
+      "title": "Sign in again with your authenticator",
+      "body": "Every sign-in needs the code from your authenticator app. If you have just set it up, sign in once more and enter the code it shows now."
+    },
     "noLabs": {
       "title": "No lab to work for",
       "body": "Your account isn't active in any lab. Ask your lab admin for access."

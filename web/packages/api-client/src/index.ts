@@ -3,4 +3,11 @@
 export { apiFetch, csrfHeaders, CSRF_COOKIE, CSRF_HEADER, readCookie } from './http';
 export { newIdempotencyKey } from './idempotency';
 export { ApiProblem, NETWORK_UNREACHABLE, type FieldProblem } from './problem';
-export { SIGN_IN_FAILED_PARAMETER, SIGN_IN_PATH, signOut } from './session';
+export {
+  SIGN_IN_AFRESH_PATH,
+  SIGN_IN_PATH,
+  SIGN_IN_PROBLEM_PARAMETER,
+  SIGN_IN_PROBLEMS,
+  signOut,
+  type SignInProblem,
+} from './session';
