@@ -20,6 +20,7 @@ import com.labos.platform.atUtc
 import com.labos.platform.internal.app.NewSite
 import com.labos.platform.internal.app.NewStaffMember
 import com.labos.platform.internal.app.ProvisionTenant
+import com.labos.platform.internal.app.StaffDirectory
 import com.labos.platform.internal.app.TenantProvisioning
 import com.labos.platform.internal.db.AppUserRepository
 import com.labos.platform.internal.db.RoleGrantRepository
@@ -77,6 +78,7 @@ private val LOADING_ONLY =
 internal class DemoTenant(
     private val tenants: TenantRepository,
     private val provisioning: TenantProvisioning,
+    private val directory: StaffDirectory,
     private val subscriptions: Subscriptions,
     private val staffing: DemoStaffing,
     private val registerPatient: RegisterPatient,
@@ -96,10 +98,15 @@ internal class DemoTenant(
                     legalName = "Demo Diagnostics Private Limited",
                     displayName = "Demo Diagnostics",
                     firstSite = NewSite(code = "MAIN", name = "Demo Diagnostics, Sector 14", stateCode = "IN-HR", pincode = "122001"),
-                    firstAdmin = NewStaffMember(subject = admin.subject, displayName = admin.displayName, email = admin.email),
+                    firstAdmin = NewStaffMember(displayName = admin.displayName, email = admin.email),
                 ),
             )
         subscriptions.start(tenant.tenantId, PLAN, renewsOn = clock.todayInIst().plusYears(1))
+        DemoStaff.entries.forEach { member ->
+            val subject = directory.ensurePerson(member.email, member.displayName)
+            check(subject == member.subject) { "Keycloak has another account for ${member.username}" }
+            directory.addMember(SLUG, subject)
+        }
         val staff =
             TenantContext.runAs(tenant.tenantId) {
                 ActorContext.runAs(Actor.user(tenant.adminUserId, tenant.siteId)) {
@@ -166,6 +173,7 @@ internal class DemoTenant(
             DemoTenant(
                 tenants = context.getBean(TenantRepository::class.java),
                 provisioning = context.getBean(TenantProvisioning::class.java),
+                directory = context.getBean(StaffDirectory::class.java),
                 subscriptions = context.getBean(Subscriptions::class.java),
                 staffing =
                     DemoStaffing(
@@ -183,8 +191,9 @@ internal class DemoTenant(
 }
 
 /**
- * Adds the demo's second site and its staff, inside the caller's transaction, tenant and actor.
- * There is no use case for this yet, so it writes the audit entries one would.
+ * Adds the demo's second site and its staff, inside the caller's transaction, tenant and actor,
+ * once they are members of the lab's Keycloak organization. There is no use case for this yet, so
+ * it writes the audit entries one would.
  */
 internal class DemoStaffing(
     private val sites: SiteRepository,

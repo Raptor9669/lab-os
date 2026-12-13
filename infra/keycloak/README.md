@@ -6,8 +6,17 @@
 - **Client `labos-staff-web`:** the server's confidential client, with PKCE, for the authorization
   code flow it runs on the staff web's behalf. Its secret, `local-development-only`, works only
   against this container.
-- **Organizations are labs.** An organization's alias is its tenant's slug, and sign-in maps a
-  person's organizations to their accounts in those labs. `demo-diagnostics` is the demo tenant.
+- **Client `labos-server`:** the server's own service account, which keeps labs and their staff
+  in step with Keycloak (`KeycloakStaffDirectory`). It holds only the realm-management roles
+  manage-realm, for organizations, and manage-users and view-users, for people, and its tokens
+  carry only those roles, plus the admin API's audience from the `kc-admin-api` scope. Its secret
+  is also `local-development-only`.
+- **Organizations are labs.** The server creates a lab's organization when it provisions the
+  tenant, with the slug as both name and alias, and makes the lab admin a member; sign-in maps a
+  person's organizations to their accounts in those labs. So this file has no organizations:
+  `./dev up` creates `demo-diagnostics` for the demo tenant.
+- **One name field.** The user profile has a single "Full name" (Keycloak's first name), because
+  many people in India have one name. A new person's username is their email address.
 - **Demo staff,** one per standard role, all with the password `demo`: `admin`, `desk`,
   `phlebotomist`, `technologist`, `signatory`, `quality` and `accounts`, and `newcomer` at the
   front desk. Their IDs are fixed, because the demo tenant's accounts use them as the Keycloak

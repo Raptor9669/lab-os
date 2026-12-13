@@ -16,6 +16,10 @@ labos:
       issuer: http://keycloak.invalid/realms/staff
       client-id: labos-staff-web
       client-secret: test-only
+    # Never contacted either: InMemoryStaffDirectory stands in for Keycloak.
+    staff-directory:
+      client-id: labos-server
+      client-secret: test-only
     audit:
       sealing-batch-size: 50
       anchor-store:

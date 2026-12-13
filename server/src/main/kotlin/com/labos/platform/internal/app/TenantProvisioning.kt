@@ -37,27 +37,33 @@ data class NewSite(
 )
 
 data class NewStaffMember(
-    /** The person's Keycloak user ID. */
-    val subject: String,
     val displayName: String,
-    val email: String?,
+    /** Where Keycloak sends the invitation to set a password, and the person's username. */
+    val email: String,
 )
 
 data class ProvisionedTenant(
     val tenantId: TenantId,
     val siteId: SiteId,
     val adminUserId: UserId,
+    /** The lab admin's Keycloak user ID. */
+    val adminSubject: String,
 )
 
 /**
  * Creates a tenant (implementation guide §22.3). Our own team runs it during onboarding; it is
  * never exposed to labs.
  *
- * The new tenant's ID is set as the tenant context before the transaction begins, so row-level
- * security accepts the site, user and grant rows, and the whole set commits or none of it does.
+ * Keycloak comes first: the lab's organization, the admin's account, invited to set a password,
+ * and their membership. Each step there is idempotent, so a failure is finished by provisioning
+ * again, and until the tenant exists here the organization lets nobody in.
+ *
+ * The new tenant's ID is then set as the tenant context before the transaction begins, so
+ * row-level security accepts the site, user and grant rows, and they all commit or none does.
  */
 @Service
 class TenantProvisioning internal constructor(
+    private val directory: StaffDirectory,
     private val transactions: TransactionTemplate,
     private val tenants: TenantRepository,
     private val sites: SiteRepository,
@@ -73,10 +79,14 @@ class TenantProvisioning internal constructor(
         if (tenants.existsBySlug(command.slug)) {
             throw BusinessRuleViolation("PLATFORM_TENANT_SLUG_TAKEN", "A tenant with this slug already exists")
         }
+        directory.ensureOrganization(command.slug, command.displayName)
+        val adminSubject = command.firstAdmin.let { directory.ensurePerson(it.email, it.displayName) }
+        directory.addMember(command.slug, adminSubject)
+
         val tenantId = TenantId.new()
         return TenantContext.runAs(tenantId) {
             ActorContext.runAs(actor) {
-                requireNotNull(transactions.execute { create(tenantId, command, actor) })
+                requireNotNull(transactions.execute { create(tenantId, command, adminSubject, actor) })
             }
         }
     }
@@ -84,6 +94,7 @@ class TenantProvisioning internal constructor(
     private fun create(
         tenantId: TenantId,
         command: ProvisionTenant,
+        adminSubject: String,
         actor: Actor,
     ): ProvisionedTenant {
         val now = clock.nowMicros().atUtc()
@@ -96,7 +107,7 @@ class TenantProvisioning internal constructor(
         auditLog.record(AuditEntry("platform.site.created", "platform.site", siteId.value, purpose = null))
 
         val adminId = UserId.new()
-        command.firstAdmin.let { users.insert(adminId, it.subject, it.displayName, it.email, now, by) }
+        command.firstAdmin.let { users.insert(adminId, adminSubject, it.displayName, it.email, now, by) }
         auditLog.record(AuditEntry("platform.user.created", "platform.app-user", adminId.value, purpose = null))
 
         val grantId = grants.grant(adminId, StandardRole.LAB_ADMIN, siteId = null, now, by)
@@ -109,6 +120,6 @@ class TenantProvisioning internal constructor(
                 detail = mapOf("userId" to adminId.value, "role" to StandardRole.LAB_ADMIN.code),
             ),
         )
-        return ProvisionedTenant(tenantId, siteId, adminId)
+        return ProvisionedTenant(tenantId, siteId, adminId, adminSubject)
     }
 }

@@ -55,7 +55,6 @@ class TestTenants internal constructor(
     ): TestTenant {
         val suffix = uniqueSuffix()
         val slug = "test-$suffix"
-        val subject = "kc-$suffix"
         val provisioned =
             provisioning.provision(
                 ProvisionTenant(
@@ -63,11 +62,11 @@ class TestTenants internal constructor(
                     legalName = "$name Private Limited",
                     displayName = name,
                     firstSite = NewSite(code = "MAIN", name = "$name Main Lab", stateCode = "IN-HR", pincode = "122001"),
-                    firstAdmin = NewStaffMember(subject = subject, displayName = "Admin $suffix", email = null),
+                    firstAdmin = NewStaffMember(displayName = "Admin $suffix", email = "admin-$suffix@labs.example"),
                 ),
             )
         plan?.let { subscriptions.start(provisioned.tenantId, it, renewsOn = clock.todayInIst().plusYears(1)) }
-        return TestTenant(provisioned.tenantId, provisioned.siteId, provisioned.adminUserId, slug, subject)
+        return TestTenant(provisioned.tenantId, provisioned.siteId, provisioned.adminUserId, slug, provisioned.adminSubject)
     }
 
     /**

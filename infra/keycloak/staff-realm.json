@@ -64,16 +64,47 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "labos-server",
+      "name": "Lab OS server",
+      "description": "The server's own account, to keep labs and their staff in step with Keycloak Organizations (implementation guide §8.1). Local development only.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "local-development-only",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "basic",
+        "kc-admin-api"
+      ],
+      "optionalClientScopes": [],
+      "fullScopeAllowed": false
     }
   ],
+  "clientScopeMappings": {
+    "realm-management": [
+      {
+        "client": "labos-server",
+        "roles": [
+          "manage-realm",
+          "manage-users",
+          "view-users"
+        ]
+      }
+    ]
+  },
   "users": [
     {
       "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d01",
       "username": "admin",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "Anita",
-      "lastName": "Admin",
+      "firstName": "Anita Admin",
       "email": "admin@demo-diagnostics.example",
       "credentials": [
         {
@@ -95,8 +126,7 @@
       "username": "desk",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "Deepak",
-      "lastName": "Desk",
+      "firstName": "Deepak Desk",
       "email": "desk@demo-diagnostics.example",
       "credentials": [
         {
@@ -118,8 +148,7 @@
       "username": "phlebotomist",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "Pooja",
-      "lastName": "Phlebotomist",
+      "firstName": "Pooja Phlebotomist",
       "email": "phlebotomist@demo-diagnostics.example",
       "credentials": [
         {
@@ -141,8 +170,7 @@
       "username": "technologist",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "Tarun",
-      "lastName": "Technologist",
+      "firstName": "Tarun Technologist",
       "email": "technologist@demo-diagnostics.example",
       "credentials": [
         {
@@ -164,8 +192,7 @@
       "username": "signatory",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "Sunita",
-      "lastName": "Signatory",
+      "firstName": "Sunita Signatory",
       "email": "signatory@demo-diagnostics.example",
       "credentials": [
         {
@@ -187,8 +214,7 @@
       "username": "quality",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "Qasim",
-      "lastName": "Quality",
+      "firstName": "Qasim Quality",
       "email": "quality@demo-diagnostics.example",
       "credentials": [
         {
@@ -210,8 +236,7 @@
       "username": "accounts",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "Arjun",
-      "lastName": "Accounts",
+      "firstName": "Arjun Accounts",
       "email": "accounts@demo-diagnostics.example",
       "credentials": [
         {
@@ -233,8 +258,7 @@
       "username": "newcomer",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "Naina",
-      "lastName": "Newcomer",
+      "firstName": "Naina Newcomer",
       "email": "newcomer@demo-diagnostics.example",
       "requiredActions": [],
       "credentials": [
@@ -244,54 +268,18 @@
           "temporary": false
         }
       ]
-    }
-  ],
-  "organizations": [
+    },
     {
-      "name": "Demo Diagnostics",
-      "alias": "demo-diagnostics",
+      "username": "service-account-labos-server",
       "enabled": true,
-      "description": "The demo tenant. Its alias is the tenant's slug, which is how a sign-in finds the lab.",
-      "domains": [
-        {
-          "name": "demo-diagnostics.example",
-          "verified": false
-        }
-      ],
-      "members": [
-        {
-          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d01",
-          "username": "admin"
-        },
-        {
-          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d02",
-          "username": "desk"
-        },
-        {
-          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d03",
-          "username": "phlebotomist"
-        },
-        {
-          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d04",
-          "username": "technologist"
-        },
-        {
-          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d05",
-          "username": "signatory"
-        },
-        {
-          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d06",
-          "username": "quality"
-        },
-        {
-          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d07",
-          "username": "accounts"
-        },
-        {
-          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d08",
-          "username": "newcomer"
-        }
-      ]
+      "serviceAccountClientId": "labos-server",
+      "clientRoles": {
+        "realm-management": [
+          "manage-realm",
+          "manage-users",
+          "view-users"
+        ]
+      }
     }
   ],
   "authenticationFlows": [
@@ -421,5 +409,18 @@
   "otpPolicyPeriod": 30,
   "ssoSessionMaxLifespan": 43200,
   "otpPolicyLookAheadWindow": 1,
-  "otpPolicyCodeReusable": false
+  "otpPolicyCodeReusable": false,
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"firstName\",\"displayName\":\"Full name\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false}],\"groups\":[{\"name\":\"user-metadata\",\"displayHeader\":\"User metadata\",\"displayDescription\":\"Attributes, which refer to user metadata\"}]}"
+          ]
+        }
+      }
+    ]
+  }
 }

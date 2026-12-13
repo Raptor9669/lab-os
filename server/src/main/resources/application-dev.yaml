@@ -16,6 +16,9 @@ labos:
       client-secret: local-development-only
       # Plain http://localhost, where Safari refuses Secure cookies.
       secure-cookies: false
+    staff-directory:
+      client-id: labos-server
+      client-secret: local-development-only
     # The output of `pnpm build:web`; `pnpm --filter @labos/staff-web dev` serves it with hot reload instead.
     staff-web:
       location: ${LABOS_STAFF_WEB_LOCATION:file:web/apps/staff-web/dist/}

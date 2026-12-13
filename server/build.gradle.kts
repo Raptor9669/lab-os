@@ -79,6 +79,7 @@ sourceSets {
 }
 
 val contractsDir = rootProject.layout.projectDirectory.dir("contracts/openapi")
+val keycloakRealm = rootProject.layout.projectDirectory.file("infra/keycloak/staff-realm.json")
 
 tasks.test {
     systemProperty("labos.db.bootstrap", bootstrapSql.asFile.absolutePath)
@@ -87,6 +88,11 @@ tasks.test {
     inputs.dir(contractsDir).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("labos.db.image", postgresImageName.get())
     inputs.file(bootstrapSql).withPathSensitivity(PathSensitivity.RELATIVE)
+    // KeycloakStaffDirectoryTest runs the directory against the realm developers use.
+    systemProperty("labos.keycloak.image", libs.versions.keycloak.image.get())
+    systemProperty("labos.mailpit.image", libs.versions.mailpit.image.get())
+    systemProperty("labos.keycloak.realm", keycloakRealm.asFile.absolutePath)
+    inputs.file(keycloakRealm).withPathSensitivity(PathSensitivity.RELATIVE)
     maxHeapSize = "2g"
 }
 

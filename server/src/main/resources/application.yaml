@@ -93,6 +93,12 @@ labos:
       client-id: ${LABOS_KEYCLOAK_CLIENT_ID:labos-staff-web}
       client-secret: ${LABOS_KEYCLOAK_CLIENT_SECRET}
       max-session-lifetime: 12h
+    # The server's own client in the staff realm, which keeps labs and their staff in step with
+    # Keycloak Organizations (implementation guide §8.1).
+    staff-directory:
+      client-id: ${LABOS_KEYCLOAK_DIRECTORY_CLIENT_ID:labos-server}
+      client-secret: ${LABOS_KEYCLOAK_DIRECTORY_CLIENT_SECRET}
+      invitation-lifespan: 72h
     staff-web:
       location: ${LABOS_STAFF_WEB_LOCATION:classpath:/staff-web/}
 

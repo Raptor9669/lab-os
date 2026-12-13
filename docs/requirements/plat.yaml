@@ -130,3 +130,15 @@
   source: [guide §9.1]
   risk: medium
   verify: automated
+
+- id: REQ-PLAT-014
+  title: Each lab is a Keycloak organization, and provisioning keeps the two in step
+  statement: >
+    Provisioning a lab creates its Keycloak organization, named and aliased by the tenant's slug,
+    and the lab admin's account, invited by email to set a password, as a member of it. A person
+    has one account, found by email, whichever labs they work for. Every step is idempotent, so
+    provisioning again finishes one that failed part-way. The server reaches Keycloak as its own
+    service account, with only the roles it needs.
+  source: [guide §8.1, guide §18 0.2]
+  risk: medium
+  verify: automated
