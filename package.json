@@ -3,10 +3,28 @@
   "private": true,
   "description": "pnpm workspace for the staff API contract and the web apps (implementation guide §3, §9)",
   "packageManager": "pnpm@12.29.0",
+  "type": "module",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "lint:contracts": "pnpm --filter @labos/contracts lint"
+    "lint:contracts": "pnpm --filter @labos/contracts lint",
+    "generate:api": "pnpm --filter @labos/api-client generate",
+    "lint:web": "pnpm generate:api && eslint web && prettier --check web",
+    "format:web": "prettier --write web",
+    "typecheck:web": "pnpm generate:api && pnpm --filter \"./web/**\" --parallel typecheck",
+    "test:web": "pnpm generate:api && pnpm --filter \"./web/**\" test",
+    "build:web": "pnpm generate:api && pnpm --filter @labos/staff-web build",
+    "check:web": "pnpm lint:web && pnpm typecheck:web && pnpm test:web && pnpm build:web"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "eslint-plugin-jsx-a11y-x": "0.2.1",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
   }
 }

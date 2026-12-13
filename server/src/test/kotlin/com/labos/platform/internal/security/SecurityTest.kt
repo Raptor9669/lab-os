@@ -137,5 +137,43 @@ class SecurityTest
             location shouldContain "scope=openid%20organization"
         }
 
+        @Test
+        @Verifies("REQ-SEC-006")
+        fun `signing out ends the Keycloak session too, and tells a script where to go`() {
+            val admin = signIn.asAdmin(tenants.create())
+            val keycloakSignOut =
+                "http://keycloak.invalid/realms/staff/protocol/openid-connect/logout" +
+                    "?id_token_hint=test-token&post_logout_redirect_uri=http://localhost/"
+
+            mvc
+                .post("/logout") {
+                    with(admin)
+                    with(csrfToken())
+                    accept = MediaType.APPLICATION_JSON
+                }.andExpect {
+                    status { isOk() }
+                    header { string("Cache-Control", "no-store") }
+                    jsonPath("$.redirectUrl") { value(keycloakSignOut) }
+                    cookie { maxAge("XSRF-TOKEN", 0) }
+                }
+            mvc
+                .post("/logout") {
+                    with(admin)
+                    with(csrfToken())
+                }.andExpect {
+                    status { is3xxRedirection() }
+                    redirectedUrl(keycloakSignOut)
+                }
+        }
+
+        @Test
+        @Verifies("REQ-SEC-006")
+        fun `another site cannot sign a user out`() {
+            mvc.post("/logout") { with(signIn.asAdmin(tenants.create())) }.andExpect {
+                status { isForbidden() }
+                jsonPath("$.code") { value("PLATFORM_CSRF_TOKEN_INVALID") }
+            }
+        }
+
         private fun attributesOf(setCookie: String): List<String> = setCookie.split(';').drop(1).map { it.trim() }
     }

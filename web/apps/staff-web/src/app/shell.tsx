@@ -1,0 +1,111 @@
+import { Kbd, cn, focusRing } from '@labos/ui';
+import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { PatientPermissions } from '../features/patients/permissions';
+import { focusPatientSearch } from '../features/patients/search-page';
+import { LanguageSelect } from './language-select';
+import { useCan, useSession } from './session';
+import { type Shortcut, shortcuts, useShortcut } from './shortcuts';
+import { SignOutButton } from './sign-out';
+
+/** The frame around every screen: the lab, the navigation, the language and the user. */
+export function Shell() {
+  const { t } = useTranslation(['common', 'identity']);
+  const session = useSession();
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const canView = useCan(PatientPermissions.view);
+  const canRegister = useCan(PatientPermissions.register);
+
+  useShortcut(
+    shortcuts.findPatient,
+    () => {
+      if (pathname === '/patients') focusPatientSearch();
+      else void navigate({ to: '/patients' });
+    },
+    canView,
+  );
+  useShortcut(shortcuts.newPatient, () => void navigate({ to: '/patients/new' }), canRegister);
+
+  return (
+    <div className="min-h-screen">
+      <a
+        href="#main"
+        className={cn(
+          'sr-only rounded-md bg-surface px-3 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2',
+          focusRing,
+        )}
+      >
+        {t('app.skipToContent')}
+      </a>
+      <header className="border-b border-border bg-surface">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
+          <div className="flex items-baseline gap-2">
+            <span className="font-semibold">{t('app.name')}</span>
+            <span className="text-sm text-muted-foreground">{session.tenant.tenantName}</span>
+          </div>
+          <nav aria-label={t('app.mainNavigation')}>
+            <ul className="flex gap-1">
+              {canView ? (
+                <NavItem to="/patients" shortcut={shortcuts.findPatient}>
+                  {t('identity:nav.patients')}
+                </NavItem>
+              ) : null}
+              {canRegister ? (
+                <NavItem to="/patients/new" shortcut={shortcuts.newPatient}>
+                  {t('identity:nav.newPatient')}
+                </NavItem>
+              ) : null}
+            </ul>
+          </nav>
+          <div className="ml-auto flex items-center gap-3">
+            <LanguageSelect />
+            <span className="text-sm text-muted-foreground">
+              {t('session.signedInAs', { name: session.displayName })}
+            </span>
+            {session.memberships.length > 1 ? (
+              <button
+                type="button"
+                className={cn('text-sm text-primary hover:underline', focusRing)}
+                onClick={session.chooseLab}
+              >
+                {t('actions.switchLab')}
+              </button>
+            ) : null}
+            <SignOutButton />
+          </div>
+        </div>
+      </header>
+      <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 outline-none">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
+interface NavItemProps {
+  to: '/patients' | '/patients/new';
+  shortcut: Shortcut;
+  children: ReactNode;
+}
+
+function NavItem({ to, shortcut, children }: NavItemProps) {
+  return (
+    <li>
+      <Link
+        to={to}
+        activeOptions={{ exact: true }}
+        aria-keyshortcuts={shortcut.label}
+        className={cn(
+          'inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm hover:bg-muted',
+          'aria-[current=page]:bg-muted aria-[current=page]:font-medium',
+          focusRing,
+        )}
+      >
+        {children}
+        <Kbd aria-hidden>{shortcut.label}</Kbd>
+      </Link>
+    </li>
+  );
+}

@@ -1,0 +1,142 @@
+{
+  "nav": {
+    "patients": "मरीज़",
+    "newPatient": "नया मरीज़"
+  },
+  "sex": {
+    "female": "महिला",
+    "male": "पुरुष",
+    "other": "अन्य"
+  },
+  "sexShort": {
+    "female": "म",
+    "male": "पु",
+    "other": "अ"
+  },
+  "relationship": {
+    "self": "मरीज़ का अपना",
+    "parent": "माता या पिता",
+    "spouse": "पति या पत्नी",
+    "child": "संतान",
+    "sibling": "भाई या बहन",
+    "guardian": "अभिभावक",
+    "relative": "रिश्तेदार",
+    "other": "कोई और"
+  },
+  "age": {
+    "years_one": "{{count}} वर्ष",
+    "years_other": "{{count}} वर्ष",
+    "months_one": "{{count}} महीना",
+    "months_other": "{{count}} महीने",
+    "days_one": "{{count}} दिन",
+    "days_other": "{{count}} दिन"
+  },
+  "ageShort": {
+    "years": "{{count}} व",
+    "months": "{{count}} मा",
+    "days": "{{count}} दि"
+  },
+  "birthPrecision": {
+    "exact": "जन्म {{date}}",
+    "year": "जन्म वर्ष {{year}}",
+    "estimated": "जन्म लगभग {{year}}, उम्र से"
+  },
+  "search": {
+    "title": "मरीज़ खोजें",
+    "label": "मरीज़ आईडी, मोबाइल नंबर या नाम",
+    "placeholder": "P00012345, 98765 43210 या आशा वर्मा",
+    "submit": "खोजें",
+    "results_one": "{{count}} मरीज़ दिखाया गया",
+    "results_other": "{{count}} मरीज़ दिखाए गए",
+    "noResults": "“{{query}}” से कोई मरीज़ नहीं मिला।",
+    "notFoundHint": "वर्तनी जाँचें, या मोबाइल नंबर या मरीज़ आईडी से खोजें। अगर मरीज़ नया है, तो उसे रजिस्टर करें।",
+    "start": "रजिस्टर्ड मरीज़ को खोजें, या नए मरीज़ को रजिस्टर करें।",
+    "columns": {
+      "number": "मरीज़ आईडी",
+      "name": "नाम",
+      "sexAge": "लिंग / उम्र",
+      "mobile": "मोबाइल",
+      "pincode": "पिनकोड"
+    },
+    "mobileEnding": "अंत में {{digits}}"
+  },
+  "register": {
+    "title": "मरीज़ रजिस्टर करें",
+    "fullName": "पूरा नाम",
+    "fullNameHint": "जैसे मरीज़ लिखते हैं, अंग्रेज़ी या हिन्दी में।",
+    "sex": "लिंग",
+    "birth": "जन्म तिथि या उम्र",
+    "birthMode": {
+      "date": "जन्म तिथि",
+      "year": "जन्म वर्ष",
+      "age": "उम्र"
+    },
+    "dateOfBirth": "जन्म तिथि",
+    "dateOfBirthHint": "DD-MM-YYYY",
+    "birthYear": "जन्म वर्ष",
+    "ageValue": "उम्र",
+    "ageUnit": "इकाई",
+    "ageUnits": {
+      "years": "वर्ष",
+      "months": "महीने",
+      "days": "दिन"
+    },
+    "contacts": "मोबाइल नंबर",
+    "mobile": "मोबाइल नंबर {{position}}",
+    "mobileHint": "10 अंक। वैकल्पिक, पर इससे मरीज़ को बाद में खोजना आसान होता है।",
+    "relationship": "किसका नंबर",
+    "addMobile": "एक और नंबर जोड़ें",
+    "removeMobile": "नंबर {{position}} हटाएँ",
+    "address": "पता",
+    "addressLine": "पता",
+    "pincode": "पिनकोड",
+    "submit": "मरीज़ रजिस्टर करें",
+    "submitting": "रजिस्टर हो रहा है…",
+    "registered": "मरीज़ {{number}} रजिस्टर हो गया।",
+    "validation": {
+      "fullName": "मरीज़ का नाम अक्षरों में डालें।",
+      "sex": "मरीज़ का लिंग चुनें।",
+      "date": "सही तारीख DD-MM-YYYY के रूप में डालें।",
+      "dateInFuture": "जन्म तिथि भविष्य की नहीं हो सकती।",
+      "dateTooOld": "जन्म तिथि पिछले 150 वर्षों के भीतर होनी चाहिए।",
+      "year": "{{min}} से {{max}} तक का वर्ष डालें।",
+      "age": "0 से {{max}} तक की पूरी संख्या डालें।",
+      "mobile": "6, 7, 8 या 9 से शुरू होने वाले 10 अंक डालें।",
+      "mobileDuplicate": "यह नंबर पहले से लिखा है।",
+      "pincode": "6 अंक डालें।",
+      "addressLength": "पता {{max}} अक्षरों तक रखें।"
+    }
+  },
+  "matches": {
+    "title": "यह मरीज़ शायद पहले से रजिस्टर्ड है",
+    "body": "रजिस्टर करने से पहले इन्हें जाँचें। अगर कोई वही व्यक्ति है, तो नया रिकॉर्ड बनाने के बजाय उसका रिकॉर्ड खोलें।",
+    "checking": "पहले से रजिस्टर्ड मरीज़ जाँच रहे हैं…",
+    "strength": {
+      "likely": "संभवतः वही व्यक्ति",
+      "possible": "शायद वही व्यक्ति"
+    },
+    "reasons": {
+      "similar_name": "मिलता-जुलता नाम",
+      "same_birth_date": "वही जन्म तिथि",
+      "close_birth_year": "करीबी जन्म वर्ष",
+      "shared_mobile": "वही मोबाइल नंबर",
+      "same_pincode": "वही पिनकोड"
+    },
+    "open": "{{number}} खोलें"
+  },
+  "patient": {
+    "number": "मरीज़ आईडी",
+    "sexAge": "लिंग और उम्र",
+    "birth": "जन्म",
+    "contacts": "मोबाइल नंबर",
+    "noContacts": "कोई मोबाइल नंबर नहीं",
+    "address": "पता",
+    "noAddress": "कोई पता नहीं",
+    "registeredAt": "रजिस्टर हुआ",
+    "nameScript": "नाम {{script}} में लिखा है"
+  },
+  "script": {
+    "Latn": "अंग्रेज़ी अक्षरों",
+    "Deva": "देवनागरी"
+  }
+}

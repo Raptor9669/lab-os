@@ -1,0 +1,56 @@
+import { createRootRoute, createRoute, createRouter, type RouterHistory } from '@tanstack/react-router';
+import { redirect } from '@tanstack/react-router';
+import { PatientPage } from '../features/patients/patient-page';
+import { RegisterPatientPage } from '../features/patients/register-page';
+import { PatientSearchPage } from '../features/patients/search-page';
+import { NotFound } from './not-found';
+import { Shell } from './shell';
+import { takeReturnPath } from './sign-in';
+
+const rootRoute = createRootRoute({ component: Shell, notFoundComponent: NotFound });
+
+/** The front door: back to the screen sign-in interrupted, or to patients. */
+const indexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  beforeLoad: () => {
+    const returnPath = takeReturnPath();
+    if (returnPath === undefined) redirect({ to: '/patients', replace: true, throw: true });
+    else redirect({ href: returnPath, replace: true, throw: true });
+  },
+});
+
+const patientSearchRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/patients',
+  component: PatientSearchPage,
+});
+
+const registerPatientRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/patients/new',
+  component: RegisterPatientPage,
+});
+
+export const patientRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/patients/$patientId',
+  component: PatientPage,
+});
+
+const routeTree = rootRoute.addChildren([indexRoute, patientSearchRoute, registerPatientRoute, patientRoute]);
+
+export function createAppRouter(history?: RouterHistory) {
+  return createRouter({ routeTree, ...(history === undefined ? {} : { history }) });
+}
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: ReturnType<typeof createAppRouter>;
+  }
+
+  interface HistoryState {
+    /** The number of a patient just registered, for the patient screen to confirm. */
+    registeredNumber?: string;
+  }
+}

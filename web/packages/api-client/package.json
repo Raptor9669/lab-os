@@ -1,0 +1,29 @@
+{
+  "name": "@labos/api-client",
+  "private": true,
+  "description": "The staff API client and TanStack Query hooks, generated from the contracts with orval (implementation guide §7.1)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./identity": "./src/generated/identity/identity.ts",
+    "./platform": "./src/generated/platform/platform.ts"
+  },
+  "scripts": {
+    "generate": "orval --config orval.config.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.108.7"
+  },
+  "peerDependencies": {
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "jsdom": "31.1.0",
+    "orval": "8.53.0",
+    "react": "19.3.1",
+    "vitest": "5.1.2"
+  }
+}

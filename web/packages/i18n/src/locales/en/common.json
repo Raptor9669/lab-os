@@ -1,0 +1,56 @@
+{
+  "app": {
+    "name": "Lab OS",
+    "skipToContent": "Skip to content",
+    "mainNavigation": "Main"
+  },
+  "actions": {
+    "back": "Back",
+    "cancel": "Cancel",
+    "retry": "Try again",
+    "showMore": "Show more",
+    "signIn": "Sign in",
+    "signInAgain": "Sign in again",
+    "signOut": "Sign out",
+    "switchLab": "Switch lab"
+  },
+  "status": {
+    "loading": "Loading…",
+    "redirectingToSignIn": "Taking you to sign in…",
+    "signingOut": "Signing out…"
+  },
+  "session": {
+    "signedInAs": "Signed in as {{name}}",
+    "signInFailed": {
+      "title": "Sign-in didn't work",
+      "body": "Your account may not be set up for a lab yet. Sign in again, or ask your lab admin to check your account."
+    },
+    "noLabs": {
+      "title": "No lab to work for",
+      "body": "Your account isn't active in any lab. Ask your lab admin for access."
+    },
+    "chooseLab": {
+      "title": "Choose a lab",
+      "body": "You work for more than one lab. Choose the one to work for now."
+    }
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "hi": "हिन्दी"
+  },
+  "shortcut": {
+    "label": "Shortcut: {{keys}}"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The address may be mistyped, or the page has moved.",
+    "action": "Go to patients"
+  },
+  "form": {
+    "required": "Required",
+    "optional": "Optional",
+    "fixErrors_one": "Fix the field marked below.",
+    "fixErrors_other": "Fix the {{count}} fields marked below."
+  }
+}

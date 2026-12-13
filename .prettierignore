@@ -1,0 +1,6 @@
+# Prettier formats the web workspace only; Kotlin has ktlint and the contracts have Redocly.
+**/node_modules/
+**/dist/
+**/build/
+web/packages/api-client/src/generated/
+pnpm-lock.yaml

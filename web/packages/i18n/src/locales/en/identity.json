@@ -1,0 +1,142 @@
+{
+  "nav": {
+    "patients": "Patients",
+    "newPatient": "New patient"
+  },
+  "sex": {
+    "female": "Female",
+    "male": "Male",
+    "other": "Other"
+  },
+  "sexShort": {
+    "female": "F",
+    "male": "M",
+    "other": "O"
+  },
+  "relationship": {
+    "self": "Patient's own",
+    "parent": "Parent",
+    "spouse": "Spouse",
+    "child": "Child",
+    "sibling": "Brother or sister",
+    "guardian": "Guardian",
+    "relative": "Relative",
+    "other": "Someone else"
+  },
+  "age": {
+    "years_one": "{{count}} year",
+    "years_other": "{{count}} years",
+    "months_one": "{{count}} month",
+    "months_other": "{{count}} months",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days"
+  },
+  "ageShort": {
+    "years": "{{count}} y",
+    "months": "{{count}} m",
+    "days": "{{count}} d"
+  },
+  "birthPrecision": {
+    "exact": "Born {{date}}",
+    "year": "Born in {{year}}",
+    "estimated": "Born about {{year}}, from age"
+  },
+  "search": {
+    "title": "Find a patient",
+    "label": "Patient ID, mobile number or name",
+    "placeholder": "P00012345, 98765 43210 or Asha Verma",
+    "submit": "Search",
+    "results_one": "{{count}} patient shown",
+    "results_other": "{{count}} patients shown",
+    "noResults": "No patient matches “{{query}}”.",
+    "notFoundHint": "Check the spelling, or search by mobile number or patient ID. If the patient is new, register them.",
+    "start": "Search to find a registered patient, or register a new one.",
+    "columns": {
+      "number": "Patient ID",
+      "name": "Name",
+      "sexAge": "Sex / Age",
+      "mobile": "Mobile",
+      "pincode": "Pincode"
+    },
+    "mobileEnding": "ends {{digits}}"
+  },
+  "register": {
+    "title": "Register a patient",
+    "fullName": "Full name",
+    "fullNameHint": "As the patient writes it, in English or Hindi.",
+    "sex": "Sex",
+    "birth": "Date of birth or age",
+    "birthMode": {
+      "date": "Date of birth",
+      "year": "Year of birth",
+      "age": "Age"
+    },
+    "dateOfBirth": "Date of birth",
+    "dateOfBirthHint": "DD-MM-YYYY",
+    "birthYear": "Year of birth",
+    "ageValue": "Age",
+    "ageUnit": "In",
+    "ageUnits": {
+      "years": "Years",
+      "months": "Months",
+      "days": "Days"
+    },
+    "contacts": "Mobile numbers",
+    "mobile": "Mobile number {{position}}",
+    "mobileHint": "10 digits. Optional, but it helps find the patient later.",
+    "relationship": "Whose number",
+    "addMobile": "Add another number",
+    "removeMobile": "Remove number {{position}}",
+    "address": "Address",
+    "addressLine": "Address",
+    "pincode": "Pincode",
+    "submit": "Register patient",
+    "submitting": "Registering…",
+    "registered": "Patient {{number}} registered.",
+    "validation": {
+      "fullName": "Enter the patient's name, in letters.",
+      "sex": "Choose the patient's sex.",
+      "date": "Enter a real date as DD-MM-YYYY.",
+      "dateInFuture": "The date of birth can't be in the future.",
+      "dateTooOld": "The date of birth must be within the last 150 years.",
+      "year": "Enter a year from {{min}} to {{max}}.",
+      "age": "Enter a whole number from 0 to {{max}}.",
+      "mobile": "Enter 10 digits starting with 6, 7, 8 or 9.",
+      "mobileDuplicate": "This number is already listed.",
+      "pincode": "Enter 6 digits.",
+      "addressLength": "Keep the address to {{max}} characters."
+    }
+  },
+  "matches": {
+    "title": "This patient may already be registered",
+    "body": "Check these before registering. If one is the same person, open their record instead.",
+    "checking": "Checking for patients already registered…",
+    "strength": {
+      "likely": "Likely the same person",
+      "possible": "Possibly the same person"
+    },
+    "reasons": {
+      "similar_name": "Similar name",
+      "same_birth_date": "Same date of birth",
+      "close_birth_year": "Close year of birth",
+      "shared_mobile": "Same mobile number",
+      "same_pincode": "Same pincode"
+    },
+    "open": "Open {{number}}"
+  },
+  "patient": {
+    "number": "Patient ID",
+    "sexAge": "Sex and age",
+    "birth": "Birth",
+    "contacts": "Mobile numbers",
+    "noContacts": "No mobile number",
+    "address": "Address",
+    "noAddress": "No address",
+    "registeredAt": "Registered",
+    "nameScript": "Name written in {{script}}"
+  },
+  "script": {
+    "Latn": "English letters",
+    "Deva": "Devanagari"
+  }
+}

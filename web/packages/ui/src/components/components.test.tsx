@@ -1,0 +1,99 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { Button } from './button';
+import { ChoiceGroup } from './choice-group';
+import { Field } from './field';
+import { Input } from './input';
+import { Alert } from './surfaces';
+
+describe('Field', () => {
+  it('labels the control and describes it with its hint and error', () => {
+    render(
+      <Field id="mobile" label="Mobile number" hint="10 digits" error="Enter 10 digits" required>
+        {(control) => <Input {...control} />}
+      </Field>,
+    );
+
+    const input = screen.getByRole('textbox', { name: 'Mobile number' });
+    expect(input).toHaveAccessibleDescription('10 digits Enter 10 digits');
+    expect(input).toBeInvalid();
+    expect(input).toBeRequired();
+  });
+
+  it('leaves a valid control unmarked', () => {
+    render(
+      <Field id="name" label="Name">
+        {(control) => <Input {...control} />}
+      </Field>,
+    );
+
+    const input = screen.getByRole('textbox', { name: 'Name' });
+    expect(input).toBeValid();
+    expect(input).not.toHaveAttribute('aria-describedby');
+  });
+});
+
+describe('ChoiceGroup', () => {
+  function Sex() {
+    const [value, setValue] = useState<'female' | 'male' | 'other' | undefined>(undefined);
+    return (
+      <ChoiceGroup
+        name="sex"
+        legend="Sex"
+        value={value}
+        onChange={setValue}
+        choices={[
+          { value: 'female', label: 'Female' },
+          { value: 'male', label: 'Male' },
+          { value: 'other', label: 'Other' },
+        ]}
+      />
+    );
+  }
+
+  it('is chosen with the keyboard alone', async () => {
+    const user = userEvent.setup();
+    render(<Sex />);
+
+    await user.tab();
+    await user.keyboard(' ');
+    expect(screen.getByRole('radio', { name: 'Female' })).toBeChecked();
+
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: 'Male' })).toBeChecked();
+    expect(screen.getByRole('group', { name: 'Sex' })).toBeInTheDocument();
+  });
+});
+
+describe('Button', () => {
+  it('is a plain button unless told otherwise, so it never submits a form by accident', () => {
+    render(<Button>Save</Button>);
+
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('type', 'button');
+  });
+
+  it('can lend its look to a link', () => {
+    render(
+      <Button asChild>
+        <a href="/patients/new">New patient</a>
+      </Button>,
+    );
+
+    expect(screen.getByRole('link', { name: 'New patient' })).toHaveClass('bg-primary');
+  });
+});
+
+describe('Alert', () => {
+  it('interrupts for problems and waits for anything else', () => {
+    render(
+      <>
+        <Alert tone="danger">Could not save</Alert>
+        <Alert tone="info">Saved</Alert>
+      </>,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not save');
+    expect(screen.getByRole('status')).toHaveTextContent('Saved');
+  });
+});

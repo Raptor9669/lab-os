@@ -10,6 +10,8 @@ dist/
 .vite/
 *.tsbuildinfo
 coverage/
+# Generated from the contracts on every build (web/packages/api-client/orval.config.ts)
+web/packages/api-client/src/generated/
 playwright-report/
 test-results/
 blob-report/

@@ -1,0 +1,141 @@
+import { screen, waitFor } from '@testing-library/react';
+import { fakeApi, json, problem } from '../test/fake-api';
+import { deskSession, patient, SESSION_PATH } from '../test/fixtures';
+import { renderApp } from '../test/render-app';
+
+const twoLabs = {
+  ...deskSession,
+  memberships: [
+    { tenantId: '11111111-1111-4111-8111-111111111111', tenantName: 'North Lab' },
+    { tenantId: '22222222-2222-4222-8222-222222222222', tenantName: 'South Lab' },
+  ],
+  permissions: [],
+};
+
+describe('signing in', () => {
+  it('sends someone signed out to sign in, remembering the screen they wanted', async () => {
+    fakeApi({ [`GET ${SESSION_PATH}`]: problem(401, 'PLATFORM_NOT_SIGNED_IN') });
+
+    const { leaveFor } = renderApp(`/patients/${patient.id}`);
+
+    await waitFor(() => {
+      expect(leaveFor).toHaveBeenCalledWith('/oauth2/authorization/staff');
+    });
+    expect(screen.getByText('Taking you to sign in…')).toBeInTheDocument();
+    expect(sessionStorage.getItem('labos.returnPath')).toBe(`/patients/${patient.id}`);
+  });
+
+  it('returns to that screen once signed in', async () => {
+    sessionStorage.setItem('labos.returnPath', `/patients/${patient.id}`);
+    fakeApi({
+      [`GET ${SESSION_PATH}`]: json(deskSession),
+      [`GET /api/v1/identity/patients/${patient.id}`]: json(patient),
+    });
+
+    renderApp('/');
+
+    expect(await screen.findByRole('heading', { name: 'Asha Verma' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe(`/patients/${patient.id}`);
+  });
+
+  it('explains a failed sign-in instead of sending the browser round again', async () => {
+    fakeApi({ [`GET ${SESSION_PATH}`]: problem(401, 'PLATFORM_NOT_SIGNED_IN') });
+
+    const { user, leaveFor } = renderApp('/?sign-in=failed');
+
+    expect(await screen.findByRole('heading', { name: "Sign-in didn't work" })).toBeInTheDocument();
+    expect(leaveFor).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Sign in again' }));
+    expect(leaveFor).toHaveBeenCalledWith('/oauth2/authorization/staff');
+  });
+
+  it('asks which lab to work for, then works for it', async () => {
+    const api = fakeApi({
+      [`GET ${SESSION_PATH}`]: json({ ...twoLabs, current: undefined }),
+      [`PUT ${SESSION_PATH}/tenant`]: json({
+        ...twoLabs,
+        current: { tenantId: '22222222-2222-4222-8222-222222222222', tenantName: 'South Lab', userId: 'u' },
+        permissions: deskSession.permissions,
+      }),
+    });
+
+    const { user } = renderApp('/');
+    await user.click(await screen.findByRole('button', { name: 'South Lab' }));
+
+    expect(await screen.findByRole('heading', { name: 'Find a patient' })).toBeInTheDocument();
+    expect(screen.getByText('South Lab')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${SESSION_PATH}/tenant`)[0]?.body).toEqual({
+      tenantId: '22222222-2222-4222-8222-222222222222',
+    });
+    expect(api.sentTo(`PUT ${SESSION_PATH}/tenant`)[0]?.headers.get('X-XSRF-TOKEN')).toBe('desk-token');
+  });
+
+  beforeEach(() => {
+    document.cookie = 'XSRF-TOKEN=desk-token';
+  });
+});
+
+describe('the shell', () => {
+  it('signs out at Keycloak too, so the next person must sign in', async () => {
+    const keycloak = 'https://auth.example.in/realms/staff/protocol/openid-connect/logout?id_token_hint=x';
+    const api = fakeApi({
+      [`GET ${SESSION_PATH}`]: json(deskSession),
+      'POST /logout': json({ redirectUrl: keycloak }),
+    });
+
+    const { user, leaveFor } = renderApp('/patients');
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+    await waitFor(() => {
+      expect(leaveFor).toHaveBeenCalledWith(keycloak);
+    });
+    expect(api.sentTo('POST /logout')).toHaveLength(1);
+  });
+
+  it('offers only what the user may do', async () => {
+    fakeApi({ [`GET ${SESSION_PATH}`]: json({ ...deskSession, permissions: ['identity.patient.view'] }) });
+
+    const { user } = renderApp('/patients');
+
+    expect(await screen.findByRole('link', { name: /Patients/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /New patient/ })).not.toBeInTheDocument();
+    await user.keyboard('{F2}');
+    expect(window.location.pathname).toBe('/patients');
+  });
+
+  it('opens screens from the keyboard', async () => {
+    fakeApi({ [`GET ${SESSION_PATH}`]: json(deskSession) });
+
+    const { user } = renderApp('/patients');
+    await screen.findByRole('heading', { name: 'Find a patient' });
+
+    await user.keyboard('{F2}');
+    expect(await screen.findByRole('heading', { name: 'Register a patient' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Full name' })).toHaveFocus();
+
+    await user.click(document.body);
+    await user.keyboard('/');
+    expect(await screen.findByRole('heading', { name: 'Find a patient' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Patient ID, mobile number or name' })).toHaveFocus();
+  });
+
+  it('speaks Hindi when asked, and remembers', async () => {
+    fakeApi({ [`GET ${SESSION_PATH}`]: json(deskSession) });
+
+    const { user } = renderApp('/patients');
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Language' }), 'hi');
+
+    expect(await screen.findByRole('heading', { name: 'मरीज़ खोजें' })).toBeInTheDocument();
+    expect(localStorage.getItem('labos.language')).toBe('hi');
+    expect(document.documentElement.lang).toBe('hi');
+  });
+
+  it('shows a page that does not exist as such', async () => {
+    fakeApi({ [`GET ${SESSION_PATH}`]: json(deskSession) });
+
+    renderApp('/no-such-screen');
+
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+  });
+});

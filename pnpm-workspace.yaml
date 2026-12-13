@@ -2,3 +2,5 @@ packages:
   - contracts
   - web/apps/*
   - web/packages/*
+allowBuilds:
+  esbuild: true

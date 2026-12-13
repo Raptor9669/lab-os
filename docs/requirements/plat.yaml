@@ -119,3 +119,14 @@
   source: [guide §5.4]
   risk: high
   verify: automated
+
+- id: REQ-PLAT-013
+  title: The server serves the staff web, so bookmarked screens open and releases arrive
+  statement: >
+    The server serves the built staff web on the API's origin. A path that names no file and no
+    server endpoint opens the app, so a bookmarked screen works. Content-hashed assets may be kept
+    for a year, while the page itself is revalidated on every load, so a release reaches each desk
+    at its next load. Missing files and unknown API paths stay 404s and never fall back to the app.
+  source: [guide §9.1]
+  risk: medium
+  verify: automated

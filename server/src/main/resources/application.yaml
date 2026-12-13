@@ -36,6 +36,10 @@ spring:
   mvc:
     problemdetails:
       enabled: false
+  # StaffWebConfiguration serves the staff web; nothing else is static.
+  web:
+    resources:
+      add-mappings: false
   # Server-side sessions in PostgreSQL, so any server task can serve any request (guide §8.2).
   session:
     timeout: 12h
@@ -89,6 +93,8 @@ labos:
       client-id: ${LABOS_KEYCLOAK_CLIENT_ID:labos-staff-web}
       client-secret: ${LABOS_KEYCLOAK_CLIENT_SECRET}
       max-session-lifetime: 12h
+    staff-web:
+      location: ${LABOS_STAFF_WEB_LOCATION:classpath:/staff-web/}
 
   # Likely-duplicate warnings (implementation guide §22.7). Versioned configuration (plan §6.1
   # principle 10): change any value only together with the version.

@@ -51,3 +51,14 @@
   source: [plan §6.5, guide §8.4]
   risk: high
   verify: automated
+
+- id: REQ-SEC-006
+  title: Signing out ends the Keycloak session too
+  statement: >
+    Signing out ends the server session, removes the CSRF cookie and ends the user's Keycloak
+    session, so the next person at a shared desk must sign in as themselves. The staff web signs
+    out with a script and is told where Keycloak's sign-out is. Signing out needs the CSRF token,
+    so another site can't sign a user out.
+  source: [guide §8.2]
+  risk: high
+  verify: automated

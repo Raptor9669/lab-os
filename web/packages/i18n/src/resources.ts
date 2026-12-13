@@ -1,0 +1,34 @@
+import enCommon from './locales/en/common.json';
+import enErrors from './locales/en/errors.json';
+import enIdentity from './locales/en/identity.json';
+import hiCommon from './locales/hi/common.json';
+import hiErrors from './locales/hi/errors.json';
+import hiIdentity from './locales/hi/identity.json';
+
+/** The languages staff screens come in (plan §11). English is the fallback for anything missing. */
+export const languages = ['en', 'hi'] as const;
+export type Language = (typeof languages)[number];
+export const fallbackLanguage: Language = 'en';
+
+export function isLanguage(value: unknown): value is Language {
+  return languages.some((language) => language === value);
+}
+
+/**
+ * Problem messages sit under `errors` in the default namespace, so a problem's `i18nKey`, such as
+ * `errors.PLATFORM_NOT_FOUND`, is a key as it stands. Each module's screens have a namespace.
+ */
+const en = {
+  common: { ...enCommon, errors: enErrors },
+  identity: enIdentity,
+};
+
+const hi: typeof en = {
+  common: { ...hiCommon, errors: hiErrors },
+  identity: hiIdentity,
+};
+
+export const resources: Record<Language, typeof en> = { en, hi };
+export const defaultNamespace = 'common';
+export type Namespace = keyof typeof en;
+export const namespaces = Object.keys(en) as Namespace[];

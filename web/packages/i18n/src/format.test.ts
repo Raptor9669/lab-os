@@ -1,0 +1,40 @@
+import { formatDate, formatDateTime, formatNumber, parseDate, todayInIst } from './format';
+
+describe('formats', () => {
+  it('groups digits the Indian way', () => {
+    expect(formatNumber(100000)).toBe('1,00,000');
+    expect(formatNumber(12345678.5)).toBe('1,23,45,678.5');
+  });
+
+  it('writes dates as DD-MM-YYYY', () => {
+    expect(formatDate('2026-12-04')).toBe('04-12-2026');
+    expect(() => formatDate('04-12-2026')).toThrow(RangeError);
+  });
+
+  it('writes times in India in the tenant clock', () => {
+    expect(formatDateTime('2026-12-14T08:05:00Z', '12h')).toBe('14-12-2026 01:35 PM');
+    expect(formatDateTime('2026-12-14T08:05:00Z', '24h')).toBe('14-12-2026 13:35');
+    expect(formatDateTime('2026-12-14T19:00:00Z', '24h')).toBe('15-12-2026 00:30');
+  });
+
+  it.each([
+    ['14-12-2026', '2026-12-14'],
+    ['4/2/1990', '1990-02-04'],
+    ['04.02.1990', '1990-02-04'],
+    ['04021990', '1990-02-04'],
+    [' 29-02-2024 ', '2024-02-29'],
+  ])('reads %s as %s', (typed, iso) => {
+    expect(parseDate(typed)).toBe(iso);
+  });
+
+  it.each(['29-02-2026', '31-04-2026', '00-01-2026', '12-13-2026', '2026-12-14', '1-1-26', 'yesterday', ''])(
+    'refuses %s',
+    (typed) => {
+      expect(parseDate(typed)).toBeUndefined();
+    },
+  );
+
+  it('knows the date in India when it differs from UTC', () => {
+    expect(todayInIst(new Date('2026-12-14T19:00:00Z'))).toBe('2026-12-15');
+  });
+});

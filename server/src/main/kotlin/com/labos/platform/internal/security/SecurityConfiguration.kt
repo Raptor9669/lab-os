@@ -33,6 +33,7 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 import org.springframework.security.web.util.matcher.RequestMatcher
 import org.springframework.session.web.http.CookieSerializer
 import org.springframework.session.web.http.DefaultCookieSerializer
+import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 
 /**
@@ -77,6 +78,7 @@ internal class SecurityConfiguration {
         oidcUserService: StaffOidcUserService,
         securityContexts: SecurityContextRepository,
         problems: ProblemResponseWriter,
+        mapper: JsonMapper,
         clock: Clock,
     ): SecurityFilterChain {
         val api = PathPatternRequestMatcher.withDefaults().matcher("/api/**")
@@ -101,7 +103,10 @@ internal class SecurityConfiguration {
                     .failureUrl("/?sign-in=failed")
             }.logout { logout ->
                 logout.logoutSuccessHandler(
-                    OidcClientInitiatedLogoutSuccessHandler(clientRegistrations).apply { setPostLogoutRedirectUri("{baseUrl}/") },
+                    OidcClientInitiatedLogoutSuccessHandler(clientRegistrations).apply {
+                        setPostLogoutRedirectUri("{baseUrl}/")
+                        setRedirectStrategy(SignOutRedirectStrategy(mapper))
+                    },
                 )
             }.csrf { it.spa().csrfTokenRepository(csrfTokenRepository(properties)) }
             .exceptionHandling { handling ->
