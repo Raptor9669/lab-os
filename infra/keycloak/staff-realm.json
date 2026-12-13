@@ -1,0 +1,222 @@
+{
+  "realm": "staff",
+  "displayName": "Lab OS",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": true,
+  "rememberMe": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "verifyEmail": false,
+  "bruteForceProtected": true,
+  "organizationsEnabled": true,
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "keycloak@labos.example",
+    "fromDisplayName": "Lab OS (local)"
+  },
+  "clients": [
+    {
+      "clientId": "labos-staff-web",
+      "name": "Lab OS staff web",
+      "description": "The server signs staff in for the staff web (implementation guide §8.2). Local development only.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "local-development-only",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "redirectUris": [
+        "http://localhost:8080/login/oauth2/code/staff",
+        "http://localhost:5173/login/oauth2/code/staff"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8080/##http://localhost:5173/"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email",
+        "roles",
+        "web-origins",
+        "acr"
+      ],
+      "optionalClientScopes": [
+        "organization"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d01",
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Anita",
+      "lastName": "Admin",
+      "email": "admin@demo-diagnostics.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "requiredActions": []
+    },
+    {
+      "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d02",
+      "username": "desk",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Deepak",
+      "lastName": "Desk",
+      "email": "desk@demo-diagnostics.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "requiredActions": []
+    },
+    {
+      "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d03",
+      "username": "phlebotomist",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Pooja",
+      "lastName": "Phlebotomist",
+      "email": "phlebotomist@demo-diagnostics.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "requiredActions": []
+    },
+    {
+      "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d04",
+      "username": "technologist",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Tarun",
+      "lastName": "Technologist",
+      "email": "technologist@demo-diagnostics.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "requiredActions": []
+    },
+    {
+      "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d05",
+      "username": "signatory",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Sunita",
+      "lastName": "Signatory",
+      "email": "signatory@demo-diagnostics.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "requiredActions": []
+    },
+    {
+      "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d06",
+      "username": "quality",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Qasim",
+      "lastName": "Quality",
+      "email": "quality@demo-diagnostics.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "requiredActions": []
+    },
+    {
+      "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d07",
+      "username": "accounts",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Arjun",
+      "lastName": "Accounts",
+      "email": "accounts@demo-diagnostics.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "requiredActions": []
+    }
+  ],
+  "organizations": [
+    {
+      "name": "Demo Diagnostics",
+      "alias": "demo-diagnostics",
+      "enabled": true,
+      "description": "The demo tenant. Its alias is the tenant's slug, which is how a sign-in finds the lab.",
+      "domains": [
+        {
+          "name": "demo-diagnostics.example",
+          "verified": false
+        }
+      ],
+      "members": [
+        {
+          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d01",
+          "username": "admin"
+        },
+        {
+          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d02",
+          "username": "desk"
+        },
+        {
+          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d03",
+          "username": "phlebotomist"
+        },
+        {
+          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d04",
+          "username": "technologist"
+        },
+        {
+          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d05",
+          "username": "signatory"
+        },
+        {
+          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d06",
+          "username": "quality"
+        },
+        {
+          "id": "3f6d2a7e-1c4b-4e8a-9b2d-5a7c1e3f9d07",
+          "username": "accounts"
+        }
+      ]
+    }
+  ]
+}

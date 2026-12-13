@@ -1,0 +1,4 @@
+# The image packages only what CI built; everything else stays out of the build context.
+*
+!server/build/libs/labos-server.jar
+!web/apps/staff-web/dist/

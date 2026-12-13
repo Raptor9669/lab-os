@@ -7,6 +7,6 @@
     "bundle": "redocly bundle --output build/bundled"
   },
   "devDependencies": {
-    "@redocly/cli": "2.91.0"
+    "@redocly/cli": "2.87.0"
   }
 }

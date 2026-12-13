@@ -1,4 +1,5 @@
 import labos.build.JooqCodegenTask
+import org.springframework.boot.gradle.tasks.run.BootRun
 
 plugins {
     id("labos.spring-boot-conventions")
@@ -95,4 +96,47 @@ springBoot {
 
 tasks.bootJar {
     archiveFileName.set("labos-server.jar")
+}
+
+// Local development (implementation guide §4). The `dev` source set holds tools for a developer's
+// machine, such as the demo tenant. Like the tests, it sees the server's internals and uses
+// libs/testkit's synthetic people; unlike the server, it never goes into the jar.
+val dev: SourceSet by sourceSets.creating
+kotlin.target.compilations.named("dev") { associateWith(kotlin.target.compilations.getByName("main")) }
+configurations.named("devImplementation") { extendsFrom(configurations.implementation.get()) }
+configurations.named("devRuntimeOnly") { extendsFrom(configurations.runtimeOnly.get()) }
+dependencies { "devImplementation"(project(":libs:testkit")) }
+// The same lint rules as the server's own code, in the detekt run that `check` makes.
+detekt { source.from("src/dev/kotlin") }
+
+/** The local database from `./dev up`, with the roles tools/dev/postgres/bootstrap.sql creates. */
+val localDatabasePort = providers.environmentVariable("LABOS_DB_PORT").orElse("15432")
+val localDatabase =
+    mapOf(
+        "LABOS_DB_URL" to localDatabasePort.map { "jdbc:postgresql://localhost:$it/labos" }.get(),
+        "LABOS_DB_OWNER_USER" to "labos_owner",
+        "LABOS_DB_OWNER_PASSWORD" to "labos_owner",
+    )
+
+tasks.register<JavaExec>("migrateLocalDatabase") {
+    description = "Applies the migrations to the local database that ./dev up starts."
+    group = "development"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.labos.Migrations")
+    environment(localDatabase)
+}
+
+tasks.register<JavaExec>("loadDemoTenant") {
+    description = "Loads the demo tenant into the local database, unless it is there already."
+    group = "development"
+    classpath = dev.runtimeClasspath
+    mainClass.set("com.labos.dev.DemoTenantKt")
+    // application-dev.yaml's paths, and the Keycloak realm the demo staff come from, start here.
+    workingDir = rootDir
+}
+
+tasks.named<BootRun>("bootRun") {
+    workingDir = rootDir
+    // The dev profile unless told otherwise, against the containers from ./dev up.
+    environment("SPRING_PROFILES_ACTIVE", "dev")
 }

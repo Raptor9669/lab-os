@@ -1,0 +1,36 @@
+# Fails a pull request whose staff API contract would break clients that already use it
+# (implementation guide §7.1), unless the pull request is labelled `breaking-change`; it must
+# then carry a deprecation note. Until there are releases, the base branch is the version
+# compared with. A workflow of its own, so adding or removing the label reruns only this check.
+name: Contract compatibility
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contract-compatibility-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Compare with the base branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: current
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: earlier
+      - name: Compare each module's contract with oasdiff
+        env:
+          ALLOW_BREAKING: ${{ contains(github.event.pull_request.labels.*.name, 'breaking-change') }}
+        run: current/tools/ci/contract-compatibility.sh earlier current

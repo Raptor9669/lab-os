@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Local development (implementation guide §4).
+#
+#   ./dev up       Start the containers, migrate the database and load the demo tenant
+#   ./dev down     Stop the containers, keeping their data
+#   ./dev reset    Delete the containers and all their data, then start again from empty
+#   ./dev server   Run the server with the dev profile, on http://localhost:8080
+#   ./dev web      Run the staff web with hot reload, on http://localhost:5173
+#   ./dev logs     Follow the containers' logs (name one to see only its own)
+#   ./dev psql     Open psql on the local database, as the application role
+set -euo pipefail
+
+cd "$(dirname "$0")"
+compose=(docker compose --file tools/dev/compose.yaml)
+
+usage() {
+  sed -n '3,11s/^# \{0,1\}//p' "$0"
+}
+
+up() {
+  "${compose[@]}" up --detach --wait
+  ./gradlew --quiet :server:migrateLocalDatabase :server:loadDemoTenant
+  cat <<'DONE'
+
+Ready.
+  Staff web     ./dev server, then http://localhost:8080 (after `pnpm build:web`)
+                or ./dev web, then http://localhost:5173 (hot reload)
+  Sign in as    desk, admin, phlebotomist, technologist, signatory, quality or accounts,
+                with the password "demo"
+  Keycloak      http://localhost:8081 (admin / admin)
+  Email         http://localhost:8025
+DONE
+}
+
+case "${1:-}" in
+  up) up ;;
+  down) "${compose[@]}" stop ;;
+  reset)
+    "${compose[@]}" down --volumes --remove-orphans
+    rm -rf tools/dev/.state
+    up
+    ;;
+  server) ./gradlew :server:bootRun ;;
+  web) pnpm generate:api && pnpm --filter @labos/staff-web dev ;;
+  logs) shift; "${compose[@]}" logs --follow "$@" ;;
+  psql) "${compose[@]}" exec postgres psql --username=labos_app --dbname=labos ;;
+  help | -h | --help) usage ;;
+  *) usage >&2; exit 64 ;;
+esac

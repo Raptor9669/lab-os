@@ -2,7 +2,8 @@
 
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/labos
+    # The container from ./dev up, on the port tools/dev/compose.yaml publishes it on.
+    url: jdbc:postgresql://localhost:${LABOS_DB_PORT:15432}/labos
     username: labos_app
     password: labos_app
 
@@ -17,7 +18,7 @@ labos:
       secure-cookies: false
     # The output of `pnpm build:web`; `pnpm --filter @labos/staff-web dev` serves it with hot reload instead.
     staff-web:
-      location: file:web/apps/staff-web/dist/
+      location: ${LABOS_STAFF_WEB_LOCATION:file:web/apps/staff-web/dist/}
     audit:
       anchor-store:
         type: filesystem

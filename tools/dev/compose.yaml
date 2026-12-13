@@ -1,0 +1,63 @@
+# The containers for local development (implementation guide §4). Start them with `./dev up`.
+# Everything listens on 127.0.0.1 only, and every credential here is for these containers alone.
+# MinIO and Gotenberg, also in the guide's list, join with the first feature that stores files or
+# renders PDFs: nothing uses them yet.
+name: labos
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_DB: labos
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      # Not 5432, which a PostgreSQL installed on the machine itself often holds. LABOS_DB_PORT moves
+      # it; the dev profile and the Gradle tasks follow.
+      - 127.0.0.1:${LABOS_DB_PORT:-15432}:5432
+    volumes:
+      # Creates labos_owner and labos_app on first start, as production's infrastructure code does.
+      - ./postgres/bootstrap.sql:/docker-entrypoint-initdb.d/10-bootstrap.sql:ro
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, --username=postgres, --dbname=labos]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: [start-dev, --import-realm, --http-port=8081]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - 127.0.0.1:8081:8081
+    volumes:
+      - ../../infra/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # The image has no curl, so this asks the management port with bash alone.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 10s
+    depends_on:
+      mailpit:
+        condition: service_started
+
+  # Catches all email, such as Keycloak's password resets, at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.35.0
+    ports:
+      - 127.0.0.1:8025:8025
+      - 127.0.0.1:1025:1025
+
+volumes:
+  postgres-data:

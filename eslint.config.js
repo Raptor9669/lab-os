@@ -33,4 +33,9 @@ export default tseslint.config(
       'no-console': 'error',
     },
   },
+  {
+    // The end-to-end tests run in Node and drive the browser from outside.
+    files: ['web/e2e/**/*.ts'],
+    languageOptions: { globals: globals.node },
+  },
 );

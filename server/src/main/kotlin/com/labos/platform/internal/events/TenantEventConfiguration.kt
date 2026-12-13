@@ -25,6 +25,9 @@ import org.springframework.scheduling.annotation.EnableAsync
  */
 @Configuration(proxyBeanMethods = false)
 @EnableAsync
+// Infrastructure, like Spring's own advisor configurations: the auto-proxy creator needs the
+// advisor before other beans exist, so this configuration is created too early to be post-processed.
+@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 internal class TenantEventConfiguration {
     @Bean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
