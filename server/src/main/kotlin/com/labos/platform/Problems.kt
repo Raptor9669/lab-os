@@ -1,0 +1,75 @@
+package com.labos.platform
+
+/**
+ * An expected failure that becomes an RFC 9457 problem-details response (implementation guide
+ * §5.3, §7.2).
+ *
+ * [code] is stable and machine-readable, prefixed by the module (`BILLING_CASH_LIMIT`). The
+ * message is an English title; the UI shows its own translation, looked up by [i18nKey]. Neither
+ * may contain patient details, because both can reach logs. Anything unexpected is an ordinary
+ * exception instead, and returns a 500 with no internal detail.
+ */
+abstract class ApplicationProblem(
+    val code: String,
+    message: String,
+    val httpStatus: Int,
+) : RuntimeException(message) {
+    init {
+        require(CODE_FORMAT.matches(code)) { "Problem codes are MODULE_UPPER_SNAKE_CASE: $code" }
+    }
+
+    val i18nKey: String get() = "errors.$code"
+
+    private companion object {
+        val CODE_FORMAT = Regex("^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$")
+    }
+}
+
+// HTTP statuses, named here so the platform's public API stays free of web-framework types.
+private const val BAD_REQUEST = 400
+private const val FORBIDDEN = 403
+private const val NOT_FOUND = 404
+private const val CONFLICT = 409
+private const val PRECONDITION_FAILED = 412
+private const val UNPROCESSABLE_CONTENT = 422
+
+/** A business rule was broken: 422. */
+open class BusinessRuleViolation(
+    code: String,
+    message: String,
+) : ApplicationProblem(code, message, UNPROCESSABLE_CONTENT)
+
+/** The request conflicts with the resource's current state: 409. */
+open class StateConflict(
+    code: String,
+    message: String,
+) : ApplicationProblem(code, message, CONFLICT)
+
+/** An illegal move in a state machine (guide §5.3). */
+class IllegalTransition(
+    code: String,
+    from: Enum<*>,
+    to: Enum<*>,
+) : StateConflict(code, "Cannot move from ${from.name} to ${to.name}")
+
+/** The input is invalid in a way bean validation can't express: 400. */
+open class InvalidInput(
+    code: String,
+    message: String,
+) : ApplicationProblem(code, message, BAD_REQUEST)
+
+/**
+ * The resource doesn't exist, or belongs to another tenant: 404 either way, so another tenant's
+ * records never reveal that they exist (guide §7.2).
+ */
+class ResourceNotFound(
+    entityType: String,
+) : ApplicationProblem("PLATFORM_NOT_FOUND", "No such $entityType", NOT_FOUND)
+
+/** The client's copy is stale: its If-Match doesn't match the current version (412). */
+class StaleVersion : ApplicationProblem("PLATFORM_STALE_VERSION", "The record has changed since you loaded it", PRECONDITION_FAILED)
+
+/** The policy layer refused the action (403). */
+class PermissionDenied(
+    permission: String,
+) : ApplicationProblem("PLATFORM_PERMISSION_DENIED", "Not permitted: $permission", FORBIDDEN)

@@ -1,0 +1,18 @@
+# Local development against the containers from `./dev up` (implementation guide §4).
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/labos
+    username: labos_app
+    password: labos_app
+
+labos:
+  platform:
+    audit:
+      anchor-store:
+        type: filesystem
+        directory: tools/dev/.state/audit-anchors
+
+logging:
+  level:
+    com.labos: debug

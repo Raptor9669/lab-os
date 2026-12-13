@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Logging (implementation guide §8.6, §16.1). Production logs are JSON with request, trace, tenant,
+  site and user IDs from the MDC, and never patient data. A mask on every line catches phone
+  numbers, email addresses and 12-digit numbers that slip through anyway.
+-->
+<configuration>
+  <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+  <springProfile name="dev | test">
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+      <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+        <layout class="com.labos.platform.internal.logging.MaskingPatternLayout">
+          <pattern>%d{HH:mm:ss.SSS} %-5level [%X{requestId:-}] [%X{tenantId:-}] %logger{36} - %msg%n%ex</pattern>
+        </layout>
+      </encoder>
+    </appender>
+  </springProfile>
+
+  <springProfile name="!(dev | test)">
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+      <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+        <includeMdcKeyName>requestId</includeMdcKeyName>
+        <includeMdcKeyName>traceId</includeMdcKeyName>
+        <includeMdcKeyName>tenantId</includeMdcKeyName>
+        <includeMdcKeyName>siteId</includeMdcKeyName>
+        <includeMdcKeyName>userId</includeMdcKeyName>
+        <jsonGeneratorDecorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
+          <valueMasker class="com.labos.platform.internal.logging.PersonalDataValueMasker"/>
+        </jsonGeneratorDecorator>
+      </encoder>
+    </appender>
+  </springProfile>
+
+  <root level="INFO">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration>

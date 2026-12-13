@@ -1,0 +1,17 @@
+# Integration tests. TestDatabaseConfiguration supplies the database connection.
+
+spring:
+  datasource:
+    url: jdbc:postgresql://set-by-test-database-configuration/labos
+
+# Tests run jobs directly, so the scheduler stays off and timing never makes a test flaky.
+db-scheduler:
+  enabled: false
+
+labos:
+  platform:
+    audit:
+      sealing-batch-size: 50
+      anchor-store:
+        type: filesystem
+        directory: build/test-audit-anchors

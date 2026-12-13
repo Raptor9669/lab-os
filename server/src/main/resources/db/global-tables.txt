@@ -1,0 +1,10 @@
+# Tables without a tenant_id column (implementation guide §6.3). RlsCoverageTest fails the build
+# when a table has no tenant_id and isn't listed here, or when a listed table doesn't exist.
+# Add a table only if it holds no tenant's data: the base catalogue, code systems, plans, the
+# tenant registry and framework tables.
+
+framework.event_publication
+framework.scheduled_tasks
+framework.spring_session
+framework.spring_session_attributes
+platform.tenant

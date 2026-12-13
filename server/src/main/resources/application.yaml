@@ -1,0 +1,76 @@
+# Lab OS server configuration. Values that differ by environment come from environment variables;
+# the `dev` and `test` profiles fill in local defaults. Production secrets come from AWS Secrets
+# Manager through the task definition (implementation guide §8.7), never from this file.
+
+spring:
+  application:
+    name: labos-server
+  main:
+    banner-mode: off
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${LABOS_DB_URL}
+    # The application role owns nothing, so row-level security applies to it (guide §6.1).
+    username: ${LABOS_DB_APP_USER:labos_app}
+    password: ${LABOS_DB_APP_PASSWORD}
+    hikari:
+      pool-name: labos
+      maximum-pool-size: ${LABOS_DB_POOL_SIZE:20}
+      connection-timeout: 5000 # milliseconds
+      data-source-properties:
+        ApplicationName: labos-server
+        reWriteBatchedInserts: true
+  jooq:
+    sql-dialect: postgres
+  jackson:
+    default-property-inclusion: non_null
+  modulith:
+    events:
+      jdbc:
+        schema: framework
+        schema-initialization:
+          enabled: false
+      republish-outstanding-events-on-restart: true
+  mvc:
+    problemdetails:
+      enabled: false
+
+server:
+  port: ${LABOS_PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: framework
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    whitelabel:
+      enabled: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  info:
+    git:
+      mode: simple
+
+db-scheduler:
+  table-name: framework.scheduled_tasks
+  polling-interval: 5s
+  threads: 4
+  delay-startup-until-context-ready: true
+  immediate-execution-enabled: true
+
+labos:
+  platform:
+    audit:
+      sealing-interval: 5s
+      sealing-batch-size: 500

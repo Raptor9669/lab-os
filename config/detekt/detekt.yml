@@ -1,0 +1,73 @@
+# detekt rules on top of the default configuration (implementation guide §5.3).
+# Any finding fails the build (failOnSeverity in the Kotlin conventions). Rules that need type
+# resolution (such as banning Instant.now()) are enforced with ArchUnit on the compiled classes
+# instead; see server ArchitectureTest.
+
+config:
+  validation: true
+
+complexity:
+  LongParameterList:
+    allowedFunctionParameters: 7
+    allowedConstructorParameters: 9
+    ignoreDefaultParameters: true
+    ignoreDataClasses: true
+    ignoreAnnotatedParameter: ['Value']
+  TooManyFunctions:
+    allowedFunctionsPerFile: 25
+    allowedFunctionsPerClass: 20
+    allowedFunctionsPerInterface: 20
+    allowedFunctionsPerObject: 20
+    ignorePrivate: true
+  LongMethod:
+    allowedLines: 60
+
+exceptions:
+  TooGenericExceptionCaught:
+    active: true
+    exceptionNames:
+      - 'Error'
+      - 'Throwable'
+  SwallowedException:
+    active: true
+
+potential-bugs:
+  UnsafeCallOnNullableType:
+    active: true
+  LateinitUsage:
+    active: true
+    ignoreAnnotated: ['Autowired', 'Test', 'BeforeEach', 'MockkBean']
+
+style:
+  MagicNumber:
+    active: true
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+    ignoreAnnotation: true
+    ignoreNamedArgument: true
+    ignoreEnums: true
+    excludes: ['**/test/**', '**/testFixtures/**', '**/testkit/**']
+  ForbiddenComment:
+    active: true
+    comments:
+      - value: 'FIXME:'
+        reason: 'Fix it before merging, or open an issue.'
+      - value: 'STOPSHIP:'
+        reason: 'Must not reach main.'
+  ReturnCount:
+    max: 3
+    excludeGuardClauses: true
+  ThrowsCount:
+    max: 4
+  MaxLineLength:
+    maxLineLength: 140
+  WildcardImport:
+    active: true
+  DestructuringDeclarationWithTooManyEntries:
+    maxDestructuringEntries: 4
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Test', 'ParameterizedTest', 'TestFactory']
+  ConstructorParameterNaming:
+    active: true

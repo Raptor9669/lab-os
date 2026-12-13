@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.pdf binary
+gradlew text eol=lf
+dev text eol=lf

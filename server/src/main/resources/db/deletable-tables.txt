@@ -1,0 +1,10 @@
+# Tables the application may DELETE from (implementation guide §6.1, §6.2). Clinical and
+# financial records are never hard-deleted: they change status, and only the retention engine
+# deletes, under its own role. RlsCoverageTest fails the build when labos_app holds DELETE on a
+# table that isn't listed here.
+
+framework.event_publication
+framework.scheduled_tasks
+framework.spring_session
+framework.spring_session_attributes
+platform.idempotency_key

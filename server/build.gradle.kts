@@ -1,0 +1,92 @@
+import labos.build.JooqCodegenTask
+
+plugins {
+    id("labos.spring-boot-conventions")
+}
+
+description = "Lab OS server: the modular monolith (plan §6, implementation guide §5)"
+
+dependencies {
+    implementation(project(":contracts"))
+
+    implementation(libs.spring.boot.starter.webmvc)
+    implementation(libs.spring.boot.starter.validation)
+    implementation(libs.spring.boot.starter.jooq)
+    implementation(libs.spring.boot.starter.security)
+    implementation(libs.spring.boot.starter.oauth2.client)
+    implementation(libs.spring.boot.starter.session.jdbc)
+    implementation(libs.spring.boot.starter.actuator)
+    implementation(libs.spring.boot.starter.cache)
+    implementation(libs.spring.modulith.starter.core)
+    implementation(libs.spring.modulith.starter.jdbc)
+    implementation(libs.jackson.module.kotlin)
+    implementation(libs.caffeine)
+    implementation(libs.db.scheduler)
+    implementation(libs.java.uuid.generator)
+    implementation(libs.icu4j)
+    implementation(libs.json.canonicalization)
+    // Flyway runs only in the one-off migration task (Migrations.kt), never inside the application.
+    implementation(libs.flyway.core)
+    implementation(libs.flyway.postgresql)
+    implementation(libs.logstash.logback.encoder)
+    runtimeOnly(libs.postgresql)
+
+    testImplementation(project(":libs:testkit"))
+    testImplementation(libs.spring.boot.starter.test)
+    testImplementation(libs.spring.boot.starter.webmvc.test)
+    testImplementation(libs.spring.boot.starter.security.test)
+    testImplementation(libs.spring.boot.testcontainers)
+    testImplementation(libs.spring.modulith.starter.test)
+    testImplementation(libs.testcontainers.postgresql)
+    testImplementation(libs.testcontainers.junit)
+    testImplementation(libs.springmockk)
+    testImplementation(libs.archunit)
+}
+
+val migrationsDir = layout.projectDirectory.dir("src/main/resources/db/migration")
+val bootstrapSql = rootProject.layout.projectDirectory.file("tools/dev/postgres/bootstrap.sql")
+val postgresImageName = libs.versions.postgres.image
+
+// One schema per module (implementation guide §6.1). A module's migrations live in a folder named
+// after it, and its jOOQ classes go into its own internal package. `framework` holds Flyway,
+// Spring Modulith, db-scheduler and Spring Session tables, which no module reads through jOOQ.
+val moduleSchemas: Map<String, String> =
+    migrationsDir.asFile
+        .listFiles()
+        .orEmpty()
+        .filter { it.isDirectory && it.name != "framework" }
+        .associate { it.name to "com.labos.${it.name}.internal.db.jooq" }
+
+val jooqCodegen =
+    tasks.register<JooqCodegenTask>("jooqCodegen") {
+        description = "Generates jOOQ classes from the Flyway migrations, one package per module schema."
+        group = "build"
+        migrations.set(migrationsDir)
+        bootstrapScript.set(bootstrapSql)
+        postgresImage.set(postgresImageName)
+        historySchema.set("framework")
+        schemaPackages.set(moduleSchemas)
+        outputDirectory.set(layout.buildDirectory.dir("generated/jooq"))
+    }
+
+sourceSets {
+    main {
+        java.srcDir(jooqCodegen)
+    }
+}
+
+tasks.test {
+    systemProperty("labos.db.bootstrap", bootstrapSql.asFile.absolutePath)
+    systemProperty("labos.db.image", postgresImageName.get())
+    inputs.file(bootstrapSql).withPathSensitivity(PathSensitivity.RELATIVE)
+    maxHeapSize = "2g"
+}
+
+springBoot {
+    // Migrations has a main too (it runs as the release step), so name the application explicitly.
+    mainClass.set("com.labos.LabOsApplicationKt")
+}
+
+tasks.bootJar {
+    archiveFileName.set("labos-server.jar")
+}
