@@ -1,1 +1,81 @@
-# lab-os
+# Lab OS
+
+A multi-tenant laboratory information system for Indian pathology labs, from single-room labs to
+chains. One cloud service holds every lab's records; a small agent, Lab Connect, links each lab's
+analyzers and printers to it.
+
+| Read | For |
+|---|---|
+| [`docs/plan.md`](docs/plan.md) | What we build and why: scope, compliance, architecture |
+| [`docs/implementation-guide.md`](docs/implementation-guide.md) | How we build it: conventions, build order, module briefs |
+| [`docs/adr/`](docs/adr/) | Decisions, with their reasons |
+| [`docs/requirements/`](docs/requirements/) | Requirements, each traced to the tests that verify it |
+| [`CLAUDE.md`](CLAUDE.md) | The hard rules, for people and coding assistants alike |
+
+## Getting started
+
+You need JDK 25 (Temurin), Docker, and Node 24 with pnpm 12 (`corepack enable`).
+
+```sh
+pnpm install
+./dev up            # PostgreSQL, Keycloak and Mailpit, migrated, with the demo tenant loaded
+pnpm build:web
+./dev server        # http://localhost:8080
+```
+
+Sign in as `desk`, with the password `demo`. Every demo account has that password: `admin`,
+`desk`, `phlebotomist`, `technologist`, `signatory`, `quality` and `accounts`, one per standard
+role. The demo lab, Demo Diagnostics, has two sites and 500 synthetic patients.
+
+For hot reload of the staff web, run `./dev web` alongside `./dev server` and open
+http://localhost:5173.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `./gradlew check` | Builds the server, lints it, runs its tests and writes the traceability matrix |
+| `pnpm check:web` | Lints, typechecks, tests and builds the web workspace |
+| `pnpm lint:contracts` | Lints the API contracts |
+| `./dev e2e` | Runs the end-to-end journeys in a browser, against the server and Keycloak |
+| `./dev reset` | Deletes the local data and starts again from empty |
+| `./dev help` | Lists every `./dev` command |
+
+The `Check` workflow in `.github/workflows/` runs all of these on every pull request, with the
+dependency, secret, code and image scans (implementation guide §14.1).
+
+## Local services
+
+| Service | Address | Notes |
+|---|---|---|
+| Server and staff web | http://localhost:8080 | `./dev server`, with the `dev` profile |
+| Staff web, hot reload | http://localhost:5173 | `./dev web`; calls go through to the server |
+| Keycloak | http://localhost:8081 | Admin console: `admin` / `admin` |
+| Mailpit | http://localhost:8025 | Catches all email |
+| PostgreSQL | `localhost:15432`, database `labos` | Set `LABOS_DB_PORT` to move it; `./dev psql` opens a shell |
+
+Every credential above works only against these local containers.
+
+## Container image
+
+One image runs the server with the staff web it serves, and also applies the migrations. It
+packages what the build has already tested:
+
+```sh
+./gradlew :server:bootJar && pnpm build:web
+docker build --tag labos-server .
+```
+
+The [`Dockerfile`](Dockerfile) explains how to configure it and how to run the migrations.
+
+## Repository
+
+| Folder | Holds |
+|---|---|
+| `server/` | The modular monolith: one Gradle project, one package per module |
+| `contracts/` | The staff API, one OpenAPI document per module, and the server interfaces generated from it |
+| `web/` | The pnpm workspace: the staff web, its packages and the end-to-end tests |
+| `libs/testkit/` | Synthetic Indian test data. Real patient data never leaves production |
+| `infra/` | Keycloak realms; later, the OpenTofu infrastructure |
+| `tools/` | The local environment, CI scripts and the validation report |
+| `build-logic/` | Gradle conventions shared by every project |

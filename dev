@@ -6,6 +6,7 @@
 #   ./dev reset    Delete the containers and all their data, then start again from empty
 #   ./dev server   Run the server with the dev profile, on http://localhost:8080
 #   ./dev web      Run the staff web with hot reload, on http://localhost:5173
+#   ./dev e2e      Build the staff web and run the end-to-end journeys against the server
 #   ./dev logs     Follow the containers' logs (name one to see only its own)
 #   ./dev psql     Open psql on the local database, as the application role
 set -euo pipefail
@@ -14,7 +15,7 @@ cd "$(dirname "$0")"
 compose=(docker compose --file tools/dev/compose.yaml)
 
 usage() {
-  sed -n '3,11s/^# \{0,1\}//p' "$0"
+  sed -n '4,11s/^# \{0,1\}//p' "$0"
 }
 
 up() {
@@ -42,6 +43,7 @@ case "${1:-}" in
     ;;
   server) ./gradlew :server:bootRun ;;
   web) pnpm generate:api && pnpm --filter @labos/staff-web dev ;;
+  e2e) pnpm e2e:web ;;
   logs) shift; "${compose[@]}" logs --follow "$@" ;;
   psql) "${compose[@]}" exec postgres psql --username=labos_app --dbname=labos ;;
   help | -h | --help) usage ;;

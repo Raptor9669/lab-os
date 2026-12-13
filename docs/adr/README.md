@@ -1,0 +1,44 @@
+# Architecture decision records
+
+Each record is a short note of one decision: its context, the decision and its consequences
+(implementation guide §2). The plan wins over the records, and the records over the guide
+(guide §1).
+
+- **Accepted** records write down decisions already made in `docs/plan.md` (ADR-001 to 008 and
+  016 to 021, plan §15) and `docs/implementation-guide.md` (ADR-009 to 015, guide §2).
+- **Proposed** records come from building Phase 0. They describe what the code does now, and where
+  it differs from the plan or the guide. Each says what changes if it is accepted.
+
+A decision is never edited once accepted: a new record supersedes it, and the old one says so.
+Number new records from the next free number.
+
+| Record | Decision | Status |
+|---|---|---|
+| [ADR-001](ADR-001-language-and-framework.md) | Language and framework | Accepted |
+| [ADR-002](ADR-002-modular-monolith.md) | Modular monolith | Accepted |
+| [ADR-003](ADR-003-cloud-system-of-record-lab-connect-at-the-edge.md) | The cloud as system of record, with Lab Connect at the edge | Accepted |
+| [ADR-004](ADR-004-fhir-at-the-boundary.md) | FHIR at the boundary | Accepted |
+| [ADR-005](ADR-005-tenancy-and-per-tenant-keys.md) | Tenancy and per-tenant keys | Accepted |
+| [ADR-006](ADR-006-data-roles-dpa-and-support-access.md) | Data roles, the DPA and support access | Accepted |
+| [ADR-007](ADR-007-report-signing-dsc-helper-and-esign.md) | Report signing with the DSC helper and eSign | Accepted |
+| [ADR-008](ADR-008-plans-and-entitlements.md) | Plans and entitlements | Accepted |
+| [ADR-009](ADR-009-hosting-on-aws-in-india.md) | Hosting on AWS in India, with the web apps served by the server | Accepted |
+| [ADR-010](ADR-010-uuidv7-ids-and-readable-numbers.md) | UUIDv7 IDs from the application, and readable numbers for people | Accepted |
+| [ADR-011](ADR-011-per-tenant-audit-hash-chain.md) | Audit events sealed into a hash chain per tenant | Accepted |
+| [ADR-012](ADR-012-contract-first-openapi.md) | Contract-first OpenAPI, with idempotency keys and problem details | Accepted |
+| [ADR-013](ADR-013-configured-report-templates-and-server-rendered-patient-pages.md) | Configured report templates and server-rendered patient pages | Accepted |
+| [ADR-014](ADR-014-lab-is-merchant-and-message-sender.md) | Each lab is the merchant for its payments and the sender of its messages | Accepted |
+| [ADR-015](ADR-015-staff-identity-policy-and-server-side-sessions.md) | Keycloak organisations, a policy layer and server-side sessions | Accepted |
+| [ADR-016](ADR-016-data-walls-between-our-products.md) | Data walls between our products | Accepted |
+| [ADR-017](ADR-017-products-integrate-as-peers.md) | Products integrate as peers | Accepted |
+| [ADR-018](ADR-018-practitioner-identity-hpr-and-council-registration.md) | Practitioner identity anchored on HPR ID and council registration | Accepted |
+| [ADR-019](ADR-019-consent-artefacts-modelled-on-abdm.md) | Consent artefacts modelled on ABDM's, with purposes for doctors and the super app | Accepted |
+| [ADR-020](ADR-020-cell-ready-architecture.md) | Cell-ready architecture | Accepted |
+| [ADR-021](ADR-021-one-patient-app-codebase.md) | One patient app codebase for the lab-branded app and the super app | Accepted |
+| [ADR-022](ADR-022-one-api-contract-per-module.md) | One API contract document per module | Proposed |
+| [ADR-023](ADR-023-patient-candidates-through-b-tree-indexes.md) | Patient candidates come through B-tree indexes; pg_trgm only scores | Proposed |
+| [ADR-024](ADR-024-enum-values-in-snake-case.md) | API enum values are lower-case snake_case | Proposed |
+| [ADR-025](ADR-025-web-lint-and-type-tooling.md) | TypeScript 6.0 and the jsx-a11y-x plugin for ESLint 10 | Proposed |
+| [ADR-026](ADR-026-detekt-2-alpha.md) | detekt 2.0 alpha, without type resolution in the check | Proposed |
+| [ADR-027](ADR-027-supply-chain-policy.md) | Dependencies are a week old, from the registry, and scanned as shipped | Proposed |
+| [ADR-028](ADR-028-journeys-in-the-check-pipeline.md) | End-to-end journeys run in the check pipeline, against the local stack | Proposed |
