@@ -50,6 +50,8 @@ data class PatientForm(
     val contacts: List<ContactForm> = emptyList(),
     val addressLine: String? = null,
     val pincode: String? = null,
+    /** The patient's ID in the lab's own LIS (ADR-036). */
+    val labReference: String? = null,
 ) {
     data class ContactForm(
         val mobile: String,
@@ -72,6 +74,7 @@ data class PatientForm(
             birthDate = BirthDate.of(birth, today),
             contacts = contacts,
             address = Address(line, pincode).takeIf { line != null || pincode != null },
+            labReference = labReference?.let(LabReference::of),
         )
     }
 }
@@ -83,6 +86,7 @@ data class PatientDetails(
     val birthDate: BirthDate,
     val contacts: List<Contact>,
     val address: Address?,
+    val labReference: LabReference? = null,
 ) {
     val mobiles: Set<MobileNumber> get() = contacts.map { it.mobile }.toSet()
 }
@@ -106,4 +110,5 @@ data class PatientSummary(
     /** The last four digits of each contact number, in the order they were given. */
     val mobileEndings: List<String>,
     val pincode: Pincode?,
+    val labReference: LabReference? = null,
 )

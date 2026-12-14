@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { newIdempotencyKey } from '@labos/api-client';
+import { ApiProblem, newIdempotencyKey } from '@labos/api-client';
 import {
   AgeInputUnit,
   ContactRelationship,
@@ -9,9 +9,9 @@ import {
   useRegisterPatient,
 } from '@labos/api-client/identity';
 import { todayInIst } from '@labos/i18n';
-import { Button, Card, CardContent, CardHeader, ChoiceGroup, Field, Input, Select, Textarea } from '@labos/ui';
+import { Button, Card, CardContent, CardHeader, ChoiceGroup, cn, Field, Input, Select, Textarea } from '@labos/ui';
 import { keepPreviousData } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   type Control,
@@ -26,12 +26,14 @@ import { useTranslation } from 'react-i18next';
 import { useDebouncedValue, useDocumentTitle } from '../../app/hooks';
 import { ScreenAccess } from '../../app/screen-access';
 import { ProblemAlert } from '../../app/problem-alert';
+import { useIncludes } from '../../app/session';
 import { MatchesPanel } from './matches-panel';
 import { PATIENTS_FEATURE, PatientPermissions } from './permissions';
 import {
   type BirthMode,
   emptyRegistration,
   isValidationKey,
+  type LabReferenceMode,
   limits,
   matchCandidate,
   registrationSchema,
@@ -41,29 +43,39 @@ import {
 /** How long typing must pause before the likely-duplicate check runs. */
 const MATCH_DELAY_MS = 500;
 
+/** Another patient has the lab reference: shown at the field, with a way to open them. */
+const LAB_REFERENCE_TAKEN = 'IDENTITY_LAB_REFERENCE_TAKEN';
+
 export function RegisterPatientPage() {
   const { t } = useTranslation('identity');
   useDocumentTitle(t('register.title'));
+  // Every plan registers patients: with the patient index, Lab OS gives them their ID; without
+  // it, the lab's own LIS has (ADR-036).
+  const indexIncluded = useIncludes(PATIENTS_FEATURE);
   return (
-    <ScreenAccess feature={PATIENTS_FEATURE} permission={PatientPermissions.register}>
-      <RegistrationForm />
+    <ScreenAccess permission={PatientPermissions.register}>
+      <RegistrationForm labReferenceMode={indexIncluded ? 'none' : 'required'} />
     </ScreenAccess>
   );
 }
 
 /**
- * Registers a patient, warning of likely duplicates as the details come in. One idempotency key
+ * Registers a patient. With the patient index, it warns of likely duplicates as the details come
+ * in; without it, the patient's ID in the lab's own LIS keeps them apart. One idempotency key
  * covers the whole form, so a retry after a lost response can never register the patient twice.
  */
-function RegistrationForm() {
+function RegistrationForm({ labReferenceMode }: { labReferenceMode: LabReferenceMode }) {
   const { t } = useTranslation(['identity', 'common']);
   const navigate = useNavigate();
   const [today] = useState(todayInIst);
   const [idempotencyKey] = useState(newIdempotencyKey);
-  const schema = useMemo(() => registrationSchema(today), [today]);
+  const matching = labReferenceMode === 'none';
+  // The lookup screen hands over the ID it didn't find.
+  const handedOver = useRouterState({ select: (state) => state.location.state.labReference });
+  const schema = useMemo(() => registrationSchema(today, labReferenceMode), [today, labReferenceMode]);
   const form = useForm<RegistrationValues, unknown, PatientRegistration>({
     resolver: zodResolver(schema),
-    defaultValues: emptyRegistration(),
+    defaultValues: emptyRegistration(matching ? '' : (handedOver ?? '')),
     mode: 'onTouched',
   });
   const { errors } = form.formState;
@@ -77,33 +89,76 @@ function RegistrationForm() {
           params: { patientId: patient.id },
           state: { registeredNumber: patient.patientNumber },
         }),
+      onError: (problem) => {
+        if (problem instanceof ApiProblem && problem.code === LAB_REFERENCE_TAKEN) {
+          form.setError('labReference', { message: 'labReferenceTaken' }, { shouldFocus: true });
+        }
+      },
     },
   });
+  const takenReference = errors.labReference?.message === 'labReferenceTaken';
+  const problem =
+    registration.error instanceof ApiProblem && registration.error.code === LAB_REFERENCE_TAKEN
+      ? null
+      : registration.error;
 
   const typed = useWatch({ control: form.control, compute: (values) => matchCandidate(values, today) });
   const candidate = useDebouncedValue(typed, MATCH_DELAY_MS);
   const matches = useFindPatientMatches(candidate ?? emptyCandidate, {
     // Keeps showing the last matches while newer details are checked.
-    query: { enabled: candidate !== undefined, placeholderData: keepPreviousData, staleTime: 60_000 },
+    query: { enabled: matching && candidate !== undefined, placeholderData: keepPreviousData, staleTime: 60_000 },
   });
 
   useEffect(() => {
-    form.setFocus('fullName');
-  }, [form]);
+    form.setFocus(matching || handedOver !== undefined ? 'fullName' : 'labReference');
+  }, [form, matching, handedOver]);
 
   const submit = form.handleSubmit((data) => {
     registration.mutate({ data, headers: { 'Idempotency-Key': idempotencyKey } });
   });
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+    <div className={cn('grid items-start gap-6', matching && 'lg:grid-cols-[minmax(0,1fr)_24rem]')}>
       <Card>
         <CardHeader>
           <h1 className="text-xl font-semibold">{t('register.title')}</h1>
         </CardHeader>
         <CardContent>
           <form noValidate className="flex flex-col gap-6" onSubmit={(event) => void submit(event)}>
-            {registration.error === null ? null : <ProblemAlert problem={registration.error} />}
+            {problem === null ? null : <ProblemAlert problem={problem} />}
+
+            {matching ? null : (
+              <div className="flex flex-col gap-2">
+                <Field
+                  id="labReference"
+                  label={t('register.labReference')}
+                  hint={t('register.labReferenceHint')}
+                  error={message(errors.labReference?.message)}
+                  className="max-w-sm"
+                  required
+                >
+                  {(control) => (
+                    <Input
+                      {...control}
+                      {...form.register('labReference')}
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={40}
+                      className="font-mono uppercase"
+                    />
+                  )}
+                </Field>
+                {takenReference ? (
+                  <Link
+                    to="/patients"
+                    state={{ labReference: form.getValues('labReference').trim() }}
+                    className="w-fit text-sm font-medium text-primary hover:underline"
+                  >
+                    {t('register.openLabReference')}
+                  </Link>
+                ) : null}
+              </div>
+            )}
 
             <Field
               id="fullName"
@@ -178,13 +233,15 @@ function RegistrationForm() {
           </form>
         </CardContent>
       </Card>
-      <aside aria-label={t('matches.title')} aria-live="polite">
-        {/* Matches for details since made invalid would mislead, so they go at once. */}
-        <MatchesPanel
-          matches={typed === undefined ? [] : (matches.data?.items ?? [])}
-          checking={typed !== undefined && matches.isFetching}
-        />
-      </aside>
+      {matching ? (
+        <aside aria-label={t('matches.title')} aria-live="polite">
+          {/* Matches for details since made invalid would mislead, so they go at once. */}
+          <MatchesPanel
+            matches={typed === undefined ? [] : (matches.data?.items ?? [])}
+            checking={typed !== undefined && matches.isFetching}
+          />
+        </aside>
+      ) : null}
     </div>
   );
 }

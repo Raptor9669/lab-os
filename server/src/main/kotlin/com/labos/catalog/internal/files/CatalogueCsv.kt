@@ -2,27 +2,15 @@ package com.labos.catalog.internal.files
 
 import com.labos.catalog.internal.domain.BaseTest
 import com.labos.catalog.internal.domain.TestMapping
+import com.labos.platform.CsvRead
+import com.labos.platform.CsvTables
+import com.labos.platform.CsvTables.FIRST_DATA_ROW
+import com.labos.platform.CsvTables.duplicates
+import com.labos.platform.CsvTables.field
 import com.labos.platform.FieldError
-import tools.jackson.core.JacksonException
-import tools.jackson.dataformat.csv.CsvMapper
-import tools.jackson.dataformat.csv.CsvParser
-import tools.jackson.dataformat.csv.CsvReadFeature
-import tools.jackson.dataformat.csv.CsvSchema
 import java.io.Reader
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
-
-/** What reading a CSV file gave: its rows, or each row and column that is wrong. */
-internal sealed interface CsvRead<out T> {
-    data class Rows<T>(
-        val rows: List<T>,
-    ) : CsvRead<T>
-
-    /** Fields are `rows[N].column`, counting the header as row 1; or a missing column; or `file`. */
-    data class Invalid(
-        val errors: List<FieldError>,
-    ) : CsvRead<Nothing>
-}
 
 /** One row of a lab's test list. */
 internal data class TestListRow(
@@ -36,10 +24,6 @@ internal data class TestListRow(
  * ignored; every row is checked, and every problem is reported, by row and column.
  */
 internal object CatalogueCsv {
-    private val mapper: CsvMapper = CsvMapper.builder().enable(CsvReadFeature.TRIM_SPACES).build()
-    private val withHeader: CsvSchema = CsvSchema.emptySchema().withHeader()
-    private const val FIRST_DATA_ROW = 2
-
     val BASE_COLUMNS =
         listOf(
             "code",
@@ -59,7 +43,7 @@ internal object CatalogueCsv {
 
     fun readBaseCatalogue(reader: Reader): CsvRead<BaseTest> {
         val rows =
-            when (val read = rowsOf(reader, BASE_COLUMNS)) {
+            when (val read = CsvTables.read(reader, BASE_COLUMNS)) {
                 is CsvRead.Invalid -> return read
                 is CsvRead.Rows -> read.rows
             }
@@ -86,7 +70,7 @@ internal object CatalogueCsv {
         // The parser finds no header in a blank file; the columns it needs say more than "unreadable".
         if (text.isBlank()) return CsvRead.Invalid(TEST_LIST_COLUMNS.map { FieldError(it, "Required") })
         val rows =
-            when (val read = rowsOf(text.reader(), TEST_LIST_COLUMNS)) {
+            when (val read = CsvTables.read(text.reader(), TEST_LIST_COLUMNS)) {
                 is CsvRead.Invalid -> return read
                 is CsvRead.Rows -> read.rows.map { TestListRow(it.getValue("code"), it.getValue("name")) }
             }
@@ -100,24 +84,6 @@ internal object CatalogueCsv {
                 )
             } + duplicates(rows.map { it.code }, "code")
         return if (errors.isEmpty()) CsvRead.Rows(rows) else CsvRead.Invalid(errors)
-    }
-
-    private fun rowsOf(
-        reader: Reader,
-        columns: List<String>,
-    ): CsvRead<Map<String, String>> {
-        val (header, rows) =
-            try {
-                mapper.readerFor(Map::class.java).with(withHeader).readValues<Map<String, String>>(reader).use { values ->
-                    val rows = values.readAll()
-                    (values.parser() as CsvParser).schema.map { it.name }.toSet() to rows
-                }
-            } catch (_: JacksonException) {
-                return CsvRead.Invalid(listOf(FieldError("file", "Unreadable")))
-            }
-        val missing = columns.filter { it !in header }
-        if (missing.isNotEmpty()) return CsvRead.Invalid(missing.map { FieldError(it, "Required") })
-        return CsvRead.Rows(rows.map { row -> columns.associateWith { row[it].orEmpty() } })
     }
 
     private fun baseTest(
@@ -139,22 +105,4 @@ internal object CatalogueCsv {
     )
 
     private fun splitList(value: String): List<String> = value.split('|').map { it.trim() }.filter { it.isNotEmpty() }
-
-    /** Every repeat of a code after its first row. A blank code is reported as blank, not as a repeat. */
-    private fun duplicates(
-        codes: List<String>,
-        column: String,
-    ): List<FieldError> =
-        codes
-            .withIndex()
-            .filter { it.value.isNotEmpty() }
-            .groupBy({ it.value }, { it.index })
-            .filterValues { it.size > 1 }
-            .values
-            .flatMap { indexes -> indexes.drop(1).map { FieldError(field(it + FIRST_DATA_ROW, column), "Duplicate") } }
-
-    private fun field(
-        row: Int,
-        column: String,
-    ) = "rows[$row].$column"
 }

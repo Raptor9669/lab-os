@@ -1,6 +1,7 @@
 package com.labos.identity.internal.domain
 
 import com.labos.platform.BusinessRuleViolation
+import com.labos.platform.FieldError
 import com.labos.platform.InvalidInput
 
 // Expected failures of the identity module (implementation guide §5.3). Titles never contain
@@ -24,6 +25,19 @@ class AddressTooLong : InvalidInput("IDENTITY_ADDRESS_TOO_LONG", "An address lin
 class InvalidPincode : InvalidInput("IDENTITY_PINCODE_INVALID", "A pincode has six digits and doesn't start with 0")
 
 class InvalidSearchQuery : InvalidInput("IDENTITY_SEARCH_QUERY_INVALID", "Search for a name, a mobile number or a patient ID")
+
+class InvalidLabReference : InvalidInput(
+    "IDENTITY_LAB_REFERENCE_INVALID",
+    "A lab reference has 1 to ${LabReference.MAX_LENGTH} letters, digits and / . _ -, starting with a letter or digit",
+)
+
+/** Another of the lab's patients has the lab reference (ADR-036): the desk opens them instead. */
+class LabReferenceTaken : BusinessRuleViolation("IDENTITY_LAB_REFERENCE_TAKEN", "Another patient has that lab reference")
+
+/** A patient import with rows that can't be imported; nothing of it is (ADR-036). */
+class InvalidPatientImport(
+    errors: List<FieldError>,
+) : InvalidInput("IDENTITY_PATIENT_IMPORT_INVALID", "Some rows of the patient list are invalid", errors)
 
 class InvalidSearchCursor : InvalidInput("IDENTITY_SEARCH_CURSOR_INVALID", "The cursor doesn't come from a previous page of this search")
 

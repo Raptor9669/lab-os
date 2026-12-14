@@ -12,6 +12,7 @@ import { RightsRequestPage } from '../features/rights-requests/request-page';
 import { RightsRequestQueuePage } from '../features/rights-requests/request-queue-page';
 import { PrivacyNoticePage } from '../features/privacy-notice/notice-page';
 import { ProcessingRecordPage } from '../features/processing/processing-record-page';
+import { ImportPatientsPage } from '../features/patients/import-page';
 import { PatientPage } from '../features/patients/patient-page';
 import { RegisterPatientPage } from '../features/patients/register-page';
 import { PatientSearchPage } from '../features/patients/search-page';
@@ -45,6 +46,12 @@ const registerPatientRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/patients/new',
   component: RegisterPatientPage,
+});
+
+const importPatientsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/patients/import',
+  component: ImportPatientsPage,
 });
 
 export const patientRoute = createRoute({
@@ -147,6 +154,7 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   patientSearchRoute,
   registerPatientRoute,
+  importPatientsRoute,
   patientRoute,
   consentCaptureRoute,
   consentInvitationRoute,
@@ -177,6 +185,8 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     /** The number of a patient just registered, for the patient screen to confirm. */
     registeredNumber?: string;
+    /** The patient's ID in the lab's own LIS, handed between the lookup and registering (ADR-036). */
+    labReference?: string;
     /** Whether the staff member was added just now, for their screen to confirm. */
     justAdded?: boolean;
   }

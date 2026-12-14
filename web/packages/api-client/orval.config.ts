@@ -8,7 +8,7 @@ const modules = ['catalog', 'consent', 'identity', 'platform', 'saas'] as const;
 const sharedDefinitions = ['parameters', 'responses', 'schemas'].map((file) => `../common/${file}.yaml`);
 
 /** POST operations that only read: their terms go in the body to keep personal data out of URLs. */
-const readsByPost = ['searchPatients', 'findPatientMatches'];
+const readsByPost = ['searchPatients', 'findPatientMatches', 'findPatientByLabReference'];
 
 export default defineConfig(
   Object.fromEntries(

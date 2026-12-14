@@ -34,6 +34,7 @@ internal fun PatientRegistration.toForm(): PatientForm =
         contacts = contacts.orEmpty().map { PatientForm.ContactForm(it.mobile, ContactRelationship.fromCode(it.relationship.value)) },
         addressLine = address?.line,
         pincode = address?.pincode,
+        labReference = labReference,
     )
 
 /** Exactly one of the date, the year or the age. */
@@ -58,6 +59,7 @@ internal fun Patient.toView(today: LocalDate): PatientView =
         age = details.birthDate.ageToday(today),
         contacts = details.contacts.map { ContactView(it.mobile.digits, ContactView.Relationship.forValue(it.relationship.code)) },
         address = details.address?.let { AddressView(line = it.line, pincode = it.pincode?.value) },
+        labReference = details.labReference?.value,
         registeredAt = registeredAt.atUtc(),
         version = version,
     )
@@ -72,6 +74,7 @@ internal fun PatientSummary.toView(today: LocalDate): PatientSummaryView =
         age = birthDate.ageToday(today),
         mobileEndings = mobileEndings,
         pincode = pincode?.value,
+        labReference = labReference?.value,
     )
 
 internal fun PatientMatch.toView(today: LocalDate): PatientMatchView =

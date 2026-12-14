@@ -56,7 +56,8 @@
       "name": "Name",
       "sexAge": "Sex / Age",
       "mobile": "Mobile",
-      "pincode": "Pincode"
+      "pincode": "Pincode",
+      "labReference": "LIS ID"
     },
     "mobileEnding": "ends {{digits}}"
   },
@@ -104,8 +105,13 @@
       "mobile": "Enter 10 digits starting with 6, 7, 8 or 9.",
       "mobileDuplicate": "This number is already listed.",
       "pincode": "Enter 6 digits.",
-      "addressLength": "Keep the address to {{max}} characters."
-    }
+      "addressLength": "Keep the address to {{max}} characters.",
+      "labReference": "Enter the ID as your LIS shows it: up to 40 letters, digits and / . _ -",
+      "labReferenceTaken": "Another patient has this ID."
+    },
+    "labReference": "Patient's ID in your LIS",
+    "labReferenceHint": "As your LIS shows it. The desk finds the patient by it later.",
+    "openLabReference": "Open the patient with this ID"
   },
   "matches": {
     "title": "This patient may already be registered",
@@ -133,10 +139,67 @@
     "address": "Address",
     "noAddress": "No address",
     "registeredAt": "Registered",
-    "nameScript": "Name written in {{script}}"
+    "nameScript": "Name written in {{script}}",
+    "labReference": "ID in your LIS"
   },
   "script": {
     "Latn": "English letters",
     "Deva": "Devanagari"
+  },
+  "lookup": {
+    "title": "Find a patient by their LIS ID",
+    "label": "Patient's ID in your LIS",
+    "hint": "The ID your LIS gave the patient when they registered.",
+    "submit": "Find",
+    "start": "Enter the ID your LIS gave the patient to find them, or to add them if they are new.",
+    "noResult": "No patient has the LIS ID {{reference}}.",
+    "addHint": "If they are registering now, add them with this ID to take their consent.",
+    "add": "Add this patient"
+  },
+  "import": {
+    "open": "Import patients",
+    "title": "Import patients from your LIS",
+    "intro": "Bring in the patients your LIS already has, so that the desk finds them by their LIS ID. Patients already in Lab OS are left as they are, so importing the same export again changes nothing.",
+    "file": "Patient list (CSV)",
+    "hint": "A CSV export from your LIS, with a header row. Up to 10,000 patients a file.",
+    "submit": "Import",
+    "importing": "Importing…",
+    "tooLarge": "The file is too large. Keep it under 5 MB, or import it in parts.",
+    "added_one": "{{count}} patient added.",
+    "added_other": "{{count}} patients added.",
+    "known_one": "{{count}} patient was in Lab OS already, and is left as they are.",
+    "known_other": "{{count}} patients were in Lab OS already, and are left as they are.",
+    "fixRows": "Nothing was imported. Fix these and import the file again:",
+    "fixFirstRows": "Nothing was imported. These are the first problems: fix them and import the file again to see any others.",
+    "columns": {
+      "title": "What the file needs",
+      "intro": "Columns are found by the header row, in any order, and other columns are ignored. Each row needs one of date_of_birth, birth_year and age_years.",
+      "lab_reference": "Required. The patient's ID in your LIS.",
+      "full_name": "Required. As the patient writes it, in English or Hindi.",
+      "sex": "Required. female, male or other; or F, M or O.",
+      "date_of_birth": "The date of birth, as YYYY-MM-DD.",
+      "birth_year": "The year of birth, when the date isn't known.",
+      "age_years": "The age in years, taken as of today, when only the age is known.",
+      "mobile": "Optional. A 10-digit mobile number.",
+      "mobile_relationship": "Optional. Whose number it is: self, parent, spouse, child, sibling, guardian, relative or other. The patient's own if left empty.",
+      "address": "Optional. Up to 500 characters.",
+      "pincode": "Optional. 6 digits."
+    },
+    "problems": {
+      "cell": {
+        "Required": "Row {{row}}: fill in {{column}}.",
+        "Format": "Row {{row}}: check {{column}}.",
+        "Range": "Row {{row}}: {{column}} must be within the last 150 years.",
+        "Size": "Row {{row}}: {{column}} is too long.",
+        "Duplicate": "Row {{row}}: this {{column}} is in an earlier row.",
+        "Aadhaar": "Row {{row}}: {{column}} has what may be an Aadhaar number, which Lab OS never stores."
+      },
+      "birthRequired": "Row {{row}}: give date_of_birth, birth_year or age_years.",
+      "birthOneOf": "Row {{row}}: give only one of date_of_birth, birth_year and age_years.",
+      "tooMany": "The file has more than 10,000 patients. Import it in parts.",
+      "noRows": "The file has no patients below the header row.",
+      "unreadable": "The file can't be read as CSV. Check for a quote that isn't closed.",
+      "columnRequired": "The header row needs a column named {{column}}."
+    }
   }
 }

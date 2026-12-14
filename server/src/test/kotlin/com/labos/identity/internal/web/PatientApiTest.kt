@@ -75,20 +75,23 @@ internal class PatientApiTest
 
         @Test
         @Verifies("REQ-SAAS-004")
-        fun `a lab whose plan leaves out the patient index can't register, find or open patients`() {
+        fun `a lab whose plan leaves out the patient index can't search, match, or register without a lab reference`() {
             val privacyKitOnly = tenants.create(plan = "comply")
             val desk = staffOf(privacyKitOnly, StandardRole.FRONT_DESK)
 
             listOf(
                 register(desk, people[0].registration()),
                 search(desk, people[0].latinName.given),
-                mvc.get("$PATIENTS/${UUID.randomUUID()}") { with(desk) },
+                matches(desk, people[0].registration()),
             ).forEach { response ->
                 response.andExpect {
                     status { isForbidden() }
                     jsonPath("$.code") { value("PLATFORM_FEATURE_NOT_INCLUDED") }
                 }
             }
+            // The privacy kit still has its patients (ADR-036): registered with the ID the lab's LIS gave them, and opened.
+            val patient = registered(desk, people[0].registration() + ("labReference" to "LAB-1"))
+            mvc.get("$PATIENTS/${patient.id}") { with(desk) }.andExpect { status { isOk() } }
         }
 
         @Test

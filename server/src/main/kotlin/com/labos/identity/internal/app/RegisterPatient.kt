@@ -6,6 +6,7 @@ import com.labos.identity.internal.IdentityFeatures
 import com.labos.identity.internal.IdentityPermissions
 import com.labos.identity.internal.db.PatientNumberSeries
 import com.labos.identity.internal.db.PatientRepository
+import com.labos.identity.internal.domain.LabReferenceTaken
 import com.labos.identity.internal.domain.Patient
 import com.labos.identity.internal.domain.PatientForm
 import com.labos.platform.ActorContext
@@ -29,6 +30,9 @@ import java.time.Clock
  * This is the reference use case (guide §18, "the reference feature"): the policy check first,
  * then the domain checks, the change, its audit event and its domain event, all in one
  * transaction. Registering never merges: the desk checks [FindPatients.matches] first.
+ *
+ * A patient with a lab reference, the ID the lab's own LIS gave them, can be registered on every
+ * plan, for the privacy kit; one without needs the patient index (ADR-036).
  */
 @Service
 internal class RegisterPatient(
@@ -42,11 +46,14 @@ internal class RegisterPatient(
 ) {
     @Transactional
     fun register(form: PatientForm): Patient {
-        entitlements.require(IdentityFeatures.PATIENTS)
+        if (form.labReference == null) entitlements.require(IdentityFeatures.PATIENTS)
         policy.require(IdentityPermissions.REGISTER, Purpose.CARE)
         val now = clock.nowMicros()
         val details = form.toDetails(today = now.atZone(IST).toLocalDate())
-        val patient = Patient(PatientId.new(), numbers.next(), details, registeredAt = now, version = 1)
+        // The counter first, as imports take it: a lab reference found free stays free until this commits.
+        val number = numbers.next()
+        if (details.labReference != null && patients.hasLabReference(details.labReference)) throw LabReferenceTaken()
+        val patient = Patient(PatientId.new(), number, details, registeredAt = now, version = 1)
 
         patients.insert(patient, by = ActorContext.current().userId?.value)
         auditLog.record(AuditEntry("identity.patient.registered", "identity.patient", patient.id.value, Purpose.CARE))

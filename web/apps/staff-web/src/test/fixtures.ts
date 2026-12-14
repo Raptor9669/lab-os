@@ -74,6 +74,12 @@ export const patient: Patient = {
   version: 0,
 };
 
+/** The plan of a lab that keeps its own LIS: the privacy kit, and no patient index (ADR-036). */
+export const complyEntitlements: PlanEntitlements = { features: [], limits: [{ key: 'platform.users' }] };
+
+/** A patient the lab's own LIS knows as LAB/2027/0451. */
+export const complyPatient: Patient = { ...patient, labReference: 'LAB/2027/0451' };
+
 export function summaryOf(of: Patient, overrides: Partial<PatientSummary> = {}): PatientSummary {
   return {
     id: of.id,
@@ -84,6 +90,7 @@ export function summaryOf(of: Patient, overrides: Partial<PatientSummary> = {}):
     age: of.age,
     mobileEndings: of.contacts.map((contact) => contact.mobile.slice(-4)),
     ...(of.address?.pincode === undefined ? {} : { pincode: of.address.pincode }),
+    ...(of.labReference === undefined ? {} : { labReference: of.labReference }),
     ...overrides,
   };
 }
@@ -114,6 +121,7 @@ export const adminSession: StaffSession = {
     'consent.record.view',
     'consent.rights.manage',
     'consent.rights.open',
+    'identity.patient.import',
     'identity.patient.view',
     'platform.site.view',
     'platform.staff.manage',

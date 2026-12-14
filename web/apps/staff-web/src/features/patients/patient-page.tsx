@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
-import { useCan } from '../../app/session';
+import { useCan, useIncludes } from '../../app/session';
 import { ScreenAccess } from '../../app/screen-access';
 import { ProblemAlert } from '../../app/problem-alert';
 import { PatientConsents } from '../consent/patient-consents';
@@ -18,7 +18,8 @@ import { PATIENTS_FEATURE, PatientPermissions } from './permissions';
 export function PatientPage() {
   const { patientId } = useParams({ from: '/patients/$patientId' });
   return (
-    <ScreenAccess feature={PATIENTS_FEATURE} permission={PatientPermissions.view}>
+    // The privacy kit's screens are about a patient, so every plan opens them (ADR-036).
+    <ScreenAccess permission={PatientPermissions.view}>
       <PatientRecord patientId={patientId} />
     </ScreenAccess>
   );
@@ -30,6 +31,7 @@ function PatientRecord({ patientId }: { patientId: string }) {
   const registeredNumber = useRouterState({ select: (state) => state.location.state.registeredNumber });
   const canViewConsents = useCan(ConsentPermissions.viewConsents);
   const canOpenRights = useCan(ConsentPermissions.openRights);
+  const indexIncluded = useIncludes(PATIENTS_FEATURE);
   useDocumentTitle(patient.data?.patientNumber ?? t('common:status.loading'));
 
   return (
@@ -51,7 +53,7 @@ function PatientRecord({ patientId }: { patientId: string }) {
         </>
       )}
       <Button asChild variant="secondary" className="w-fit">
-        <Link to="/patients">{t('search.title')}</Link>
+        <Link to="/patients">{t(indexIncluded ? 'search.title' : 'lookup.title')}</Link>
       </Button>
     </div>
   );
@@ -86,6 +88,11 @@ function PatientDetails({ patient }: { patient: Patient }) {
           <Detail term={t('patient.number')}>
             <span className="font-mono">{patient.patientNumber}</span>
           </Detail>
+          {patient.labReference === undefined ? null : (
+            <Detail term={t('patient.labReference')}>
+              <span className="font-mono">{patient.labReference}</span>
+            </Detail>
+          )}
           <Detail term={t('patient.sexAge')}>
             {format.sex(patient.sex)}, {format.age(patient.age, 'long')}
           </Detail>

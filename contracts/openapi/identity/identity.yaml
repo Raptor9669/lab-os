@@ -5,8 +5,13 @@ info:
   description: >
     The current lab's patient master index (implementation guide §22.7): registering patients,
     finding them, and warning about likely duplicates before registering. Patients are never
-    linked across labs. Searches and match checks send their terms in the request body, so names
-    and mobile numbers never appear in URLs or access logs.
+    linked across labs. Searches, lookups and match checks send their terms in the request body,
+    so names, mobile numbers and lab references never appear in URLs or access logs.
+
+    A patient may carry a lab reference: their ID in the lab's own LIS (ADR-036). Registering with
+    a lab reference, importing patients, opening a patient and finding one by lab reference are
+    part of the privacy kit, in every plan. Registering without one, searching and matching need
+    the patient index (`identity.patients`), which every LIS plan includes.
 servers:
   - url: /
 security:
@@ -23,7 +28,9 @@ paths:
       description: >
         Gives the patient the lab's next patient ID. Registering never merges records: check for
         likely duplicates first with findPatientMatches, and use the existing patient if it is the
-        same person.
+        same person. A registration with a lab reference another patient has is refused with
+        IDENTITY_LAB_REFERENCE_TAKEN. Without the patient index, a registration needs a lab
+        reference.
       x-permission: identity.patient.register
       parameters:
         - $ref: '../common/parameters.yaml#/IdempotencyKey'
@@ -92,6 +99,70 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/identity/patient-lookups:
+    post:
+      tags: [patients]
+      operationId: findPatientByLabReference
+      summary: Find the patient with a lab reference
+      description: >
+        Finds the patient the lab's own LIS knows by this ID, in any letter case. The page has that
+        patient, or nobody.
+      x-permission: identity.patient.view
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientLookup'
+      responses:
+        '200':
+          description: The patient with that lab reference, if any.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPage'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/identity/patient-imports:
+    post:
+      tags: [patients]
+      operationId: importPatients
+      summary: Import patients from the lab's LIS
+      description: >
+        Takes the lab's patients as CSV, each with the lab reference its LIS gave them, and adds
+        those Lab OS doesn't know yet. A row whose lab reference a patient already has is left as
+        it is. A file with an invalid row imports nothing, and the problem's `errors` name each
+        row (counting the header as row 1) and column that failed.
+      x-permission: identity.patient.import
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientImport'
+      responses:
+        '200':
+          description: The patients are imported.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientImportSummary'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/identity/patient-searches:
     post:
       tags: [patients]
@@ -177,6 +248,8 @@ components:
             $ref: '#/components/schemas/Contact'
         address:
           $ref: '#/components/schemas/Address'
+        labReference:
+          $ref: '#/components/schemas/LabReference'
     BirthInput:
       type: object
       description: >
@@ -275,6 +348,8 @@ components:
             $ref: '#/components/schemas/Contact'
         address:
           $ref: '#/components/schemas/Address'
+        labReference:
+          $ref: '#/components/schemas/LabReference'
         registeredAt:
           type: string
           format: date-time
@@ -304,6 +379,50 @@ components:
             type: string
         pincode:
           type: string
+        labReference:
+          $ref: '#/components/schemas/LabReference'
+    LabReference:
+      type: string
+      minLength: 1
+      maxLength: 40
+      pattern: '^[A-Za-z0-9][A-Za-z0-9/._-]*$'
+      description: >
+        The patient's ID in the lab's own LIS, or the system it used before Lab OS. Kept in
+        capitals; never changes once set.
+      example: LAB/2027/00451
+    PatientLookup:
+      type: object
+      required: [labReference]
+      properties:
+        labReference:
+          $ref: '#/components/schemas/LabReference'
+    PatientImport:
+      type: object
+      required: [csv]
+      properties:
+        csv:
+          type: string
+          minLength: 1
+          maxLength: 5000000
+          description: >
+            The patients as CSV, at most 10,000, with a header row. Required columns:
+            `lab_reference`, `full_name`, `sex` (female, male, other, or F, M, O), and exactly one
+            of `date_of_birth` (YYYY-MM-DD), `birth_year` or `age_years` in each row. Optional:
+            `mobile`, `mobile_relationship` (self if left out), `address` and `pincode`. Other
+            columns are ignored.
+          example: "lab_reference,full_name,sex,age_years,mobile\nLAB-00451,Invented Patient,F,34,9000000001\n"
+    PatientImportSummary:
+      type: object
+      required: [added, known]
+      properties:
+        added:
+          type: integer
+          format: int32
+          description: Patients new to Lab OS, now added.
+        known:
+          type: integer
+          format: int32
+          description: Rows whose lab reference a patient already has, left as they are.
     PatientSearch:
       type: object
       required: [query]

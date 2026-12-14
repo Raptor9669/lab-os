@@ -1,5 +1,5 @@
-import { getSearchPatientsQueryKey, type PatientSummary, searchPatients } from '@labos/api-client/identity';
-import { Button, Field, Input, Kbd, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@labos/ui';
+import { getSearchPatientsQueryKey, searchPatients } from '@labos/api-client/identity';
+import { Button, Field, Input, Kbd } from '@labos/ui';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
@@ -8,29 +8,26 @@ import { useDocumentTitle } from '../../app/hooks';
 import { ScreenAccess } from '../../app/screen-access';
 import { ProblemAlert } from '../../app/problem-alert';
 import { useRememberedState } from '../../app/screen-memory';
-import { useCan } from '../../app/session';
+import { useCan, useIncludes } from '../../app/session';
 import { shortcuts } from '../../app/shortcuts';
-import { formatMobile, usePatientFormat } from './format';
+import { LabReferenceLookup } from './lab-reference-lookup';
+import { PatientTable } from './patient-table';
 import { PATIENTS_FEATURE, PatientPermissions } from './permissions';
+import { SEARCH_INPUT_ID } from './search-input';
 
-const SEARCH_INPUT_ID = 'patient-search';
 const PAGE_SIZE = 20;
 
-/** Puts the cursor in the search box, for the find-patient shortcut. */
-export function focusPatientSearch(): void {
-  const input = document.getElementById(SEARCH_INPUT_ID);
-  if (input instanceof HTMLInputElement) {
-    input.focus();
-    input.select();
-  }
-}
-
+/**
+ * The patients screen. With the patient index, the desk searches by name, mobile number or patient
+ * ID; without it, by the ID the lab's own LIS gave the patient (ADR-036).
+ */
 export function PatientSearchPage() {
   const { t } = useTranslation('identity');
-  useDocumentTitle(t('search.title'));
+  const indexIncluded = useIncludes(PATIENTS_FEATURE);
+  useDocumentTitle(t(indexIncluded ? 'search.title' : 'lookup.title'));
   return (
-    <ScreenAccess feature={PATIENTS_FEATURE} permission={PatientPermissions.view}>
-      <PatientSearch />
+    <ScreenAccess permission={PatientPermissions.view}>
+      {indexIncluded ? <PatientSearch /> : <LabReferenceLookup />}
     </ScreenAccess>
   );
 }
@@ -140,46 +137,5 @@ function PatientSearch() {
         )}
       </section>
     </div>
-  );
-}
-
-function PatientTable({ patients }: { patients: readonly PatientSummary[] }) {
-  const { t } = useTranslation('identity');
-  const format = usePatientFormat();
-  return (
-    <Table>
-      <TableHead>
-        <tr>
-          <TableHeader>{t('search.columns.number')}</TableHeader>
-          <TableHeader>{t('search.columns.name')}</TableHeader>
-          <TableHeader>{t('search.columns.sexAge')}</TableHeader>
-          <TableHeader>{t('search.columns.mobile')}</TableHeader>
-          <TableHeader>{t('search.columns.pincode')}</TableHeader>
-        </tr>
-      </TableHead>
-      <TableBody>
-        {patients.map((patient) => (
-          <TableRow key={patient.id}>
-            <TableCell>
-              <Link
-                to="/patients/$patientId"
-                params={{ patientId: patient.id }}
-                className="font-mono font-medium text-primary hover:underline"
-              >
-                {patient.patientNumber}
-              </Link>
-            </TableCell>
-            <TableCell>{patient.fullName}</TableCell>
-            <TableCell>{format.sexAndAge(patient.sex, patient.age)}</TableCell>
-            <TableCell>
-              {patient.mobileEndings
-                .map((digits) => t('search.mobileEnding', { digits: formatMobile(digits) }))
-                .join(', ')}
-            </TableCell>
-            <TableCell>{patient.pincode ?? ''}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
   );
 }

@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CatalogPermissions, TESTS_FEATURE } from '../features/catalogue/permissions';
 import { ConsentPermissions } from '../features/privacy-notice/permissions';
-import { PATIENTS_FEATURE, PatientPermissions } from '../features/patients/permissions';
-import { focusPatientSearch } from '../features/patients/search-page';
+import { PatientPermissions } from '../features/patients/permissions';
+import { focusPatientSearch } from '../features/patients/search-input';
 import { StaffPermissions } from '../features/staff/permissions';
 import { LanguageSelect } from './language-select';
 import { useCan, useIncludes, useSession } from './session';
@@ -18,9 +18,9 @@ export function Shell() {
   const session = useSession();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const patientsIncluded = useIncludes(PATIENTS_FEATURE);
-  const canView = useCan(PatientPermissions.view) && patientsIncluded;
-  const canRegister = useCan(PatientPermissions.register) && patientsIncluded;
+  // Every plan has patients, for the privacy kit; the plan decides only how they are found (ADR-036).
+  const canView = useCan(PatientPermissions.view);
+  const canRegister = useCan(PatientPermissions.register);
   const catalogueIncluded = useIncludes(TESTS_FEATURE);
   const canViewCatalogue = useCan(CatalogPermissions.view) && catalogueIncluded;
   // The privacy kit is in every plan, so only the permission decides.

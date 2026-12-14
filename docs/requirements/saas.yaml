@@ -40,9 +40,9 @@
   statement: >
     A request for a feature the lab's plan leaves out is refused with a problem the staff web
     explains. The staff web reads the lab's entitlements once per session and hides what the
-    plan leaves out. A lab on Comply, which has only the privacy kit, can't register or find
-    patients.
-  source: [plan §5.3, guide §9.4]
+    plan leaves out. A lab on Comply, which has only the privacy kit, can't search or match
+    patients, or register a patient without the ID its own LIS gave them (REQ-IDEN-009).
+  source: [plan §5.3, guide §9.4, ADR-036]
   risk: medium
   verify: automated
 

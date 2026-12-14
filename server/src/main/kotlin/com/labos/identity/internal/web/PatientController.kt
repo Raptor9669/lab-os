@@ -3,8 +3,12 @@ package com.labos.identity.internal.web
 import com.labos.identity.PatientId
 import com.labos.identity.internal.IdentityPermissions
 import com.labos.identity.internal.app.FindPatients
+import com.labos.identity.internal.app.ImportPatients
 import com.labos.identity.internal.app.RegisterPatient
 import com.labos.identity.internal.web.api.PatientsApi
+import com.labos.identity.internal.web.api.model.PatientImport
+import com.labos.identity.internal.web.api.model.PatientImportSummary
+import com.labos.identity.internal.web.api.model.PatientLookup
 import com.labos.identity.internal.web.api.model.PatientMatches
 import com.labos.identity.internal.web.api.model.PatientPage
 import com.labos.identity.internal.web.api.model.PatientRegistration
@@ -27,6 +31,7 @@ import com.labos.identity.internal.web.api.model.Patient as PatientView
 internal class PatientController(
     private val registration: RegisterPatient,
     private val patients: FindPatients,
+    private val importer: ImportPatients,
     private val idempotency: Idempotency,
     private val clock: Clock,
 ) : PatientsApi {
@@ -54,6 +59,23 @@ internal class PatientController(
     }
 
     @Requires(IdentityPermissions.VIEW)
+    override fun findPatientByLabReference(patientLookup: PatientLookup): ResponseEntity<PatientPage> {
+        val patient = patients.withLabReference(patientLookup.labReference)
+        return ResponseEntity.ok(PatientPage(items = listOfNotNull(patient?.toView(clock.todayInIst()))))
+    }
+
+    @Requires(IdentityPermissions.IMPORT)
+    override fun importPatients(
+        idempotencyKey: UUID,
+        patientImport: PatientImport,
+    ): ResponseEntity<PatientImportSummary> =
+        idempotency
+            .execute(idempotencyKey, IMPORT_OPERATION, patientImport) {
+                val result = importer.import(patientImport.csv)
+                IdempotentResponse.ok(PatientImportSummary(added = result.added, known = result.known))
+            }.toResponseEntity()
+
+    @Requires(IdentityPermissions.VIEW)
     override fun searchPatients(patientSearch: PatientSearch): ResponseEntity<PatientPage> {
         val page = patients.search(patientSearch.query, patientSearch.cursor, patientSearch.limit ?: DEFAULT_PAGE_SIZE)
         val today = clock.todayInIst()
@@ -70,6 +92,7 @@ internal class PatientController(
     private companion object {
         const val PATIENTS = "/api/v1/identity/patients"
         const val REGISTER_OPERATION = "identity.patient.register"
+        const val IMPORT_OPERATION = "identity.patient.import"
         const val DEFAULT_PAGE_SIZE = 20
     }
 }

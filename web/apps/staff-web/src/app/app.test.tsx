@@ -1,6 +1,7 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../test/fake-api';
 import {
+  adminSession,
   deskSession,
   ENTITLEMENTS_PATH,
   lisEntitlements,
@@ -155,15 +156,15 @@ describe('the shell', () => {
   });
 
   it("hides what the lab's plan leaves out, and says so on its screens", async () => {
-    fakeApi(signedIn(deskSession, noPatientIndex));
+    fakeApi(signedIn(adminSession, noPatientIndex));
 
-    const { user } = renderApp('/patients');
+    renderApp('/catalogue');
 
     expect(await screen.findByText(NOT_IN_PLAN)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Patients/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /New patient/ })).not.toBeInTheDocument();
-    await user.keyboard('{F2}');
-    expect(window.location.pathname).toBe('/patients');
+    const navigation = within(screen.getByRole('navigation', { name: 'Main' }));
+    expect(navigation.queryByRole('link', { name: 'Test catalogue' })).not.toBeInTheDocument();
+    // The privacy kit's patients are in every plan, found by the ID the lab's own LIS gave them (ADR-036).
+    expect(navigation.getByRole('link', { name: /Patients/ })).toBeInTheDocument();
   });
 
   it("reads the lab's entitlements once, and afresh for another lab", async () => {
@@ -185,8 +186,8 @@ describe('the shell', () => {
     await user.click(screen.getByRole('button', { name: 'Switch lab' }));
     await user.click(await screen.findByRole('button', { name: 'South Lab' }));
 
-    expect(await screen.findByText(NOT_IN_PLAN)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Patients/ })).not.toBeInTheDocument();
+    // Without the patient index, registering asks for the patient's ID in the lab's own LIS.
+    expect(await screen.findByRole('textbox', { name: /Patient's ID in your LIS/ })).toBeInTheDocument();
     expect(api.sentTo(`GET ${ENTITLEMENTS_PATH}`)).toHaveLength(2);
   });
 

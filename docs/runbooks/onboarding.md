@@ -17,7 +17,8 @@ the lab admin signed in and the privacy notice published.
   - its first site's name, state or union territory, and PIN code;
   - its lab admin's full name and work email address: the person who manages its staff and its
     privacy notice;
-  - the plan it signed for, and the date the plan renews.
+  - the plan it signed for, and the date the plan renews;
+  - if it wants its existing patients in Lab OS, a CSV export of them from its LIS (step 4).
 - Choose the lab's address, its slug: lower-case letters, digits and hyphens, such as
   `sharma-diagnostics`. Staff sign in with it, and it can't be changed later.
 
@@ -70,11 +71,44 @@ Their record and everything they did stay. **Reactivate** restores the roles the
 The lab always keeps at least one active lab admin, and nobody can deactivate their own account.
 If the only lab admin leaves, the lab names another: add them as lab admin first.
 
-## 4. The lab publishes its privacy notice
+## 4. The lab admin imports the lab's patients
+
+A Comply lab keeps its LIS, and Lab OS knows each patient by the ID that LIS gave them (ADR-036).
+Importing is optional: a lab can start with no patients and add each one as they register.
+
+Under **Patients**, the lab admin chooses **Import patients** and picks a CSV export from the
+LIS. The screen lists the columns:
+
+- `lab_reference`, `full_name` and `sex` are required.
+- Each row needs one of `date_of_birth` (YYYY-MM-DD), `birth_year` or `age_years`.
+- `mobile`, `mobile_relationship`, `address` and `pincode` are optional.
+
+Columns are found by their header, so the export's own order and extra columns don't matter.
+
+- A file with any invalid row imports nothing. The screen lists each row and column to fix, the
+  first 100 at most. Fix them in the file and import it again.
+- A patient whose LIS ID is already in Lab OS is left as they are. Importing the same export again
+  changes nothing, so a lab can import a newer export, or everything again.
+- A file has at most 10,000 patients. Split a bigger export into parts.
+- Lab OS never stores an Aadhaar number. A row with one in its address or LIS ID is refused.
+
+## 5. The lab publishes its privacy notice
 
 The lab admin publishes the lab's privacy notice in the staff web, under **Privacy notice**, from
 the approved notice text. Consent can't be taken until a notice is published. Help them with the
 lab's privacy contact and the purposes it collects data for; the text itself is the lab's.
+
+## 6. The desk takes consent as patients register
+
+The desk registers each patient in the lab's LIS first, as now. Then, in Lab OS, under
+**Patients**, it enters the ID the LIS gave them.
+
+- **Found:** open the patient and take consent.
+- **Not found:** choose **Add this patient**. The form keeps the ID; enter the name, sex and age
+  or date of birth, and register. Then take consent.
+
+There is no name search without the full LIS. The LIS's ID keeps each patient apart, as
+duplicate matching does in the full LIS.
 
 ## Changing a lab's plan
 
@@ -93,3 +127,6 @@ lab is on that plan's latest version.
 | The lab admin is asked to sign in again after setting up the authenticator | That is expected: the first sign-in with a code completes it. |
 | "That person is already on the lab's staff." | Open them under **Staff** to change their roles, or reactivate them. |
 | "The lab needs at least one active lab admin." | Make someone else lab admin first, then change the roles. |
+| "Some rows of the patient list are invalid, so nothing was imported." | Fix the rows listed in the file, then import it again. |
+| "The file is too large." | Split the export into parts of up to 10,000 patients, and import each. |
+| "Another patient has this ID in your LIS." | Choose **Open the patient with this ID**: they are in Lab OS already. |

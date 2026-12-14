@@ -2,7 +2,12 @@
 export const PatientPermissions = {
   register: 'identity.patient.register',
   view: 'identity.patient.view',
+  import: 'identity.patient.import',
 } as const;
 
-/** The plan feature of every patient screen (server: IdentityFeatures). Every LIS plan includes it. */
+/**
+ * The patient index (server: IdentityFeatures), which every LIS plan includes: name search and
+ * likely duplicates, and Lab OS giving each patient their ID. Without it, a lab still registers,
+ * imports, opens and finds patients by the ID its own LIS gave them (ADR-036).
+ */
 export const PATIENTS_FEATURE = 'identity.patients';

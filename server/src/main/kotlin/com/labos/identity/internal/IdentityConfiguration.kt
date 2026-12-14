@@ -24,6 +24,8 @@ internal class IdentityConfiguration {
                     setOf(Purpose.CARE),
                     setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
                 ),
+                // Bringing in the lab's patients from its own LIS is the lab admin's (ADR-036).
+                PermissionDefinition(IdentityPermissions.IMPORT, setOf(Purpose.CARE), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(
                     IdentityPermissions.VIEW,
                     setOf(Purpose.CARE, Purpose.BILLING, Purpose.QUALITY, Purpose.STATUTORY, Purpose.PATIENT_REQUEST),
@@ -32,14 +34,20 @@ internal class IdentityConfiguration {
             ),
         )
 
-    /** What plans include of the identity module (plan §5.3): the patient index is the LIS's front desk. */
+    /**
+     * What plans include of the identity module (plan §5.3): the patient index is the LIS's front
+     * desk. What the privacy kit needs of identity is in every plan, so it is no feature (ADR-036).
+     */
     @Bean
     fun identityEntitlements(): EntitlementSet =
         EntitlementSet(
             "identity",
             features =
                 listOf(
-                    FeatureDefinition(IdentityFeatures.PATIENTS, "Registering, finding and matching the lab's patients"),
+                    FeatureDefinition(
+                        IdentityFeatures.PATIENTS,
+                        "Registering patients without a lab reference, searching them and matching duplicates",
+                    ),
                 ),
         )
 
@@ -49,7 +57,8 @@ internal class IdentityConfiguration {
 
 /**
  * The identity module's features. Every LIS plan includes [PATIENTS]; Comply, which has only the
- * privacy kit, doesn't (plan §5.2, §5.3).
+ * privacy kit, doesn't (plan §5.2, §5.3). Without it a lab still registers patients with the ID
+ * its own LIS gave them, imports them, opens them and finds them by that ID (ADR-036).
  */
 internal object IdentityFeatures {
     const val PATIENTS = "identity.patients"
@@ -58,4 +67,5 @@ internal object IdentityFeatures {
 internal object IdentityPermissions {
     const val REGISTER = "identity.patient.register"
     const val VIEW = "identity.patient.view"
+    const val IMPORT = "identity.patient.import"
 }

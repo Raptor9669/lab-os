@@ -11,6 +11,7 @@ import com.labos.identity.internal.domain.BirthDate
 import com.labos.identity.internal.domain.BirthDatePrecision
 import com.labos.identity.internal.domain.Contact
 import com.labos.identity.internal.domain.ContactRelationship
+import com.labos.identity.internal.domain.LabReference
 import com.labos.identity.internal.domain.MatchCandidate
 import com.labos.identity.internal.domain.MatchingRules
 import com.labos.identity.internal.domain.MobileNumber
@@ -55,60 +56,77 @@ internal class PatientRepository(
     fun insert(
         patient: Patient,
         by: UUID?,
+    ) = insertAll(listOf(patient), importId = null, by)
+
+    /**
+     * Inserts [patients] with their contacts and name tokens, a few hundred to a statement, as
+     * added by [importId] when they come from an import.
+     */
+    fun insertAll(
+        patients: List<Patient>,
+        importId: UUID?,
+        by: UUID?,
     ) {
         val tenantId = TenantContext.current().value
+        patients.chunked(ROWS_PER_INSERT).forEach { chunk ->
+            chunk
+                .fold(dsl.insertInto(PATIENT, PATIENT_FIELDS)) { insert, patient ->
+                    insert.values(patientRow(patient, tenantId, importId, by))
+                }
+                .execute()
+            val contacts =
+                chunk.flatMap { patient ->
+                    patient.details.contacts.mapIndexed { index, contact ->
+                        listOf(
+                            Ids.new(),
+                            tenantId,
+                            patient.id.value,
+                            (index + 1).toShort(),
+                            contact.mobile.digits,
+                            contact.relationship.code,
+                        )
+                    }
+                }
+            if (contacts.isNotEmpty()) {
+                contacts.fold(dsl.insertInto(PATIENT_CONTACT, CONTACT_FIELDS)) { insert, row -> insert.values(row) }.execute()
+            }
+            chunk
+                .flatMap { patient -> patient.details.name.tokens.map { listOf(tenantId, it, patient.id.value) } }
+                .fold(dsl.insertInto(PATIENT_NAME_TOKEN, TOKEN_FIELDS)) { insert, row -> insert.values(row) }
+                .execute()
+        }
+    }
+
+    private fun patientRow(
+        patient: Patient,
+        tenantId: UUID,
+        importId: UUID?,
+        by: UUID?,
+    ): List<Any?> {
         val at = patient.registeredAt.atUtc()
         val details = patient.details
-        dsl
-            .insertInto(PATIENT)
-            .set(PATIENT.ID, patient.id.value)
-            .set(PATIENT.TENANT_ID, tenantId)
-            .set(PATIENT.PATIENT_NUMBER, patient.number.value)
-            .set(PATIENT.FULL_NAME, details.name.asEntered)
-            .set(PATIENT.NAME_SCRIPT, details.name.script)
-            .set(PATIENT.NAME_LATIN, details.name.latin)
-            .set(PATIENT.NAME_KEY, details.name.key)
-            .set(PATIENT.SEX, details.sex.code)
-            .set(PATIENT.BIRTH_DATE, details.birthDate.date)
-            .set(PATIENT.BIRTH_DATE_PRECISION, details.birthDate.precision.code)
-            .set(PATIENT.ADDRESS_LINE, details.address?.line)
-            .set(PATIENT.PINCODE, details.address?.pincode?.value)
-            .set(PATIENT.RETENTION_CLASS, RETENTION_CLASS)
-            .set(PATIENT.VERSION, patient.version)
-            .set(PATIENT.CREATED_AT, at)
-            .set(PATIENT.CREATED_BY, by)
-            .set(PATIENT.UPDATED_AT, at)
-            .set(PATIENT.UPDATED_BY, by)
-            .execute()
-
-        if (details.contacts.isNotEmpty()) {
-            val contacts =
-                dsl.insertInto(
-                    PATIENT_CONTACT,
-                    PATIENT_CONTACT.ID,
-                    PATIENT_CONTACT.TENANT_ID,
-                    PATIENT_CONTACT.PATIENT_ID,
-                    PATIENT_CONTACT.POSITION,
-                    PATIENT_CONTACT.MOBILE,
-                    PATIENT_CONTACT.RELATIONSHIP,
-                )
-            details.contacts
-                .foldIndexed(contacts) { index, insert, contact ->
-                    val position = (index + 1).toShort()
-                    insert.values(Ids.new(), tenantId, patient.id.value, position, contact.mobile.digits, contact.relationship.code)
-                }.execute()
-        }
-
-        val tokens =
-            dsl.insertInto(
-                PATIENT_NAME_TOKEN,
-                PATIENT_NAME_TOKEN.TENANT_ID,
-                PATIENT_NAME_TOKEN.TOKEN,
-                PATIENT_NAME_TOKEN.PATIENT_ID,
-            )
-        details.name.tokens
-            .fold(tokens) { insert, token -> insert.values(tenantId, token, patient.id.value) }
-            .execute()
+        return listOf(
+            patient.id.value,
+            tenantId,
+            patient.number.value,
+            details.name.asEntered,
+            details.name.script,
+            details.name.latin,
+            details.name.key,
+            details.sex.code,
+            details.birthDate.date,
+            details.birthDate.precision.code,
+            details.address?.line,
+            details.address?.pincode?.value,
+            details.labReference?.value,
+            importId,
+            RETENTION_CLASS,
+            patient.version,
+            at,
+            by,
+            at,
+            by,
+        )
     }
 
     fun findById(id: PatientId): Patient? {
@@ -122,6 +140,31 @@ internal class PatientRepository(
                 .fetch { Contact(MobileNumber.of(it.value1()), ContactRelationship.fromCode(it.value2())) }
         return record.toPatient(contacts)
     }
+
+    /** The summary of the patient with [reference], if the lab has one. */
+    fun summaryByLabReference(reference: LabReference): PatientSummary? {
+        val record =
+            dsl
+                .select(SUMMARY_FIELDS)
+                .from(PATIENT)
+                .where(PATIENT.LAB_REFERENCE.eq(reference.value))
+                .fetchOne() ?: return null
+        return record.toSummary(mobileEndingsOf(listOf(record.get(PATIENT.ID))))
+    }
+
+    fun hasLabReference(reference: LabReference): Boolean = dsl.fetchExists(PATIENT, PATIENT.LAB_REFERENCE.eq(reference.value))
+
+    /** Those of [references] that a patient of the lab has. */
+    fun knownLabReferences(references: Collection<LabReference>): Set<LabReference> =
+        if (references.isEmpty()) {
+            emptySet()
+        } else {
+            dsl
+                .select(PATIENT.LAB_REFERENCE)
+                .from(PATIENT)
+                .where(PATIENT.LAB_REFERENCE.eq(DSL.any(*references.map { it.value }.toTypedArray())))
+                .fetchSet { LabReference.fromStored(it.value1()) }
+        }
 
     /** The patients registered at or after [from] and before [until], either end open, oldest first. */
     fun registeredBetween(
@@ -317,6 +360,7 @@ internal class PatientRepository(
             birthDate = BirthDate(get(PATIENT.BIRTH_DATE), BirthDatePrecision.fromCode(get(PATIENT.BIRTH_DATE_PRECISION))),
             mobileEndings = endings[id].orEmpty(),
             pincode = get(PATIENT.PINCODE)?.let(Pincode::of),
+            labReference = get(PATIENT.LAB_REFERENCE)?.let(LabReference::fromStored),
         )
     }
 
@@ -331,6 +375,7 @@ internal class PatientRepository(
                     birthDate = BirthDate(birthDate, BirthDatePrecision.fromCode(birthDatePrecision)),
                     contacts = contacts,
                     address = if (addressLine == null && pincode == null) null else Address(addressLine, pincode?.let(Pincode::of)),
+                    labReference = labReference?.let(LabReference::fromStored),
                 ),
             registeredAt = createdAt.toInstant(),
             version = version,
@@ -358,7 +403,48 @@ internal class PatientRepository(
                 PATIENT.BIRTH_DATE,
                 PATIENT.BIRTH_DATE_PRECISION,
                 PATIENT.PINCODE,
+                PATIENT.LAB_REFERENCE,
             )
+
+        /** Few enough rows that one statement stays well under PostgreSQL's 65,535 parameters. */
+        const val ROWS_PER_INSERT = 500
+
+        /** The columns [patientRow] gives, in its order. */
+        val PATIENT_FIELDS =
+            listOf(
+                PATIENT.ID,
+                PATIENT.TENANT_ID,
+                PATIENT.PATIENT_NUMBER,
+                PATIENT.FULL_NAME,
+                PATIENT.NAME_SCRIPT,
+                PATIENT.NAME_LATIN,
+                PATIENT.NAME_KEY,
+                PATIENT.SEX,
+                PATIENT.BIRTH_DATE,
+                PATIENT.BIRTH_DATE_PRECISION,
+                PATIENT.ADDRESS_LINE,
+                PATIENT.PINCODE,
+                PATIENT.LAB_REFERENCE,
+                PATIENT.IMPORT_ID,
+                PATIENT.RETENTION_CLASS,
+                PATIENT.VERSION,
+                PATIENT.CREATED_AT,
+                PATIENT.CREATED_BY,
+                PATIENT.UPDATED_AT,
+                PATIENT.UPDATED_BY,
+            )
+
+        val CONTACT_FIELDS =
+            listOf(
+                PATIENT_CONTACT.ID,
+                PATIENT_CONTACT.TENANT_ID,
+                PATIENT_CONTACT.PATIENT_ID,
+                PATIENT_CONTACT.POSITION,
+                PATIENT_CONTACT.MOBILE,
+                PATIENT_CONTACT.RELATIONSHIP,
+            )
+
+        val TOKEN_FIELDS = listOf(PATIENT_NAME_TOKEN.TENANT_ID, PATIENT_NAME_TOKEN.TOKEN, PATIENT_NAME_TOKEN.PATIENT_ID)
 
         /** pg_trgm similarity of a patient's name key to [key], as a double so that cursors compare exactly. */
         fun similarity(key: String): Field<Double> =
@@ -366,29 +452,42 @@ internal class PatientRepository(
     }
 }
 
-/** The tenant's patient number counter (guide §6.4). */
+/**
+ * The tenant's patient number counter (guide §6.4). The counter row stays locked until the
+ * transaction ends, so registrations and imports queue for it, and one that rolls back leaves no
+ * gap.
+ */
 @Repository
 internal class PatientNumberSeries(
     private val dsl: DSLContext,
 ) {
-    /**
-     * Allots the tenant's next patient number. The counter row stays locked until the transaction
-     * ends, so concurrent registrations queue for it, and a registration that rolls back leaves
-     * no gap.
-     */
-    fun next(): PatientNumber {
+    /** Allots the tenant's next patient number. */
+    fun next(): PatientNumber = next(1).single()
+
+    /** Allots the tenant's next [count] patient numbers, in order. */
+    fun next(count: Int): List<PatientNumber> {
+        require(count >= 0) { "A count of numbers can't be negative" }
+        val first = advance(count.toLong())
+        return (first until first + count).map(PatientNumber::of)
+    }
+
+    /** Holds the counter until the transaction ends, without allotting a number. */
+    fun hold() {
+        advance(0)
+    }
+
+    /** Moves the counter on by [count] and gives the first number it passed. */
+    private fun advance(count: Long): Long {
         val series = PATIENT_NUMBER_SERIES
-        val allotted =
-            dsl
-                .insertInto(series)
-                .set(series.TENANT_ID, TenantContext.current().value)
-                .set(series.NEXT_VALUE, 2L)
-                .onConflict(series.TENANT_ID)
-                .doUpdate()
-                .set(series.NEXT_VALUE, series.NEXT_VALUE.plus(1L))
-                .returningResult(series.NEXT_VALUE.minus(1L))
-                .fetchSingle()
-                .value1()
-        return PatientNumber.of(allotted)
+        return dsl
+            .insertInto(series)
+            .set(series.TENANT_ID, TenantContext.current().value)
+            .set(series.NEXT_VALUE, 1L + count)
+            .onConflict(series.TENANT_ID)
+            .doUpdate()
+            .set(series.NEXT_VALUE, series.NEXT_VALUE.plus(count))
+            .returningResult(series.NEXT_VALUE.minus(count))
+            .fetchSingle()
+            .value1()
     }
 }

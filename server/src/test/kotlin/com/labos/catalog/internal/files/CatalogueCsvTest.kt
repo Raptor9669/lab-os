@@ -1,6 +1,7 @@
 package com.labos.catalog.internal.files
 
 import com.labos.catalog.internal.domain.BaseTest
+import com.labos.platform.CsvRead
 import com.labos.platform.FieldError
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainExactly

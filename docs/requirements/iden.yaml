@@ -81,3 +81,27 @@
   source: [plan §4.8 evidence by default, guide §5.4, guide §6.6]
   risk: medium
   verify: automated
+
+- id: REQ-IDEN-009
+  title: A patient can carry the lab's own ID for them, and is found by it in every plan
+  statement: >
+    A patient may have a lab reference: their ID in the lab's LIS or its previous system, of 1
+    to 40 letters, digits and / . _ -, kept in capitals. No two of a lab's patients share one,
+    and it never changes once set. Registering with a lab reference, opening a patient and
+    finding one by their lab reference are part of the privacy kit, so a lab on any plan,
+    Comply included, can do them.
+  source: [plan §5.3, plan §9.3, guide §19, ADR-036]
+  risk: high
+  verify: automated
+
+- id: REQ-IDEN-010
+  title: A lab imports its patients from its LIS, all or nothing
+  statement: >
+    A lab admin imports up to 10,000 patients at a time from a CSV export, each with a lab
+    reference. A file with an invalid row imports nothing, and the problem names each row and
+    column that is wrong. A patient whose lab reference is already known is left as it is, so
+    importing the same file again changes nothing, and a retry with the same key imports once.
+    Each import is recorded with its counts and audited, and announces no registrations.
+  source: [guide §19 1a.5, ADR-036]
+  risk: high
+  verify: automated

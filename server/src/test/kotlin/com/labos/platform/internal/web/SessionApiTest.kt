@@ -58,6 +58,7 @@ class SessionApiTest
                             "consent.record.view",
                             "consent.rights.manage",
                             "consent.rights.open",
+                            "identity.patient.import",
                             "identity.patient.register",
                             "identity.patient.view",
                             "platform.site.view",

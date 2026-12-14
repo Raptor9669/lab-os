@@ -17,6 +17,12 @@ import { z } from 'zod';
 export type ValidationKey = keyof (typeof resources)['en']['identity']['register']['validation'];
 export type BirthMode = 'date' | 'year' | 'age';
 
+/**
+ * Whether the form asks for the patient's ID in the lab's own LIS (ADR-036): a lab without the
+ * patient index registers every patient with one, and a lab with it never asks.
+ */
+export type LabReferenceMode = 'required' | 'none';
+
 export const limits = {
   nameLength: 200,
   contacts: 5,
@@ -30,6 +36,8 @@ const NAME = /^\p{L}(?:[\p{L}\p{M} .'’-]|\u200C|\u200D)*$/u;
 const MOBILE = /^[6-9]\d{9}$/;
 const PINCODE = /^[1-9]\d{5}$/;
 const WHOLE_NUMBER = /^\d{1,6}$/;
+/** The patient's ID in the lab's own LIS, as the identity contract allows it. */
+export const LAB_REFERENCE = /^[A-Za-z0-9][A-Za-z0-9/._-]{0,39}$/;
 
 const validationKeys = new Set<string>([
   'fullName',
@@ -43,6 +51,8 @@ const validationKeys = new Set<string>([
   'mobileDuplicate',
   'pincode',
   'addressLength',
+  'labReference',
+  'labReferenceTaken',
 ] satisfies ValidationKey[]);
 
 export function isValidationKey(value: string): value is ValidationKey {
@@ -112,9 +122,17 @@ const birthAndContacts = z.object({
 });
 
 /** The form's rules as of [today] in India. Parsing gives the registration to send. */
-export function registrationSchema(today: string) {
+export function registrationSchema(today: string, labReferenceMode: LabReferenceMode = 'none') {
   return z
     .object({
+      labReference: z
+        .string()
+        .transform((reference) => reference.trim())
+        .pipe(
+          z.string().refine((reference) => labReferenceMode === 'none' || LAB_REFERENCE.test(reference), {
+            error: 'labReference',
+          }),
+        ),
       fullName: z
         .string()
         .transform(normaliseName)
@@ -168,6 +186,7 @@ export function registrationSchema(today: string) {
         birth: birth.valid ? birth.birth : {},
         ...(contacts.length === 0 ? {} : { contacts }),
         ...(Object.keys(address).length === 0 ? {} : { address }),
+        ...(labReferenceMode === 'none' ? {} : { labReference: values.labReference }),
       };
     });
 }
@@ -175,8 +194,9 @@ export function registrationSchema(today: string) {
 export type RegistrationSchema = ReturnType<typeof registrationSchema>;
 export type RegistrationValues = z.input<RegistrationSchema>;
 
-export function emptyRegistration(): RegistrationValues {
+export function emptyRegistration(labReference = ''): RegistrationValues {
   return {
+    labReference,
     fullName: '',
     sex: '',
     birthMode: 'date',

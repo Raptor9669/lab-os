@@ -4,6 +4,7 @@ import com.labos.identity.PatientId
 import com.labos.identity.internal.IdentityFeatures
 import com.labos.identity.internal.IdentityPermissions
 import com.labos.identity.internal.db.PatientRepository
+import com.labos.identity.internal.domain.LabReference
 import com.labos.identity.internal.domain.MatchScore
 import com.labos.identity.internal.domain.MatchScorer
 import com.labos.identity.internal.domain.Patient
@@ -27,7 +28,10 @@ data class PatientMatch(
     val score: MatchScore,
 )
 
-/** Finds the current lab's patients: by ID, by search, and as likely duplicates of a registration. */
+/**
+ * Finds the current lab's patients: by ID, by lab reference, by search, and as likely duplicates
+ * of a registration. Search and matching are the patient index, which LIS plans include.
+ */
 @Service
 internal class FindPatients(
     private val entitlements: Entitlements,
@@ -37,12 +41,21 @@ internal class FindPatients(
     private val properties: IdentityProperties,
     private val clock: Clock,
 ) {
-    /** The patient, or [ResourceNotFound] when the lab has no such patient. */
+    /**
+     * The patient, or [ResourceNotFound] when the lab has no such patient. Every plan opens
+     * patients: the privacy kit's screens are about one (ADR-036).
+     */
     @Transactional(readOnly = true)
     fun get(id: PatientId): Patient {
-        entitlements.require(IdentityFeatures.PATIENTS)
         policy.require(IdentityPermissions.VIEW, Purpose.CARE)
         return patients.findById(id) ?: throw ResourceNotFound("patient")
+    }
+
+    /** The patient the lab's own LIS knows as [entered], in any letter case, on every plan (ADR-036). */
+    @Transactional(readOnly = true)
+    fun withLabReference(entered: String): PatientSummary? {
+        policy.require(IdentityPermissions.VIEW, Purpose.CARE)
+        return patients.summaryByLabReference(LabReference.of(entered))
     }
 
     /** One page of the patients [query] finds, after the page [cursor] came with. */

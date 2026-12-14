@@ -2,7 +2,7 @@ package com.labos.catalog.internal.app
 
 import com.labos.catalog.internal.db.BaseTestRepository
 import com.labos.catalog.internal.files.CatalogueCsv
-import com.labos.catalog.internal.files.CsvRead
+import com.labos.platform.CsvRead
 import com.labos.platform.atUtc
 import com.labos.platform.nowMicros
 import org.slf4j.LoggerFactory
