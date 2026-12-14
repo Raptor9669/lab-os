@@ -1,0 +1,28 @@
+package com.labos.identity
+
+/**
+ * What other modules may read about the current lab's patients (implementation guide §22.7). It
+ * checks no permission of its own: the use case that calls it has checked its own, and records the
+ * audit event for what it does with the answer.
+ */
+interface Patients {
+    /** The mobile numbers on [patient]'s record, in the order the desk gave them; null when the lab has no such patient. */
+    fun mobiles(patient: PatientId): List<PatientMobile>?
+}
+
+/**
+ * A mobile number on a patient's record: ten digits, and whose number it is, such as `self` or
+ * `parent`. Its string form shows the last four digits only.
+ */
+data class PatientMobile(
+    val digits: String,
+    val relationship: String,
+) {
+    val lastFour: String get() = digits.takeLast(LAST_DIGITS)
+
+    override fun toString(): String = "PatientMobile(******$lastFour, $relationship)"
+
+    private companion object {
+        const val LAST_DIGITS = 4
+    }
+}
