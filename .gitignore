@@ -1,6 +1,8 @@
 # Gradle and Kotlin
 .gradle/
 build/
+# The build logic's own package, not build output.
+!build-logic/src/main/kotlin/labos/build/
 .kotlin/
 !gradle/wrapper/gradle-wrapper.jar
 
