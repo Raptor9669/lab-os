@@ -20,8 +20,12 @@ internal class ConsentConfiguration {
      * holds no personal data, and keeping it is one of the lab's duties under DPDP, hence the purpose.
      *
      * Whoever registers patients takes their consent too: the desk, the phlebotomist on a home
-     * collection and the lab admin. Every member of staff who can see a patient can see what they
-     * consented to, since anything that contacts or shares has to respect it.
+     * collection and the lab admin. They also invite patients to choose on their own phone. Every
+     * member of staff who can see a patient can see what they consented to, since anything that
+     * contacts or shares has to respect it.
+     *
+     * Patients answer the invitation themselves, on their own record only: the link fixes whose
+     * (ADR-031). No member of staff holds that permission.
      */
     @Bean
     fun consentPermissions(): PermissionSet =
@@ -36,6 +40,7 @@ internal class ConsentConfiguration {
                     setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
                 ),
                 PermissionDefinition(ConsentPermissions.VIEW_CONSENT, setOf(Purpose.STATUTORY), StandardRole.entries.toSet()),
+                PermissionDefinition(ConsentPermissions.ANSWER_INVITATION, setOf(Purpose.STATUTORY), emptySet(), patients = true),
             ),
         )
 }
@@ -45,4 +50,5 @@ internal object ConsentPermissions {
     const val PUBLISH_NOTICE = "consent.notice.publish"
     const val CAPTURE_CONSENT = "consent.record.capture"
     const val VIEW_CONSENT = "consent.record.view"
+    const val ANSWER_INVITATION = "consent.invitation.answer"
 }

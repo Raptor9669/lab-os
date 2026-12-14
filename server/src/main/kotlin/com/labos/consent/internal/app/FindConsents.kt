@@ -3,8 +3,10 @@ package com.labos.consent.internal.app
 import com.labos.consent.Consents
 import com.labos.consent.internal.ConsentPermissions
 import com.labos.consent.internal.db.CaptureRepository
+import com.labos.consent.internal.db.InvitationRepository
 import com.labos.consent.internal.db.NoticeRepository
 import com.labos.consent.internal.domain.Capture
+import com.labos.consent.internal.domain.InvitationState
 import com.labos.consent.internal.domain.PatientConsents
 import com.labos.consent.internal.domain.PatientNotice
 import com.labos.identity.PatientId
@@ -14,6 +16,7 @@ import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
 import java.util.UUID
 
 /** What a patient consents to, purpose by purpose, for the staff who look after them. */
@@ -23,6 +26,8 @@ internal class FindConsents(
     private val patients: Patients,
     private val notices: NoticeRepository,
     private val captures: CaptureRepository,
+    private val invitations: InvitationRepository,
+    private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
     fun forPatient(patient: PatientId): PatientConsents {
@@ -35,6 +40,17 @@ internal class FindConsents(
             captures = captures.summaries(patient),
             lastCapture = captures.latest(patient),
         )
+    }
+
+    /** [patient]'s invitation [id], where it stands, and the capture that answered it, for the desk to follow (REQ-CONS-004). */
+    @Transactional(readOnly = true)
+    fun invitation(
+        patient: PatientId,
+        id: UUID,
+    ): InvitationState {
+        policy.require(ConsentPermissions.VIEW_CONSENT, Purpose.STATUTORY)
+        val invitation = invitations.find(id)?.takeIf { it.patientId == patient } ?: throw ResourceNotFound("consent.invitation")
+        return InvitationState(invitation, invitation.statusAt(clock.instant()), captures.answering(id))
     }
 
     /** [patient]'s capture [id]. */

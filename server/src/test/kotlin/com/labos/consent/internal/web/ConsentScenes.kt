@@ -1,0 +1,140 @@
+package com.labos.consent.internal.web
+
+import com.jayway.jsonpath.JsonPath
+import com.labos.platform.StandardRole
+import com.labos.platform.internal.db.jooq.Tables.AUDIT_EVENT
+import com.labos.test.TestSignIn
+import com.labos.test.TestTenant
+import com.labos.test.TestTenants
+import com.labos.test.asSystem
+import com.labos.test.csrfToken
+import com.labos.testkit.synthetic.SyntheticPeople
+import com.labos.testkit.synthetic.SyntheticPerson
+import org.jooq.DSLContext
+import org.springframework.http.MediaType
+import org.springframework.stereotype.Component
+import org.springframework.test.web.servlet.MockHttpServletRequestDsl
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.request.RequestPostProcessor
+import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.json.JsonMapper
+import java.util.UUID
+
+/** A lab with its notice published, its desk, and a patient registered with one mobile number. */
+internal data class ConsentScene(
+    val lab: TestTenant,
+    val admin: RequestPostProcessor,
+    val desk: RequestPostProcessor,
+    val patient: UUID,
+    val mobile: String,
+)
+
+/** Sets up labs and patients for the consent module's web tests, through the API as the desk would. */
+@Component
+internal class ConsentScenes(
+    private val mvc: MockMvc,
+    private val tenants: TestTenants,
+    private val signIn: TestSignIn,
+    private val json: JsonMapper,
+    private val dsl: DSLContext,
+    private val transactions: TransactionTemplate,
+) {
+    fun scene(): ConsentScene {
+        val lab = tenants.create()
+        val admin = staff(lab, StandardRole.LAB_ADMIN)
+        publishNotice(admin, ifMatch = 0)
+        val desk = staff(lab, StandardRole.FRONT_DESK)
+        val mobile = nextPerson().mobile
+        return ConsentScene(lab, admin, desk, register(desk, mobile), mobile)
+    }
+
+    /** Someone no other test has used, so no two tests share a mobile number. */
+    fun nextPerson(): SyntheticPerson = synchronized(PEOPLE) { PEOPLE.next() }
+
+    fun staff(
+        lab: TestTenant,
+        role: StandardRole,
+    ): RequestPostProcessor = signIn.asStaff(lab, tenants.addStaff(lab, role))
+
+    fun publishNotice(
+        admin: RequestPostProcessor,
+        ifMatch: Int,
+    ) {
+        mvc
+            .post("$NOTICES/patient/versions") {
+                sendJson(this, admin, mapOf("templateVersion" to 2, "details" to NOTICE_DETAILS))
+                header("If-Match", "\"$ifMatch\"")
+            }.andExpect { status { isCreated() } }
+    }
+
+    /** Registers a patient with [mobile] as their own number, or with none. */
+    fun register(
+        desk: RequestPostProcessor,
+        mobile: String?,
+    ): UUID =
+        mvc
+            .post("/api/v1/identity/patients") {
+                sendJson(
+                    this,
+                    desk,
+                    mapOf(
+                        "fullName" to "Test Patient",
+                        "sex" to "female",
+                        "birth" to mapOf("birthYear" to BIRTH_YEAR),
+                        "contacts" to listOfNotNull(mobile?.let { mapOf("mobile" to it, "relationship" to "self") }),
+                    ),
+                )
+            }.andExpect { status { isCreated() } }
+            .id()
+
+    /** Makes [request] send [body] as [staff], with a new idempotency key unless given [key]. */
+    fun sendJson(
+        request: MockHttpServletRequestDsl,
+        staff: RequestPostProcessor,
+        body: Any,
+        key: UUID = UUID.randomUUID(),
+    ) {
+        with(request) {
+            with(staff)
+            with(csrfToken())
+            header("Idempotency-Key", key)
+            contentType = MediaType.APPLICATION_JSON
+            content = json.writeValueAsString(body)
+        }
+    }
+
+    /** The consent module's audit actions in [lab], oldest first, each with the type of actor that took it. */
+    fun audited(lab: TestTenant): List<Pair<String, String>> =
+        checkNotNull(
+            lab.asSystem {
+                transactions.execute {
+                    dsl
+                        .select(AUDIT_EVENT.ACTION, AUDIT_EVENT.ACTOR_TYPE)
+                        .from(AUDIT_EVENT)
+                        .where(AUDIT_EVENT.ACTION.startsWith("consent."))
+                        .orderBy(AUDIT_EVENT.ID)
+                        .fetch { (action, actor) -> action to actor }
+                }
+            },
+        )
+
+    companion object {
+        const val PATIENTS = "/api/v1/consent/patients"
+        const val NOTICES = "/api/v1/consent/notices"
+        private const val BIRTH_YEAR = 1980
+        val NOTICE_DETAILS =
+            mapOf(
+                "fiduciaryName" to "Demo Diagnostics Private Limited",
+                "fiduciaryAddress" to "12 Fixture Road, Pune",
+                "contactEmail" to "privacy@demo.example",
+                "contactPhone" to "+91 20 5550 0100",
+            )
+
+        /** One person from each synthetic household: no two share a mobile number. */
+        private val PEOPLE: Iterator<SyntheticPerson> = SyntheticPeople().households().map { it.members.first() }.iterator()
+    }
+}
+
+internal fun ResultActionsDsl.id(): UUID = UUID.fromString(JsonPath.read(andReturn().response.contentAsString, "$.id"))

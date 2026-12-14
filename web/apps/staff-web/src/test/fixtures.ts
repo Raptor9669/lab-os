@@ -1,6 +1,7 @@
 import type { BaseTest, TestMapping, TestMappingPage } from '@labos/api-client/catalog';
 import type {
   ConsentCapture,
+  Invitation,
   MobileCheck,
   Notice,
   NoticeDetails,
@@ -301,3 +302,20 @@ export function consentCapture(given: string[], of: Patient = patient): ConsentC
     choices: noticeTemplate.purposes.map((purpose) => ({ purpose, given: given.includes(purpose) })),
   };
 }
+
+/** An invitation to choose by QR code, open for its thirty minutes. */
+export const qrInvitation: Invitation = {
+  id: '7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b',
+  channel: 'qr',
+  status: 'open',
+  issuedAt: '2026-12-14T08:05:00Z',
+  expiresAt: '2026-12-14T08:35:00Z',
+};
+
+/** An invitation whose link went by SMS to the test patient's own number, open for its seven days. */
+export const webInvitation: Invitation = {
+  ...qrInvitation,
+  channel: 'web',
+  expiresAt: '2026-12-21T08:05:00Z',
+  sentTo: { mobileLastFour: '3210', relationship: 'self', channel: 'sms' },
+};

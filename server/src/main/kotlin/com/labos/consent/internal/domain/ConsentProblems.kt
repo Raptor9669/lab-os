@@ -27,6 +27,15 @@ class NoticeVersionSuperseded : BusinessRuleViolation(
 /** The number isn't on the patient's record: a code goes only to one that is (REQ-CONS-003). */
 class MobileNotOnRecord : BusinessRuleViolation("CONSENT_MOBILE_NOT_ON_RECORD", "This mobile number isn't on the patient's record")
 
+/** The patient has no mobile number on record, so no code can confirm their choices (ADR-030). */
+class NoMobileOnRecord : BusinessRuleViolation(
+    "CONSENT_NO_MOBILE_ON_RECORD",
+    "The patient has no mobile number on record to send a code to",
+)
+
+/** The invitation's link no longer lets the patient choose: it was answered, replaced or has expired (ADR-031). */
+class InvitationClosed : BusinessRuleViolation("CONSENT_INVITATION_CLOSED", "This invitation is closed")
+
 /** The patient was sent as many codes as an hour allows. */
 class TooManyCodes : BusinessRuleViolation("CONSENT_TOO_MANY_CODES", "Too many codes were sent to this patient; try again later")
 
@@ -40,6 +49,11 @@ class CodeExpired : BusinessRuleViolation("CONSENT_CODE_EXPIRED", "The code has 
 
 /** Each code backs one capture; a second one needs a new code. */
 class CodeUsed : BusinessRuleViolation("CONSENT_CODE_USED", "The code has been used already; send a new code")
+
+/** An invitation names a language the notice doesn't have; [fieldErrors] names it. */
+class InvalidInvitation(
+    errors: List<FieldError>,
+) : InvalidInput("CONSENT_INVITATION_INVALID", "The invitation doesn't fit the notice", errors)
 
 /** The choices name a purpose or a language the notice doesn't have; [fieldErrors] names each. */
 class InvalidCapture(

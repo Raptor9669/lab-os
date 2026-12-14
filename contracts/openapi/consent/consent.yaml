@@ -10,7 +10,9 @@ info:
 
     Patients consent purpose by purpose to the latest version of the lab's notice, at the desk or
     on their own phone. A one-time code sent to a mobile number on their record, and entered back,
-    is the evidence of each capture (ADR-030).
+    is the evidence of each capture (ADR-030). The desk invites a patient to choose on their own
+    phone by a QR code or a link sent by message; the patient's pages are not part of this API
+    (ADR-031).
 servers:
   - url: /
 security:
@@ -297,6 +299,84 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/patients/{patientId}/invitations:
+    post:
+      tags: [consents]
+      operationId: invitePatient
+      summary: Invite the patient to choose on their own phone
+      description: >
+        Issues a link to the latest version of the lab's notice, where the patient chooses on their
+        own phone and confirms with a code to a number on their record. With qr, the desk shows the
+        link as a QR code, which works for 30 minutes; with web, the link goes by SMS or WhatsApp
+        to a number on the patient's record, and works for 7 days. Only the newest invitation
+        works: issuing one closes the patient's open one. The patient needs a mobile number on
+        record, and the lab a published notice.
+      x-permission: consent.record.capture
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationRequest'
+      responses:
+        '201':
+          description: The invitation, with its QR code for qr.
+          headers:
+            Location:
+              description: The invitation's URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/patients/{patientId}/invitations/{invitationId}:
+    get:
+      tags: [consents]
+      operationId: getInvitation
+      summary: Get where an invitation stands
+      description: >
+        Whether the patient has answered the invitation, and the capture they recorded, so the
+        desk can follow it while the patient chooses.
+      x-permission: consent.record.view
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+        - name: invitationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
   /api/v1/consent/patients/{patientId}/captures/{captureId}:
     get:
       tags: [consents]
@@ -667,6 +747,78 @@ components:
           description: Every purpose the notice version offered, in its order.
           items:
             $ref: '#/components/schemas/PurposeChoice'
+    InvitationChannel:
+      type: string
+      enum: [qr, web]
+      description: >
+        qr: the desk shows the link as a QR code, for a patient at the counter; web: the link goes
+        by SMS or WhatsApp to a number on the patient's record.
+    InvitationRequest:
+      type: object
+      required: [channel]
+      properties:
+        channel:
+          $ref: '#/components/schemas/InvitationChannel'
+        mobile:
+          type: string
+          pattern: '^[6-9][0-9]{9}$'
+          description: For web, a mobile number on the patient's record, ten digits, which the link goes to.
+        messageChannel:
+          $ref: '#/components/schemas/MessageChannel'
+        language:
+          type: string
+          pattern: '^[a-z]{2,3}$'
+          description: For web, the language of the notice the message is sent in.
+    InvitationStatus:
+      type: string
+      enum: [open, answered, replaced, expired]
+      description: >
+        open: the patient can still choose; answered: they recorded their choices; replaced: a
+        newer invitation closed it; expired: its time ran out.
+    SentLink:
+      type: object
+      required: [mobileLastFour, relationship, channel]
+      properties:
+        mobileLastFour:
+          type: string
+          pattern: '^[0-9]{4}$'
+        relationship:
+          type: string
+          description: Whose number it is, as the patient's record has it, such as self or parent.
+        channel:
+          $ref: '#/components/schemas/MessageChannel'
+    Invitation:
+      type: object
+      required: [id, channel, status, issuedAt, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          $ref: '#/components/schemas/InvitationChannel'
+        status:
+          $ref: '#/components/schemas/InvitationStatus'
+        issuedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        sentTo:
+          $ref: '#/components/schemas/SentLink'
+        captureId:
+          type: string
+          format: uuid
+          description: The capture the patient recorded through it, once answered.
+        link:
+          type: string
+          description: >
+            For qr, in the response that issued it only: the address the QR code holds. It is the
+            patient's credential, so it is never stored, and a replayed response leaves it out;
+            issue a new invitation instead.
+        qrCode:
+          type: string
+          description: For qr, in the response that issued it only, the QR code as an SVG image.
     ConsentStatus:
       type: string
       enum: [given, declined, not_asked]

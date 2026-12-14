@@ -58,7 +58,8 @@
     "since": "Since {{date}}, under notice version {{version}}",
     "lastCapture": "Last recorded on {{date}}, confirmed with a code sent to the number ending {{lastFour}}.",
     "ask": "Ask for consent",
-    "askAgain": "Record new choices"
+    "askAgain": "Record new choices",
+    "askOnPhone": "On the patient's phone"
   },
   "capture": {
     "intro": "Hand the tablet to the patient. They read the notice in their language, tick each purpose they agree to, and confirm with a code sent to their mobile. Nothing is ticked until they tick it.",
@@ -82,6 +83,33 @@
     "record": "Record choices",
     "recording": "Recording…",
     "done": "Choices recorded on {{date}}. A receipt was sent to the number ending {{lastFour}}.",
+    "back": "Back to the record"
+  },
+  "invite": {
+    "title": "Consent on the patient's phone",
+    "intro": "The patient reads the notice on their own phone, ticks each purpose they agree to, and confirms with a code sent to a number on their record.",
+    "way": "How",
+    "ways": {
+      "qr": "Show a QR code",
+      "web": "Send a link"
+    },
+    "mobile": "Send the link to",
+    "language": "In",
+    "submit": {
+      "qr": "Show the QR code",
+      "web": "Send the link"
+    },
+    "issuing": "Preparing…",
+    "qrAlt": "QR code of the patient's link",
+    "scan": "Ask the patient to scan this with their phone's camera. It works until {{time}}.",
+    "sent": "A link was sent to the number ending {{lastFour}} by {{channel}}. It works until {{date}}.",
+    "status": {
+      "open": "Waiting for the patient to record their choices.",
+      "answered": "The patient has recorded their choices.",
+      "replaced": "A newer invitation replaced this one.",
+      "expired": "The invitation has expired. Invite the patient again."
+    },
+    "again": "Invite again",
     "back": "Back to the record"
   }
 }

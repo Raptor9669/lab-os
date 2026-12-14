@@ -26,3 +26,9 @@ templates:
       en: "{labName} has recorded your privacy choices on {date}. To change them, call {phone}."
       hi: "{labName} ने {date} को आपकी गोपनीयता संबंधी पसंद दर्ज कर ली है। इन्हें बदलने के लिए {phone} पर कॉल करें।"
 
+  - key: consent.invitation
+    parameters: [labName, link, date]
+    links: [link]
+    text:
+      en: "Read the privacy notice of {labName} and make your choices at {link} This link works until {date}."
+      hi: "{labName} की गोपनीयता सूचना पढ़ें और अपनी पसंद यहाँ चुनें: {link} यह लिंक {date} तक काम करेगा।"

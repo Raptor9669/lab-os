@@ -1,24 +1,18 @@
 package com.labos.consent.internal.web
 
-import com.jayway.jsonpath.JsonPath
 import com.labos.consent.Consents
 import com.labos.consent.events.ConsentGiven
 import com.labos.consent.events.ConsentWithdrawn
 import com.labos.consent.internal.db.jooq.Tables.CONSENT_RECORD
 import com.labos.identity.PatientId
 import com.labos.platform.StandardRole
-import com.labos.platform.internal.db.jooq.Tables.AUDIT_EVENT
 import com.labos.test.IntegrationTest
 import com.labos.test.TestDatabase
 import com.labos.test.TestMessages
-import com.labos.test.TestSignIn
 import com.labos.test.TestTenant
 import com.labos.test.TestTenants
 import com.labos.test.asSystem
-import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
-import com.labos.testkit.synthetic.SyntheticPeople
-import com.labos.testkit.synthetic.SyntheticPerson
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -28,7 +22,6 @@ import org.hamcrest.Matchers.startsWith
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.http.MediaType
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.test.web.servlet.MockHttpServletRequestDsl
@@ -38,7 +31,6 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import org.springframework.transaction.support.TransactionTemplate
-import tools.jackson.databind.json.JsonMapper
 import java.sql.SQLException
 import java.util.UUID
 
@@ -49,9 +41,8 @@ internal class ConsentCaptureApiTest
     @Autowired
     constructor(
         private val mvc: MockMvc,
+        private val scenes: ConsentScenes,
         private val tenants: TestTenants,
-        private val signIn: TestSignIn,
-        private val json: JsonMapper,
         private val dsl: DSLContext,
         private val transactions: TransactionTemplate,
         private val messages: TestMessages,
@@ -187,7 +178,7 @@ internal class ConsentCaptureApiTest
         @Test
         fun `a code goes only to a number on the record, and at most five an hour`() {
             val scene = scene()
-            val stranger = people.next().mobile
+            val stranger = scenes.nextPerson().mobile
 
             sendCode(scene, mobile = stranger).andExpect {
                 status { isUnprocessableContent() }
@@ -213,7 +204,7 @@ internal class ConsentCaptureApiTest
                 jsonPath("$.errors[*].field") { value(contains("language", "purposes[0]", "purposes[2]")) }
                 jsonPath("$.errors[*].code") { value(contains("Unknown", "Unknown", "Duplicate")) }
             }
-            publishNotice(scene.admin, ifMatch = 1)
+            scenes.publishNotice(scene.admin, ifMatch = 1)
             capture(scene, choices(check, code)).andExpect {
                 status { isUnprocessableContent() }
                 jsonPath("$.code") { value("CONSENT_NOTICE_VERSION_SUPERSEDED") }
@@ -222,8 +213,8 @@ internal class ConsentCaptureApiTest
 
             val unpublished = tenants.create()
             val desk = staff(unpublished, StandardRole.FRONT_DESK)
-            val person = people.next()
-            val patient = register(desk, person.mobile)
+            val person = scenes.nextPerson()
+            val patient = scenes.register(desk, person.mobile)
             mvc.post("$PATIENTS/$patient/mobile-checks") { sendJson(desk, codeRequest(person.mobile)) }.andExpect {
                 status { isUnprocessableContent() }
                 jsonPath("$.code") { value("CONSENT_NOTICE_NOT_PUBLISHED") }
@@ -273,56 +264,17 @@ internal class ConsentCaptureApiTest
             }.sqlState shouldBe CHECK_VIOLATION
         }
 
-        private val people get() = PEOPLE
+        private fun scene(): ConsentScene = scenes.scene()
 
-        /** A lab with its notice published, its desk, and a patient registered with one mobile number. */
-        private fun scene(): Scene {
-            val lab = tenants.create()
-            val admin = staff(lab, StandardRole.LAB_ADMIN)
-            publishNotice(admin, ifMatch = 0)
-            val desk = staff(lab, StandardRole.FRONT_DESK)
-            val mobile = people.next().mobile
-            return Scene(lab, admin, desk, register(desk, mobile), mobile)
-        }
-
-        private fun Scene.has(purpose: String): Boolean = lab.asSystem { consents.has(PatientId(patient), purpose) }
+        private fun ConsentScene.has(purpose: String): Boolean = lab.asSystem { consents.has(PatientId(patient), purpose) }
 
         private fun staff(
             lab: TestTenant,
             role: StandardRole,
-        ): RequestPostProcessor = signIn.asStaff(lab, tenants.addStaff(lab, role))
-
-        private fun publishNotice(
-            admin: RequestPostProcessor,
-            ifMatch: Int,
-        ) {
-            mvc
-                .post("$NOTICES/patient/versions") {
-                    sendJson(admin, mapOf("templateVersion" to 2, "details" to NOTICE_DETAILS))
-                    header("If-Match", "\"$ifMatch\"")
-                }.andExpect { status { isCreated() } }
-        }
-
-        private fun register(
-            desk: RequestPostProcessor,
-            mobile: String,
-        ): UUID =
-            mvc
-                .post("/api/v1/identity/patients") {
-                    sendJson(
-                        desk,
-                        mapOf(
-                            "fullName" to "Test Patient",
-                            "sex" to "female",
-                            "birth" to mapOf("birthYear" to BIRTH_YEAR),
-                            "contacts" to listOf(mapOf("mobile" to mobile, "relationship" to "self")),
-                        ),
-                    )
-                }.andExpect { status { isCreated() } }
-                .id()
+        ): RequestPostProcessor = scenes.staff(lab, role)
 
         private fun sendCode(
-            scene: Scene,
+            scene: ConsentScene,
             mobile: String = scene.mobile,
             channel: String = "sms",
             language: String = "en",
@@ -353,7 +305,7 @@ internal class ConsentCaptureApiTest
         )
 
         private fun capture(
-            scene: Scene,
+            scene: ConsentScene,
             choices: Map<String, Any>,
             key: UUID = UUID.randomUUID(),
         ): ResultActionsDsl =
@@ -361,22 +313,13 @@ internal class ConsentCaptureApiTest
                 sendJson(scene.desk, choices, key)
             }
 
-        /** Sends [body] as [staff], with a new idempotency key unless given [key]. */
         private fun MockHttpServletRequestDsl.sendJson(
             staff: RequestPostProcessor,
             body: Any,
             key: UUID = UUID.randomUUID(),
-        ) {
-            with(staff)
-            with(csrfToken())
-            header("Idempotency-Key", key)
-            contentType = MediaType.APPLICATION_JSON
-            content = json.writeValueAsString(body)
-        }
+        ) = scenes.sendJson(this, staff, body, key)
 
-        private fun ResultActionsDsl.id(): UUID = UUID.fromString(JsonPath.read(andReturn().response.contentAsString, "$.id"))
-
-        private fun given(scene: Scene): List<List<String>> =
+        private fun given(scene: ConsentScene): List<List<String>> =
             events
                 .stream(ConsentGiven::class.java)
                 .filter { it.patientId == PatientId(scene.patient) }
@@ -384,7 +327,7 @@ internal class ConsentCaptureApiTest
                 .toList()
 
         /** The patient's consent records, oldest first: each purpose, and why it ended, if it did. */
-        private fun records(scene: Scene): List<Pair<String, String?>> =
+        private fun records(scene: ConsentScene): List<Pair<String, String?>> =
             checkNotNull(
                 scene.lab.asSystem {
                     transactions.execute {
@@ -398,44 +341,11 @@ internal class ConsentCaptureApiTest
                 },
             )
 
-        private fun audited(lab: TestTenant): List<String> =
-            checkNotNull(
-                lab.asSystem {
-                    transactions.execute {
-                        dsl
-                            .select(AUDIT_EVENT.ACTION)
-                            .from(AUDIT_EVENT)
-                            .where(AUDIT_EVENT.ACTION.startsWith("consent."))
-                            .orderBy(AUDIT_EVENT.ID)
-                            .fetch(AUDIT_EVENT.ACTION)
-                    }
-                },
-            )
-
-        private data class Scene(
-            val lab: TestTenant,
-            val admin: RequestPostProcessor,
-            val desk: RequestPostProcessor,
-            val patient: UUID,
-            val mobile: String,
-        )
+        private fun audited(lab: TestTenant): List<String> = scenes.audited(lab).map { it.first }
 
         private companion object {
-            const val PATIENTS = "/api/v1/consent/patients"
-            const val NOTICES = "/api/v1/consent/notices"
-            const val BIRTH_YEAR = 1980
+            const val PATIENTS = ConsentScenes.PATIENTS
             const val INSUFFICIENT_PRIVILEGE = "42501"
             const val CHECK_VIOLATION = "23514"
-            val NOTICE_DETAILS =
-                mapOf(
-                    "fiduciaryName" to "Demo Diagnostics Private Limited",
-                    "fiduciaryAddress" to "12 Fixture Road, Pune",
-                    "contactEmail" to "privacy@demo.example",
-                    "contactPhone" to "+91 20 5550 0100",
-                )
-
-            /** One person from each synthetic household: no two share a mobile number. */
-            val PEOPLE: Iterator<SyntheticPerson> =
-                SyntheticPeople().households().map { it.members.first() }.iterator()
         }
     }

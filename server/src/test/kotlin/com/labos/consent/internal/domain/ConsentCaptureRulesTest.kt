@@ -27,6 +27,7 @@ internal class ConsentCaptureRulesTest {
                 failedAttempts = 0,
                 verifiedAt = null,
                 used = false,
+                invitationId = null,
             )
         val now = SENT.plusSeconds(60)
 

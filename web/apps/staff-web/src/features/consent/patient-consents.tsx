@@ -69,11 +69,18 @@ export function PatientConsents({ patientId }: { patientId: string }) {
               </p>
             )}
             {canCapture ? (
-              <Button asChild variant="secondary" className="w-fit">
-                <Link to="/patients/$patientId/consent" params={{ patientId }}>
-                  {consents.data.lastCapture === undefined ? t('consents.ask') : t('consents.askAgain')}
-                </Link>
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button asChild variant="secondary" className="w-fit">
+                  <Link to="/patients/$patientId/consent" params={{ patientId }}>
+                    {consents.data.lastCapture === undefined ? t('consents.ask') : t('consents.askAgain')}
+                  </Link>
+                </Button>
+                <Button asChild variant="secondary" className="w-fit">
+                  <Link to="/patients/$patientId/consent/phone" params={{ patientId }}>
+                    {t('consents.askOnPhone')}
+                  </Link>
+                </Button>
+              </div>
             ) : null}
           </>
         )}

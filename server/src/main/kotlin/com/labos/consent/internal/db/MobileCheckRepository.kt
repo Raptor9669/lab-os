@@ -25,6 +25,7 @@ internal class MobileCheckRepository(
         message: MessageId,
         sentBy: UUID?,
     ) {
+        check(check.invitationId == null || sentBy == null) { "A patient asks for a code through an invitation alone" }
         dsl
             .insertInto(MOBILE_CHECK)
             .set(MOBILE_CHECK.ID, check.id)
@@ -38,6 +39,7 @@ internal class MobileCheckRepository(
             .set(MOBILE_CHECK.SENT_AT, check.sentAt.atUtc())
             .set(MOBILE_CHECK.EXPIRES_AT, check.expiresAt.atUtc())
             .set(MOBILE_CHECK.SENT_BY, sentBy)
+            .set(MOBILE_CHECK.INVITATION_ID, check.invitationId)
             .set(MOBILE_CHECK.RETENTION_CLASS, RETENTION_CLASS)
             .execute()
     }
@@ -100,6 +102,7 @@ internal class MobileCheckRepository(
             failedAttempts = record.get(MOBILE_CHECK.FAILED_ATTEMPTS),
             verifiedAt = record.get(MOBILE_CHECK.VERIFIED_AT)?.toInstant(),
             used = record.get(USED),
+            invitationId = record.get(MOBILE_CHECK.INVITATION_ID),
         )
 
     private companion object {

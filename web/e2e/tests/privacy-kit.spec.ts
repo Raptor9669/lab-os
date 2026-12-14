@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { devices, expect, test } from '@playwright/test';
 
 import { expectAccessible } from './support/accessibility';
 import { inventedFamilyName, inventedLabPhone, inventedMobile } from './support/demo-tenant';
@@ -99,6 +99,72 @@ test.describe('The privacy kit', () => {
     await desk.getByRole('link', { name: 'Back to the record' }).click();
     await expect(choices.getByText('Agreed')).toHaveCount(2);
     await expect(choices.getByText('Declined')).toHaveCount(2);
+    await deskBrowser.close();
+  });
+
+  test('[REQ-CONS-004] the patient makes their choices on their own phone, from a link the desk sends them', async ({
+    browser,
+    request,
+  }) => {
+    const mobile = inventedMobile();
+    const fullName = `Meera ${inventedFamilyName()}`;
+    const deskBrowser = await browser.newContext();
+    const desk = await deskBrowser.newPage();
+    await signIn(desk, 'desk', '/patients/new');
+    await desk.getByLabel('Full name').fill(fullName);
+    await choose(desk, 'Sex', 'Female');
+    await choose(desk, 'Date of birth or age', 'Age');
+    await desk.getByRole('textbox', { name: 'Age' }).fill('36');
+    await desk.getByLabel('Mobile number 1').fill(mobile);
+    await desk.getByRole('button', { name: 'Register patient' }).click();
+    await expect(desk.getByRole('heading', { level: 1, name: fullName })).toBeVisible();
+
+    await desk
+      .getByRole('region', { name: 'Privacy choices' })
+      .getByRole('link', { name: "On the patient's phone" })
+      .click();
+    await choose(desk, 'How', 'Send a link');
+    await choose(desk, 'In', 'हिन्दी');
+    await expectAccessible(desk);
+    await desk.getByRole('button', { name: 'Send the link' }).click();
+    await expect(
+      desk.getByText(`A link was sent to the number ending ${mobile.slice(-4)} by SMS.`, { exact: false }),
+    ).toBeVisible();
+    await expect(desk.getByText('Waiting for the patient to record their choices.')).toBeVisible();
+
+    // The patient opens the link on their phone, which reads Hindi; it knows nothing of the desk's session.
+    const invitation = await messageTo(request, mobile, 'consent.invitation');
+    expect(invitation).toContain('Demo Diagnostics की गोपनीयता सूचना पढ़ें');
+    const link = /https?:\/\/\S+\/c\/[A-Za-z0-9_-]{43}/.exec(invitation)?.[0];
+    if (link === undefined) throw new Error(`No link in “${invitation}”`);
+    const phoneBrowser = await browser.newContext({ ...devices['Pixel 7'], locale: 'hi-IN' });
+    const phone = await phoneBrowser.newPage();
+    await phone.goto(link);
+    await expect(phone.getByRole('heading', { level: 1, name: 'आपकी गोपनीयता संबंधी पसंद' })).toBeVisible();
+    await expect(phone.getByText(fullName)).toHaveCount(0);
+    await phone.getByRole('checkbox', { name: 'मैं सहमत हूँ: आपके नमूनों की जाँच और रिपोर्ट' }).check();
+    await expectAccessible(phone);
+    await phone.getByRole('button', { name: 'कोड भेजें' }).click();
+
+    const message = await messageTo(request, mobile, 'consent.mobile-check');
+    const code = /\d{6}/.exec(message)?.[0];
+    if (code === undefined) throw new Error(`No code in “${message}”`);
+    await expect(phone.getByRole('checkbox', { name: 'मैं सहमत हूँ: आपके नमूनों की जाँच और रिपोर्ट' })).toBeChecked();
+    await phone.getByRole('textbox', { name: 'संदेश में आया कोड' }).fill(code);
+    await expectAccessible(phone);
+    await phone.getByRole('button', { name: 'मेरी पसंद दर्ज करें' }).click();
+
+    await expect(phone.getByRole('heading', { name: 'आपकी पसंद दर्ज हो गई है' })).toBeVisible();
+    await expectAccessible(phone);
+    expect((await phoneBrowser.cookies()).length).toBe(0);
+    await phoneBrowser.close();
+
+    // The desk sees the answer without reloading.
+    await expect(desk.getByText('The patient has recorded their choices.')).toBeVisible();
+    await desk.getByRole('link', { name: 'Back to the record' }).click();
+    const choices = desk.getByRole('region', { name: 'Privacy choices' });
+    await expect(choices.getByText('Agreed')).toHaveCount(1);
+    await expect(choices.getByText('Declined')).toHaveCount(3);
     await deskBrowser.close();
   });
 });

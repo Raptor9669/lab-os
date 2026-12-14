@@ -65,6 +65,8 @@ internal data class Capture(
     val capturedBy: UUID?,
     /** Every purpose the notice offered, in its order. */
     val choices: List<PurposeChoice>,
+    /** The invitation the patient answered on their own phone; null at the desk (ADR-031). */
+    val invitationId: UUID?,
 ) {
     val given: List<String> get() = choices.filter { it.given }.map { it.purpose }
     val declined: List<String> get() = choices.filterNot { it.given }.map { it.purpose }

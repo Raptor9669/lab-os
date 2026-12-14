@@ -46,3 +46,22 @@
   source: [guide §19 1a.2, guide §22.8, plan §4.2, ADR-019, ADR-030]
   risk: high
   verify: automated
+
+- id: REQ-CONS-004
+  title: A patient can give consent on their own phone, from a QR code at the desk or a link sent by message
+  statement: >
+    The desk invites a patient with a mobile number on their record to choose on their own phone:
+    by a QR code its screen shows, open for thirty minutes, or by a link sent by SMS or WhatsApp to
+    a number on the record, in a language of the notice, open for seven days. The link and the QR
+    code are shown once, to the desk that asked; a retried invitation shows neither again, and only
+    the link's hash is kept. A patient has one open invitation, and a new one replaces it. The page
+    names the patient by their initials only, shows the latest notice in the language they choose
+    or their browser's, and works without JavaScript. The patient ticks purposes, sends themselves
+    a code to a number on their record, and records their choices with it, under the same rules as
+    at the desk; the capture records the QR code or the web as its channel and no member of staff.
+    Recording closes the invitation, whose link then shows the choices recorded until it expires.
+    A replaced, expired or unknown link opens nothing. Staff who can see a patient can follow the
+    invitation, and no lab sees another's.
+  source: [guide §19 1a.2, guide §22.8, guide §9.1, plan §4.2, ADR-031]
+  risk: high
+  verify: automated

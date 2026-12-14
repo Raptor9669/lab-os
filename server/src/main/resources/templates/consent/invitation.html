@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<!--/*
+  The page a patient opens from the desk's invitation (REQ-CONS-004, ADR-031). One form holds the
+  whole page, and works without JavaScript: tick purposes, send a code, record the choices. Its
+  model, `page`, is InvitationPageView, with every value formatted already; this template only
+  loops and branches (ADR-013).
+*/-->
+<html th:replace="~{patient-pages/layout :: page(title=#{consent.invitation.page-title(${page.labName})}, content=~{::main})}"
+      xmlns:th="http://www.thymeleaf.org">
+  <main id="main" tabindex="-1" class="page">
+    <header class="stack">
+      <p class="lab" th:text="${page.labName}">Demo Diagnostics</p>
+      <h1 th:text="#{consent.invitation.title}">Your privacy choices</h1>
+      <p th:text="#{consent.invitation.for(${page.initials})}">For R. K.</p>
+      <nav th:if="${#lists.size(page.languages) > 1}" th:aria-label="#{consent.invitation.language}">
+        <ul class="languages">
+          <li th:each="language : ${page.languages}">
+            <a th:href="@{${language.href}}" th:lang="${language.code}" th:text="${language.name}"
+               th:aria-current="${language.current} ? 'true' : null">English</a>
+          </li>
+        </ul>
+      </nav>
+    </header>
+
+    <section th:if="${page.recorded != null}" class="alert success stack" aria-labelledby="recorded-title">
+      <h2 id="recorded-title" th:text="#{consent.invitation.recorded.title}">Your choices are recorded</h2>
+      <p th:text="#{consent.invitation.recorded.text(${page.recorded.date}, ${page.recorded.lastFour})}">Recorded on 14-12-2026.</p>
+      <th:block th:unless="${#lists.isEmpty(page.recorded.given)}">
+        <p th:text="#{consent.invitation.recorded.given}">You agreed to:</p>
+        <ul>
+          <li th:each="title : ${page.recorded.given}" th:text="${title}">Testing and reporting</li>
+        </ul>
+      </th:block>
+      <p th:if="${#lists.isEmpty(page.recorded.given)}" th:text="#{consent.invitation.recorded.none}">You did not agree to any of the purposes.</p>
+      <p th:text="#{consent.invitation.recorded.change(${page.recorded.phone})}">To change your choices, call the lab.</p>
+    </section>
+
+    <th:block th:if="${page.recorded == null}">
+      <div th:if="${!#lists.isEmpty(page.errors) or page.alert != null}" class="alert error stack" role="alert"
+           aria-labelledby="problem-title">
+        <h2 id="problem-title" th:text="#{consent.invitation.errors.title}">There is a problem</h2>
+        <p th:if="${page.alert != null}" th:text="#{|consent.invitation.${page.alert.message}|}">The code has expired.</p>
+        <ul th:unless="${#lists.isEmpty(page.errors)}">
+          <li th:each="error : ${page.errors}">
+            <a th:href="|#${error.field}|" th:text="#{|consent.invitation.${error.message}|}">Enter the code.</a>
+          </li>
+        </ul>
+      </div>
+
+      <form class="stack" method="post" th:action="@{${page.recordAction}}" novalidate>
+        <input type="hidden" name="lang" th:value="${page.language}">
+        <input type="hidden" name="notice" th:value="${page.noticeVersion}">
+        <p th:text="#{consent.invitation.intro}">Read the lab's notice below.</p>
+
+        <article class="notice" th:lang="${page.language}">
+          <h2 th:text="${page.notice.title}">Privacy notice</h2>
+          <p th:each="paragraph : ${page.notice.introduction}" th:text="${paragraph}">Introduction.</p>
+          <ol class="purposes">
+            <li class="purpose" th:each="purpose : ${page.notice.purposes}">
+              <h3 th:text="${purpose.title}">Testing and reporting</h3>
+              <p th:each="paragraph : ${purpose.description}" th:text="${paragraph}">What it is for.</p>
+              <p class="muted" th:text="#{consent.invitation.data-used}">Personal data used</p>
+              <ul>
+                <li th:each="item : ${purpose.data}" th:text="${item}">Name</li>
+              </ul>
+              <label class="check">
+                <input type="checkbox" name="purpose" th:value="${purpose.code}" th:checked="${purpose.ticked}">
+                <span th:text="#{consent.invitation.agree(${purpose.title})}">I agree to: Testing and reporting</span>
+              </label>
+            </li>
+          </ol>
+          <section class="stack" th:each="section : ${page.notice.sections}">
+            <h3 th:text="${section.heading}">Your rights</h3>
+            <p th:each="paragraph : ${section.paragraphs}" th:text="${paragraph}">How to withdraw.</p>
+          </section>
+        </article>
+
+        <section id="confirm" class="stack" tabindex="-1" aria-labelledby="confirm-title">
+          <h2 id="confirm-title" th:text="#{consent.invitation.confirm}">Confirm your choices</h2>
+          <p th:if="${#lists.isEmpty(page.mobiles)}" class="alert" th:text="#{consent.invitation.no-mobile}">No mobile number.</p>
+          <th:block th:unless="${#lists.isEmpty(page.mobiles)}">
+            <p th:text="#{consent.invitation.confirm-text}">We will send a code.</p>
+            <fieldset th:with="error=${page.errorFor('mobile-0')}" th:aria-describedby="${error != null} ? 'mobile-error' : null">
+              <legend th:text="#{consent.invitation.mobile}">Send the code to</legend>
+              <p id="mobile-error" class="field-error" th:if="${error != null}" th:text="#{|consent.invitation.${error}|}">Choose a number.</p>
+              <label class="choice" th:each="mobile : ${page.mobiles}">
+                <input type="radio" name="mobile" th:id="|mobile-${mobile.index}|" th:value="${mobile.index}" th:checked="${mobile.checked}">
+                <span th:text="${#messages.msg('consent.invitation.mobile-option', mobile.lastFour,
+                                 #messages.msg('consent.invitation.relationship.' + mobile.relationship))}">Number ending 3210 (yours)</span>
+              </label>
+            </fieldset>
+            <fieldset th:with="error=${page.errorFor('via-sms')}" th:aria-describedby="${error != null} ? 'via-error' : null">
+              <legend th:text="#{consent.invitation.channel}">Send it by</legend>
+              <p id="via-error" class="field-error" th:if="${error != null}" th:text="#{|consent.invitation.${error}|}">Choose SMS or WhatsApp.</p>
+              <label class="choice" th:each="channel : ${page.channels}">
+                <input type="radio" name="via" th:id="|via-${channel.code}|" th:value="${channel.code}" th:checked="${channel.checked}">
+                <span th:text="#{|consent.invitation.channel.${channel.code}|}">SMS</span>
+              </label>
+            </fieldset>
+
+            <button th:if="${page.sent == null}" class="button" type="submit" th:formaction="@{${page.sendAction}}"
+                    th:text="#{consent.invitation.send}">Send code</button>
+
+            <th:block th:if="${page.sent != null}">
+              <p class="alert" role="status"
+                 th:text="${#messages.msg('consent.invitation.sent', page.sent.lastFour,
+                           #messages.msg('consent.invitation.channel.' + page.sent.channel), page.sent.until)}">A code was sent.</p>
+              <input type="hidden" name="check" th:value="${page.sent.checkId}">
+              <div class="field" th:with="error=${page.errorFor('code')}">
+                <label for="code" th:text="#{consent.invitation.code}">Code from the message</label>
+                <p id="code-hint" class="muted" th:text="#{consent.invitation.code-hint}">Six digits</p>
+                <p id="code-error" class="field-error" th:if="${error != null}" th:text="#{|consent.invitation.${error}|}">The code is wrong.</p>
+                <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                       th:aria-describedby="${error != null} ? 'code-hint code-error' : 'code-hint'"
+                       th:aria-invalid="${error != null} ? 'true' : null">
+              </div>
+              <!--/* First in the form, so Enter in the code field records the choices. */-->
+              <button class="button" type="submit" th:text="#{consent.invitation.record}">Record my choices</button>
+              <button class="button secondary" type="submit" th:formaction="@{${page.sendAction}}"
+                      th:text="#{consent.invitation.send-again}">Send a new code</button>
+            </th:block>
+          </th:block>
+        </section>
+      </form>
+    </th:block>
+  </main>
+</html>

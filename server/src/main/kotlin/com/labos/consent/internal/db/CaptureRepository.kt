@@ -41,6 +41,7 @@ internal class CaptureRepository(
             .set(CAPTURE.MOBILE_CHECK_ID, capture.mobileCheckId)
             .set(CAPTURE.CAPTURED_AT, capture.capturedAt.atUtc())
             .set(CAPTURE.CAPTURED_BY, capture.capturedBy)
+            .set(CAPTURE.INVITATION_ID, capture.invitationId)
             .set(CAPTURE.RETENTION_CLASS, CAPTURE_RETENTION_CLASS)
             .onConflict(CAPTURE.MOBILE_CHECK_ID)
             .doNothing()
@@ -138,6 +139,9 @@ internal class CaptureRepository(
 
     fun find(id: UUID): Capture? = find(CAPTURE.ID.eq(id))
 
+    /** The capture that answered [invitation], if the patient has recorded their choices through it. */
+    fun answering(invitation: UUID): Capture? = find(CAPTURE.INVITATION_ID.eq(invitation))
+
     private fun find(condition: Condition): Capture? {
         val record =
             dsl
@@ -171,6 +175,7 @@ internal class CaptureRepository(
             capturedAt = record.get(CAPTURE.CAPTURED_AT).toInstant(),
             capturedBy = record.get(CAPTURE.CAPTURED_BY),
             choices = record.get(NOTICE_TEMPLATE.PURPOSES).filterNotNull().map { PurposeChoice(it, it in given) },
+            invitationId = record.get(CAPTURE.INVITATION_ID),
         )
     }
 

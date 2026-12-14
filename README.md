@@ -55,6 +55,12 @@ their record; they are then sent a receipt. Locally no message leaves the machin
 delivers each one to Mailpit, addressed to `<mobile>@sms.labos.invalid` or
 `<mobile>@whatsapp.labos.invalid`, where the code can be read.
 
+The desk can instead invite the patient to choose on their own phone, from the record's "On the
+patient's phone": by a QR code on the desk's screen, or a link sent by SMS or WhatsApp, which
+Mailpit catches too. The link opens a page the server renders, at http://localhost:8080/c/…, that
+needs no sign-in. To open it from a phone on the same network, start the server with
+`LABOS_PATIENT_PAGES_URL` set to this machine's address, such as `http://192.168.1.20:8080`.
+
 For hot reload of the staff web, run `./dev web` alongside `./dev server` and open
 http://localhost:5173.
 

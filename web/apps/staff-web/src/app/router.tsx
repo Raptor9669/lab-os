@@ -2,6 +2,7 @@ import { createRootRoute, createRoute, createRouter, type RouterHistory } from '
 import { redirect } from '@tanstack/react-router';
 import { CataloguePage } from '../features/catalogue/catalogue-page';
 import { ConsentCapturePage } from '../features/consent/capture-page';
+import { ConsentInvitationPage } from '../features/consent/invitation-page';
 import { PrivacyNoticePage } from '../features/privacy-notice/notice-page';
 import { PatientPage } from '../features/patients/patient-page';
 import { RegisterPatientPage } from '../features/patients/register-page';
@@ -47,6 +48,12 @@ const consentCaptureRoute = createRoute({
   component: ConsentCapturePage,
 });
 
+const consentInvitationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/patients/$patientId/consent/phone',
+  component: ConsentInvitationPage,
+});
+
 const catalogueRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/catalogue',
@@ -65,6 +72,7 @@ const routeTree = rootRoute.addChildren([
   registerPatientRoute,
   patientRoute,
   consentCaptureRoute,
+  consentInvitationRoute,
   catalogueRoute,
   privacyNoticeRoute,
 ]);

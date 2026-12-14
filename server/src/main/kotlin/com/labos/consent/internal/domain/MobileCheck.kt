@@ -28,6 +28,8 @@ internal data class MobileCheck(
     val verifiedAt: Instant?,
     /** Whether a capture cites it already: each code backs one capture. */
     val used: Boolean,
+    /** The invitation the patient asked for it through, on their own phone; null for a code the desk sent. */
+    val invitationId: UUID?,
 ) {
     val mobileLastFour: String get() = mobile.takeLast(LAST_DIGITS)
 
