@@ -1,0 +1,101 @@
+package com.labos.integration.internal.app
+
+import com.labos.integration.MessageId
+import com.labos.integration.internal.adapters.MessageSender
+import com.labos.integration.internal.adapters.RenderedMessage
+import com.labos.integration.internal.db.OutboundMessageRepository
+import com.labos.integration.internal.domain.MessageStatus
+import com.labos.integration.internal.domain.StoredMessage
+import com.labos.platform.Actor
+import com.labos.platform.ActorContext
+import com.labos.platform.TenantContext
+import com.labos.platform.TenantId
+import com.labos.platform.nowMicros
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Clock
+
+/**
+ * Delivers one queued message through the provider (REQ-INTG-001). The provider is called between
+ * two short transactions, never inside one (implementation guide §12.1).
+ */
+@Service
+internal class DeliverMessage(
+    private val messages: OutboundMessageRepository,
+    private val templates: MessageTemplates,
+    private val sender: MessageSender,
+    private val clock: Clock,
+    transactionManager: PlatformTransactionManager,
+) {
+    private val transactions = TransactionTemplate(transactionManager)
+
+    /**
+     * Sends [message] of [tenant], unless it was sent or given up on already: a delivery can run
+     * twice. Throws [MessageNotSent] when the provider fails, so the job tries again later.
+     */
+    fun deliver(
+        tenant: TenantId,
+        message: MessageId,
+    ) = asSystemIn(tenant) {
+        val stored = transactions.execute { messages.find(message) }
+        if (stored?.status != MessageStatus.QUEUED) {
+            log.info("Message {} is no longer queued, so it is not sent again", message)
+        } else {
+            val providerId =
+                try {
+                    sender.send(rendered(stored))
+                } catch (e: Exception) {
+                    transactions.executeWithoutResult { messages.recordFailedAttempt(message, e.javaClass.name) }
+                    throw MessageNotSent(message, e)
+                }
+            transactions.executeWithoutResult { messages.markSent(message, providerId, clock.nowMicros(), erase = stored.sensitive) }
+        }
+    }
+
+    /** Gives up on [message] of [tenant] once its retries have run out. */
+    fun giveUp(
+        tenant: TenantId,
+        message: MessageId,
+    ) = asSystemIn(tenant) {
+        val stored = transactions.execute { messages.find(message) }
+        val failed =
+            stored?.status == MessageStatus.QUEUED &&
+                transactions.execute { messages.markFailed(message, clock.nowMicros(), erase = stored.sensitive) } == true
+        if (failed) log.warn("Message {} failed for good after {} attempts", message, stored.attempts)
+    }
+
+    private fun rendered(stored: StoredMessage): RenderedMessage {
+        val template =
+            checkNotNull(templates.find(stored.template)) { "Message ${stored.id} uses template ${stored.template}, which is gone" }
+        val parameters = checkNotNull(stored.parameters) { "Message ${stored.id} is queued without its values" }
+        return RenderedMessage(
+            id = stored.id,
+            channel = stored.channel,
+            mobile = stored.mobile,
+            template = stored.template,
+            language = stored.language,
+            parameters = parameters,
+            text = template.render(stored.language, parameters),
+        )
+    }
+
+    private fun asSystemIn(
+        tenant: TenantId,
+        work: () -> Unit,
+    ) = TenantContext.runAs(tenant) { ActorContext.runAs(Actor.SYSTEM, work) }
+
+    private companion object {
+        val log = LoggerFactory.getLogger(DeliverMessage::class.java)
+    }
+}
+
+/**
+ * The provider didn't take a message. It names only the failure's kind, never its text, which may
+ * quote the message.
+ */
+internal class MessageNotSent(
+    message: MessageId,
+    cause: Exception,
+) : RuntimeException("Message $message was not sent: ${cause.javaClass.name}")

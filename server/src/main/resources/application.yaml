@@ -106,6 +106,13 @@ labos:
     # The India base catalogue, from catalog/base/ (implementation guide §22.9).
     base-catalogue: classpath:catalog/base/tests.csv
 
+  integration:
+    messaging:
+      templates: classpath:integration/message-templates.yaml
+      # No provider here: each environment names its own (implementation guide §12.1).
+      retries: 5
+      first-retry-delay: 30s
+
   consent:
     # The notice templates counsel approved, which ship inside the server (implementation guide §22.8).
     notice-templates: classpath*:consent/notices/*/*.yaml
