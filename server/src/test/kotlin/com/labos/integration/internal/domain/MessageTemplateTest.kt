@@ -37,6 +37,20 @@ internal class MessageTemplateTest {
     }
 
     @Test
+    fun `a link is a web address of up to three template variables, as DLT registers links`() {
+        val invitation = MessageTemplate("test.invite", setOf("link"), mapOf("en" to "Open {link}"), links = setOf("link"))
+        val link = "https://patient.example.invalid/c/" + "A".repeat(43)
+
+        invitation.check(mapOf("link" to link))
+        invitation.check(mapOf("link" to "https://p.example.invalid/" + "a".repeat(64)))
+        shouldThrow<IllegalArgumentException> { invitation.check(mapOf("link" to "https://p.example.invalid/" + "a".repeat(65))) }
+        listOf("javascript:alert(1)", "https://p.example.invalid/a b", "https://p.example.invalid/?x=1", "p.example.invalid/c").forEach {
+            shouldThrow<IllegalArgumentException> { invitation.check(mapOf("link" to it)) }
+        }
+        shouldThrow<IllegalArgumentException> { MessageTemplate("test.x", setOf("a"), mapOf("en" to "{a}"), links = setOf("b")) }
+    }
+
+    @Test
     fun `finds every way a text can disagree with its parameters`() {
         MessageTemplate.problemsIn("Hi {nme}, {code} } {", setOf("name", "code")) shouldContainExactly
             listOf("unknown placeholder {nme}", "no placeholder for parameter name", "a brace that is not part of a placeholder")

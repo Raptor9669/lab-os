@@ -30,7 +30,7 @@ internal object MessageTemplateFile {
             }
         val problems = problemsIn(document)
         check(problems.isEmpty()) { "Message templates ${resource.description} are invalid:\n" + problems.joinToString("\n") { "  $it" } }
-        return document.templates.map { MessageTemplate(it.key, it.parameters.toSet(), it.text) }
+        return document.templates.map { MessageTemplate(it.key, it.parameters.toSet(), it.text, it.links.toSet()) }
     }
 
     private fun problemsIn(document: TemplatesDocument): List<String> =
@@ -47,6 +47,7 @@ internal object MessageTemplateFile {
                     .filterNot(MessageTemplate.PARAMETER_FORMAT::matches)
                     .forEach { add("$key: parameter $it must be letters and digits, starting with a lower-case letter") }
                 if (template.parameters.toSet().size < template.parameters.size) add("$key: a parameter is listed twice")
+                (template.links - template.parameters.toSet()).forEach { add("$key: link $it is not a parameter") }
                 if (MessageTemplate.DEFAULT_LANGUAGE !in template.text) add("$key: text.en is missing")
                 template.text.forEach { (language, text) ->
                     if (!MessageTemplate.LANGUAGE_FORMAT.matches(language)) add("$key: $language is not a language code")
@@ -63,5 +64,6 @@ internal object MessageTemplateFile {
         val key: String,
         val parameters: List<String>,
         val text: Map<String, String>,
+        val links: List<String> = emptyList(),
     )
 }

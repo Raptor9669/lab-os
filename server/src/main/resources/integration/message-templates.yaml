@@ -7,6 +7,9 @@
 # - key: the owning module, a dot, then the message's name.
 # - parameters: the values the module fills in, each used in every language as {name}. On DLT each
 #   becomes a {#var#}, which holds at most 30 characters.
+# - links: the parameters that hold a link to a patient page, of at most 90 characters. On DLT each
+#   becomes three adjacent {#var#}, and the lab whitelists the patient pages' domain as its call to
+#   action (ADR-031).
 # - text: one text per language; English is required, and is sent when the patient's language has
 #   no text. Hindi texts need a Hindi reader's review before go-live.
 
@@ -22,3 +25,4 @@ templates:
     text:
       en: "{labName} has recorded your privacy choices on {date}. To change them, call {phone}."
       hi: "{labName} ने {date} को आपकी गोपनीयता संबंधी पसंद दर्ज कर ली है। इन्हें बदलने के लिए {phone} पर कॉल करें।"
+

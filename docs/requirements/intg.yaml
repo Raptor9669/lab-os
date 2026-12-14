@@ -11,7 +11,8 @@
     message is sent at most once even if its delivery runs twice. The values of a sensitive
     message, such as a one-time code, are erased once it is sent or fails for good. A template
     whose text and parameters disagree stops the server, and a message whose values aren't exactly
-    its template's, or are too long for a template variable, is refused.
+    its template's, or are too long for a template variable, is refused. A link takes three
+    adjacent variables, as DLT registers links, and must be a plain web address.
   source: [guide §22.5, guide §12.1, guide §12.2, guide §12.3, plan §4.5]
   risk: high
   verify: automated
