@@ -1,21 +1,9 @@
 package com.labos.identity.internal.domain
 
 import com.labos.identity.PatientId
+import com.labos.identity.Sex
 import java.time.Instant
 import java.time.LocalDate
-
-enum class Sex(
-    val code: String,
-) {
-    FEMALE("female"),
-    MALE("male"),
-    OTHER("other"),
-    ;
-
-    companion object {
-        fun fromCode(code: String): Sex = entries.first { it.code == code }
-    }
-}
 
 /** The patient ID people read (implementation guide §6.4): P00012345, per lab, never reused. */
 @JvmInline

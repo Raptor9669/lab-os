@@ -1,0 +1,179 @@
+import type { Quote } from '@labos/api-client/pricing';
+import { screen, within } from '@testing-library/react';
+import { fakeApi, json, problem, type SentRequest } from '../../test/fake-api';
+import {
+  aboRate,
+  cbcRate,
+  cbcVisit,
+  collectionCentre,
+  complyEntitlements,
+  deskSession,
+  mainSite,
+  patient,
+  patientRecord,
+  RATES_PATH,
+  signedIn,
+  SITES_PATH,
+  VISITS_PATH,
+} from '../../test/fixtures';
+import { renderApp } from '../../test/render-app';
+import { ageOn } from './visit-format';
+
+const NEW_VISIT = `/patients/${patient.id}/visits/new`;
+const CREATE = `POST ${VISITS_PATH}`;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const pricedAbo = { ...aboRate, current: { amountPaise: 15050, effectiveFrom: '2026-12-01T04:30:00Z' } };
+
+/** The quote the server gives for the tests a request names, at the fixtures' prices. */
+function quoteOf(request: SentRequest): Response {
+  const prices = new Map([cbcRate, pricedAbo].map((rate) => [rate.testId, rate]));
+  const lines = request.query.getAll('testId').map((testId) => {
+    const rate = prices.get(testId);
+    return { testId, code: rate?.code ?? '', name: rate?.name ?? '', amountPaise: rate?.current?.amountPaise ?? 0 };
+  });
+  const quote: Quote = {
+    lines,
+    totalPaise: lines.reduce((total, line) => total + line.amountPaise, 0),
+    pricedAt: '2026-12-14T04:30:00Z',
+  };
+  return json(quote);
+}
+
+function newVisitReplies() {
+  return {
+    ...signedIn(deskSession),
+    ...patientRecord(),
+    [`GET ${SITES_PATH}`]: json({ items: [mainSite, collectionCentre] }),
+    [`GET ${RATES_PATH}`]: json({ items: [pricedAbo, cbcRate] }),
+    'GET /api/v1/pricing/quote': quoteOf,
+  };
+}
+
+describe("the patient's visits", () => {
+  it('lists each visit with its tests and total, and offers a new one', async () => {
+    fakeApi({ ...signedIn(deskSession), ...patientRecord(patient, undefined, undefined, [cbcVisit]) });
+
+    renderApp(`/patients/${patient.id}`);
+
+    const visits = within(await screen.findByRole('region', { name: 'Visits' }));
+    expect(await visits.findByRole('link', { name: 'MAIN-261214-0001' })).toHaveAttribute(
+      'href',
+      `/visits/${cbcVisit.id}`,
+    );
+    const row = within(visits.getByRole('row', { name: /MAIN-261214-0001/ }));
+    expect(row.getByText('CBC')).toBeInTheDocument();
+    expect(row.getByText('₹450')).toBeInTheDocument();
+    expect(visits.getByRole('link', { name: 'New visit' })).toHaveAttribute('href', NEW_VISIT);
+  });
+
+  it("aren't shown on a plan without visits", async () => {
+    fakeApi({ ...signedIn(deskSession, complyEntitlements), ...patientRecord() });
+
+    renderApp(`/patients/${patient.id}`);
+
+    expect(await screen.findByRole('heading', { name: patient.fullName })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Visits' })).not.toBeInTheDocument();
+  });
+});
+
+describe('making a visit', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('finds tests by code or name, shows the total, and makes the visit at the chosen site', async () => {
+    const api = fakeApi({
+      ...newVisitReplies(),
+      [CREATE]: json({ ...cbcVisit, priority: 'urgent', patient: { ...cbcVisit.patient, pregnant: false } }, 201),
+      [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
+    });
+    const { user } = renderApp(NEW_VISIT);
+
+    const finder = await screen.findByRole('searchbox', { name: 'Find a test' });
+    expect(finder).toHaveFocus();
+    await user.type(finder, 'cbc{Enter}');
+    await user.type(finder, 'blood gr');
+    await user.click(screen.getByRole('button', { name: 'Add ABO' }));
+    const tests = within(screen.getByRole('region', { name: 'Tests' }));
+    expect(tests.getByRole('row', { name: /CBC Complete blood count ₹450/ })).toBeInTheDocument();
+    expect(tests.getByRole('row', { name: /ABO Blood group ₹150.50/ })).toBeInTheDocument();
+    expect(await tests.findByText('₹600.50')).toBeInTheDocument();
+
+    await user.click(tests.getByRole('button', { name: 'Remove ABO' }));
+    expect(await tests.findAllByText('₹450')).toHaveLength(2);
+    await user.selectOptions(screen.getByLabelText('Site'), 'Demo Diagnostics, Kothrud');
+    await user.click(screen.getByRole('radio', { name: 'Urgent' }));
+    await user.click(screen.getByRole('radio', { name: 'No' }));
+    await user.click(screen.getByRole('button', { name: 'Make visit' }));
+
+    expect(await screen.findByText('Visit MAIN-261214-0001 made. Call it out to the patient.')).toBeInTheDocument();
+    const [sent] = api.sentTo(CREATE);
+    expect(api.sentTo(CREATE)).toHaveLength(1);
+    expect(sent?.headers.get('Idempotency-Key')).toMatch(UUID);
+    expect(sent?.body).toEqual({
+      siteId: collectionCentre.id,
+      patientId: patient.id,
+      priority: 'urgent',
+      testIds: [cbcRate.testId],
+      pregnant: false,
+    });
+    expect(api.unexpected).toEqual([]);
+  });
+
+  it('asks for a test first, and starts at the site this device used last', async () => {
+    localStorage.setItem('labos.visit-site', collectionCentre.id);
+    const api = fakeApi(newVisitReplies());
+    const { user } = renderApp(NEW_VISIT);
+
+    expect(await screen.findByLabelText('Site')).toHaveValue(collectionCentre.id);
+    await user.click(screen.getByRole('button', { name: 'Make visit' }));
+
+    expect(screen.getByText('Add at least one test.')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Find a test' })).toHaveFocus();
+    expect(api.sentTo(CREATE)).toEqual([]);
+  });
+
+  it("doesn't ask a man whether he is pregnant, and shows why a visit can't be made", async () => {
+    fakeApi({
+      ...newVisitReplies(),
+      ...patientRecord({ ...patient, sex: 'male' }),
+      [CREATE]: problem(422, 'ORDERS_SITE_CLOSED'),
+    });
+    const { user } = renderApp(NEW_VISIT);
+
+    await user.type(await screen.findByRole('searchbox', { name: 'Find a test' }), 'CBC{Enter}');
+    expect(screen.queryByRole('group', { name: 'Pregnant?' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Make visit' }));
+
+    expect(await screen.findByText('The site is closed. Choose another site for the visit.')).toBeInTheDocument();
+  });
+});
+
+describe('a visit', () => {
+  it('shows who the patient was at the visit, where, and each test at its price', async () => {
+    fakeApi({ ...signedIn(deskSession), [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit) });
+
+    renderApp(`/visits/${cbcVisit.id}`);
+
+    expect(await screen.findByRole('heading', { name: 'Visit MAIN-261214-0001' })).toHaveFocus();
+    expect(screen.getByRole('link', { name: patient.fullName })).toHaveAttribute('href', `/patients/${patient.id}`);
+    expect(screen.getByText('Female, 36 years')).toBeInTheDocument();
+    expect(screen.getByText('Demo Diagnostics, Main Road')).toBeInTheDocument();
+    expect(screen.getByText('Routine')).toBeInTheDocument();
+    expect(screen.getByText('14-12-2026 10:00 AM by Desk Tester')).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: 'CBC Complete blood count Ordered ₹450' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: 'Total ₹450' })).toBeInTheDocument();
+    expect(screen.queryByText('Pregnant')).not.toBeInTheDocument();
+  });
+});
+
+describe('the age at a visit', () => {
+  it.each([
+    ['1990-02-04', '2026-12-14', { years: 36, months: 10, days: 10 }],
+    ['2026-11-30', '2026-12-14', { years: 0, months: 0, days: 14 }],
+    ['2000-01-31', '2000-03-01', { years: 0, months: 1, days: 1 }],
+    ['2024-02-29', '2025-02-28', { years: 0, months: 11, days: 30 }],
+  ])('from %s to %s', (born, on, age) => {
+    expect(ageOn(born, on)).toEqual(age);
+  });
+});

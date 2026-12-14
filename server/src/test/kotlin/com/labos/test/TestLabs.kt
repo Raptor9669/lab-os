@@ -1,0 +1,145 @@
+package com.labos.test
+
+import com.jayway.jsonpath.JsonPath
+import com.labos.platform.SiteId
+import com.labos.platform.StandardRole
+import com.labos.platform.internal.db.jooq.Tables.AUDIT_EVENT
+import org.jooq.DSLContext
+import org.springframework.http.MediaType
+import org.springframework.stereotype.Component
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.request.RequestPostProcessor
+import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.json.JsonMapper
+import java.util.UUID
+
+/**
+ * Labs ready for the desk's work: tests the lab can order at walk-in prices, patients and sites,
+ * made through the API as the lab's staff make them. Invented data only.
+ */
+@Component
+class TestLabs(
+    private val mvc: MockMvc,
+    val tenants: TestTenants,
+    val signIn: TestSignIn,
+    val catalog: TestCatalog,
+    private val json: JsonMapper,
+    private val dsl: DSLContext,
+    private val transactions: TransactionTemplate,
+) {
+    /** A lab on an LIS plan whose admin has priced the CBC at ₹450 and the blood group at ₹150.50. */
+    fun withPricedTests(): PricedLab {
+        val tenant = tenants.create()
+        val admin = staff(tenant, StandardRole.LAB_ADMIN)
+        val cbc = catalog.orderable(tenant, "CBC", "Complete blood count")
+        val abo = catalog.orderable(tenant, "ABO", "Blood group")
+        price(admin, cbc, CBC_PAISE)
+        price(admin, abo, ABO_PAISE)
+        return PricedLab(tenant, cbc, abo)
+    }
+
+    fun staff(
+        tenant: TestTenant,
+        role: StandardRole,
+        site: SiteId? = null,
+    ): RequestPostProcessor = signIn.asStaff(tenant, tenants.addStaff(tenant, role, site = site))
+
+    /** A patient registered by [desk]: a woman born in [BIRTH_YEAR], who gave the year only. */
+    fun patient(desk: RequestPostProcessor): UUID =
+        id(
+            mvc.post("/api/v1/identity/patients") {
+                sendJson(
+                    desk,
+                    mapOf("fullName" to "Test Patient", "sex" to "female", "birth" to mapOf("birthYear" to BIRTH_YEAR)),
+                )
+            },
+        )
+
+    /** Another open site of [tenant], with [code]. */
+    fun addSite(
+        tenant: TestTenant,
+        code: String,
+    ): SiteId {
+        val site = UUID.randomUUID()
+        TestDatabase.executeAsOwner(
+            """
+            insert into platform.site (id, tenant_id, code, name, state_code, pincode, status, created_at, updated_at, version)
+            values ('$site', '${tenant.tenantId}', '$code', 'Site $code', 'IN-HR', '122002', 'active', now(), now(), 1)
+            """.trimIndent(),
+        )
+        return SiteId(site)
+    }
+
+    /** The actions audited in [tenant] whose module is [module], oldest first. */
+    fun audited(
+        tenant: TestTenant,
+        module: String,
+    ): List<String> =
+        tenant.asSystem {
+            checkNotNull(
+                transactions.execute {
+                    dsl
+                        .select(AUDIT_EVENT.ACTION)
+                        .from(AUDIT_EVENT)
+                        .where(AUDIT_EVENT.ACTION.startsWith("$module."))
+                        .orderBy(AUDIT_EVENT.ID)
+                        .fetch(AUDIT_EVENT.ACTION)
+                },
+            ).filterNotNull()
+        }
+
+    /** How many visits [tenant] made this month, as its plan's usage counts them. */
+    fun visitsThisMonth(tenant: TestTenant): Long =
+        TestDatabase.ownerConnection().use { connection ->
+            connection
+                .prepareStatement(
+                    "select coalesce(sum(quantity), 0) from saas.usage_counter where tenant_id = ? and meter = 'orders.monthly-visits'",
+                ).use { statement ->
+                    statement.setObject(1, tenant.tenantId.value)
+                    statement.executeQuery().use { rows ->
+                        rows.next()
+                        rows.getLong(1)
+                    }
+                }
+        }
+
+    private fun price(
+        admin: RequestPostProcessor,
+        test: UUID,
+        amountPaise: Long,
+    ) {
+        mvc
+            .post("/api/v1/pricing/walk-in-rates/prices") { sendJson(admin, mapOf("testId" to test, "amountPaise" to amountPaise)) }
+            .andExpect { status { isCreated() } }
+    }
+
+    private fun org.springframework.test.web.servlet.MockHttpServletRequestDsl.sendJson(
+        staff: RequestPostProcessor,
+        body: Map<String, Any?>,
+    ) {
+        with(staff)
+        with(csrfToken())
+        header("Idempotency-Key", UUID.randomUUID())
+        contentType = MediaType.APPLICATION_JSON
+        content = json.writeValueAsString(body)
+    }
+
+    private fun id(result: org.springframework.test.web.servlet.ResultActionsDsl): UUID =
+        UUID.fromString(JsonPath.read(result.andExpect { status { isCreated() } }.andReturn().response.contentAsString, "$.id"))
+
+    companion object {
+        const val CBC_PAISE = 45_000L
+        const val ABO_PAISE = 15_050L
+        const val BIRTH_YEAR = 1990
+    }
+}
+
+/** A lab with the CBC and the blood group priced, at its first site, coded MAIN. */
+data class PricedLab(
+    val tenant: TestTenant,
+    val cbc: UUID,
+    val abo: UUID,
+) {
+    val siteCode: String get() = "MAIN"
+}

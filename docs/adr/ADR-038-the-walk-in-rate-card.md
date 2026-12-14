@@ -36,7 +36,8 @@ history never depends on recalculating from the card.
 
 **Quotes.** `Pricing.quote(tests)` prices a list of tests at the walk-in rate now: one line per test,
 in paise, and their total. It refuses a list with a test that can't be ordered, has no price, or
-appears twice, naming each. Orders will quote when a visit is created and keep the lines, so the
+appears twice, naming each by its place in the list, so the caller can name the field of its own
+request. Orders will quote when a visit is created and keep the lines, so the
 price the desk showed is the price the bill charges. Staff see a quote over the API before they
 create the visit.
 

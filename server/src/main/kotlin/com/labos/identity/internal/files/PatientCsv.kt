@@ -1,5 +1,6 @@
 package com.labos.identity.internal.files
 
+import com.labos.identity.Sex
 import com.labos.identity.internal.domain.AadhaarNumberNotAllowed
 import com.labos.identity.internal.domain.Address
 import com.labos.identity.internal.domain.AddressTooLong
@@ -15,7 +16,6 @@ import com.labos.identity.internal.domain.MobileNumber
 import com.labos.identity.internal.domain.PatientDetails
 import com.labos.identity.internal.domain.PatientName
 import com.labos.identity.internal.domain.Pincode
-import com.labos.identity.internal.domain.Sex
 import com.labos.platform.CsvRead
 import com.labos.platform.CsvTables
 import com.labos.platform.FieldError

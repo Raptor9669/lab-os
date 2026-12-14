@@ -50,3 +50,19 @@ export async function addOrderableTest(browser: Browser, code: string, name: str
   await expect(pathologist.getByText('Version 1 approved. It is active from now.')).toBeVisible();
   await pathologistBrowser.close();
 }
+
+/** The admin sets [code]'s walk-in price to [rupees], from now. */
+export async function priceWalkIn(browser: Browser, code: string, rupees: string): Promise<void> {
+  const adminBrowser = await browser.newContext();
+  const admin = await adminBrowser.newPage();
+  await signIn(admin, 'admin', '/rates');
+  await admin
+    .getByRole('row', { name: code })
+    .getByRole('button', { name: `Change price of ${code}` })
+    .click();
+  const form = admin.getByRole('form', { name: `New price of ${code}` });
+  await form.getByRole('textbox', { name: 'Price (₹)' }).fill(rupees);
+  await form.getByRole('button', { name: 'Set price' }).click();
+  await expect(admin.getByText(`${code} now costs ₹${rupees}.`)).toBeVisible();
+  await adminBrowser.close();
+}

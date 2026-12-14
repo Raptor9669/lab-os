@@ -1,0 +1,214 @@
+package com.labos.orders.internal.web
+
+import com.jayway.jsonpath.JsonPath
+import com.labos.orders.events.VisitCreated
+import com.labos.platform.IST
+import com.labos.platform.SiteId
+import com.labos.platform.StandardRole
+import com.labos.test.IntegrationTest
+import com.labos.test.PricedLab
+import com.labos.test.TestDatabase
+import com.labos.test.TestLabs
+import com.labos.test.csrfToken
+import com.labos.testkit.Verifies
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import org.hamcrest.Matchers.contains
+import org.hamcrest.Matchers.startsWith
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.MediaType
+import org.springframework.test.context.event.ApplicationEvents
+import org.springframework.test.context.event.RecordApplicationEvents
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.request.RequestPostProcessor
+import tools.jackson.databind.json.JsonMapper
+import java.sql.SQLException
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+
+/** Visits and the tests ordered at them (ADR-039). */
+@IntegrationTest
+@RecordApplicationEvents
+internal class VisitApiTest
+    @Autowired
+    constructor(
+        private val mvc: MockMvc,
+        private val labs: TestLabs,
+        private val json: JsonMapper,
+    ) {
+        @Autowired
+        private lateinit var events: ApplicationEvents
+
+        @Test
+        @Verifies("REQ-ORDR-001", "REQ-ORDR-002", "REQ-ORDR-003")
+        fun `the desk makes a visit with its tests at their prices, numbered for the site and day`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+
+            val created =
+                lab.createVisit(desk, patient, lab.abo, lab.cbc, pregnant = true).andExpect {
+                    status { isCreated() }
+                    header { string("Location", startsWith("$VISITS/")) }
+                    jsonPath("$.number") { value("${lab.siteCode}-${today()}-0001") }
+                    jsonPath("$.site.code") { value(lab.siteCode) }
+                    jsonPath("$.priority") { value("routine") }
+                    jsonPath("$.patient.id") { value(patient.toString()) }
+                    jsonPath("$.patient.number") { exists() }
+                    jsonPath("$.patient.fullName") { value("Test Patient") }
+                    jsonPath("$.patient.sex") { value("female") }
+                    jsonPath("$.patient.birthDate") { value("${TestLabs.BIRTH_YEAR}-07-01") }
+                    jsonPath("$.patient.birthDateApproximate") { value(true) }
+                    jsonPath("$.patient.pregnant") { value(true) }
+                    jsonPath("$.items[*].testCode") { value(contains("ABO", "CBC")) }
+                    jsonPath("$.items[*].line") { value(contains(1, 2)) }
+                    jsonPath("$.items[*].amountPaise") { value(contains(15_050, 45_000)) }
+                    jsonPath("$.items[*].status") { value(contains("ordered", "ordered")) }
+                    jsonPath("$.items[1].testName") { value("Complete blood count") }
+                    jsonPath("$.totalPaise") { value(60_050) }
+                    jsonPath("$.createdAt") { exists() }
+                }
+            val visit = created.id()
+            lab.createVisit(desk, patient, lab.cbc).andExpect {
+                jsonPath("$.number") { value("${lab.siteCode}-${today()}-0002") }
+                jsonPath("$.patient.pregnant") { doesNotExist() }
+            }
+
+            mvc.get("$VISITS/$visit") { with(labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)) }.andExpect {
+                status { isOk() }
+                jsonPath("$.number") { value("${lab.siteCode}-${today()}-0001") }
+            }
+            mvc.get("$VISITS?patientId=$patient") { with(desk) }.andExpect {
+                jsonPath("$.items[*].number") { value(contains("${lab.siteCode}-${today()}-0002", "${lab.siteCode}-${today()}-0001")) }
+            }
+            labs.audited(lab.tenant, "orders") shouldContainExactly listOf("orders.visit.created", "orders.visit.created")
+            labs.visitsThisMonth(lab.tenant) shouldBe 2
+            val published = events.stream(VisitCreated::class.java).toList().filter { it.tenantId == lab.tenant.tenantId }
+            published.map { it.items.size } shouldContainExactly listOf(2, 1)
+            published.first().visitId.value shouldBe visit
+        }
+
+        @Test
+        @Verifies("REQ-ORDR-001", "REQ-ORDR-003")
+        fun `a retried visit is made once, and each site numbers its own visits`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+            val key = UUID.randomUUID()
+            val first = lab.createVisit(desk, patient, lab.cbc, key = key).andExpect { status { isCreated() } }.id()
+            lab.createVisit(desk, patient, lab.cbc, key = key).andExpect { status { isCreated() } }.id() shouldBe first
+
+            val other = labs.addSite(lab.tenant, "KOTH")
+            lab.createVisit(desk, patient, lab.cbc, site = other).andExpect {
+                jsonPath("$.number") { value("KOTH-${today()}-0001") }
+                jsonPath("$.site.code") { value("KOTH") }
+            }
+            labs.visitsThisMonth(lab.tenant) shouldBe 2
+        }
+
+        @Test
+        @Verifies("REQ-ORDR-001")
+        fun `a visit names each thing it can't accept, and a closed site takes none`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+            val unpriced = labs.catalog.orderable(lab.tenant, "TSH")
+            val draftOnly = labs.catalog.draft(lab.tenant, "ESR")
+
+            lab.createVisit(desk, UUID.randomUUID(), lab.cbc, unpriced, draftOnly, lab.cbc).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("ORDERS_VISIT_INVALID") }
+                jsonPath("$.errors[*].field") { value(contains("patientId", "testIds[1]", "testIds[2]", "testIds[3]")) }
+                jsonPath("$.errors[*].code") { value(contains("Unknown", "NotPriced", "NotOrderable", "Duplicate")) }
+            }
+            lab.createVisit(desk, patient, site = SiteId(UUID.randomUUID())).andExpect { status { isBadRequest() } }
+
+            TestDatabase.executeAsOwner("update platform.site set status = 'closed' where id = '${lab.tenant.siteId}'")
+            lab.createVisit(desk, patient, lab.cbc).andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("ORDERS_SITE_CLOSED") }
+            }
+            labs.audited(lab.tenant, "orders") shouldBe emptyList()
+            labs.visitsThisMonth(lab.tenant) shouldBe 0
+        }
+
+        @Test
+        @Verifies("REQ-ORDR-001")
+        fun `staff make and see visits only where they work, and only on a plan with visits`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+            val other = labs.addSite(lab.tenant, "KOTH")
+            val elsewhere = lab.createVisit(desk, patient, lab.cbc, site = other).andExpect { status { isCreated() } }.id()
+            val atMain = labs.staff(lab.tenant, StandardRole.FRONT_DESK, site = lab.tenant.siteId)
+
+            lab.createVisit(atMain, patient, lab.cbc, site = other).andExpect { status { isForbidden() } }
+            mvc.get("$VISITS/$elsewhere") { with(atMain) }.andExpect { status { isNotFound() } }
+            mvc.get("$VISITS?patientId=$patient") { with(atMain) }.andExpect { jsonPath("$.items.length()") { value(0) } }
+            lab.createVisit(labs.staff(lab.tenant, StandardRole.TECHNOLOGIST), patient, lab.cbc).andExpect { status { isForbidden() } }
+
+            val privacyKitOnly = labs.tenants.create(plan = "comply")
+            mvc.get("$VISITS?patientId=$patient") { with(labs.staff(privacyKitOnly, StandardRole.LAB_ADMIN)) }.andExpect {
+                status { isForbidden() }
+                jsonPath("$.code") { value("PLATFORM_FEATURE_NOT_INCLUDED") }
+            }
+        }
+
+        @Test
+        @Verifies("REQ-ORDR-002")
+        fun `the database refuses to change a visit, its copy of the patient or its prices`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            lab.createVisit(desk, labs.patient(desk), lab.cbc).andExpect { status { isCreated() } }
+
+            listOf(
+                "update orders.visit set patient_name = 'Someone Else'",
+                "update orders.order_item set amount_paise = 1",
+                "delete from orders.order_item",
+                "delete from orders.visit",
+            ).forEach { sql ->
+                shouldThrow<SQLException> { TestDatabase.appConnection().use { it.createStatement().use { s -> s.executeUpdate(sql) } } }
+                    .sqlState shouldBe INSUFFICIENT_PRIVILEGE
+            }
+        }
+
+        private fun PricedLab.createVisit(
+            staff: RequestPostProcessor,
+            patient: UUID,
+            vararg tests: UUID,
+            site: SiteId = tenant.siteId,
+            pregnant: Boolean? = null,
+            key: UUID = UUID.randomUUID(),
+        ): ResultActionsDsl =
+            mvc.post(VISITS) {
+                with(staff)
+                with(csrfToken())
+                header("Idempotency-Key", key)
+                contentType = MediaType.APPLICATION_JSON
+                content =
+                    json.writeValueAsString(
+                        mapOf(
+                            "siteId" to site.value,
+                            "patientId" to patient,
+                            "priority" to "routine",
+                            "testIds" to tests.toList(),
+                            "pregnant" to pregnant,
+                        ).filterValues { it != null },
+                    )
+            }
+
+        private fun ResultActionsDsl.id(): UUID = UUID.fromString(JsonPath.read(andReturn().response.contentAsString, "$.id"))
+
+        private fun today(): String = LocalDate.now(IST).format(DateTimeFormatter.ofPattern("yyMMdd"))
+
+        private companion object {
+            const val VISITS = "/api/v1/orders/visits"
+            const val INSUFFICIENT_PRIVILEGE = "42501"
+        }
+    }

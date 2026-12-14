@@ -1,0 +1,147 @@
+import { useGetVisit, type Visit } from '@labos/api-client/orders';
+import { formatDateTime, formatRupees, todayInIst } from '@labos/i18n';
+import {
+  Alert,
+  Badge,
+  Card,
+  CardContent,
+  CardHeader,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@labos/ui';
+import { Link, useParams, useRouterState } from '@tanstack/react-router';
+import { type ReactNode, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useLabClock } from '../../app/clock';
+import { useDocumentTitle } from '../../app/hooks';
+import { ProblemAlert } from '../../app/problem-alert';
+import { ScreenAccess } from '../../app/screen-access';
+import { usePatientFormat } from '../patients/format';
+import { VISITS_FEATURE, VisitPermissions } from './permissions';
+import { ageOn } from './visit-format';
+
+export function VisitPage() {
+  const { visitId } = useParams({ from: '/visits/$visitId' });
+  return (
+    <ScreenAccess feature={VISITS_FEATURE} permission={VisitPermissions.view}>
+      <VisitRecord visitId={visitId} />
+    </ScreenAccess>
+  );
+}
+
+function VisitRecord({ visitId }: { visitId: string }) {
+  const { t } = useTranslation(['orders', 'common']);
+  const visit = useGetVisit(visitId);
+  const made = useRouterState({ select: (state) => state.location.state.visitMade });
+  useDocumentTitle(visit.data?.number ?? t('common:status.loading'));
+
+  return visit.isError ? (
+    <ProblemAlert problem={visit.error} onRetry={() => void visit.refetch()} />
+  ) : visit.isPending ? (
+    <p aria-busy className="text-muted-foreground">
+      {t('common:status.loading')}
+    </p>
+  ) : (
+    <div className="flex flex-col gap-4">
+      {made === true ? <Alert tone="success">{t('visit.made', { number: visit.data.number })}</Alert> : null}
+      <VisitDetails visit={visit.data} />
+    </div>
+  );
+}
+
+/** The visit as it was made: who the patient was then, where, and each test at its price. */
+function VisitDetails({ visit }: { visit: Visit }) {
+  const { t } = useTranslation(['orders', 'common']);
+  const format = usePatientFormat();
+  const clock = useLabClock();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const madeAt = formatDateTime(visit.createdAt, clock);
+  const age = ageOn(visit.patient.birthDate, todayInIst(new Date(visit.createdAt)));
+
+  useEffect(() => {
+    heading.current?.focus();
+  }, [visit.id]);
+
+  return (
+    <Card className="max-w-4xl">
+      <CardHeader>
+        <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">
+          {t('visit.title', { number: visit.number })}
+        </h1>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-6">
+        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          <Detail term={t('visit.patient')}>
+            <Link
+              to="/patients/$patientId"
+              params={{ patientId: visit.patient.id }}
+              className="text-primary underline-offset-4 hover:underline"
+            >
+              {visit.patient.fullName}
+            </Link>{' '}
+            <span className="font-mono text-sm text-muted-foreground">{visit.patient.number}</span>
+          </Detail>
+          <Detail term={t('visit.sexAge')}>
+            {format.sex(visit.patient.sex)}, {format.age(age, 'long')}
+          </Detail>
+          {visit.patient.pregnant === undefined ? null : (
+            <Detail term={t('visit.pregnant')}>
+              {t(visit.patient.pregnant ? 'visit.pregnantAnswer.yes' : 'visit.pregnantAnswer.no')}
+            </Detail>
+          )}
+          <Detail term={t('visit.site')}>{visit.site.name}</Detail>
+          <Detail term={t('visit.priority')}>{t(`priority.${visit.priority}`)}</Detail>
+          <Detail term={t('visit.madeAt')}>
+            {visit.createdBy === undefined ? madeAt : t('visit.madeBy', { time: madeAt, name: visit.createdBy })}
+          </Detail>
+        </dl>
+        <section aria-labelledby={`${visit.id}-tests`} className="flex flex-col gap-2">
+          <h2 id={`${visit.id}-tests`} className="font-medium">
+            {t('visit.tests')}
+          </h2>
+          <Table>
+            <TableHead>
+              <tr>
+                <TableHeader>{t('visit.columns.code')}</TableHeader>
+                <TableHeader>{t('visit.columns.name')}</TableHeader>
+                <TableHeader>{t('visit.columns.status')}</TableHeader>
+                <TableHeader className="text-right">{t('visit.columns.price')}</TableHeader>
+              </tr>
+            </TableHead>
+            <TableBody>
+              {visit.items.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell className="font-medium">{item.testCode}</TableCell>
+                  <TableCell>{item.testName}</TableCell>
+                  <TableCell>
+                    <Badge tone="neutral">{t(`itemStatus.${item.status}`)}</Badge>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{formatRupees(item.amountPaise)}</TableCell>
+                </TableRow>
+              ))}
+              <TableRow>
+                <TableHeader scope="row" colSpan={3}>
+                  {t('visit.total')}
+                </TableHeader>
+                <TableCell className="text-right font-medium tabular-nums">{formatRupees(visit.totalPaise)}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </section>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Detail({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <dt className="text-sm text-muted-foreground">{term}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}

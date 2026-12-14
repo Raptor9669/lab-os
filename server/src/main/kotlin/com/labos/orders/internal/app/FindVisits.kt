@@ -1,0 +1,68 @@
+package com.labos.orders.internal.app
+
+import com.labos.identity.PatientId
+import com.labos.orders.VisitId
+import com.labos.orders.internal.OrdersFeatures
+import com.labos.orders.internal.OrdersPermissions
+import com.labos.orders.internal.db.VisitRepository
+import com.labos.orders.internal.domain.Visit
+import com.labos.platform.Entitlements
+import com.labos.platform.Policy
+import com.labos.platform.Purpose
+import com.labos.platform.ResourceNotFound
+import com.labos.platform.SiteDetails
+import com.labos.platform.SiteId
+import com.labos.platform.Sites
+import com.labos.platform.StaffNames
+import com.labos.platform.UserId
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+
+/** A visit with what its screen shows besides: the site, and who made it. */
+internal data class VisitDetails(
+    val visit: Visit,
+    val site: SiteDetails?,
+    val createdByName: String?,
+)
+
+/**
+ * The current lab's visits, at the sites the staff member works at: a visit elsewhere is no
+ * visit to them.
+ */
+@Service
+internal class FindVisits(
+    private val entitlements: Entitlements,
+    private val policy: Policy,
+    private val visits: VisitRepository,
+    private val sites: Sites,
+    private val names: StaffNames,
+) {
+    @Transactional(readOnly = true)
+    fun get(id: VisitId): VisitDetails {
+        entitlements.require(OrdersFeatures.VISITS)
+        policy.require(OrdersPermissions.VIEW_VISITS, Purpose.CARE)
+        val visit = visits.find(id)?.takeIf { policy.allows(OrdersPermissions.VIEW_VISITS, it.siteId) } ?: throw ResourceNotFound("visit")
+        return details(listOf(visit)).single()
+    }
+
+    /** [patient]'s latest visits, newest first. */
+    @Transactional(readOnly = true)
+    fun ofPatient(patient: PatientId): List<VisitDetails> {
+        entitlements.require(OrdersFeatures.VISITS)
+        policy.require(OrdersPermissions.VIEW_VISITS, Purpose.CARE)
+        return details(visits.ofPatient(patient, LATEST).filter { policy.allows(OrdersPermissions.VIEW_VISITS, it.siteId) })
+    }
+
+    /** [visits] as their screen shows them; also for a visit just made. */
+    @Transactional(readOnly = true)
+    fun details(visits: List<Visit>): List<VisitDetails> {
+        val siteDetails: Map<SiteId, SiteDetails?> = visits.map { it.siteId }.distinct().associateWith(sites::find)
+        val staff: Map<UserId, String> = names.of(visits.mapNotNull { it.createdBy }.toSet())
+        return visits.map { VisitDetails(it, siteDetails[it.siteId], it.createdBy?.let(staff::get)) }
+    }
+
+    private companion object {
+        /** The most visits a patient's list shows. */
+        const val LATEST = 50
+    }
+}

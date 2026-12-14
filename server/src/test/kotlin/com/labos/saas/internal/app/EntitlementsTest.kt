@@ -30,7 +30,8 @@ internal class EntitlementsTest
             tenants.create(plan = "solo").asAdmin {
                 entitlements.includes(PATIENTS) shouldBe true
                 entitlements.limitOf(USERS) shouldBe 3L
-                entitlements.current() shouldBe TenantEntitlements(setOf(PATIENTS, TESTS, RATES), mapOf(USERS to 3L))
+                entitlements.current() shouldBe
+                    TenantEntitlements(setOf(PATIENTS, TESTS, RATES, VISITS), mapOf(USERS to 3L, MONTHLY_VISITS to 3_000L))
             }
             tenants.create(plan = "comply").asAdmin {
                 entitlements.includes(PATIENTS) shouldBe false
@@ -41,7 +42,7 @@ internal class EntitlementsTest
         @Test
         fun `a lab on no plan has no feature, and every limit is zero`() {
             tenants.create(plan = null).asAdmin {
-                entitlements.current() shouldBe TenantEntitlements(emptySet(), mapOf(USERS to 0L))
+                entitlements.current() shouldBe TenantEntitlements(emptySet(), mapOf(USERS to 0L, MONTHLY_VISITS to 0L))
                 shouldThrow<PlanLimitReached> { entitlements.requireRoom(USERS, inUse = 0) }
             }
         }
@@ -65,11 +66,11 @@ internal class EntitlementsTest
             subscriptions.overrideFeature(tenant.tenantId, PATIENTS, included = true, reason = "Trying the LIS")
             subscriptions.overrideLimit(tenant.tenantId, USERS, 5, reason = "Contract")
             subscriptions.overrideLimit(tenant.tenantId, USERS, 8, reason = "Contract, amended")
-            tenant.asAdmin { entitlements.current() shouldBe TenantEntitlements(setOf(PATIENTS), mapOf(USERS to 8L)) }
+            tenant.asAdmin { entitlements.current() shouldBe TenantEntitlements(setOf(PATIENTS), mapOf(USERS to 8L, MONTHLY_VISITS to 0L)) }
 
             subscriptions.overrideFeature(tenant.tenantId, PATIENTS, included = false, reason = "Trial over")
             subscriptions.overrideLimit(tenant.tenantId, USERS, null, reason = "Contract, no user limit")
-            tenant.asAdmin { entitlements.current() shouldBe TenantEntitlements(emptySet(), mapOf(USERS to null)) }
+            tenant.asAdmin { entitlements.current() shouldBe TenantEntitlements(emptySet(), mapOf(USERS to null, MONTHLY_VISITS to 0L)) }
 
             val other = tenants.create(plan = "comply")
             other.asAdmin { entitlements.includes(PATIENTS) shouldBe false }
@@ -122,6 +123,8 @@ internal class EntitlementsTest
             const val PATIENTS = "identity.patients"
             const val TESTS = "catalog.tests"
             const val RATES = "pricing.rates"
+            const val VISITS = "orders.visits"
+            const val MONTHLY_VISITS = "orders.monthly-visits"
             const val USERS = "platform.users"
         }
     }

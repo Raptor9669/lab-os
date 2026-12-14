@@ -8,6 +8,7 @@
     "./catalog": "./src/generated/catalog/catalog.ts",
     "./consent": "./src/generated/consent/consent.ts",
     "./identity": "./src/generated/identity/identity.ts",
+    "./orders": "./src/generated/orders/orders.ts",
     "./platform": "./src/generated/platform/platform.ts",
     "./pricing": "./src/generated/pricing/pricing.ts",
     "./saas": "./src/generated/saas/saas.ts"

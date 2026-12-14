@@ -27,10 +27,9 @@ internal class EntitlementsApiTest
 
             mvc.get(ENTITLEMENTS) { with(signIn.asStaff(tenant, technologist)) }.andExpect {
                 status { isOk() }
-                jsonPath("$.features") { value(contains("catalog.tests", "identity.patients", "pricing.rates")) }
-                jsonPath("$.limits.length()") { value(1) }
-                jsonPath("$.limits[0].key") { value("platform.users") }
-                jsonPath("$.limits[0].value") { value(3) }
+                jsonPath("$.features") { value(contains("catalog.tests", "identity.patients", "orders.visits", "pricing.rates")) }
+                jsonPath("$.limits[*].key") { value(contains("orders.monthly-visits", "platform.users")) }
+                jsonPath("$.limits[*].value") { value(contains(3_000, 3)) }
             }
         }
 
@@ -39,8 +38,8 @@ internal class EntitlementsApiTest
             mvc.get(ENTITLEMENTS) { with(signIn.asAdmin(tenants.create(plan = "comply"))) }.andExpect {
                 status { isOk() }
                 jsonPath("$.features.length()") { value(0) }
-                jsonPath("$.limits[0].key") { value("platform.users") }
-                jsonPath("$.limits[0].value") { doesNotExist() }
+                jsonPath("$.limits[1].key") { value("platform.users") }
+                jsonPath("$.limits[1].value") { doesNotExist() }
             }
         }
 

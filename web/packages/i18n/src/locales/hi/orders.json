@@ -1,0 +1,79 @@
+{
+  "visits": {
+    "title": "विज़िट",
+    "new": "नई विज़िट",
+    "empty": "अभी कोई विज़िट नहीं।",
+    "columns": {
+      "number": "विज़िट",
+      "madeAt": "कब बनी",
+      "tests": "जाँचें",
+      "total": "कुल"
+    }
+  },
+  "newVisit": {
+    "title": "नई विज़िट",
+    "patient": "{{name}}, {{number}}",
+    "site": "साइट",
+    "find": "जाँच खोजें",
+    "findHint": "उसके कोड या नाम से।",
+    "add": "{{code}} जोड़ें",
+    "noMatch": "मूल्य वाली कोई जाँच मेल नहीं खाती।",
+    "noPricedTests": "अभी किसी जाँच का वॉक-इन मूल्य तय नहीं है। लैब एडमिन से लैब की जाँचों के मूल्य तय करवाएँ।",
+    "tests": "जाँचें",
+    "noTests": "मरीज़ को जिन जाँचों की ज़रूरत है, उन्हें जोड़ें।",
+    "remove": "{{code}} हटाएँ",
+    "actions": "कार्य",
+    "total": "कुल",
+    "priority": "प्राथमिकता",
+    "pregnant": "गर्भवती?",
+    "pregnancy": {
+      "unknown": "पूछा नहीं",
+      "no": "नहीं",
+      "yes": "हाँ"
+    },
+    "submit": "विज़िट बनाएँ",
+    "submitting": "बनाई जा रही है…",
+    "back": "मरीज़ पर वापस जाएँ",
+    "testsRequired": "कम से कम एक जाँच जोड़ें।"
+  },
+  "visit": {
+    "title": "विज़िट {{number}}",
+    "made": "विज़िट {{number}} बन गई। मरीज़ को यह नंबर बताएँ।",
+    "patient": "मरीज़",
+    "sexAge": "विज़िट के समय लिंग और आयु",
+    "pregnant": "गर्भवती",
+    "pregnantAnswer": {
+      "yes": "हाँ",
+      "no": "नहीं"
+    },
+    "site": "साइट",
+    "priority": "प्राथमिकता",
+    "madeAt": "कब बनी",
+    "madeBy": "{{time}}, {{name}} द्वारा",
+    "tests": "जाँचें",
+    "columns": {
+      "code": "कोड",
+      "name": "जाँच",
+      "status": "स्थिति",
+      "price": "मूल्य"
+    },
+    "total": "कुल",
+    "openPatient": "मरीज़ खोलें"
+  },
+  "priority": {
+    "routine": "सामान्य",
+    "urgent": "तुरंत"
+  },
+  "itemStatus": {
+    "ordered": "ऑर्डर की गई",
+    "in_process": "प्रक्रिया में",
+    "resulted": "परिणाम आया",
+    "technically_validated": "तकनीकी रूप से सत्यापित",
+    "authorised": "अधिकृत",
+    "released": "जारी",
+    "delivered": "पहुँचाई गई",
+    "cancelled": "रद्द",
+    "sent_out": "बाहर भेजी गई",
+    "result_received": "परिणाम मिला"
+  }
+}

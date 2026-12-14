@@ -1,0 +1,263 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, orders module
+  version: v1
+  description: >
+    Visits and the tests ordered at them (implementation guide §22.11, ADR-039). A visit keeps a
+    copy of who the patient was when it was made, and each test the version and walk-in price it
+    had then. Visits hold personal data: staff see them at the sites they work at.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: visits
+    description: A patient's visits to the lab's sites, with their tests.
+paths:
+  /api/v1/orders/visits:
+    get:
+      tags: [visits]
+      operationId: listPatientVisits
+      summary: List a patient's visits
+      description: The patient's latest 50 visits at the sites the staff member works at, newest first.
+      x-permission: orders.visit.view
+      parameters:
+        - name: patientId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The patient's visits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [visits]
+      operationId: createVisit
+      summary: Make a visit with its tests
+      description: >
+        Makes the patient's visit to the site, with each test at its active version and the
+        walk-in price in effect now, and gives it the site's next visit number of the day in IST.
+        ORDERS_VISIT_INVALID names each field it can't accept: `siteId` or `patientId` the lab
+        has no such one (Unknown), `testIds` too few or too many (Size), or a test at
+        `testIds[i]` that can't be ordered (NotOrderable), has no price (NotPriced) or is listed
+        twice (Duplicate). ORDERS_SITE_CLOSED when the site is closed. The visit counts against
+        the lab's visits a month, which is never a reason to refuse it.
+      x-permission: orders.visit.create
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewVisit'
+      responses:
+        '201':
+          description: The visit is made.
+          headers:
+            Location:
+              description: The new visit's URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Visit'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/orders/visits/{visitId}:
+    get:
+      tags: [visits]
+      operationId: getVisit
+      summary: Get a visit
+      x-permission: orders.visit.view
+      parameters:
+        - name: visitId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The visit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Visit'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  schemas:
+    Priority:
+      type: string
+      enum: [routine, urgent]
+      description: How soon the lab works on the visit's tests.
+    Sex:
+      type: string
+      enum: [female, male, other]
+    OrderItemStatus:
+      type: string
+      enum:
+        - ordered
+        - in_process
+        - resulted
+        - technically_validated
+        - authorised
+        - released
+        - delivered
+        - cancelled
+        - sent_out
+        - result_received
+    NewVisit:
+      type: object
+      required: [siteId, patientId, priority, testIds]
+      properties:
+        siteId:
+          type: string
+          format: uuid
+          description: Where the patient is seen.
+        patientId:
+          type: string
+          format: uuid
+        priority:
+          $ref: '#/components/schemas/Priority'
+        testIds:
+          type: array
+          description: The tests, in the order the desk added them.
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        pregnant:
+          type: boolean
+          description: Whether the patient is pregnant, as she told the desk. Absent when not asked.
+    VisitSite:
+      type: object
+      required: [id, code, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: GGN1
+        name:
+          type: string
+    VisitPatient:
+      type: object
+      description: Who the patient was when the visit was made.
+      required: [id, number, fullName, sex, birthDate, birthDateApproximate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+          example: P00012345
+        fullName:
+          type: string
+        sex:
+          $ref: '#/components/schemas/Sex'
+        birthDate:
+          type: string
+          format: date
+        birthDateApproximate:
+          type: boolean
+          description: Whether the birth date was worked out from a year or an age the patient gave.
+        pregnant:
+          type: boolean
+          description: As recorded at the visit; absent when it wasn't asked.
+    OrderItem:
+      type: object
+      required: [id, line, testId, testCode, testName, amountPaise, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        line:
+          type: integer
+          format: int32
+          minimum: 1
+        testId:
+          type: string
+          format: uuid
+        testCode:
+          type: string
+          example: CBC
+        testName:
+          type: string
+          description: The name of the version ordered.
+        amountPaise:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The walk-in price when the test was ordered, in paise.
+        status:
+          $ref: '#/components/schemas/OrderItemStatus'
+    Visit:
+      type: object
+      required: [id, number, site, patient, priority, items, totalPaise, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+          description: What the desk calls out, per site per day.
+          example: GGN1-271015-0042
+        site:
+          $ref: '#/components/schemas/VisitSite'
+        patient:
+          $ref: '#/components/schemas/VisitPatient'
+        priority:
+          $ref: '#/components/schemas/Priority'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItem'
+        totalPaise:
+          type: integer
+          format: int64
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          description: The name of the staff member who made the visit.
+    VisitList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Visit'

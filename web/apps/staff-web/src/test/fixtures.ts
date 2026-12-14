@@ -19,6 +19,7 @@ import type {
   Withdrawal,
 } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
+import type { Visit } from '@labos/api-client/orders';
 import type { Site, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { RateItem } from '@labos/api-client/pricing';
 import type { PlanEntitlements } from '@labos/api-client/saas';
@@ -44,6 +45,8 @@ export const deskSession: StaffSession = {
     'consent.rights.open',
     'identity.patient.register',
     'identity.patient.view',
+    'orders.visit.create',
+    'orders.visit.view',
     'platform.site.view',
     'pricing.quote.view',
     'pricing.rate.view',
@@ -54,7 +57,7 @@ export const ENTITLEMENTS_PATH = '/api/v1/saas/entitlements';
 
 /** What a lab on an LIS plan may use. */
 export const lisEntitlements: PlanEntitlements = {
-  features: ['catalog.tests', 'identity.patients', 'pricing.rates'],
+  features: ['catalog.tests', 'identity.patients', 'orders.visits', 'pricing.rates'],
   limits: [{ key: 'platform.users', value: 10 }],
 };
 
@@ -129,6 +132,8 @@ export const adminSession: StaffSession = {
     'consent.rights.open',
     'identity.patient.import',
     'identity.patient.view',
+    'orders.visit.create',
+    'orders.visit.view',
     'platform.site.view',
     'platform.staff.manage',
     'platform.staff.view',
@@ -151,6 +156,7 @@ export const pathologistSession: StaffSession = {
     'catalog.test.view',
     'consent.notice.view',
     'consent.record.view',
+    'orders.visit.view',
     'pricing.rate.view',
   ],
 };
@@ -419,11 +425,14 @@ export function patientRecord(
   of: Patient = patient,
   consents: PatientConsents = patientConsents(of),
   requests: PatientRightsRequests = { items: [] },
+  visits: Visit[] = [],
 ) {
   return {
     [`GET /api/v1/identity/patients/${of.id}`]: json(of),
     [`GET ${CONSENTS_PATH}/${of.id}`]: json(consents),
     [`GET ${CONSENTS_PATH}/${of.id}/rights-requests`]: json(requests),
+    // Every patient's visits come from one path; the query names the patient.
+    [`GET ${VISITS_PATH}`]: json({ items: visits }),
     ...publishedNotice(),
   };
 }
@@ -650,4 +659,38 @@ export const deskMember: StaffMember = {
   roles: [{ role: 'front_desk' }],
   addedAt: '2026-12-10T05:30:00Z',
   version: 3,
+};
+
+// Visits: an invented visit of the invented patient.
+
+export const VISITS_PATH = '/api/v1/orders/visits';
+
+/** The patient's CBC at the main site, made by the desk at 10:00 AM on 14 December 2026. */
+export const cbcVisit: Visit = {
+  id: '9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e2f',
+  number: 'MAIN-261214-0001',
+  site: { id: '4c5d6e7f-8091-4a2b-9c3d-5e6f70819203', code: 'MAIN', name: 'Demo Diagnostics, Main Road' },
+  patient: {
+    id: patient.id,
+    number: patient.patientNumber,
+    fullName: patient.fullName,
+    sex: patient.sex,
+    birthDate: patient.birthDate.date,
+    birthDateApproximate: false,
+  },
+  priority: 'routine',
+  items: [
+    {
+      id: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
+      line: 1,
+      testId: cbcRate.testId,
+      testCode: 'CBC',
+      testName: 'Complete blood count',
+      amountPaise: 45000,
+      status: 'ordered',
+    },
+  ],
+  totalPaise: 45000,
+  createdAt: '2026-12-14T04:30:00Z',
+  createdBy: 'Desk Tester',
 };

@@ -1,12 +1,12 @@
 package com.labos.dev
 
 import com.labos.LabOsApplication
+import com.labos.identity.Sex
 import com.labos.identity.internal.app.RegisterPatient
 import com.labos.identity.internal.domain.AgeUnit
 import com.labos.identity.internal.domain.BirthInput
 import com.labos.identity.internal.domain.ContactRelationship
 import com.labos.identity.internal.domain.PatientForm
-import com.labos.identity.internal.domain.Sex
 import com.labos.platform.Actor
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry

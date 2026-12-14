@@ -1,6 +1,7 @@
 package com.labos.identity.internal.db
 
 import com.labos.identity.PatientId
+import com.labos.identity.Sex
 import com.labos.identity.internal.db.jooq.Tables.PATIENT
 import com.labos.identity.internal.db.jooq.Tables.PATIENT_CONTACT
 import com.labos.identity.internal.db.jooq.Tables.PATIENT_NAME_TOKEN
@@ -24,7 +25,6 @@ import com.labos.identity.internal.domain.PatientQuery
 import com.labos.identity.internal.domain.PatientSummary
 import com.labos.identity.internal.domain.Pincode
 import com.labos.identity.internal.domain.SearchCursor
-import com.labos.identity.internal.domain.Sex
 import com.labos.platform.Ids
 import com.labos.platform.TenantContext
 import com.labos.platform.atUtc

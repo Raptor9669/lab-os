@@ -1,5 +1,6 @@
 package com.labos.identity.internal.web
 
+import com.labos.identity.Sex
 import com.labos.identity.internal.app.PatientMatch
 import com.labos.identity.internal.domain.AgeUnit
 import com.labos.identity.internal.domain.BirthDate
@@ -9,7 +10,6 @@ import com.labos.identity.internal.domain.InvalidBirthInput
 import com.labos.identity.internal.domain.Patient
 import com.labos.identity.internal.domain.PatientForm
 import com.labos.identity.internal.domain.PatientSummary
-import com.labos.identity.internal.domain.Sex
 import com.labos.identity.internal.web.api.model.PatientRegistration
 import com.labos.platform.atUtc
 import java.time.LocalDate

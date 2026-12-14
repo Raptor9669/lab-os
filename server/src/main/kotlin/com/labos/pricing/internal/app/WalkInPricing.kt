@@ -11,6 +11,8 @@ import com.labos.platform.total
 import com.labos.pricing.Pricing
 import com.labos.pricing.Quote
 import com.labos.pricing.QuoteLine
+import com.labos.pricing.QuoteProblem
+import com.labos.pricing.QuoteResult
 import com.labos.pricing.internal.PricingFeatures
 import com.labos.pricing.internal.PricingPermissions
 import com.labos.pricing.internal.db.RateCardRepository
@@ -27,34 +29,40 @@ internal class WalkInPricing(
     private val clock: Clock,
 ) : Pricing {
     @Transactional(readOnly = true)
-    override fun quote(tests: List<TestId>): Quote {
-        if (tests.isEmpty() || tests.size > MAX_LINES) throw InvalidQuote(listOf(FieldError("testId", "Size")))
+    override fun quote(tests: List<TestId>): QuoteResult {
+        require(tests.size in 1..Pricing.MAX_TESTS) { "A quote prices 1 to ${Pricing.MAX_TESTS} tests" }
         val now = clock.nowMicros()
         val orderable = catalog.orderable(tests.toSet())
         val prices = cards.walkInCard()?.let { card -> cards.currentPrices(card, now, tests.map { it.value }) }.orEmpty()
         val seen = mutableSetOf<TestId>()
-        val errors = mutableListOf<FieldError>()
+        val problems = mutableMapOf<Int, QuoteProblem>()
         val lines =
             tests.mapIndexedNotNull { index, id ->
                 val test = orderable[id]
                 val price = prices[id.value]
                 val problem =
                     when {
-                        !seen.add(id) -> "Duplicate"
-                        test == null -> "NotOrderable"
-                        price == null -> "NotPriced"
+                        !seen.add(id) -> QuoteProblem.DUPLICATE
+                        test == null -> QuoteProblem.NOT_ORDERABLE
+                        price == null -> QuoteProblem.NOT_PRICED
                         else -> null
                     }
-                problem?.let { errors += FieldError("testId[$index]", it) }
-                if (test == null || price == null || problem != null) null else QuoteLine(test, price.amount)
+                problem?.let { problems[index] = it }
+                if (problem == null && test != null && price != null) QuoteLine(test, price.amount) else null
             }
-        if (errors.isNotEmpty()) throw InvalidQuote(errors)
-        return Quote(lines, lines.map { it.amount }.total(), now)
-    }
-
-    private companion object {
-        /** The most tests one visit orders (the contract's limit). */
-        const val MAX_LINES = 50
+        return if (problems.isEmpty()) {
+            QuoteResult.Priced(
+                Quote(
+                    lines,
+                    lines.map {
+                        it.amount
+                    }.total(),
+                    now,
+                ),
+            )
+        } else {
+            QuoteResult.Refused(problems)
+        }
     }
 }
 
@@ -69,6 +77,20 @@ internal class QuoteTests(
     fun quote(tests: List<TestId>): Quote {
         entitlements.require(PricingFeatures.RATES)
         policy.require(PricingPermissions.QUOTE, Purpose.BILLING)
-        return pricing.quote(tests)
+        if (tests.isEmpty() || tests.size > Pricing.MAX_TESTS) throw InvalidQuote(listOf(FieldError(FIELD, "Size")))
+        return when (val result = pricing.quote(tests)) {
+            is QuoteResult.Priced -> result.quote
+
+            is QuoteResult.Refused -> throw InvalidQuote(
+                result.problems.map { (index, problem) ->
+                    FieldError("$FIELD[$index]", problem.code)
+                },
+            )
+        }
+    }
+
+    private companion object {
+        /** The query parameter the tests come in. */
+        const val FIELD = "testId"
     }
 }

@@ -4,6 +4,7 @@ import enConsent from './locales/en/consent.json';
 import enErrors from './locales/en/errors.json';
 import enIdentity from './locales/en/identity.json';
 import enOps from './locales/en/ops.json';
+import enOrders from './locales/en/orders.json';
 import enPlatform from './locales/en/platform.json';
 import enPricing from './locales/en/pricing.json';
 import hiCatalog from './locales/hi/catalog.json';
@@ -12,6 +13,7 @@ import hiConsent from './locales/hi/consent.json';
 import hiErrors from './locales/hi/errors.json';
 import hiIdentity from './locales/hi/identity.json';
 import hiOps from './locales/hi/ops.json';
+import hiOrders from './locales/hi/orders.json';
 import hiPlatform from './locales/hi/platform.json';
 import hiPricing from './locales/hi/pricing.json';
 
@@ -35,6 +37,7 @@ const en = {
   consent: enConsent,
   identity: enIdentity,
   ops: enOps,
+  orders: enOrders,
   platform: enPlatform,
   pricing: enPricing,
 };
@@ -45,6 +48,7 @@ const hi: typeof en = {
   consent: hiConsent,
   identity: hiIdentity,
   ops: hiOps,
+  orders: hiOrders,
   platform: hiPlatform,
   pricing: hiPricing,
 };

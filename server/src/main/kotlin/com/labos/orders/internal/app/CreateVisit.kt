@@ -1,0 +1,167 @@
+package com.labos.orders.internal.app
+
+import com.labos.identity.PatientDemographics
+import com.labos.identity.Patients
+import com.labos.orders.OrderItemId
+import com.labos.orders.VisitId
+import com.labos.orders.events.VisitCreated
+import com.labos.orders.internal.OrdersFeatures
+import com.labos.orders.internal.OrdersPermissions
+import com.labos.orders.internal.db.VisitRepository
+import com.labos.orders.internal.domain.InvalidVisit
+import com.labos.orders.internal.domain.OrderItem
+import com.labos.orders.internal.domain.OrderItemStatus
+import com.labos.orders.internal.domain.PatientSnapshot
+import com.labos.orders.internal.domain.SiteClosed
+import com.labos.orders.internal.domain.Visit
+import com.labos.orders.internal.domain.VisitForm
+import com.labos.orders.internal.domain.VisitNumbers
+import com.labos.platform.ActorContext
+import com.labos.platform.AuditEntry
+import com.labos.platform.AuditLog
+import com.labos.platform.Entitlements
+import com.labos.platform.FieldError
+import com.labos.platform.IST
+import com.labos.platform.Ids
+import com.labos.platform.Policy
+import com.labos.platform.Purpose
+import com.labos.platform.SiteDetails
+import com.labos.platform.Sites
+import com.labos.platform.TenantContext
+import com.labos.platform.UsageMeter
+import com.labos.platform.nowMicros
+import com.labos.pricing.Pricing
+import com.labos.pricing.Quote
+import com.labos.pricing.QuoteResult
+import org.springframework.context.ApplicationEventPublisher
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+
+/**
+ * Makes a patient's visit to a site with its tests (REQ-ORDR-001, REQ-ORDR-002, ADR-039): each
+ * test at its active version and the walk-in price quoted now, a copy of who the patient is, and
+ * the site's next visit number of the day. The visit counts against the lab's monthly visits.
+ */
+@Service
+internal class CreateVisit(
+    private val entitlements: Entitlements,
+    private val policy: Policy,
+    private val sites: Sites,
+    private val patients: Patients,
+    private val pricing: Pricing,
+    private val visits: VisitRepository,
+    private val usage: UsageMeter,
+    private val auditLog: AuditLog,
+    private val events: ApplicationEventPublisher,
+    private val clock: Clock,
+) {
+    @Transactional
+    fun create(form: VisitForm): Visit {
+        entitlements.require(OrdersFeatures.VISITS)
+        policy.require(OrdersPermissions.CREATE_VISITS, Purpose.CARE, form.siteId)
+        val (site, patient, quote) = checked(form)
+        if (!site.open) throw SiteClosed()
+        val now = clock.nowMicros()
+        val day = now.atZone(IST).toLocalDate()
+        val visit =
+            Visit(
+                id = VisitId(Ids.new()),
+                siteId = site.id,
+                number = VisitNumbers.of(site.code, day, visits.nextNumber(site.id, day)),
+                patientId = form.patientId,
+                priority = form.priority,
+                patient = patient.snapshot(form.pregnant),
+                items =
+                    quote.lines.mapIndexed { index, line ->
+                        OrderItem(
+                            id = OrderItemId(Ids.new()),
+                            line = index + 1,
+                            testId = line.test.id,
+                            testVersionId = line.test.versionId,
+                            testCode = line.test.code,
+                            testName = line.test.name,
+                            amount = line.amount,
+                            status = OrderItemStatus.ORDERED,
+                        )
+                    },
+                createdAt = now,
+                createdBy = ActorContext.current().userId,
+            )
+        visits.insert(visit)
+        usage.record(OrdersFeatures.MONTHLY_VISITS)
+        recorded(visit)
+        return visit
+    }
+
+    /** The site, the patient and the quote [form] asks for, or every reason it can't have them. */
+    private fun checked(form: VisitForm): Checked {
+        val errors = mutableListOf<FieldError>()
+        val site = sites.find(form.siteId)
+        if (site == null) errors += FieldError("siteId", "Unknown")
+        val patient = patients.demographics(form.patientId)
+        if (patient == null) errors += FieldError("patientId", "Unknown")
+        val quote =
+            if (form.tests.isEmpty() || form.tests.size > Pricing.MAX_TESTS) {
+                errors += FieldError(TESTS, "Size")
+                null
+            } else {
+                when (val result = pricing.quote(form.tests)) {
+                    is QuoteResult.Priced -> {
+                        result.quote
+                    }
+
+                    is QuoteResult.Refused -> {
+                        errors += result.problems.map { (index, problem) -> FieldError("$TESTS[$index]", problem.code) }
+                        null
+                    }
+                }
+            }
+        if (site == null || patient == null || quote == null) throw InvalidVisit(errors)
+        return Checked(site, patient, quote)
+    }
+
+    private fun recorded(visit: Visit) {
+        auditLog.record(
+            AuditEntry(
+                "orders.visit.created",
+                "orders.visit",
+                visit.id.value,
+                Purpose.CARE,
+                detail =
+                    mapOf(
+                        "number" to visit.number,
+                        "patient" to visit.patientId.value,
+                        "site" to visit.siteId.value,
+                        "items" to visit.items.size,
+                        "totalPaise" to visit.total.value,
+                    ),
+            ),
+        )
+        events.publishEvent(
+            VisitCreated(
+                eventId = Ids.new(),
+                tenantId = TenantContext.current(),
+                occurredAt = visit.createdAt,
+                visitId = visit.id,
+                siteId = visit.siteId,
+                patientId = visit.patientId,
+                items = visit.items.map { VisitCreated.Item(it.id, it.testVersionId) },
+            ),
+        )
+    }
+
+    private data class Checked(
+        val site: SiteDetails,
+        val patient: PatientDemographics,
+        val quote: Quote,
+    )
+
+    private companion object {
+        /** The request's field the tests come in. */
+        const val TESTS = "testIds"
+    }
+}
+
+private fun PatientDemographics.snapshot(pregnant: Boolean?): PatientSnapshot =
+    PatientSnapshot(number, fullName, sex, birthDate, birthDateApproximate, pregnant)

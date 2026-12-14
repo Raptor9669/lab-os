@@ -1,0 +1,156 @@
+package com.labos.orders.internal.db
+
+import com.labos.catalog.TestId
+import com.labos.catalog.TestVersionId
+import com.labos.identity.PatientId
+import com.labos.identity.Sex
+import com.labos.orders.OrderItemId
+import com.labos.orders.VisitId
+import com.labos.orders.internal.db.jooq.Tables.ORDER_ITEM
+import com.labos.orders.internal.db.jooq.Tables.VISIT
+import com.labos.orders.internal.db.jooq.Tables.VISIT_COUNTER
+import com.labos.orders.internal.db.jooq.tables.records.OrderItemRecord
+import com.labos.orders.internal.db.jooq.tables.records.VisitRecord
+import com.labos.orders.internal.domain.OrderItem
+import com.labos.orders.internal.domain.OrderItemStatus
+import com.labos.orders.internal.domain.PatientSnapshot
+import com.labos.orders.internal.domain.Priority
+import com.labos.orders.internal.domain.Visit
+import com.labos.platform.Paise
+import com.labos.platform.SiteId
+import com.labos.platform.TenantContext
+import com.labos.platform.UserId
+import com.labos.platform.atUtc
+import org.jooq.DSLContext
+import org.springframework.stereotype.Repository
+import java.time.LocalDate
+
+/** The current lab's visits and their items, which are only ever added. */
+@Repository
+internal class VisitRepository(
+    private val dsl: DSLContext,
+) {
+    /**
+     * The next visit of [day] at [site], from 1. It locks the site's count for the day until the
+     * transaction ends, so no two visits share a number and one rolled back leaves no gap.
+     */
+    fun nextNumber(
+        site: SiteId,
+        day: LocalDate,
+    ): Int =
+        dsl
+            .insertInto(VISIT_COUNTER)
+            .set(VISIT_COUNTER.TENANT_ID, TenantContext.current().value)
+            .set(VISIT_COUNTER.SITE_ID, site.value)
+            .set(VISIT_COUNTER.DAY, day)
+            .set(VISIT_COUNTER.LAST_VALUE, 1)
+            .onConflict(VISIT_COUNTER.TENANT_ID, VISIT_COUNTER.SITE_ID, VISIT_COUNTER.DAY)
+            .doUpdate()
+            .set(VISIT_COUNTER.LAST_VALUE, VISIT_COUNTER.LAST_VALUE.plus(1))
+            .returning(VISIT_COUNTER.LAST_VALUE)
+            .fetchSingle()
+            .lastValue
+
+    fun insert(visit: Visit) {
+        val tenant = TenantContext.current().value
+        dsl
+            .insertInto(VISIT)
+            .set(VISIT.ID, visit.id.value)
+            .set(VISIT.TENANT_ID, tenant)
+            .set(VISIT.SITE_ID, visit.siteId.value)
+            .set(VISIT.NUMBER, visit.number)
+            .set(VISIT.PATIENT_ID, visit.patientId.value)
+            .set(VISIT.PRIORITY, visit.priority.code)
+            .set(VISIT.PATIENT_NUMBER, visit.patient.number)
+            .set(VISIT.PATIENT_NAME, visit.patient.fullName)
+            .set(VISIT.PATIENT_SEX, visit.patient.sex.code)
+            .set(VISIT.PATIENT_BIRTH_DATE, visit.patient.birthDate)
+            .set(VISIT.PATIENT_BIRTH_APPROXIMATE, visit.patient.birthDateApproximate)
+            .set(VISIT.PATIENT_PREGNANT, visit.patient.pregnant)
+            .set(VISIT.CREATED_AT, visit.createdAt.atUtc())
+            .set(VISIT.CREATED_BY, visit.createdBy?.value)
+            .execute()
+        dsl
+            .batchInsert(
+                visit.items.map { item ->
+                    dsl.newRecord(ORDER_ITEM).apply {
+                        id = item.id.value
+                        tenantId = tenant
+                        visitId = visit.id.value
+                        line = item.line.toShort()
+                        testId = item.testId.value
+                        testVersionId = item.testVersionId.value
+                        testCode = item.testCode
+                        testName = item.testName
+                        amountPaise = item.amount.value
+                        status = item.status.code
+                        createdAt = visit.createdAt.atUtc()
+                    }
+                },
+            ).execute()
+    }
+
+    fun find(id: VisitId): Visit? = dsl.selectFrom(VISIT).where(VISIT.ID.eq(id.value)).fetchOne()?.let { withItems(listOf(it)).single() }
+
+    /** [patient]'s latest [limit] visits, newest first. */
+    fun ofPatient(
+        patient: PatientId,
+        limit: Int,
+    ): List<Visit> =
+        withItems(
+            dsl
+                .selectFrom(VISIT)
+                .where(VISIT.PATIENT_ID.eq(patient.value))
+                .orderBy(VISIT.CREATED_AT.desc(), VISIT.ID.desc())
+                .limit(limit)
+                .fetch(),
+        )
+
+    private fun withItems(visits: List<VisitRecord>): List<Visit> {
+        if (visits.isEmpty()) return emptyList()
+        val items =
+            dsl
+                .selectFrom(ORDER_ITEM)
+                .where(ORDER_ITEM.VISIT_ID.`in`(visits.map { it.id }))
+                .orderBy(ORDER_ITEM.VISIT_ID, ORDER_ITEM.LINE)
+                .fetch()
+                .groupBy({ it.visitId }, ::toItem)
+        return visits.map { toVisit(it, items[it.id].orEmpty()) }
+    }
+
+    private fun toVisit(
+        record: VisitRecord,
+        items: List<OrderItem>,
+    ): Visit =
+        Visit(
+            id = VisitId(record.id),
+            siteId = SiteId(record.siteId),
+            number = record.number,
+            patientId = PatientId(record.patientId),
+            priority = Priority.fromCode(record.priority),
+            patient =
+                PatientSnapshot(
+                    number = record.patientNumber,
+                    fullName = record.patientName,
+                    sex = Sex.fromCode(record.patientSex),
+                    birthDate = record.patientBirthDate,
+                    birthDateApproximate = record.patientBirthApproximate,
+                    pregnant = record.patientPregnant,
+                ),
+            items = items,
+            createdAt = record.createdAt.toInstant(),
+            createdBy = record.createdBy?.let(::UserId),
+        )
+
+    private fun toItem(record: OrderItemRecord): OrderItem =
+        OrderItem(
+            id = OrderItemId(record.id),
+            line = record.line.toInt(),
+            testId = TestId(record.testId),
+            testVersionId = TestVersionId(record.testVersionId),
+            testCode = record.testCode,
+            testName = record.testName,
+            amount = Paise(record.amountPaise),
+            status = OrderItemStatus.fromCode(record.status),
+        )
+}

@@ -1,10 +1,12 @@
 package com.labos.identity.internal.app
 
+import com.labos.identity.PatientDemographics
 import com.labos.identity.PatientId
 import com.labos.identity.PatientLabel
 import com.labos.identity.PatientMobile
 import com.labos.identity.Patients
 import com.labos.identity.internal.db.PatientRepository
+import com.labos.identity.internal.domain.BirthDatePrecision
 import com.labos.platform.IST
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -45,5 +47,17 @@ internal class PatientDirectory(
     override fun labels(patients: Collection<PatientId>): Map<PatientId, PatientLabel> =
         this.patients.summaries(patients).mapValues { (_, summary) ->
             PatientLabel(summary.number.value, summary.fullName, summary.labReference?.value)
+        }
+
+    @Transactional(readOnly = true)
+    override fun demographics(patient: PatientId): PatientDemographics? =
+        patients.findById(patient)?.let {
+            PatientDemographics(
+                number = it.number.value,
+                fullName = it.details.name.asEntered,
+                sex = it.details.sex,
+                birthDate = it.details.birthDate.date,
+                birthDateApproximate = it.details.birthDate.precision != BirthDatePrecision.EXACT,
+            )
         }
 }

@@ -1,0 +1,79 @@
+{
+  "visits": {
+    "title": "Visits",
+    "new": "New visit",
+    "empty": "No visits yet.",
+    "columns": {
+      "number": "Visit",
+      "madeAt": "Made",
+      "tests": "Tests",
+      "total": "Total"
+    }
+  },
+  "newVisit": {
+    "title": "New visit",
+    "patient": "{{name}}, {{number}}",
+    "site": "Site",
+    "find": "Find a test",
+    "findHint": "By its code or name.",
+    "add": "Add {{code}}",
+    "noMatch": "No priced test matches.",
+    "noPricedTests": "No test has a walk-in price yet. Ask the lab admin to price the lab's tests.",
+    "tests": "Tests",
+    "noTests": "Add the tests the patient needs.",
+    "remove": "Remove {{code}}",
+    "actions": "Actions",
+    "total": "Total",
+    "priority": "Priority",
+    "pregnant": "Pregnant?",
+    "pregnancy": {
+      "unknown": "Not asked",
+      "no": "No",
+      "yes": "Yes"
+    },
+    "submit": "Make visit",
+    "submitting": "Making…",
+    "back": "Back to the patient",
+    "testsRequired": "Add at least one test."
+  },
+  "visit": {
+    "title": "Visit {{number}}",
+    "made": "Visit {{number}} made. Call it out to the patient.",
+    "patient": "Patient",
+    "sexAge": "Sex and age at the visit",
+    "pregnant": "Pregnant",
+    "pregnantAnswer": {
+      "yes": "Yes",
+      "no": "No"
+    },
+    "site": "Site",
+    "priority": "Priority",
+    "madeAt": "Made",
+    "madeBy": "{{time}} by {{name}}",
+    "tests": "Tests",
+    "columns": {
+      "code": "Code",
+      "name": "Test",
+      "status": "Status",
+      "price": "Price"
+    },
+    "total": "Total",
+    "openPatient": "Open the patient"
+  },
+  "priority": {
+    "routine": "Routine",
+    "urgent": "Urgent"
+  },
+  "itemStatus": {
+    "ordered": "Ordered",
+    "in_process": "In process",
+    "resulted": "Resulted",
+    "technically_validated": "Technically validated",
+    "authorised": "Authorised",
+    "released": "Released",
+    "delivered": "Delivered",
+    "cancelled": "Cancelled",
+    "sent_out": "Sent out",
+    "result_received": "Result received"
+  }
+}

@@ -1,0 +1,36 @@
+# Orders requirements (implementation guide §22.11, ADR-039).
+
+- id: REQ-ORDR-001
+  title: A visit is made once, with each test at its active version and the price quoted then, and a number of its site and day
+  statement: >
+    The desk makes a patient's visit to an open site where it may make visits, with 1 to 50
+    tests, each at most once. Each item keeps the test's active version, code and name, and the
+    walk-in price in effect when the visit is made; a test with no active version or no price is
+    refused, as is an unknown patient or site, each named. The visit number is the site's code,
+    the day in IST and the visit of the day at the site, as GGN1-271015-0042, and no two visits
+    share one. A retried request makes the visit once. Staff see visits only at the sites they
+    work at. Each visit is audited.
+  source: [guide §22.11, guide §6.4, guide §20.1 iteration 1.1, plan §4.5, ADR-039]
+  risk: high
+  verify: automated
+
+- id: REQ-ORDR-002
+  title: A visit keeps who the patient was when it was made, and nothing about a visit changes
+  statement: >
+    A visit keeps a copy of the patient's ID, name, sex and birth date, and whether the birth date
+    is approximate, as they stood when it was made, and whether the patient was pregnant as the
+    desk recorded it. Ranges and the report use the copy. The database refuses to change or
+    delete a visit or its items.
+  source: [guide §22.11, ADR-039]
+  risk: high
+  verify: automated
+
+- id: REQ-ORDR-003
+  title: Each visit counts once against the lab's month, and the count never refuses one
+  statement: >
+    Each visit made counts once against the lab's visits in the month in IST, and a visit that
+    isn't made doesn't count. Plans set the visits a month they include; going over it is billed,
+    never refused.
+  source: [guide §22.11, guide §22.4, plan §5.2, ADR-039]
+  risk: medium
+  verify: automated

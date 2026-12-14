@@ -27,6 +27,8 @@ import { NewTestPage } from '../features/tests/new-test-page';
 import { TestPage } from '../features/tests/test-page';
 import { TestsPage } from '../features/tests/tests-page';
 import { TestVersionPage } from '../features/tests/version-page';
+import { NewVisitPage } from '../features/visits/new-visit-page';
+import { VisitPage } from '../features/visits/visit-page';
 import { NotFound } from './not-found';
 import { Shell } from './shell';
 import { takeReturnPath } from './sign-in';
@@ -140,6 +142,18 @@ export const testVersionRoute = createRoute({
   component: TestVersionPage,
 });
 
+const newVisitRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/patients/$patientId/visits/new',
+  component: NewVisitPage,
+});
+
+const visitRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/visits/$visitId',
+  component: VisitPage,
+});
+
 const ratesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/rates',
@@ -226,6 +240,8 @@ const routeTree = rootRoute.addChildren([
   testVersionRoute,
   ratesRoute,
   rateListRoute,
+  newVisitRoute,
+  visitRoute,
   privacyNoticeRoute,
   breachRegisterRoute,
   reportBreachRoute,
@@ -255,5 +271,7 @@ declare module '@tanstack/react-router' {
     justAdded?: boolean;
     /** How a test's draft was just saved, for the test's screen to confirm. */
     testSaved?: 'created' | 'saved';
+    /** Whether the visit was made just now, for its screen to confirm. */
+    visitMade?: boolean;
   }
 }

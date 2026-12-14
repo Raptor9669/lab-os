@@ -1,10 +1,10 @@
 package com.labos.identity.internal.files
 
+import com.labos.identity.Sex
 import com.labos.identity.internal.domain.BirthDatePrecision
 import com.labos.identity.internal.domain.ContactRelationship
 import com.labos.identity.internal.domain.LabReference
 import com.labos.identity.internal.domain.PatientDetails
-import com.labos.identity.internal.domain.Sex
 import com.labos.identity.internal.domain.Verhoeff
 import com.labos.platform.CsvRead
 import com.labos.platform.FieldError

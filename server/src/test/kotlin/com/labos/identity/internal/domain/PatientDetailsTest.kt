@@ -1,5 +1,6 @@
 package com.labos.identity.internal.domain
 
+import com.labos.identity.Sex
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe

@@ -51,6 +51,8 @@
   "IDENTITY_LAB_REFERENCE_TAKEN": "Another patient has this ID in your LIS.",
   "IDENTITY_PATIENT_IMPORT_INVALID": "Some rows of the patient list are invalid, so nothing was imported.",
   "IDENTITY_SEARCH_QUERY_INVALID": "Search by patient ID, a 10-digit mobile number, or at least two letters of a name.",
+  "ORDERS_SITE_CLOSED": "The site is closed. Choose another site for the visit.",
+  "ORDERS_VISIT_INVALID": "The visit can't be made as it is. Check that each test has an approved version and a walk-in price, and is listed once.",
   "PLATFORM_CONTENT_TOO_LARGE": "That is too much to send at once.",
   "PLATFORM_CSRF_TOKEN_INVALID": "This page is out of date. Reload it and try again.",
   "PLATFORM_FEATURE_NOT_INCLUDED": "Your lab's plan doesn't include this. Ask your lab admin about upgrading.",

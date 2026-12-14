@@ -31,6 +31,24 @@ interface Patients {
 
     /** What a list shows of each of [patients], to tell them apart; a patient the lab has no record of is left out. */
     fun labels(patients: Collection<PatientId>): Map<PatientId, PatientLabel>
+
+    /** [patient]'s details as they stand, for a record that keeps a copy of them; null when the lab has no such patient. */
+    fun demographics(patient: PatientId): PatientDemographics?
+}
+
+/**
+ * Who a patient is, as a visit copies it when it is made (implementation guide §22.11): their
+ * patient ID, name, sex and birth date, which ranges and the report use.
+ */
+data class PatientDemographics(
+    val number: String,
+    val fullName: String,
+    val sex: Sex,
+    val birthDate: LocalDate,
+    /** Whether the birth date was worked out from a year or an age the patient gave, not a date they knew. */
+    val birthDateApproximate: Boolean,
+) {
+    override fun toString(): String = "PatientDemographics($number)"
 }
 
 /** What a list shows of a patient: their patient ID, their name, and their ID in the lab's own LIS if it gave one. */

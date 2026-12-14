@@ -1,0 +1,59 @@
+package com.labos.orders.internal
+
+import com.labos.platform.EntitlementSet
+import com.labos.platform.FeatureDefinition
+import com.labos.platform.LimitDefinition
+import com.labos.platform.PermissionDefinition
+import com.labos.platform.PermissionSet
+import com.labos.platform.Purpose
+import com.labos.platform.StandardRole
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+
+@Configuration(proxyBeanMethods = false)
+internal class OrdersConfiguration {
+    /**
+     * Who makes and sees visits (implementation guide §8.4). Whoever registers patients makes
+     * their visits; everyone on staff sees them, for care, billing and quality.
+     */
+    @Bean
+    fun ordersPermissions(): PermissionSet =
+        PermissionSet(
+            "orders",
+            listOf(
+                PermissionDefinition(
+                    OrdersPermissions.CREATE_VISITS,
+                    setOf(Purpose.CARE),
+                    setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
+                ),
+                PermissionDefinition(
+                    OrdersPermissions.VIEW_VISITS,
+                    setOf(Purpose.CARE, Purpose.BILLING, Purpose.QUALITY),
+                    StandardRole.entries.toSet(),
+                ),
+            ),
+        )
+
+    /**
+     * What plans include of the orders module (plan §5.2, §5.3): visits are part of the LIS, and
+     * each plan includes a number of visits a month, above which each is billed, never refused.
+     */
+    @Bean
+    fun ordersEntitlements(): EntitlementSet =
+        EntitlementSet(
+            "orders",
+            features = listOf(FeatureDefinition(OrdersFeatures.VISITS, "Visits and the tests ordered at them")),
+            limits = listOf(LimitDefinition(OrdersFeatures.MONTHLY_VISITS, "Patient visits a month; each one above is billed")),
+        )
+}
+
+/** The orders module's features and limits. Every LIS plan includes [VISITS]; Comply doesn't (plan §5.3). */
+internal object OrdersFeatures {
+    const val VISITS = "orders.visits"
+    const val MONTHLY_VISITS = "orders.monthly-visits"
+}
+
+internal object OrdersPermissions {
+    const val CREATE_VISITS = "orders.visit.create"
+    const val VIEW_VISITS = "orders.visit.view"
+}

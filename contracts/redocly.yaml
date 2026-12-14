@@ -9,6 +9,8 @@ apis:
     root: openapi/consent/consent.yaml
   identity:
     root: openapi/identity/identity.yaml
+  orders:
+    root: openapi/orders/orders.yaml
   platform:
     root: openapi/platform/platform.yaml
   pricing:

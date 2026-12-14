@@ -1,0 +1,20 @@
+package com.labos.platform
+
+/** One of the current lab's sites, as other modules see it. */
+data class SiteDetails(
+    val id: SiteId,
+    /** Starts the site's visit and bill numbers (guide §6.4), such as `GGN1`. */
+    val code: String,
+    val name: String,
+    /** Whether the site is open; a closed one takes no new work. */
+    val open: Boolean,
+)
+
+/**
+ * The current lab's sites, for the modules that number and place work at them. It checks no
+ * permission of its own: the use case calling it has checked its own.
+ */
+interface Sites {
+    /** [site], or null when the lab has no such site. */
+    fun find(site: SiteId): SiteDetails?
+}

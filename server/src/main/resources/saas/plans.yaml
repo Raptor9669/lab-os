@@ -21,6 +21,13 @@ plans:
         features: []
         limits:
           platform.users: unlimited
+      # Sets the visits a month, which Comply has none of: the lab's own LIS makes its visits.
+      - version: 2
+        published: 2026-12-14
+        features: []
+        limits:
+          platform.users: unlimited
+          orders.monthly-visits: 0
 
   - code: solo
     tier: 2
@@ -42,6 +49,13 @@ plans:
         features: [identity.patients, catalog.tests, pricing.rates]
         limits:
           platform.users: 3
+      # Adds visits and the tests ordered at them, and the visits a month the plan includes.
+      - version: 4
+        published: 2026-12-14
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits]
+        limits:
+          platform.users: 3
+          orders.monthly-visits: 3000
 
   - code: lab
     tier: 3
@@ -63,6 +77,13 @@ plans:
         features: [identity.patients, catalog.tests, pricing.rates]
         limits:
           platform.users: 10
+      # Adds visits and the tests ordered at them, and the visits a month the plan includes.
+      - version: 4
+        published: 2026-12-14
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits]
+        limits:
+          platform.users: 10
+          orders.monthly-visits: 15000
 
   - code: chain
     tier: 4
@@ -84,6 +105,13 @@ plans:
         features: [identity.patients, catalog.tests, pricing.rates]
         limits:
           platform.users: 30
+      # Adds visits and the tests ordered at them, and the visits a month the plan includes.
+      - version: 4
+        published: 2026-12-14
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits]
+        limits:
+          platform.users: 30
+          orders.monthly-visits: 60000
 
   # Limits are set by contract, as overrides on each lab's subscription.
   - code: enterprise
@@ -106,3 +134,10 @@ plans:
         features: [identity.patients, catalog.tests, pricing.rates]
         limits:
           platform.users: unlimited
+      # Adds visits and the tests ordered at them, and the visits a month the plan includes.
+      - version: 4
+        published: 2026-12-14
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits]
+        limits:
+          platform.users: unlimited
+          orders.monthly-visits: unlimited
