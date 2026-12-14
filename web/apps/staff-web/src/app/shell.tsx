@@ -6,6 +6,7 @@ import { CatalogPermissions, TESTS_FEATURE } from '../features/catalogue/permiss
 import { ConsentPermissions } from '../features/privacy-notice/permissions';
 import { PATIENTS_FEATURE, PatientPermissions } from '../features/patients/permissions';
 import { focusPatientSearch } from '../features/patients/search-page';
+import { StaffPermissions } from '../features/staff/permissions';
 import { LanguageSelect } from './language-select';
 import { useCan, useIncludes, useSession } from './session';
 import { type Shortcut, shortcuts, useShortcut } from './shortcuts';
@@ -13,7 +14,7 @@ import { SignOutButton } from './sign-out';
 
 /** The frame around every screen: the lab, the navigation, the language and the user. */
 export function Shell() {
-  const { t } = useTranslation(['common', 'identity', 'catalog', 'consent']);
+  const { t } = useTranslation(['common', 'identity', 'catalog', 'consent', 'platform']);
   const session = useSession();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -27,6 +28,8 @@ export function Shell() {
   const canManageRights = useCan(ConsentPermissions.manageRights);
   const canReportBreach = useCan(ConsentPermissions.reportBreach);
   const canManageBreaches = useCan(ConsentPermissions.manageBreaches);
+  // Every plan has staff to manage, so only the permission decides.
+  const canViewStaff = useCan(StaffPermissions.view);
 
   useShortcut(
     shortcuts.findPatient,
@@ -76,6 +79,7 @@ export function Shell() {
               ) : canReportBreach ? (
                 <NavItem to="/breaches/new">{t('consent:nav.reportBreach')}</NavItem>
               ) : null}
+              {canViewStaff ? <NavItem to="/staff">{t('platform:nav.staff')}</NavItem> : null}
             </ul>
           </nav>
           <div className="ml-auto flex items-center gap-3">
@@ -111,7 +115,8 @@ interface NavItemProps {
     | '/privacy-notice'
     | '/rights-requests'
     | '/breaches'
-    | '/breaches/new';
+    | '/breaches/new'
+    | '/staff';
   shortcut?: Shortcut;
   children: ReactNode;
 }

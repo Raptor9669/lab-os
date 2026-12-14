@@ -165,3 +165,40 @@
   risk: high
   verify: automated
 
+
+- id: REQ-PLAT-017
+  title: The lab admin sees the lab's staff, and adds a staff member with their roles
+  statement: >
+    The lab admin sees every staff member, active or deactivated, with the roles they hold and
+    where. They add one by full name and work email, with one role or more, each for every site or
+    for one site. Someone new to Lab OS is invited by email to set a password; someone who already
+    works for another lab keeps the account they have. Adding someone already on the lab's staff
+    is refused, and the same request sent again adds them once. An active account counts towards
+    the limit the lab's plan sets on users.
+  source: [guide §8.1, guide §8.4, guide §22.3, guide §19 1a.5]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-018
+  title: The lab admin changes a staff member's roles, never over someone else's change
+  statement: >
+    The lab admin changes the roles a staff member holds, against the version they loaded, so a
+    change made in the meantime is never overwritten. The lab admin role is always for every site,
+    so whoever manages staff manages them for the whole lab. A change that would leave the lab with
+    no active lab admin is refused. A role taken away is revoked, never deleted, and each grant and
+    revocation is in the audit trail.
+  source: [guide §7.2, guide §8.4, guide §22.3]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-019
+  title: A deactivated staff member loses access at once, and their record stays
+  statement: >
+    The lab admin deactivates a staff member who leaves. From their next request they hold no
+    permission in the lab, and they can't sign in to it; their account, their roles and everything
+    they did stay on record. Reactivating them restores the roles they held, if the plan's limit
+    on users has room. Nobody deactivates their own account, and the lab's last active lab admin
+    can't be deactivated. Each deactivation is announced to the other modules.
+  source: [plan §6.5, guide §8.2, guide §22.3]
+  risk: high
+  verify: automated

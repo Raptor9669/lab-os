@@ -2,6 +2,10 @@ package com.labos.platform.internal
 
 import com.labos.platform.EntitlementSet
 import com.labos.platform.LimitDefinition
+import com.labos.platform.PermissionDefinition
+import com.labos.platform.PermissionSet
+import com.labos.platform.Purpose
+import com.labos.platform.StandardRole
 import com.labos.platform.internal.tenancy.TenantAwareTransactionManager
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan
@@ -37,6 +41,22 @@ class PlatformConfiguration {
     fun transactionTemplate(transactionManager: PlatformTransactionManager): TransactionTemplate =
         TransactionTemplate(transactionManager)
 
+    /**
+     * Managing staff is the lab's access control, a security safeguard the DPDP Rules 2025 require
+     * of it (rule 6), so its purpose is statutory. Sites hold no personal data, so anyone on staff
+     * may list them, for any purpose.
+     */
+    @Bean
+    fun platformPermissions(): PermissionSet =
+        PermissionSet(
+            "platform",
+            listOf(
+                PermissionDefinition(PlatformPermissions.VIEW_STAFF, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(PlatformPermissions.MANAGE_STAFF, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(PlatformPermissions.VIEW_SITES, Purpose.entries.toSet(), StandardRole.entries.toSet()),
+            ),
+        )
+
     /** The limits plans set on what the platform counts (plan §5.2). */
     @Bean
     fun platformEntitlements(): EntitlementSet =
@@ -44,6 +64,13 @@ class PlatformConfiguration {
             "platform",
             limits = listOf(LimitDefinition(PlatformLimits.USERS, "Active staff accounts in the lab")),
         )
+}
+
+/** The platform's own permissions (guide §8.4). */
+internal object PlatformPermissions {
+    const val VIEW_STAFF = "platform.staff.view"
+    const val MANAGE_STAFF = "platform.staff.manage"
+    const val VIEW_SITES = "platform.site.view"
 }
 
 /** The platform's plan limits. Adding a staff member checks [USERS] against the active accounts. */

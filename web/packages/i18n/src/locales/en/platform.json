@@ -1,0 +1,98 @@
+{
+  "nav": {
+    "staff": "Staff"
+  },
+  "roles": {
+    "front-desk": {
+      "name": "Front desk",
+      "description": "Registers patients, takes their consent and records their requests."
+    },
+    "phlebotomist": {
+      "name": "Phlebotomist",
+      "description": "Collects samples, and takes consent where they collect."
+    },
+    "technologist": {
+      "name": "Technologist",
+      "description": "Runs tests and enters results."
+    },
+    "signatory": {
+      "name": "Signatory",
+      "description": "Signs reports, and approves how the lab's tests map to the base catalogue."
+    },
+    "quality-manager": {
+      "name": "Quality manager",
+      "description": "Looks after quality and the test catalogue."
+    },
+    "accounts": {
+      "name": "Accounts",
+      "description": "Looks after bills and payments."
+    },
+    "lab-admin": {
+      "name": "Lab admin",
+      "description": "Manages the lab's staff, its privacy notice, privacy requests and breaches. Always for every site."
+    }
+  },
+  "staff": {
+    "title": "Staff",
+    "intro": "Everyone who works for the lab, and what each of them may do. Someone who leaves is deactivated, never deleted, so the record of their work stays.",
+    "add": "Add a staff member",
+    "empty": "No staff yet.",
+    "name": "Name",
+    "email": "Email",
+    "roles": "Roles",
+    "status": "Status",
+    "statuses": {
+      "active": "Active",
+      "deactivated": "Deactivated"
+    },
+    "roleAtSite": "{{role}} ({{site}})",
+    "you": "You"
+  },
+  "rolesField": {
+    "legend": "Roles",
+    "hint": "Choose what they do. Each role gives only the access that job needs.",
+    "everySite": "Every site",
+    "site": "Site",
+    "role": "Role",
+    "atSite": "{{role}} at {{site}}",
+    "atEverySite": "{{role}} at every site",
+    "required": "Choose at least one role."
+  },
+  "add": {
+    "title": "Add a staff member",
+    "intro": "They get an email to set a password, unless they already work for another lab on Lab OS. Their first sign-in sets up an authenticator app.",
+    "name": "Full name",
+    "nameHint": "As the lab knows them.",
+    "email": "Work email",
+    "emailHint": "They sign in with it.",
+    "submit": "Add",
+    "submitting": "Adding…",
+    "problems": {
+      "required": "Fill this in.",
+      "email": "Enter an email address, such as name@lab.in.",
+      "limit": "The lab's plan has no room for another active staff member. Deactivate someone who has left, or ask Lab OS about a bigger plan."
+    }
+  },
+  "member": {
+    "added": "{{name}} is added. They'll get an email to set a password, unless they already have an account.",
+    "details": "Details",
+    "email": "Email",
+    "addedOn": "Added",
+    "roles": "Roles",
+    "saveRoles": "Save the roles",
+    "savingRoles": "Saving…",
+    "rolesSaved": "The roles are saved. They apply from their next action.",
+    "access": "Access",
+    "activeBody": "{{name}} can sign in and work for the lab.",
+    "deactivatedBody": "{{name}} can't sign in to the lab. Their roles are kept, to apply again if they are reactivated.",
+    "deactivate": "Deactivate",
+    "deactivating": "Deactivating…",
+    "confirmDeactivate": "Deactivate {{name}}? They lose access at once, even if they are signed in now.",
+    "confirm": "Yes, deactivate",
+    "reactivate": "Reactivate",
+    "reactivating": "Reactivating…",
+    "deactivated": "{{name}} is deactivated.",
+    "reactivated": "{{name}} is active again.",
+    "self": "This is your own account. Another lab admin can deactivate it."
+  }
+}

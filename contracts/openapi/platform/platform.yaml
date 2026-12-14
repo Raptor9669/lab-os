@@ -4,7 +4,8 @@ info:
   version: v1
   description: >
     The signed-in staff member, the labs they work for, and the permissions they hold
-    (implementation guide §8.1–8.4); and the operator signed in to the ops console (ADR-035).
+    (implementation guide §8.1–8.4); the lab's staff and sites, which its lab admin manages
+    (guide §22.3); and the operator signed in to the ops console (ADR-035).
 servers:
   - url: /
 security:
@@ -12,6 +13,10 @@ security:
 tags:
   - name: session
     description: The staff member's browser session.
+  - name: staff
+    description: The lab's staff accounts, and the roles they hold at its sites.
+  - name: sites
+    description: The lab's sites.
   - name: operator-session
     description: The operator's browser session in the ops console, on its own host only.
 paths:
@@ -60,6 +65,216 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/platform/staff:
+    get:
+      tags: [staff]
+      operationId: listStaff
+      summary: List the lab's staff, by name
+      description: Every staff member, active or deactivated, with the roles they hold.
+      x-permission: platform.staff.view
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: The nextCursor of the previous page.
+          schema:
+            type: string
+            maxLength: 64
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of staff members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffPage'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [staff]
+      operationId: addStaffMember
+      summary: Add a staff member, with their roles
+      description: >
+        Gives the person an account in the lab, holding the roles given. Someone new to Lab OS is
+        sent an email to set a password; someone who already works for another lab signs in with
+        the account they have. Someone already on the lab's staff is refused: change their roles,
+        or reactivate them, instead. The account counts towards the plan's limit on users.
+      x-permission: platform.staff.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewStaffMember'
+      responses:
+        '201':
+          description: The staff member is added.
+          headers:
+            Location:
+              description: The staff member's URL.
+              schema:
+                type: string
+            ETag:
+              description: The staff member's version, for later changes.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMember'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/platform/staff/{userId}:
+    get:
+      tags: [staff]
+      operationId: getStaffMember
+      summary: Get a staff member
+      x-permission: platform.staff.view
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: The staff member.
+          headers:
+            ETag:
+              description: The staff member's version, to send back in If-Match.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMember'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/platform/staff/{userId}/roles:
+    put:
+      tags: [staff]
+      operationId: changeStaffRoles
+      summary: Change the roles a staff member holds
+      description: >
+        Replaces the staff member's roles with those given: roles left out are revoked, new ones
+        granted. The lab admin role is for every site. Refused if the lab would have no active lab
+        admin left.
+      x-permission: platform.staff.manage
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffRoles'
+      responses:
+        '200':
+          description: The staff member, with their new roles.
+          headers:
+            ETag:
+              description: The staff member's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMember'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/platform/staff/{userId}/status:
+    put:
+      tags: [staff]
+      operationId: changeStaffStatus
+      summary: Deactivate a staff member, or reactivate them
+      description: >
+        A deactivated staff member holds no permission from their next request on, and can't sign
+        in to the lab; their record and roles stay. Reactivating restores those roles, if the
+        plan's limit on users has room. Nobody deactivates their own account, and the last active
+        lab admin can't be deactivated.
+      x-permission: platform.staff.manage
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffStatusChange'
+      responses:
+        '200':
+          description: The staff member, in their new status.
+          headers:
+            ETag:
+              description: The staff member's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMember'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/platform/sites:
+    get:
+      tags: [sites]
+      operationId: listSites
+      summary: List the lab's sites, by code
+      x-permission: platform.site.view
+      responses:
+        '200':
+          description: Every site of the lab, open or closed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
   /ops/v1/platform/session:
     get:
       tags: [operator-session]
@@ -77,6 +292,15 @@ paths:
         '401':
           $ref: '../common/responses.yaml#/Unauthorized'
 components:
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: The staff member's account in the lab.
+      schema:
+        type: string
+        format: uuid
   securitySchemes:
     session:
       type: apiKey
@@ -137,6 +361,132 @@ components:
         tenantId:
           type: string
           format: uuid
+    StaffPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffMember'
+        nextCursor:
+          type: string
+          description: Present when there are more staff members.
+    StaffMember:
+      type: object
+      description: A staff member's account in the lab.
+      required: [id, displayName, status, roles, addedAt, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          example: Asha Verma
+        email:
+          type: string
+          description: The work email they were added with.
+          example: asha@lab.example
+        status:
+          $ref: '#/components/schemas/StaffStatus'
+        roles:
+          type: array
+          description: The roles they hold, kept while they are deactivated.
+          items:
+            $ref: '#/components/schemas/RoleGrant'
+        addedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          description: The account's version, to send back in If-Match.
+    StaffStatus:
+      type: string
+      enum: [active, deactivated]
+    RoleGrant:
+      type: object
+      description: A role, held at one site or, without a site, at every site.
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/StaffRole'
+        siteId:
+          type: string
+          format: uuid
+          description: The one site the role is for. Absent for every site.
+    StaffRole:
+      type: string
+      description: A standard role (guide §8.4).
+      enum: [front-desk, phlebotomist, technologist, signatory, quality-manager, accounts, lab-admin]
+    NewStaffMember:
+      type: object
+      required: [displayName, email, roles]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^\s*\S.*$'
+          description: Their full name, as the lab knows them.
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: The work email they sign in with.
+        roles:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/RoleGrant'
+    StaffRoles:
+      type: object
+      required: [roles]
+      properties:
+        roles:
+          type: array
+          description: Every role the staff member is to hold; any other is revoked.
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/RoleGrant'
+    StaffStatusChange:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/StaffStatus'
+    SiteList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Site'
+    Site:
+      type: object
+      required: [id, code, name, stateCode, pincode, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: MAIN
+        name:
+          type: string
+          example: Demo Diagnostics, Main Road
+        stateCode:
+          type: string
+          description: ISO 3166-2:IN.
+          example: IN-MH
+        pincode:
+          type: string
+          example: '411001'
+        status:
+          type: string
+          enum: [active, closed]
     OperatorSession:
       type: object
       description: One of our team, signed in to the ops console.

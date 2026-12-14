@@ -4,12 +4,14 @@ import enConsent from './locales/en/consent.json';
 import enErrors from './locales/en/errors.json';
 import enIdentity from './locales/en/identity.json';
 import enOps from './locales/en/ops.json';
+import enPlatform from './locales/en/platform.json';
 import hiCatalog from './locales/hi/catalog.json';
 import hiCommon from './locales/hi/common.json';
 import hiConsent from './locales/hi/consent.json';
 import hiErrors from './locales/hi/errors.json';
 import hiIdentity from './locales/hi/identity.json';
 import hiOps from './locales/hi/ops.json';
+import hiPlatform from './locales/hi/platform.json';
 
 /** The languages staff screens come in (plan §11). English is the fallback for anything missing. */
 export const languages = ['en', 'hi'] as const;
@@ -31,6 +33,7 @@ const en = {
   consent: enConsent,
   identity: enIdentity,
   ops: enOps,
+  platform: enPlatform,
 };
 
 const hi: typeof en = {
@@ -39,6 +42,7 @@ const hi: typeof en = {
   consent: hiConsent,
   identity: hiIdentity,
   ops: hiOps,
+  platform: hiPlatform,
 };
 
 export const resources: Record<Language, typeof en> = { en, hi };

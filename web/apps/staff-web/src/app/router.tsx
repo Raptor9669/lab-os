@@ -15,6 +15,9 @@ import { ProcessingRecordPage } from '../features/processing/processing-record-p
 import { PatientPage } from '../features/patients/patient-page';
 import { RegisterPatientPage } from '../features/patients/register-page';
 import { PatientSearchPage } from '../features/patients/search-page';
+import { AddStaffPage } from '../features/staff/add-staff-page';
+import { StaffMemberPage } from '../features/staff/staff-member-page';
+import { StaffPage } from '../features/staff/staff-page';
 import { NotFound } from './not-found';
 import { Shell } from './shell';
 import { takeReturnPath } from './sign-in';
@@ -122,6 +125,24 @@ const processingRecordRoute = createRoute({
   component: ProcessingRecordPage,
 });
 
+const staffRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/staff',
+  component: StaffPage,
+});
+
+const addStaffRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/staff/new',
+  component: AddStaffPage,
+});
+
+export const staffMemberRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/staff/$userId',
+  component: StaffMemberPage,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   patientSearchRoute,
@@ -139,6 +160,9 @@ const routeTree = rootRoute.addChildren([
   reportBreachRoute,
   breachRoute,
   processingRecordRoute,
+  staffRoute,
+  addStaffRoute,
+  staffMemberRoute,
 ]);
 
 export function createAppRouter(history?: RouterHistory) {
@@ -153,5 +177,7 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     /** The number of a patient just registered, for the patient screen to confirm. */
     registeredNumber?: string;
+    /** Whether the staff member was added just now, for their screen to confirm. */
+    justAdded?: boolean;
   }
 }

@@ -11,8 +11,10 @@ import com.labos.platform.internal.db.jooq.Tables.SITE
 import com.labos.platform.internal.db.jooq.tables.records.AppUserRecord
 import com.labos.platform.internal.db.jooq.tables.records.SiteRecord
 import org.jooq.DSLContext
+import org.jooq.impl.DSL
 import org.springframework.stereotype.Repository
 import java.time.OffsetDateTime
+import java.util.Locale
 import java.util.UUID
 
 /** Sites of the current tenant. Row-level security limits every query to that tenant. */
@@ -83,6 +85,85 @@ internal class AppUserRepository(
     fun findBySubject(subject: String): AppUserRecord? = dsl.selectFrom(APP_USER).where(APP_USER.SUBJECT.eq(subject)).fetchOne()
 
     fun findById(id: UserId): AppUserRecord? = dsl.selectFrom(APP_USER).where(APP_USER.ID.eq(id.value)).fetchOne()
+
+    /** The account added with [email], whatever its case. */
+    fun findByEmail(email: String): AppUserRecord? =
+        dsl.selectFrom(APP_USER).where(DSL.lower(APP_USER.EMAIL).eq(email.lowercase(Locale.ROOT))).fetchOne()
+
+    /**
+     * Up to [limit] accounts in name order, after [after] when it is given. Null when [after] is no
+     * account of the tenant, so the cursor can't have come from an earlier page.
+     */
+    fun page(
+        after: UserId?,
+        limit: Int,
+    ): List<AppUserRecord>? {
+        val sortName = DSL.lower(APP_USER.DISPLAY_NAME)
+        val start =
+            after?.let { id ->
+                val anchor = findById(id) ?: return null
+                DSL.row(sortName, APP_USER.ID).gt(DSL.row(DSL.lower(DSL.`val`(anchor.displayName)), DSL.`val`(anchor.id)))
+            } ?: DSL.noCondition()
+        return dsl
+            .selectFrom(APP_USER)
+            .where(start)
+            .orderBy(sortName, APP_USER.ID)
+            .limit(limit)
+            .fetch()
+    }
+
+    /** The active accounts: what the plan's limit on users counts. */
+    fun countActive(): Long = dsl.fetchCount(APP_USER, APP_USER.STATUS.eq(UserStatus.ACTIVE.code)).toLong()
+
+    /** The active accounts that hold [role], at any site. */
+    fun countActiveHolding(role: StandardRole): Int =
+        dsl.fetchCount(
+            APP_USER,
+            APP_USER.STATUS.eq(UserStatus.ACTIVE.code).andExists(
+                DSL
+                    .selectOne()
+                    .from(ROLE_GRANT)
+                    .where(ROLE_GRANT.TENANT_ID.eq(APP_USER.TENANT_ID))
+                    .and(ROLE_GRANT.USER_ID.eq(APP_USER.ID))
+                    .and(ROLE_GRANT.ROLE.eq(role.code))
+                    .and(ROLE_GRANT.REVOKED_AT.isNull),
+            ),
+        )
+
+    /**
+     * Records a change to the account at [expectedVersion], setting [status] when it is given, and
+     * moves it to the next version. False when the account is at another version.
+     */
+    fun update(
+        id: UserId,
+        expectedVersion: Int,
+        status: UserStatus?,
+        at: OffsetDateTime,
+        by: UUID?,
+    ): Boolean {
+        val change =
+            dsl
+                .update(APP_USER)
+                .set(APP_USER.UPDATED_AT, at)
+                .set(APP_USER.UPDATED_BY, by)
+                .set(APP_USER.VERSION, APP_USER.VERSION.plus(1))
+        return (status?.let { change.set(APP_USER.STATUS, it.code) } ?: change)
+            .where(APP_USER.ID.eq(id.value))
+            .and(APP_USER.VERSION.eq(expectedVersion))
+            .execute() == 1
+    }
+
+    /**
+     * Holds the tenant's staff still until the transaction ends, so two changes at once can't both
+     * pass a check that only one of them may, such as the plan's limit or keeping a lab admin.
+     */
+    fun lockStaff() {
+        dsl
+            .select(
+                DSL.field("pg_advisory_xact_lock(hashtextextended({0}, 0))", Any::class.java, "platform.staff:${TenantContext.current()}"),
+            )
+            .fetch()
+    }
 }
 
 internal enum class UserStatus(
@@ -90,6 +171,11 @@ internal enum class UserStatus(
 ) {
     ACTIVE("active"),
     DEACTIVATED("deactivated"),
+    ;
+
+    companion object {
+        fun fromCode(code: String): UserStatus = entries.first { it.code == code }
+    }
 }
 
 /** A role a user holds, for one site or, when [siteId] is null, for every site. */
@@ -123,6 +209,38 @@ internal class RoleGrantRepository(
             .execute()
         return id
     }
+
+    /** Revokes the grant, keeping its row for the audit trail. */
+    fun revoke(
+        id: UUID,
+        at: OffsetDateTime,
+        by: UUID?,
+    ) {
+        dsl
+            .update(ROLE_GRANT)
+            .set(ROLE_GRANT.REVOKED_AT, at)
+            .set(ROLE_GRANT.REVOKED_BY, by)
+            .where(ROLE_GRANT.ID.eq(id))
+            .and(ROLE_GRANT.REVOKED_AT.isNull)
+            .execute()
+    }
+
+    /**
+     * The grants not revoked of each of [userIds], by their IDs, whether or not the user is active:
+     * a deactivated user keeps theirs, to hold again once reactivated.
+     */
+    fun unrevokedGrantsOf(userIds: Collection<UserId>): Map<UserId, Map<UUID, ActiveGrant>> =
+        dsl
+            .select(ROLE_GRANT.USER_ID, ROLE_GRANT.ID, ROLE_GRANT.ROLE, ROLE_GRANT.SITE_ID)
+            .from(ROLE_GRANT)
+            .where(ROLE_GRANT.USER_ID.`in`(userIds.map { it.value }))
+            .and(ROLE_GRANT.REVOKED_AT.isNull)
+            .orderBy(ROLE_GRANT.GRANTED_AT, ROLE_GRANT.ID)
+            .fetch()
+            .mapNotNull { (userId, id, role, siteId) ->
+                StandardRole.fromCode(role)?.let { UserId(userId) to (id to ActiveGrant(it, siteId?.let(::SiteId))) }
+            }.groupBy({ it.first }, { it.second })
+            .mapValues { (_, grants) -> grants.toMap(LinkedHashMap()) }
 
     /** The active grants of an active user. A deactivated user has none. */
     fun activeGrantsOf(userId: UserId): List<ActiveGrant> =

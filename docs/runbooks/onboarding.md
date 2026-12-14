@@ -52,7 +52,25 @@ from. The link works for 72 hours (`labos.platform.staff-directory.invitation-li
 If the link has expired, or the email didn't arrive, tell them to use **Forgot password?** on the
 sign-in page with the same email address.
 
-## 3. The lab publishes its privacy notice
+## 3. The lab admin adds their staff
+
+Under **Staff**, the lab admin adds each person with **Add a staff member**: their full name, their
+work email and their roles. Each role gives only the access that job needs; the lab admin role is
+always for every site. A lab with more than one site can give a role for one site only.
+
+- Someone new to Lab OS gets the same invitation as the lab admin, and signs in the same way.
+- Someone who already works for another lab on Lab OS keeps their account, and sees the new lab
+  at their next sign-in.
+- Every active account counts towards the plan's limit on users. Comply has none.
+
+When someone leaves, the lab admin opens them under **Staff** and chooses **Deactivate**. They
+lose access at their next action, even if they are signed in, and can't sign in to the lab again.
+Their record and everything they did stay. **Reactivate** restores the roles they had.
+
+The lab always keeps at least one active lab admin, and nobody can deactivate their own account.
+If the only lab admin leaves, the lab names another: add them as lab admin first.
+
+## 4. The lab publishes its privacy notice
 
 The lab admin publishes the lab's privacy notice in the staff web, under **Privacy notice**, from
 the approved notice text. Consent can't be taken until a notice is published. Help them with the
@@ -73,3 +91,5 @@ lab is on that plan's latest version.
 | "The renewal date must be after today." | Enter the renewal date from the contract. |
 | The lab is set up, but the invitation didn't arrive | Ask the lab admin to check their spam folder, then to use **Forgot password?**. |
 | The lab admin is asked to sign in again after setting up the authenticator | That is expected: the first sign-in with a code completes it. |
+| "That person is already on the lab's staff." | Open them under **Staff** to change their roles, or reactivate them. |
+| "The lab needs at least one active lab admin." | Make someone else lab admin first, then change the roles. |

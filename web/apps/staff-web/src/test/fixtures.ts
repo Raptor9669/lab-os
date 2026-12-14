@@ -19,7 +19,7 @@ import type {
   Withdrawal,
 } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
-import type { StaffSession } from '@labos/api-client/platform';
+import type { Site, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { PlanEntitlements } from '@labos/api-client/saas';
 import { json } from './fake-api';
 
@@ -43,6 +43,7 @@ export const deskSession: StaffSession = {
     'consent.rights.open',
     'identity.patient.register',
     'identity.patient.view',
+    'platform.site.view',
   ],
 };
 
@@ -114,6 +115,9 @@ export const adminSession: StaffSession = {
     'consent.rights.manage',
     'consent.rights.open',
     'identity.patient.view',
+    'platform.site.view',
+    'platform.staff.manage',
+    'platform.staff.view',
   ],
 };
 
@@ -481,4 +485,46 @@ export const processingRecord: ProcessingRecord = {
     { type: 'access', days: 30 },
     { type: 'grievance', days: 30 },
   ],
+};
+
+export const STAFF_PATH = '/api/v1/platform/staff';
+export const SITES_PATH = '/api/v1/platform/sites';
+
+export const mainSite: Site = {
+  id: '4c5d6e7f-8091-4a2b-9c3d-5e6f70819203',
+  code: 'MAIN',
+  name: 'Demo Diagnostics, Main Road',
+  stateCode: 'IN-MH',
+  pincode: '411001',
+  status: 'active',
+};
+
+export const collectionCentre: Site = {
+  id: '5d6e7f80-91a2-4b3c-8d4e-6f708192a304',
+  code: 'KOTH',
+  name: 'Demo Diagnostics, Kothrud',
+  stateCode: 'IN-MH',
+  pincode: '411038',
+  status: 'active',
+};
+
+/** The signed-in admin's own account, for checks that nobody deactivates themselves. */
+export const adminAccount: StaffMember = {
+  id: deskSession.current?.userId ?? '',
+  displayName: 'Admin Tester',
+  email: 'admin@demo.example',
+  status: 'active',
+  roles: [{ role: 'lab-admin' }],
+  addedAt: '2026-12-01T04:30:00Z',
+  version: 1,
+};
+
+export const deskMember: StaffMember = {
+  id: '6e7f8091-a2b3-4c4d-9e5f-708192a3b405',
+  displayName: 'Farah Desk',
+  email: 'farah@demo.example',
+  status: 'active',
+  roles: [{ role: 'front-desk' }],
+  addedAt: '2026-12-10T05:30:00Z',
+  version: 3,
 };

@@ -69,5 +69,12 @@
   "SAAS_PLAN_UNKNOWN": "There is no plan by that name.",
   "SAAS_RENEWAL_NOT_IN_FUTURE": "The renewal date must be after today.",
   "fallback": "Something went wrong. Try again.",
-  "reference": "Reference {{requestId}}"
+  "reference": "Reference {{requestId}}",
+  "PLATFORM_STAFF_MEMBER_EXISTS": "That person is already on the lab's staff. Change their roles, or reactivate them, instead.",
+  "PLATFORM_LAST_LAB_ADMIN": "The lab needs at least one active lab admin. Make someone else lab admin first.",
+  "PLATFORM_SELF_DEACTIVATION": "You can't deactivate your own account. Ask another lab admin.",
+  "PLATFORM_LAB_ADMIN_FOR_ONE_SITE": "The lab admin role is for every site.",
+  "PLATFORM_ROLE_GRANTS_OVERLAP": "A role for every site can't also be given for one site.",
+  "PLATFORM_SITE_UNKNOWN": "A role is for a site the lab doesn't have open.",
+  "PLATFORM_STAFF_CURSOR_INVALID": "The list has changed. Open the first page again."
 }
