@@ -27,6 +27,10 @@ labos:
         type: filesystem
         directory: tools/dev/.state/audit-anchors
 
+  # A small catalogue that is not reviewed, only for trying the mapping tool locally.
+  catalog:
+    base-catalogue: file:tools/dev/demo-base-catalogue.csv
+
 logging:
   level:
     com.labos: debug

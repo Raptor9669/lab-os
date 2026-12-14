@@ -13,6 +13,8 @@ abstract class ApplicationProblem(
     val code: String,
     message: String,
     val httpStatus: Int,
+    /** For invalid input, each field that failed and why, never the value (the contract's `errors`). */
+    val fieldErrors: List<FieldError> = emptyList(),
 ) : RuntimeException(message) {
     init {
         require(CODE_FORMAT.matches(code)) { "Problem codes are MODULE_UPPER_SNAKE_CASE: $code" }
@@ -52,11 +54,18 @@ class IllegalTransition(
     to: Enum<*>,
 ) : StateConflict(code, "Cannot move from ${from.name} to ${to.name}")
 
+/** One invalid field and the constraint it broke, such as `NotBlank` or `Size`. */
+data class FieldError(
+    val field: String,
+    val code: String,
+)
+
 /** The input is invalid in a way bean validation can't express: 400. */
 open class InvalidInput(
     code: String,
     message: String,
-) : ApplicationProblem(code, message, BAD_REQUEST)
+    fieldErrors: List<FieldError> = emptyList(),
+) : ApplicationProblem(code, message, BAD_REQUEST, fieldErrors)
 
 /**
  * The resource doesn't exist, or belongs to another tenant: 404 either way, so another tenant's

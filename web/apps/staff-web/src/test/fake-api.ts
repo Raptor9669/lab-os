@@ -49,7 +49,8 @@ export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-export function problem(status: number, code: string): Response {
+/** A problem-details reply, with each [errors] field that failed and why. */
+export function problem(status: number, code: string, errors?: { field: string; code: string }[]): Response {
   const body = {
     type: `urn:labos:problem:${code}`,
     title: code,
@@ -57,6 +58,7 @@ export function problem(status: number, code: string): Response {
     code,
     i18nKey: `errors.${code}`,
     requestId: 'test-request-1',
+    ...(errors === undefined ? {} : { errors }),
   };
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/problem+json' } });
 }

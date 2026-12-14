@@ -48,6 +48,7 @@ const badgeVariants = cva('inline-flex items-center rounded px-2 py-0.5 text-xs 
     tone: {
       neutral: 'bg-muted text-muted-foreground',
       info: 'bg-info-soft text-info',
+      success: 'bg-success-soft text-success',
       warning: 'bg-warning-soft text-warning',
       danger: 'bg-danger-soft text-danger',
     },

@@ -22,6 +22,8 @@ dependencies {
     implementation(libs.jackson.module.kotlin)
     // The plan catalogue (src/main/resources/saas/plans.yaml).
     implementation(libs.jackson.dataformat.yaml)
+    // Catalogue imports: the base catalogue and each lab's test list are CSV (guide §22.9).
+    implementation(libs.jackson.dataformat.csv)
     implementation(libs.db.scheduler)
     implementation(libs.java.uuid.generator)
     implementation(libs.icu4j)
@@ -99,6 +101,14 @@ tasks.test {
 springBoot {
     // Migrations has a main too (it runs as the release step), so name the application explicitly.
     mainClass.set("com.labos.LabOsApplicationKt")
+}
+
+// The India base catalogue and its licence notices ship inside the server (guide §22.9).
+tasks.processResources {
+    from(rootProject.layout.projectDirectory.dir("catalog/base")) {
+        into("catalog/base")
+        include("*.csv", "NOTICE.md")
+    }
 }
 
 tasks.bootJar {

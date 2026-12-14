@@ -1,4 +1,9 @@
 {
+  "CATALOG_BASE_TEST_UNKNOWN": "That test isn't in the base catalogue. Search the base catalogue and pick a test from it.",
+  "CATALOG_CURSOR_INVALID": "The list has changed. Open the first page again.",
+  "CATALOG_MAPPING_NOT_PROPOSED": "Only a proposed mapping can be approved or rejected. Propose a base test first.",
+  "CATALOG_REJECTION_REASON_REQUIRED": "Say why you're rejecting this mapping, so it can be corrected.",
+  "CATALOG_TEST_LIST_INVALID": "Some rows of the test list need fixing. Nothing was imported.",
   "CLIENT_NETWORK_UNREACHABLE": "Can't reach Lab OS. Check the internet connection and try again.",
   "IDENTITY_AADHAAR_NOT_ALLOWED": "Aadhaar numbers can't be stored. Remove the Aadhaar number and try again.",
   "IDENTITY_ADDRESS_TOO_LONG": "The address is too long. Keep it to 500 characters.",

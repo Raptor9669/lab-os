@@ -1,0 +1,87 @@
+{
+  "nav": {
+    "catalogue": "Test catalogue"
+  },
+  "page": {
+    "title": "Test catalogue",
+    "intro": "Map each of your lab's tests to a test in the base catalogue. Only the pathologist approves a mapping."
+  },
+  "import": {
+    "title": "Import your test list",
+    "file": "Test list (CSV)",
+    "hint": "A CSV file whose header row names the columns code and name. Importing again adds new tests and sends renamed ones back for approval.",
+    "submit": "Import",
+    "importing": "Importing…",
+    "tooLarge": "The file is too large. Keep it under 1 MB.",
+    "done": "Imported: {{added}} new, {{renamed}} renamed, {{unchanged}} unchanged. A base test was suggested for {{suggested}} from an exact name match.",
+    "fixRows": "Fix these and import the file again:",
+    "problems": {
+      "codeSize": "Row {{row}}: give a code of up to 64 characters.",
+      "nameSize": "Row {{row}}: give a name of up to 200 characters.",
+      "codeDuplicate": "Row {{row}}: this code is already in an earlier row.",
+      "columnRequired": "The header row needs a column named {{column}}.",
+      "noRows": "The file has no tests below the header row.",
+      "unreadable": "The file can't be read as CSV. Check for a quote that isn't closed.",
+      "other": "Row {{row}}: check the {{column}} column."
+    }
+  },
+  "filter": {
+    "label": "Show mappings"
+  },
+  "status": {
+    "unmapped": "To map",
+    "proposed": "Awaiting approval",
+    "approved": "Approved",
+    "rejected": "Rejected"
+  },
+  "empty": {
+    "noTests": "No tests yet. Import your test list to start.",
+    "unmapped": "Every test has a proposed base test.",
+    "proposed": "Nothing is waiting for approval.",
+    "approved": "No mapping is approved yet.",
+    "rejected": "No mapping is rejected."
+  },
+  "columns": {
+    "labTest": "Your test",
+    "baseTest": "Base catalogue test",
+    "actions": "Actions"
+  },
+  "baseTest": {
+    "none": "Not in the base catalogue",
+    "details": "LOINC {{loinc}} · {{specimen}}",
+    "unit": "Unit {{unit}}"
+  },
+  "suggested": "Suggested from the name",
+  "reviewNote": {
+    "approved": "Pathologist's note: {{note}}",
+    "rejected": "Rejected: {{note}}"
+  },
+  "actions": {
+    "propose": "Propose",
+    "proposeFor": "Propose a base test for {{test}}",
+    "approve": "Approve",
+    "approveFor": "Approve the mapping of {{test}}",
+    "reject": "Reject",
+    "rejectFor": "Reject the mapping of {{test}}",
+    "confirmReject": "Reject mapping",
+    "noEquivalent": "Not in the base catalogue",
+    "use": "Use",
+    "useFor": "Use {{baseTest}} for {{test}}"
+  },
+  "picker": {
+    "label": "Search the base catalogue for {{test}}",
+    "placeholder": "Name, synonym, code or LOINC code",
+    "start": "Type at least 2 letters.",
+    "noResults": "No base test matches “{{query}}”."
+  },
+  "reject": {
+    "reason": "Why reject this mapping?",
+    "hint": "The lab admin sees this, to correct the mapping.",
+    "reasonRequired": "Give a reason."
+  },
+  "done": {
+    "proposed": "{{test}}: proposal sent for approval.",
+    "approved": "{{test}}: mapping approved.",
+    "rejected": "{{test}}: mapping rejected."
+  }
+}

@@ -43,7 +43,18 @@ class SessionApiTest
                 jsonPath("$.current.tenantId") { value(tenant.tenantId.toString()) }
                 jsonPath("$.current.tenantName") { value("Solo Lab") }
                 jsonPath("$.current.userId") { value(tenant.adminUserId.toString()) }
-                jsonPath("$.permissions") { value(contains("identity.patient.register", "identity.patient.view", "probe.record.export")) }
+                jsonPath("$.permissions") {
+                    value(
+                        contains(
+                            "catalog.mapping.import",
+                            "catalog.mapping.propose",
+                            "catalog.mapping.view",
+                            "identity.patient.register",
+                            "identity.patient.view",
+                            "probe.record.export",
+                        ),
+                    )
+                }
             }
             tenant.asSystem {
                 transactions.execute { dsl.fetchCount(AUDIT_EVENT, AUDIT_EVENT.ACTION.eq("platform.session.started")) }
@@ -64,7 +75,9 @@ class SessionApiTest
                 }
             }
             mvc.get("/api/v1/platform/session") { with(signIn.asStaff(tenant, technologist)) }.andExpect {
-                jsonPath("$.permissions") { value(contains("identity.patient.view", "probe.record.validate", "probe.record.view")) }
+                jsonPath("$.permissions") {
+                    value(contains("catalog.mapping.view", "identity.patient.view", "probe.record.validate", "probe.record.view"))
+                }
             }
         }
 
@@ -129,7 +142,9 @@ class SessionApiTest
                     }.andExpect {
                         status { isOk() }
                         jsonPath("$.current.tenantName") { value("Lab B") }
-                        jsonPath("$.permissions") { value(contains("identity.patient.view", "probe.record.validate", "probe.record.view")) }
+                        jsonPath("$.permissions") {
+                            value(contains("catalog.mapping.view", "identity.patient.view", "probe.record.validate", "probe.record.view"))
+                        }
                     }.andReturn()
                     .response
 

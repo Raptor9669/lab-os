@@ -1,6 +1,8 @@
+import enCatalog from './locales/en/catalog.json';
 import enCommon from './locales/en/common.json';
 import enErrors from './locales/en/errors.json';
 import enIdentity from './locales/en/identity.json';
+import hiCatalog from './locales/hi/catalog.json';
 import hiCommon from './locales/hi/common.json';
 import hiErrors from './locales/hi/errors.json';
 import hiIdentity from './locales/hi/identity.json';
@@ -20,11 +22,13 @@ export function isLanguage(value: unknown): value is Language {
  */
 const en = {
   common: { ...enCommon, errors: enErrors },
+  catalog: enCatalog,
   identity: enIdentity,
 };
 
 const hi: typeof en = {
   common: { ...hiCommon, errors: hiErrors },
+  catalog: hiCatalog,
   identity: hiIdentity,
 };
 

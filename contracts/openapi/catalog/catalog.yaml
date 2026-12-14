@@ -1,0 +1,369 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, catalog module
+  version: v1
+  description: >
+    The India base catalogue, and the mapping tool (implementation guide §22.9): a lab imports its
+    own test list, each test is mapped to a base test, and the lab's pathologist approves each
+    mapping. Test names and codes are not personal data.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: base-tests
+    description: The India base catalogue, shared by every lab.
+  - name: test-mappings
+    description: The lab's own tests and the base test each maps to.
+paths:
+  /api/v1/catalog/base-tests:
+    get:
+      tags: [base-tests]
+      operationId: searchBaseTests
+      summary: Search the base catalogue
+      description: >
+        Finds base tests whose name or a synonym contains every word of the query, or whose code
+        or LOINC code is the query, by name.
+      x-permission: catalog.mapping.view
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: The base tests found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseTestList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/catalog/test-list-imports:
+    post:
+      tags: [test-mappings]
+      operationId: importTestList
+      summary: Import the lab's test list
+      description: >
+        Takes the lab's test list as CSV with the columns `code` and `name`. A new code is added,
+        with the base test whose name or synonym matches its name exactly suggested; a known code
+        keeps its mapping, and a renamed one goes back to review. A list with an invalid row is
+        refused whole, and the problem's `errors` name each row (counting the header as row 1)
+        and column that failed.
+      x-permission: catalog.mapping.import
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestListImport'
+      responses:
+        '200':
+          description: The list is imported.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestListImportSummary'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/catalog/test-mappings:
+    get:
+      tags: [test-mappings]
+      operationId: listTestMappings
+      summary: List the lab's tests and their mappings
+      description: The lab's tests by code, optionally only those with one status, a page at a time.
+      x-permission: catalog.mapping.view
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/MappingStatus'
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: One page of mappings, and how many the lab has in each status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestMappingPage'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/catalog/test-mappings/{mappingId}/proposal:
+    put:
+      tags: [test-mappings]
+      operationId: proposeTestMapping
+      summary: Propose the base test a lab test maps to
+      description: >
+        Proposes a base test, or none when the base catalogue has no equivalent. The mapping waits
+        for the pathologist's review, even if it was approved before.
+      x-permission: catalog.mapping.propose
+      parameters:
+        - $ref: '#/components/parameters/MappingId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MappingProposal'
+      responses:
+        '200':
+          description: The mapping, waiting for review.
+          headers:
+            ETag:
+              description: The mapping's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestMapping'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/catalog/test-mappings/{mappingId}/review:
+    put:
+      tags: [test-mappings]
+      operationId: reviewTestMapping
+      summary: Approve or reject a proposed mapping
+      description: The pathologist's decision on a proposal. A rejection needs a reason.
+      x-permission: catalog.mapping.approve
+      parameters:
+        - $ref: '#/components/parameters/MappingId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MappingReview'
+      responses:
+        '200':
+          description: The mapping, approved or rejected.
+          headers:
+            ETag:
+              description: The mapping's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestMapping'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  parameters:
+    MappingId:
+      name: mappingId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    BaseTest:
+      type: object
+      required: [code, name, loinc, specimen]
+      properties:
+        code:
+          type: string
+          example: HB
+        name:
+          type: string
+          example: Haemoglobin
+        loinc:
+          type: string
+          example: 718-7
+        unit:
+          type: string
+          description: The UCUM unit. Absent for a test with no unit.
+          example: g/dL
+        specimen:
+          type: string
+          example: Blood specimen
+    BaseTestList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BaseTest'
+    TestListImport:
+      type: object
+      required: [csv]
+      properties:
+        csv:
+          type: string
+          minLength: 1
+          maxLength: 1000000
+          description: The test list as CSV, with a header row naming the columns `code` and `name`.
+          example: "code,name\nHB01,Haemoglobin\n"
+    TestListImportSummary:
+      type: object
+      required: [added, renamed, unchanged, suggested]
+      properties:
+        added:
+          type: integer
+          format: int32
+          description: New tests.
+        renamed:
+          type: integer
+          format: int32
+          description: Known tests with a new name, back for review.
+        unchanged:
+          type: integer
+          format: int32
+        suggested:
+          type: integer
+          format: int32
+          description: New or renamed tests with a base test suggested from their name.
+    MappingStatus:
+      type: string
+      enum: [unmapped, proposed, approved, rejected]
+      description: >
+        `unmapped`: nothing proposed yet. `proposed`: waiting for the pathologist. `approved` and
+        `rejected`: the pathologist's decision.
+    TestMapping:
+      type: object
+      required: [id, labCode, labName, status, suggested, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        labCode:
+          type: string
+          example: HB01
+        labName:
+          type: string
+          example: Haemoglobin
+        status:
+          $ref: '#/components/schemas/MappingStatus'
+        baseTest:
+          $ref: '#/components/schemas/BaseTest'
+        suggested:
+          type: boolean
+          description: Whether the proposal is a suggestion from an exact name match, not a person's.
+        reviewNote:
+          type: string
+          description: The pathologist's reason for a rejection, or note on an approval.
+        version:
+          type: integer
+          format: int32
+          description: The version to send back in If-Match, as `"<version>"`.
+    TestMappingPage:
+      type: object
+      required: [items, counts]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestMapping'
+        nextCursor:
+          type: string
+          description: Absent on the last page.
+        counts:
+          $ref: '#/components/schemas/MappingCounts'
+    MappingCounts:
+      type: object
+      required: [unmapped, proposed, approved, rejected]
+      properties:
+        unmapped:
+          type: integer
+          format: int32
+        proposed:
+          type: integer
+          format: int32
+        approved:
+          type: integer
+          format: int32
+        rejected:
+          type: integer
+          format: int32
+    MappingProposal:
+      type: object
+      properties:
+        baseTestCode:
+          type: string
+          maxLength: 32
+          description: The base test's code. Absent when the base catalogue has no equivalent.
+    MappingReview:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject]
+        note:
+          type: string
+          maxLength: 500
+          description: Required to reject.

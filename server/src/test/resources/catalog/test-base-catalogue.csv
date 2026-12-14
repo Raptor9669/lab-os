@@ -1,0 +1,7 @@
+code,release,name,loinc,ucum_unit,specimen_snomed,specimen_name,methods,synonyms,source,approved_by,approved_on
+HB,2026.12.1,Haemoglobin,718-7,g/dL,119297000,Blood specimen,Photometry,Hb|Hemoglobin,Test fixture - not reviewed,Not reviewed (tests only),2026-12-14
+TLC,2026.12.1,Total leucocyte count,6690-2,10*3/uL,119297000,Blood specimen,Impedance,WBC count|Total WBC count,Test fixture - not reviewed,Not reviewed (tests only),2026-12-14
+GLU-R,2026.12.1,Glucose random,2345-7,mg/dL,119361006,Plasma specimen,Hexokinase,Random blood sugar|Sugar,Test fixture - not reviewed,Not reviewed (tests only),2026-12-14
+GLU-F,2026.12.1,Glucose fasting,1558-6,mg/dL,119361006,Plasma specimen,Hexokinase,Fasting blood sugar|Sugar,Test fixture - not reviewed,Not reviewed (tests only),2026-12-14
+TSH,2026.12.1,Thyroid stimulating hormone,3016-3,m[IU]/L,119364003,Serum specimen,CLIA,TSH,Test fixture - not reviewed,Not reviewed (tests only),2026-12-14
+ABO,2026.12.1,ABO blood group,883-9,,119297000,Blood specimen,Tube agglutination,Blood group,Test fixture - not reviewed,Not reviewed (tests only),2026-12-14

@@ -3,6 +3,7 @@
 # Add a table only if it holds no tenant's data: the base catalogue, code systems, plans, the
 # tenant registry and framework tables.
 
+catalog.base_test
 framework.event_publication
 framework.scheduled_tasks
 framework.spring_session

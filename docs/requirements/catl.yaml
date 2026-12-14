@@ -1,0 +1,36 @@
+# Catalogue requirements (implementation guide §22.9).
+
+- id: REQ-CATL-001
+  title: The base catalogue is reviewed data, and a published base test never changes
+  statement: >
+    The India base catalogue is loaded at start-up from catalog/base/. Each base test gives its
+    LOINC code, with a valid check digit, its UCUM unit where it has one, its specimen as a
+    SNOMED CT concept, with a valid check digit, the source it was mapped from, and the
+    pathologist who approved it and when; a row without them stops the import. A published base
+    test never changes: the server refuses to start when one differs from the copy it imported.
+  source: [guide §22.9, plan §3.4]
+  risk: high
+  verify: automated
+
+- id: REQ-CATL-002
+  title: A lab's own test list is imported, and only an exact name match is suggested
+  statement: >
+    A lab admin imports the lab's test list, a code and a name per row. A new code is added, a
+    known one keeps its mapping, and a renamed one goes back to review. Where the name, ignoring
+    case, spacing and punctuation, equals the name or a synonym of exactly one base test, that
+    test is suggested; nothing else is guessed. A retried import never adds a test twice, and a
+    list with a bad row is refused whole, saying which rows are wrong.
+  source: [guide §22.9, plan §5.4]
+  risk: medium
+  verify: automated
+
+- id: REQ-CATL-003
+  title: Only the pathologist approves a mapping, and every decision is recorded
+  statement: >
+    A lab admin or the pathologist proposes the base test a lab test maps to, or that it has
+    none. Only the pathologist approves or rejects a proposal, a rejection with a reason. Any later
+    change sends the mapping back for review. Every proposal and decision is in the audit trail
+    with who made it and when, and a change based on a stale copy is refused.
+  source: [guide §22.9, CLAUDE.md "Clinical logic needs a source and pathologist approval"]
+  risk: high
+  verify: automated

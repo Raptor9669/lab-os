@@ -2,6 +2,7 @@ import { Kbd, cn, focusRing } from '@labos/ui';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CatalogPermissions, TESTS_FEATURE } from '../features/catalogue/permissions';
 import { PATIENTS_FEATURE, PatientPermissions } from '../features/patients/permissions';
 import { focusPatientSearch } from '../features/patients/search-page';
 import { LanguageSelect } from './language-select';
@@ -11,13 +12,15 @@ import { SignOutButton } from './sign-out';
 
 /** The frame around every screen: the lab, the navigation, the language and the user. */
 export function Shell() {
-  const { t } = useTranslation(['common', 'identity']);
+  const { t } = useTranslation(['common', 'identity', 'catalog']);
   const session = useSession();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const patientsIncluded = useIncludes(PATIENTS_FEATURE);
   const canView = useCan(PatientPermissions.view) && patientsIncluded;
   const canRegister = useCan(PatientPermissions.register) && patientsIncluded;
+  const catalogueIncluded = useIncludes(TESTS_FEATURE);
+  const canViewCatalogue = useCan(CatalogPermissions.view) && catalogueIncluded;
 
   useShortcut(
     shortcuts.findPatient,
@@ -58,6 +61,7 @@ export function Shell() {
                   {t('identity:nav.newPatient')}
                 </NavItem>
               ) : null}
+              {canViewCatalogue ? <NavItem to="/catalogue">{t('catalog:nav.catalogue')}</NavItem> : null}
             </ul>
           </nav>
           <div className="ml-auto flex items-center gap-3">
@@ -86,8 +90,8 @@ export function Shell() {
 }
 
 interface NavItemProps {
-  to: '/patients' | '/patients/new';
-  shortcut: Shortcut;
+  to: '/patients' | '/patients/new' | '/catalogue';
+  shortcut?: Shortcut;
   children: ReactNode;
 }
 
@@ -97,7 +101,7 @@ function NavItem({ to, shortcut, children }: NavItemProps) {
       <Link
         to={to}
         activeOptions={{ exact: true }}
-        aria-keyshortcuts={shortcut.label}
+        aria-keyshortcuts={shortcut?.label}
         className={cn(
           'inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm hover:bg-muted',
           'aria-[current=page]:bg-muted aria-[current=page]:font-medium',
@@ -105,7 +109,7 @@ function NavItem({ to, shortcut, children }: NavItemProps) {
         )}
       >
         {children}
-        <Kbd aria-hidden>{shortcut.label}</Kbd>
+        {shortcut === undefined ? null : <Kbd aria-hidden>{shortcut.label}</Kbd>}
       </Link>
     </li>
   );

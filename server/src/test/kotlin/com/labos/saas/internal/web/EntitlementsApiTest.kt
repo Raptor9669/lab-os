@@ -5,6 +5,7 @@ import com.labos.test.IntegrationTest
 import com.labos.test.TestSignIn
 import com.labos.test.TestTenants
 import com.labos.testkit.Verifies
+import org.hamcrest.Matchers.contains
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.MockMvc
@@ -26,8 +27,7 @@ internal class EntitlementsApiTest
 
             mvc.get(ENTITLEMENTS) { with(signIn.asStaff(tenant, technologist)) }.andExpect {
                 status { isOk() }
-                jsonPath("$.features.length()") { value(1) }
-                jsonPath("$.features[0]") { value("identity.patients") }
+                jsonPath("$.features") { value(contains("catalog.tests", "identity.patients")) }
                 jsonPath("$.limits.length()") { value(1) }
                 jsonPath("$.limits[0].key") { value("platform.users") }
                 jsonPath("$.limits[0].value") { value(3) }

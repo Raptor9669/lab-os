@@ -37,6 +37,11 @@ Plans are data, in `server/src/main/resources/saas/plans.yaml`: each version lis
 includes and the limits it sets (ADR-008). Code asks whether a lab's plan includes a feature,
 never which plan it is on. A published version never changes; add a new version instead.
 
+The test catalogue screen maps a lab's own tests onto the India base catalogue: `admin` imports a
+CSV test list and proposes base tests, and `signatory`, the pathologist, approves or rejects each
+mapping. Locally the base catalogue is `tools/dev/demo-base-catalogue.csv`, a few tests that no
+pathologist has reviewed; the product ships the reviewed `catalog/base/tests.csv`.
+
 For hot reload of the staff web, run `./dev web` alongside `./dev server` and open
 http://localhost:5173.
 
@@ -85,6 +90,7 @@ The [`Dockerfile`](Dockerfile) explains how to configure it and how to run the m
 |---|---|
 | `server/` | The modular monolith: one Gradle project, one package per module |
 | `contracts/` | The staff API, one OpenAPI document per module, and the server interfaces generated from it |
+| `catalog/` | Reviewed reference data the server ships with: the India base catalogue |
 | `web/` | The pnpm workspace: the staff web, its packages and the end-to-end tests |
 | `libs/testkit/` | Synthetic Indian test data. Real patient data never leaves production |
 | `infra/` | Keycloak realms; later, the OpenTofu infrastructure |

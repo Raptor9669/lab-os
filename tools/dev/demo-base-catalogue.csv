@@ -1,0 +1,25 @@
+code,release,name,loinc,ucum_unit,specimen_snomed,specimen_name,methods,synonyms,source,approved_by,approved_on
+HB,2026.12.1,Haemoglobin,718-7,g/dL,119297000,Blood specimen,Photometry,Hb|Hemoglobin,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+TLC,2026.12.1,Total leucocyte count,6690-2,10*3/uL,119297000,Blood specimen,Impedance|Flow cytometry,TLC|WBC count|Total WBC count,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+PLT,2026.12.1,Platelet count,777-3,10*3/uL,119297000,Blood specimen,Impedance,Platelets|PLT,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+RBC,2026.12.1,Red blood cell count,789-8,10*6/uL,119297000,Blood specimen,Impedance,RBC count,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+HCT,2026.12.1,Haematocrit,4544-3,%,119297000,Blood specimen,Calculated,PCV|Packed cell volume|Hematocrit,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+ESR,2026.12.1,Erythrocyte sedimentation rate,30341-2,mm/h,119297000,Blood specimen,Westergren,ESR,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+GLU-R,2026.12.1,Glucose random,2345-7,mg/dL,119361006,Plasma specimen,Hexokinase|GOD-POD,RBS|Random blood sugar|Blood sugar random,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+GLU-F,2026.12.1,Glucose fasting,1558-6,mg/dL,119361006,Plasma specimen,Hexokinase|GOD-POD,FBS|Fasting blood sugar|Blood sugar fasting,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+HBA1C,2026.12.1,Glycated haemoglobin (HbA1c),4548-4,%,119297000,Blood specimen,HPLC|Immunoturbidimetry,HbA1c|Glycosylated haemoglobin,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+CREA,2026.12.1,Creatinine,2160-0,mg/dL,119364003,Serum specimen,Jaffe|Enzymatic,Serum creatinine|S. Creatinine,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+BUN,2026.12.1,Blood urea nitrogen,3094-0,mg/dL,119364003,Serum specimen,Urease,BUN,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+URIC,2026.12.1,Uric acid,3084-1,mg/dL,119364003,Serum specimen,Uricase,Serum uric acid,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+TSH,2026.12.1,Thyroid stimulating hormone,3016-3,m[IU]/L,119364003,Serum specimen,CLIA|ECLIA,TSH,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+ALT,2026.12.1,Alanine aminotransferase,1742-6,U/L,119364003,Serum specimen,IFCC,SGPT|ALT,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+AST,2026.12.1,Aspartate aminotransferase,1920-8,U/L,119364003,Serum specimen,IFCC,SGOT|AST,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+TBIL,2026.12.1,Bilirubin total,1975-2,mg/dL,119364003,Serum specimen,Diazo,Total bilirubin|S. Bilirubin total,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+CHOL,2026.12.1,Cholesterol total,2093-3,mg/dL,119364003,Serum specimen,CHOD-PAP,Total cholesterol|S. Cholesterol,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+TG,2026.12.1,Triglycerides,2571-8,mg/dL,119364003,Serum specimen,GPO-PAP,TG|Serum triglycerides,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+HDL,2026.12.1,HDL cholesterol,2085-9,mg/dL,119364003,Serum specimen,Direct,HDL|HDL-C,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+NA,2026.12.1,Sodium,2951-2,mmol/L,119364003,Serum specimen,ISE,Na|Serum sodium,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+K,2026.12.1,Potassium,2823-3,mmol/L,119364003,Serum specimen,ISE,K|Serum potassium,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+CA,2026.12.1,Calcium total,17861-6,mg/dL,119364003,Serum specimen,Arsenazo III,Calcium|Serum calcium,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+ABO,2026.12.1,ABO blood group,883-9,,119297000,Blood specimen,Tube agglutination|Column agglutination,Blood group,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14
+RH,2026.12.1,Rh (D) type,10331-7,,119297000,Blood specimen,Tube agglutination|Column agglutination,Rh typing|Rh factor,Demo data - not reviewed,Not reviewed (local demo only),2026-12-14

@@ -2,6 +2,8 @@
 # each generates its own server interfaces, inside that module's package.
 
 apis:
+  catalog:
+    root: openapi/catalog/catalog.yaml
   identity:
     root: openapi/identity/identity.yaml
   platform:

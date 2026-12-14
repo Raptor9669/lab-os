@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./catalog": "./src/generated/catalog/catalog.ts",
     "./identity": "./src/generated/identity/identity.ts",
     "./platform": "./src/generated/platform/platform.ts",
     "./saas": "./src/generated/saas/saas.ts"

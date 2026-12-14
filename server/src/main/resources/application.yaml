@@ -102,6 +102,10 @@ labos:
     staff-web:
       location: ${LABOS_STAFF_WEB_LOCATION:classpath:/staff-web/}
 
+  catalog:
+    # The India base catalogue, from catalog/base/ (implementation guide §22.9).
+    base-catalogue: classpath:catalog/base/tests.csv
+
   # Likely-duplicate warnings (implementation guide §22.7). Versioned configuration (plan §6.1
   # principle 10): change any value only together with the version.
   identity:

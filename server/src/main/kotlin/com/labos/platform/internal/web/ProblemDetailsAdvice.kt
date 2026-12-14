@@ -1,6 +1,7 @@
 package com.labos.platform.internal.web
 
 import com.labos.platform.ApplicationProblem
+import com.labos.platform.FieldError
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -37,7 +38,9 @@ internal class ProblemDetailsAdvice : ResponseEntityExceptionHandler() {
     fun applicationProblem(problem: ApplicationProblem): ResponseEntity<ProblemDetail> {
         log.debug("Problem {}", problem.code)
         val status = HttpStatusCode.valueOf(problem.httpStatus)
-        return ResponseEntity.status(status).body(ProblemDetails.of(status, problem.code, problem.message ?: problem.code))
+        val body = ProblemDetails.of(status, problem.code, problem.message ?: problem.code)
+        problem.fieldErrors.takeIf { it.isNotEmpty() }?.let { body.setProperty("errors", it) }
+        return ResponseEntity.status(status).body(body)
     }
 
     /** Thrown inside a handler, where Spring Security's filters can't see it. */
@@ -102,12 +105,6 @@ internal class ProblemDetailsAdvice : ResponseEntityExceptionHandler() {
 
     private fun defaultProblem(status: HttpStatusCode): Pair<String, String> =
         if (status.is4xxClientError) "PLATFORM_INVALID_REQUEST" to "The request is invalid" else INTERNAL_ERROR to "Something went wrong"
-
-    /** One invalid field and the constraint it broke, as the contract's `FieldError` describes. */
-    data class FieldError(
-        val field: String,
-        val code: String,
-    )
 
     private companion object {
         val log = LoggerFactory.getLogger(ProblemDetailsAdvice::class.java)

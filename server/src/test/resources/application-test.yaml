@@ -25,3 +25,6 @@ labos:
       anchor-store:
         type: filesystem
         directory: build/test-audit-anchors
+  # Base tests only for the tests; not reviewed, and never the product's catalogue.
+  catalog:
+    base-catalogue: classpath:catalog/test-base-catalogue.csv

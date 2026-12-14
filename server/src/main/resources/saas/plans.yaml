@@ -30,6 +30,12 @@ plans:
         features: [identity.patients]
         limits:
           platform.users: 3
+      # Adds the test catalogue and its mapping to the base catalogue.
+      - version: 2
+        published: 2026-12-14
+        features: [identity.patients, catalog.tests]
+        limits:
+          platform.users: 3
 
   - code: lab
     tier: 3
@@ -37,6 +43,12 @@ plans:
       - version: 1
         published: 2026-12-14
         features: [identity.patients]
+        limits:
+          platform.users: 10
+      # Adds the test catalogue and its mapping to the base catalogue.
+      - version: 2
+        published: 2026-12-14
+        features: [identity.patients, catalog.tests]
         limits:
           platform.users: 10
 
@@ -48,6 +60,12 @@ plans:
         features: [identity.patients]
         limits:
           platform.users: 30
+      # Adds the test catalogue and its mapping to the base catalogue.
+      - version: 2
+        published: 2026-12-14
+        features: [identity.patients, catalog.tests]
+        limits:
+          platform.users: 30
 
   # Limits are set by contract, as overrides on each lab's subscription.
   - code: enterprise
@@ -56,5 +74,11 @@ plans:
       - version: 1
         published: 2026-12-14
         features: [identity.patients]
+        limits:
+          platform.users: unlimited
+      # Adds the test catalogue and its mapping to the base catalogue.
+      - version: 2
+        published: 2026-12-14
+        features: [identity.patients, catalog.tests]
         limits:
           platform.users: unlimited

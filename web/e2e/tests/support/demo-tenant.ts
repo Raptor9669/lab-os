@@ -31,3 +31,20 @@ export function inventedFamilyName(): string {
 }
 
 const LETTER_A = 'a'.charCodeAt(0);
+
+/**
+ * A lab test code no earlier run has, which sorts before theirs: the test catalogue lists tests
+ * by code, so each run's tests come first even when an earlier run left some behind.
+ */
+export function inventedLabCode(): string {
+  // The milliseconds left until a time far ahead, then two random characters for runs in parallel.
+  const remaining = (FAR_AHEAD_MS - Date.now()).toString(36).padStart(COUNTDOWN_DIGITS, '0');
+  const random = Math.floor(Math.random() * 36 ** 2)
+    .toString(36)
+    .padStart(2, '0');
+  return `E2E${remaining}${random}`.toUpperCase();
+}
+
+/** The year 2286. */
+const FAR_AHEAD_MS = 10 ** 13;
+const COUNTDOWN_DIGITS = 9;

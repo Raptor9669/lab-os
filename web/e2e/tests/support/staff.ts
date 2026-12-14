@@ -20,7 +20,7 @@ export const demoStaff = {
 export type DemoStaff = keyof typeof demoStaff;
 
 /** The staff the setup project signs in once, so journeys start as people returning within a shift. */
-export const REMEMBERED_STAFF = ['desk', 'technologist'] as const satisfies readonly DemoStaff[];
+export const REMEMBERED_STAFF = ['admin', 'desk', 'signatory', 'technologist'] as const satisfies readonly DemoStaff[];
 export type RememberedStaff = (typeof REMEMBERED_STAFF)[number];
 
 /** Every demo staff member's password, in the local Keycloak only. */
