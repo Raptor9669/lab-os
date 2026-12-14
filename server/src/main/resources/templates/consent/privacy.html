@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <!--/*
   The patient's privacy page, opened from the link in a message from the lab (REQ-CONS-005,
-  REQ-CONS-006, ADR-032, ADR-033). It works without JavaScript: tick what to withdraw, and press
-  one button. It lists the patient's rights and requests, and links to the page for making one. Its model,
+  REQ-CONS-006, REQ-CONS-009, ADR-032, ADR-033, ADR-034). It works without JavaScript: tick what to
+  withdraw, and press one button. It shows the notices of breaches the patient was told of, lists
+  their rights and requests, and links to the page for making one. Its model,
   `page`, is PrivacyPageView, with every value formatted already; this template only loops and
   branches (ADR-013).
 */-->
@@ -38,6 +39,22 @@
         </li>
       </ul>
     </div>
+
+    <section id="breaches" class="stack" aria-labelledby="breaches-title" th:unless="${#lists.isEmpty(page.breaches)}">
+      <h2 id="breaches-title" th:text="#{consent.privacy.breaches}">Data breach notices</h2>
+      <article class="card stack" th:each="breach, at : ${page.breaches}" th:lang="${breach.language}"
+               th:aria-labelledby="|breach-${at.index}|">
+        <h3 th:id="|breach-${at.index}|" th:text="${breach.title}">Notice of a personal data breach</h3>
+        <p th:text="#{consent.privacy.breach.sent(${breach.sent})}">Sent on 14-12-2026.</p>
+        <th:block th:each="section : ${breach.sections}">
+          <h4 th:if="${section.heading != null}" th:text="${section.heading}">What happened</h4>
+          <p th:each="paragraph : ${section.paragraphs}" th:text="${paragraph}">A paragraph.</p>
+          <ul th:unless="${#lists.isEmpty(section.items)}">
+            <li th:each="item : ${section.items}" th:text="${item}">An item.</li>
+          </ul>
+        </th:block>
+      </article>
+    </section>
 
     <section id="consents" class="stack" tabindex="-1" aria-labelledby="consents-title">
       <h2 id="consents-title" th:text="#{consent.privacy.consents}">Your consents</h2>

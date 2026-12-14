@@ -1,7 +1,9 @@
 {
   "nav": {
     "notice": "Privacy notice",
-    "rights": "Rights requests"
+    "rights": "Rights requests",
+    "breaches": "Breaches",
+    "reportBreach": "Report a breach"
   },
   "page": {
     "title": "Privacy notice",
@@ -272,6 +274,323 @@
       "closed": "Closed on {{date}}: {{outcome}}.",
       "answer": "Answer sent to the patient",
       "keptList": "Records kept"
+    }
+  },
+  "breaches": {
+    "drill": "Drill",
+    "closedOn": "Closed on {{date}}",
+    "time": {
+      "hint": "DD-MM-YYYY HH:MM, such as 14-12-2026 13:35",
+      "required": "Enter the date and time.",
+      "invalid": "Enter the date and time as DD-MM-YYYY HH:MM.",
+      "future": "This time is in the future."
+    },
+    "report": {
+      "title": "Report a breach",
+      "intro": "Report anything that may have put personal data at risk: a lost phone or laptop, a report sent to the wrong person, someone seeing records they shouldn't. Report it as soon as you notice; the lab admin assesses it.",
+      "summary": "What happened, in one line",
+      "summaryRequired": "Say what happened in one line.",
+      "description": "What you know",
+      "descriptionHint": "When and how you noticed it, what was involved, and anything already done.",
+      "descriptionRequired": "Describe what you know.",
+      "awareAt": "When the lab became aware of it",
+      "occurredFrom": "When it began, if known",
+      "occurredUntil": "When it ended, if known",
+      "untilBeforeFrom": "This is before it began.",
+      "location": "Where it happened, if known",
+      "locationHint": "Such as the collection centre, the system or the provider.",
+      "drill": "This is a drill: an exercise of the lab's breach procedure. No patient is told, and its notices say it is a drill.",
+      "submit": "Report the breach",
+      "submitting": "Reporting…",
+      "done": "Reported: {{summary}}. The lab admin will see it on the breach register.",
+      "another": "Report another"
+    },
+    "register": {
+      "title": "Breach register",
+      "state": "Show",
+      "states": {
+        "open": "Open",
+        "closed": "Closed"
+      },
+      "none": {
+        "open": "There are no open incidents.",
+        "closed": "No incident has been closed yet."
+      },
+      "columns": {
+        "incident": "Incident",
+        "aware": "Aware since",
+        "next": "Next duty"
+      },
+      "readyToClose": "Ready to close"
+    },
+    "obligations": {
+      "cert_in": "CERT-In",
+      "board_intimation": "Board: intimation",
+      "patients": "Patients",
+      "board_report": "Board: report"
+    },
+    "status": {
+      "due": "Due",
+      "overdue": "Overdue",
+      "done": "Done",
+      "not_required": "Not needed"
+    },
+    "dueBy": {
+      "due": "Due by {{date}}",
+      "overdue": "Overdue since {{date}}"
+    },
+    "incident": {
+      "aware": "Aware since {{date}}",
+      "reported": "Reported on {{date}}",
+      "back": "Back to the breach register",
+      "details": "What happened",
+      "between": "It happened between {{from}} and {{until}}.",
+      "since": "It began on {{from}}.",
+      "before": "It happened before {{until}}.",
+      "whenUnknown": "When it happened isn't known yet.",
+      "location": "Where: {{location}}"
+    },
+    "duties": {
+      "title": "Duties",
+      "intro": "CERT-In and the Board are told outside Lab OS, on their own forms: record each here once it is done. Patients are told from this page.",
+      "done": "Done on {{date}}.",
+      "doneWithReference": "Done on {{date}}. Reference: {{reference}}.",
+      "notRequired": {
+        "cert_in": "The assessment says CERT-In needn't be told.",
+        "board_intimation": "Not a personal data breach, so the Board isn't told.",
+        "patients": "Not a personal data breach, so patients aren't told.",
+        "board_report": "Not a personal data breach, so no report is due."
+      },
+      "withoutDelay": {
+        "cert_in": "Within 6 hours of the lab becoming aware of it.",
+        "board_intimation": "Without delay, once it is assessed.",
+        "patients": "Without delay: add the affected patients below.",
+        "board_report": "Within 72 hours, or the time the Board allowed."
+      },
+      "dueAt": "Due by {{date}}.",
+      "recordTitle": "Record a duty done",
+      "which": "Duty done",
+      "dutyRequired": "Choose the duty done.",
+      "boardNotice": "The Board's notice below is kept exactly as it is now, as the one sent.",
+      "reportNeeds": "The Board's report needs the facts and the measures to prevent it happening again: add them to the assessment below first.",
+      "at": "When it was done",
+      "reference": "Reference given back, if any",
+      "referenceHint": "Such as the acknowledgement number on CERT-In's or the Board's form.",
+      "record": "Record it",
+      "recording": "Recording…"
+    },
+    "extension": {
+      "title": "The Board allowed more time",
+      "intro": "If the Board allowed its report later than 72 hours, on the lab's written request, record the time it allowed.",
+      "current": "The Board allowed until {{date}} (reference {{reference}}).",
+      "until": "Allowed until",
+      "reference": "The Board's reference",
+      "referenceRequired": "Enter the Board's reference.",
+      "record": "Record the time allowed"
+    },
+    "assessment": {
+      "title": "Assessment",
+      "none": "Not assessed yet.",
+      "latest": "Version {{version}}, saved on {{date}}.",
+      "personalData": "Is it a personal data breach?",
+      "personalDataHint": "Yes if personal data was, or may have been, lost, disclosed, changed or made unavailable. Then the Board and the patients affected are told.",
+      "certIn": "Must CERT-In be told?",
+      "certInHint": "Yes for a cyber security incident CERT-In lists, such as unauthorised access or malware. CERT-In is told within 6 hours of the lab becoming aware of it.",
+      "yes": "Yes",
+      "no": "No",
+      "answerRequired": "Choose yes or no.",
+      "kind": "What kind of breach",
+      "kindRequired": "Choose what kind of breach it is.",
+      "choose": "Choose…",
+      "codes": {
+        "data": "The personal data involved",
+        "consequences": "What it could mean for the patients",
+        "measures": "What the lab has done",
+        "steps": "What patients can do"
+      },
+      "dataRequired": "Tick the personal data involved.",
+      "affectedEstimate": "About how many patients may be affected",
+      "affectedEstimateHint": "Your best estimate. The patients told are counted separately.",
+      "affectedRequired": "Enter a whole number.",
+      "impactRequired": "Describe the likely impact.",
+      "texts": {
+        "impact": "Likely impact",
+        "mitigation": "Measures to mitigate the risk",
+        "facts": "Facts and circumstances",
+        "findings": "Findings on the person who caused it",
+        "remedial": "Measures to prevent it happening again"
+      },
+      "hints": {
+        "impact": "For the Board: what could happen to the patients.",
+        "mitigation": "For the Board's report.",
+        "facts": "For the Board's report: what happened, how and why.",
+        "findings": "For the Board's report, if known.",
+        "remedial": "For the Board's report: what the lab is changing."
+      },
+      "save": "Save as version {{version}}",
+      "saving": "Saving…"
+    },
+    "codes": {
+      "kind": {
+        "lost_device": "Lost or stolen device",
+        "wrong_recipient": "Sent to the wrong person",
+        "unauthorised_access": "Unauthorised access",
+        "malware": "Malware",
+        "processor": "Breach at a service provider",
+        "paper_records": "Paper records lost, stolen or seen",
+        "other": "Other"
+      },
+      "data": {
+        "identity": "Name, age and sex",
+        "contact": "Mobile numbers and addresses",
+        "results": "Test results and reports",
+        "requisitions": "Tests ordered, and doctors' details",
+        "payments": "Bills and payments",
+        "consent": "Consent records"
+      },
+      "consequences": {
+        "unwanted_contact": "Unwanted calls or messages",
+        "fraud": "Fraud or impersonation",
+        "health_disclosure": "Others learning about their health",
+        "report_delay": "Late reports",
+        "report_error": "Reports that may have been changed"
+      },
+      "measures": {
+        "contained": "Stopped the breach",
+        "access_revoked": "Removed the access that was misused",
+        "recovered": "Got the data back",
+        "police": "Told the police",
+        "safeguards_reviewed": "Reviewed and strengthened the safeguards"
+      },
+      "steps": {
+        "beware_calls": "Beware of calls or messages asking for money, codes or details",
+        "keep_codes": "Never share a one-time code",
+        "check_reports": "Check their reports",
+        "tell_lab": "Tell the lab of anything unusual"
+      }
+    },
+    "notices": {
+      "title": "Notices",
+      "notAssessed": "Assess the incident first: the notices are made from its assessment.",
+      "notPersonal": "The assessment says it isn't a personal data breach, so no notice is sent.",
+      "which": "Notice",
+      "kinds": {
+        "patients": "To patients",
+        "board_intimation": "Board: intimation",
+        "board_report": "Board: report"
+      },
+      "loading": "Making the notice…",
+      "sent": "As sent",
+      "draft": "Draft, from the latest assessment",
+      "template": "Template version {{version}}",
+      "language": "Language",
+      "copy": "Copy the text",
+      "copied": "Copied."
+    },
+    "patients": {
+      "title": "Patients",
+      "none": "No patient has been added yet.",
+      "notAssessed": "Assess the incident first: patients are told only of a personal data breach.",
+      "notPersonal": "The assessment says it isn't a personal data breach, so no patient is told.",
+      "counts": {
+        "told": "Told",
+        "waiting": "Waiting to be told",
+        "unreachable": "No mobile number: tell another way",
+        "held": "Counted in the drill"
+      },
+      "fixed": "The patients' notice was fixed on {{date}}, when the first patients were added.",
+      "drill": "This is a drill: the patients chosen are counted, and none is told.",
+      "method": "Choose patients",
+      "methods": {
+        "registered": "By when they registered",
+        "numbers": "By patient number"
+      },
+      "registeredFrom": "Registered from",
+      "registeredUntil": "Registered until",
+      "dateHint": "DD-MM-YYYY. Leave it empty for no limit.",
+      "dateInvalid": "Enter the date as DD-MM-YYYY.",
+      "untilBeforeFrom": "This is before the first day.",
+      "numbers": "Patient numbers",
+      "numbersHint": "One a line, or separated by commas, such as P00000043.",
+      "numbersRequired": "Enter at least one patient number.",
+      "numbersInvalid": "These aren't patient numbers: {{numbers}}.",
+      "numbersTooMany": "Enter at most {{max}} numbers at a time.",
+      "added_one": "Added {{count}} patient.",
+      "added_other": "Added {{count}} patients.",
+      "alreadyIncluded_one": "{{count}} was on the list already.",
+      "alreadyIncluded_other": "{{count}} were on the list already.",
+      "unknown": "No patient has these numbers: {{numbers}}.",
+      "add": "Add these patients",
+      "adding": "Adding…"
+    },
+    "timeline": {
+      "title": "Timeline",
+      "kinds": {
+        "reported": "Reported.",
+        "assessed": "Assessed: version {{version}}.",
+        "cert_in_reported": "CERT-In told.",
+        "board_intimated": "The Board intimated.",
+        "board_extended": "The Board allowed its report until {{date}}.",
+        "board_reported": "The Board's report sent.",
+        "patients_added_one": "{{count}} patient added.",
+        "patients_added_other": "{{count}} patients added.",
+        "closed": "Closed."
+      },
+      "reference": "Reference {{reference}}.",
+      "note": "Add a note",
+      "noteHint": "What was done, decided or learnt, for the record.",
+      "noteRequired": "Write the note first.",
+      "add": "Add the note"
+    },
+    "closing": {
+      "title": "Closing",
+      "outstanding": "Still to do: {{duties}}.",
+      "lessons": "Lessons learnt",
+      "lessonsHint": "What the lab changes so it doesn't happen again.",
+      "lessonsRequired": "Write what the lab learnt.",
+      "close": "Close the incident",
+      "closing": "Closing…"
+    }
+  },
+  "processing": {
+    "title": "Records of processing",
+    "generated": "Generated on {{date}} from privacy notice version {{version}}.",
+    "unconfirmed": "Not yet confirmed by counsel",
+    "fiduciary": "The lab",
+    "contact": "Contact: {{email}}, {{phone}}",
+    "purposes": "Purposes",
+    "data": "Personal data: {{data}}.",
+    "basis": "Basis: {{basis}}",
+    "principals": "Whose personal data",
+    "processors": "Processors",
+    "columns": {
+      "processor": "Processor",
+      "service": "What it does",
+      "location": "Where",
+      "record": "Record",
+      "period": "Kept for",
+      "basis": "Basis"
+    },
+    "safeguards": "Safeguards",
+    "storage": "Where the data is kept",
+    "retention": "How long records are kept",
+    "rights": "Answering rights requests",
+    "rightDays": "{{type}}: within {{days}} days",
+    "review": {
+      "title": "Record a review",
+      "intro": "Keep the records as they stand now, as a review the lab can show later: after the notice or a processor changes, for instance.",
+      "note": "What you checked, if you want to say",
+      "noteHint": "Such as the processors' list against their contracts.",
+      "record": "Record the review",
+      "recording": "Recording…",
+      "recorded": "Review {{number}} recorded."
+    },
+    "reviews": {
+      "title": "Reviews",
+      "none": "No review has been recorded yet.",
+      "entry": "Review {{number}} on {{date}}",
+      "showing": "Showing the records as review {{number}} kept them.",
+      "backToCurrent": "Show the current records"
     }
   }
 }

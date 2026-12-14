@@ -1,6 +1,7 @@
 package com.labos.consent.internal.app
 
 import com.labos.consent.internal.ConsentPermissions
+import com.labos.consent.internal.db.BreachRecipientRepository
 import com.labos.consent.internal.db.NoticeRepository
 import com.labos.consent.internal.db.RightsRequestRepository
 import com.labos.consent.internal.domain.CodeScope
@@ -10,6 +11,7 @@ import com.labos.consent.internal.domain.MobileNotOnRecord
 import com.labos.consent.internal.domain.Nominee
 import com.labos.consent.internal.domain.NoticeNotPublished
 import com.labos.consent.internal.domain.NoticeVersion
+import com.labos.consent.internal.domain.PatientBreachNotice
 import com.labos.consent.internal.domain.PatientConsents
 import com.labos.consent.internal.domain.PatientNotice
 import com.labos.consent.internal.domain.PrivacyLink
@@ -54,6 +56,8 @@ internal data class PrivacyPage(
     val periods: Map<RightsRequestType, Duration> = emptyMap(),
     /** The retention schedule's entries, which name the records an erasure kept. */
     val retention: List<RetentionEntry> = emptyList(),
+    /** The notices of breaches the patient was told of, newest first (ADR-034). */
+    val breaches: List<PatientBreachNotice> = emptyList(),
 )
 
 /**
@@ -85,6 +89,7 @@ internal class ManagePrivacy(
     private val intake: RightsRequestIntake,
     private val properties: RightsRequestProperties,
     private val schedule: RetentionSchedule,
+    private val breaches: BreachRecipientRepository,
 ) {
     @Transactional(readOnly = true)
     fun open(token: PatientLinkToken): PrivacyPage {
@@ -107,6 +112,7 @@ internal class ManagePrivacy(
             nominee = requests.currentNominee(patient),
             periods = periods(),
             retention = schedule.entries,
+            breaches = breaches.noticesFor(patient),
         )
     }
 

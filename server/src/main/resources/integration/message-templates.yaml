@@ -54,3 +54,10 @@ templates:
     text:
       en: "{labName} has answered your request of {date}. To read the answer, open {link}"
       hi: "{labName} ने {date} के आपके अनुरोध का जवाब दे दिया है। जवाब पढ़ने के लिए खोलें: {link}"
+
+  - key: consent.breach-notice
+    parameters: [labName, link]
+    links: [link]
+    text:
+      en: "{labName} must tell you about a breach that may affect your personal data. To read what happened and what you can do, open {link}"
+      hi: "{labName} को आपको एक ऐसे उल्लंघन के बारे में बताना है जिससे आपका व्यक्तिगत डेटा प्रभावित हो सकता है। क्या हुआ और आप क्या कर सकते हैं, यह पढ़ने के लिए खोलें: {link}"

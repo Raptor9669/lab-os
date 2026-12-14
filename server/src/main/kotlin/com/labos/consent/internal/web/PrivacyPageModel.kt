@@ -2,6 +2,8 @@ package com.labos.consent.internal.web
 
 import com.labos.consent.internal.app.PrivacyLinks
 import com.labos.consent.internal.app.PrivacyPage
+import com.labos.consent.internal.domain.BreachNoticeSection
+import com.labos.consent.internal.domain.BreachNoticeTemplate
 import com.labos.consent.internal.domain.ConsentStatus
 import com.labos.consent.internal.domain.NoticeVersion
 import com.labos.consent.internal.domain.PurposeConsent
@@ -44,6 +46,7 @@ internal data class PrivacyPageView(
     val rights: List<Right>,
     val requests: List<RequestStanding>,
     val nominee: NomineeStanding?,
+    val breaches: List<BreachNoticeShown>,
 ) {
     /** Whether the patient consents to anything they could withdraw. */
     val canWithdraw: Boolean get() = purposes.any { it.withdrawable }
@@ -89,6 +92,14 @@ internal data class PrivacyPageView(
         val basis: String,
     )
 
+    /** A breach notice the patient was told of, in the page's language when the notice has it. */
+    data class BreachNoticeShown(
+        val language: String,
+        val title: String,
+        val sent: String,
+        val sections: List<BreachNoticeSection>,
+    )
+
     data class NomineeStanding(
         val name: String,
         val relationship: String,
@@ -128,6 +139,14 @@ internal class PrivacyPageViews(
             rights = RightsRequestType.entries.map { PrivacyPageView.Right(it.code, page.periods.getValue(it).toDays()) },
             requests = page.requests.map { it.toStanding(page, language) },
             nominee = page.nominee?.let { PrivacyPageView.NomineeStanding(it.name, it.relationship) },
+            breaches =
+                page.breaches.map { breach ->
+                    val notice =
+                        breach.notice.firstOrNull { it.language == language }
+                            ?: breach.notice.firstOrNull { it.language == BreachNoticeTemplate.DEFAULT_LANGUAGE }
+                            ?: breach.notice.first()
+                    PrivacyPageView.BreachNoticeShown(notice.language, notice.title, date(breach.addedAt), notice.sections)
+                },
         )
     }
 

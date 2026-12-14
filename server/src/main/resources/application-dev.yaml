@@ -45,6 +45,7 @@ labos:
   # A notice template counsel has not approved, only for trying notices locally.
   consent:
     notice-templates: file:tools/dev/demo-notices/*/*.yaml
+    breach-notice-templates: file:tools/dev/demo-breach-notices/*/*.yaml
 
 logging:
   level:

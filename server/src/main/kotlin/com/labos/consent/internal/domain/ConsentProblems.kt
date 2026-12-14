@@ -80,3 +80,44 @@ class RightsRequestClosed : BusinessRuleViolation("CONSENT_RIGHTS_REQUEST_CLOSED
 
 /** The patient's identity is checked already for this request (ADR-033). */
 class IdentityChecked : BusinessRuleViolation("CONSENT_IDENTITY_CHECKED", "The patient's identity is checked already")
+
+/** The incident's report, or an assessment, note or step taken on it, is incomplete or invalid; [fieldErrors] names each (ADR-034). */
+class InvalidBreach(
+    errors: List<FieldError>,
+) : InvalidInput("CONSENT_BREACH_INVALID", "The incident's details are incomplete or invalid", errors)
+
+/** The incident is closed, so nothing about it changes (ADR-034). */
+class BreachClosed : BusinessRuleViolation("CONSENT_BREACH_CLOSED", "This incident is closed")
+
+/** The step needs the incident assessed first (ADR-034). */
+class BreachNotAssessed : BusinessRuleViolation("CONSENT_BREACH_NOT_ASSESSED", "Assess the incident first")
+
+/** The latest assessment says this duty isn't required for the incident (ADR-034). */
+class ObligationNotRequired : BusinessRuleViolation(
+    "CONSENT_BREACH_NOT_REQUIRED",
+    "The assessment says this isn't required for the incident",
+)
+
+/** This duty is recorded as done already (ADR-034). */
+class ObligationDone : BusinessRuleViolation("CONSENT_BREACH_OBLIGATION_DONE", "This is recorded already")
+
+/** Counsel hasn't approved a breach notice template for this notice yet (ADR-034). */
+class BreachTemplateMissing : BusinessRuleViolation(
+    "CONSENT_BREACH_TEMPLATE_MISSING",
+    "There is no approved template for this notice yet",
+)
+
+/** The Board's report needs the facts and the remedial measures in the assessment (ADR-034). */
+class BreachReportIncomplete : BusinessRuleViolation(
+    "CONSENT_BREACH_REPORT_INCOMPLETE",
+    "Add the facts and the remedial measures to the assessment first",
+)
+
+/** The incident has duties still due, so it can't close yet (ADR-034). */
+class BreachObligationsOutstanding : BusinessRuleViolation(
+    "CONSENT_BREACH_OBLIGATIONS_OUTSTANDING",
+    "Each duty must be done, or not required, before the incident closes",
+)
+
+/** The Board's report follows its intimation, which hasn't been recorded yet (ADR-034). */
+class BoardNotIntimated : BusinessRuleViolation("CONSENT_BREACH_BOARD_NOT_INTIMATED", "Record the Board's intimation first")

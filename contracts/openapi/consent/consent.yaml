@@ -21,6 +21,11 @@ info:
     Patients ask the lab to act on their rights: access, correction, erasure, nomination and
     grievances. The desk records requests made to it; the lab admin checks the patient's identity,
     works each request by its deadline, and closes it with an answer (ADR-033).
+
+    The breach register holds every incident the lab knows of, real or a drill: anyone on staff
+    reports one, and the lab admin assesses it, tells CERT-In, the Board and each affected patient
+    by their deadlines, and closes it. The records of processing are generated from the lab's
+    notice and configuration, and each review is kept (ADR-034).
 servers:
   - url: /
 security:
@@ -34,6 +39,10 @@ tags:
     description: What each patient consents to, purpose by purpose, and how it was captured.
   - name: rights-requests
     description: Patients' requests to act on their rights, their identity checks, deadlines and answers.
+  - name: breaches
+    description: The lab's breach register, its deadlines, and the notices for patients and the Board.
+  - name: processing
+    description: The lab's records of processing, and each review of them.
 paths:
   /api/v1/consent/notice-templates:
     get:
@@ -703,6 +712,476 @@ paths:
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
           $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/consent/breaches:
+    post:
+      tags: [breaches]
+      operationId: reportBreach
+      summary: Report a suspected incident
+      description: >
+        Records an incident anyone on staff noticed: what happened, where, when it happened if
+        known, and when the lab became aware of it, from which every deadline counts. It names no
+        patient. Only the lab admin reports a drill, which sends nothing.
+      x-permission: consent.breach.report
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreachReport'
+      responses:
+        '201':
+          description: The incident is in the register.
+          headers:
+            Location:
+              description: The incident's URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Breach'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+    get:
+      tags: [breaches]
+      operationId: listBreaches
+      summary: List the breach register
+      description: >
+        The open incidents, the one aware of first at the top, each with where its obligations
+        stand; or the hundred closed last.
+      x-permission: consent.breach.manage
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, closed]
+            default: open
+      responses:
+        '200':
+          description: The incidents.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreachList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/consent/breaches/{breachId}:
+    get:
+      tags: [breaches]
+      operationId: getBreach
+      summary: Get an incident
+      description: >
+        The incident, its latest assessment, each obligation's deadline and where it stands, how
+        many patients are told, and its timeline. The ETag names the latest assessment's version,
+        `"0"` before the first, for assessing it again.
+      x-permission: consent.breach.manage
+      parameters:
+        - $ref: '#/components/parameters/BreachId'
+      responses:
+        '200':
+          description: The incident.
+          headers:
+            ETag:
+              description: The latest assessment's version, to send back in If-Match when assessing.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Breach'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/consent/breaches/{breachId}/assessments:
+    post:
+      tags: [breaches]
+      operationId: assessBreach
+      summary: Assess an incident, or revise its assessment
+      description: >
+        Records a new version of the assessment: whether the incident is a personal data breach,
+        whether CERT-In must hear of it, and what the notices say. If-Match carries the ETag of the
+        incident as it was loaded, so a revision never overwrites one it didn't see.
+      x-permission: consent.breach.manage
+      parameters:
+        - $ref: '#/components/parameters/BreachId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreachAssessing'
+      responses:
+        '200':
+          description: The incident, with its new assessment.
+          headers:
+            ETag:
+              description: The new assessment's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Breach'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/breaches/{breachId}/notes:
+    post:
+      tags: [breaches]
+      operationId: addBreachNote
+      summary: Add a note to the timeline
+      description: >
+        A step the lab took or something it learned, in the order it happened. A note names no
+        patient.
+      x-permission: consent.breach.manage
+      parameters:
+        - $ref: '#/components/parameters/BreachId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreachNoteAdding'
+      responses:
+        '200':
+          description: The incident, as it stands now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Breach'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/breaches/{breachId}/notices/{notice}:
+    get:
+      tags: [breaches]
+      operationId: getBreachNotice
+      summary: Get a notice about an incident
+      description: >
+        The notice for the patients, in a language of its template, or for the Board: the
+        intimation or the detailed report. Once sent, a notice is shown as it was; before, it is
+        made from the latest template and assessment, to read and copy. A drill's notices say so.
+      x-permission: consent.breach.manage
+      parameters:
+        - $ref: '#/components/parameters/BreachId'
+        - name: notice
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BreachNoticeKind'
+        - name: language
+          in: query
+          required: false
+          description: For the patients' notice, the language to show; English when it isn't one of the template's.
+          schema:
+            type: string
+            pattern: '^[a-z]{2,3}$'
+      responses:
+        '200':
+          description: The notice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreachNotice'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/breaches/{breachId}/notifications:
+    post:
+      tags: [breaches]
+      operationId: recordBreachNotification
+      summary: Record that CERT-In or the Board was told
+      description: >
+        Records when the lab reported the incident to CERT-In, or sent the Board its intimation or
+        detailed report, and the reference given back. A notice to the Board is kept as it was
+        sent. Each is recorded once.
+      x-permission: consent.breach.manage
+      parameters:
+        - $ref: '#/components/parameters/BreachId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreachNotificationRecord'
+      responses:
+        '200':
+          description: The incident, as it stands now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Breach'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/breaches/{breachId}/board-extension:
+    post:
+      tags: [breaches]
+      operationId: recordBoardExtension
+      summary: Record a later date the Board allowed for its report
+      description: >
+        Records the date the Board allowed for the detailed report, on the lab's written request,
+        and the Board's reference. It can be recorded again if the Board extends it again, until
+        the report is sent.
+      x-permission: consent.breach.manage
+      parameters:
+        - $ref: '#/components/parameters/BreachId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BoardExtensionRecord'
+      responses:
+        '200':
+          description: The incident, as it stands now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Breach'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/breaches/{breachId}/patient-notices:
+    post:
+      tags: [breaches]
+      operationId: tellBreachPatients
+      summary: Tell the affected patients
+      description: >
+        Adds the affected patients: those registered in a period, or by their patient numbers.
+        Each is sent a message with a link to their privacy page, which shows the notice; the
+        notice's text is fixed when the first are added. Patients told already are left out. A
+        drill counts the patients, and tells none.
+      x-permission: consent.breach.manage
+      parameters:
+        - $ref: '#/components/parameters/BreachId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientSelection'
+      responses:
+        '200':
+          description: The patients added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientsAdded'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/breaches/{breachId}/closure:
+    post:
+      tags: [breaches]
+      operationId: closeBreach
+      summary: Close an incident
+      description: >
+        Closes the incident, with what the lab learned, once each obligation is done or not
+        required. A closed incident never changes.
+      x-permission: consent.breach.manage
+      parameters:
+        - $ref: '#/components/parameters/BreachId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreachClosing'
+      responses:
+        '200':
+          description: The incident, as it stands now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Breach'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/processing-record:
+    get:
+      tags: [processing]
+      operationId: getProcessingRecord
+      summary: Get the lab's records of processing
+      description: >
+        The records of processing as they stand now, generated from the lab's published notice, the
+        retention schedule, the rights-request periods and the processing description.
+      x-permission: consent.processing.manage
+      responses:
+        '200':
+          description: The records of processing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessingRecord'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/processing-reviews:
+    post:
+      tags: [processing]
+      operationId: recordProcessingReview
+      summary: Record a review of the records of processing
+      description: >
+        Keeps the records of processing as they stand now, as the next numbered review, with the
+        reviewer's note. A review never changes.
+      x-permission: consent.processing.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProcessingReviewing'
+      responses:
+        '201':
+          description: The review is recorded.
+          headers:
+            Location:
+              description: The review's URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessingReview'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+    get:
+      tags: [processing]
+      operationId: listProcessingReviews
+      summary: List the reviews of the records of processing
+      description: Every review, the latest first.
+      x-permission: consent.processing.manage
+      responses:
+        '200':
+          description: The reviews.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessingReviewList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/consent/processing-reviews/{reviewNumber}:
+    get:
+      tags: [processing]
+      operationId: getProcessingReview
+      summary: Get a review of the records of processing
+      description: The records of processing exactly as the review kept them.
+      x-permission: consent.processing.manage
+      parameters:
+        - name: reviewNumber
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+      responses:
+        '200':
+          description: The review.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessingReview'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
 components:
   securitySchemes:
     session:
@@ -710,6 +1189,13 @@ components:
       in: cookie
       name: LABOS_SESSION
   parameters:
+    BreachId:
+      name: breachId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     RequestId:
       name: requestId
       in: path
@@ -1407,3 +1893,571 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RetentionReason'
+    BreachKind:
+      type: string
+      enum: [lost_device, wrong_recipient, unauthorised_access, malware, processor, paper_records, other]
+      description: >
+        What happened: a device holding records lost or stolen, records sent to the wrong person,
+        records accessed without permission, malicious software, a breach at a processor such as
+        Lab OS, paper records lost or seen, or something else.
+    BreachData:
+      type: string
+      enum: [identity, contact, results, requisitions, payments, consent]
+      description: >
+        The personal data involved: names, ages and sexes; mobile numbers and addresses; samples,
+        results and reports; doctors' requests and prescriptions; bills and payments; privacy
+        choices and requests.
+    BreachConsequence:
+      type: string
+      enum: [unwanted_contact, fraud, health_disclosure, report_delay, report_error]
+    BreachMeasure:
+      type: string
+      enum: [contained, access_revoked, recovered, police, safeguards_reviewed]
+    BreachStep:
+      type: string
+      enum: [beware_calls, keep_codes, check_reports, tell_lab]
+    BreachReport:
+      type: object
+      required: [summary, description, awareAt]
+      properties:
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: A short title, such as "Front-desk laptop stolen". It names no patient.
+        description:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: What happened, as the reporter knows it. It names no patient.
+        location:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Where it happened, such as a site, a system or a supplier.
+        occurredFrom:
+          type: string
+          format: date-time
+          description: When it began, if known.
+        occurredUntil:
+          type: string
+          format: date-time
+          description: When it ended, if known.
+        awareAt:
+          type: string
+          format: date-time
+          description: When the lab became aware of it. Every deadline counts from here.
+        drill:
+          type: boolean
+          default: false
+          description: A drill takes every step and sends nothing. Only the lab admin reports one.
+    BreachAssessing:
+      type: object
+      required: [personalData, certIn, kind]
+      properties:
+        personalData:
+          type: boolean
+          description: Whether it is a personal data breach, which the Board and each affected patient must be told of.
+        certIn:
+          type: boolean
+          description: Whether it is a cyber security incident CERT-In must be told of within 6 hours.
+        kind:
+          $ref: '#/components/schemas/BreachKind'
+        data:
+          type: array
+          uniqueItems: true
+          maxItems: 6
+          description: The personal data involved; at least one for a personal data breach.
+          items:
+            $ref: '#/components/schemas/BreachData'
+        affectedEstimate:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: About how many patients are affected; required for a personal data breach.
+        consequences:
+          type: array
+          uniqueItems: true
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/BreachConsequence'
+        measures:
+          type: array
+          uniqueItems: true
+          maxItems: 5
+          description: What the lab has done, or is doing, to limit the harm.
+          items:
+            $ref: '#/components/schemas/BreachMeasure'
+        steps:
+          type: array
+          uniqueItems: true
+          maxItems: 4
+          description: What patients can do to protect themselves.
+          items:
+            $ref: '#/components/schemas/BreachStep'
+        impact:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: The likely impact, for the Board; required for a personal data breach.
+        mitigation:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: The measures taken or proposed to limit the harm, for the Board's report.
+        facts:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: The events, circumstances and reasons that led to it, for the Board's report.
+        findings:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Any findings about the person who caused it, for the Board's report.
+        remedial:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: What the lab has done to keep it from happening again, for the Board's report.
+    BreachAssessment:
+      allOf:
+        - $ref: '#/components/schemas/BreachAssessing'
+        - type: object
+          required: [version, assessedAt, data, consequences, measures, steps]
+          properties:
+            version:
+              type: integer
+              format: int32
+              minimum: 1
+            assessedAt:
+              type: string
+              format: date-time
+    BreachObligationType:
+      type: string
+      enum: [cert_in, board_intimation, patients, board_report]
+    BreachObligationStatus:
+      type: string
+      enum: [due, overdue, done, not_required]
+      description: A duty due without delay has no deadline, and is due until done.
+    BreachObligation:
+      type: object
+      required: [type, status]
+      properties:
+        type:
+          $ref: '#/components/schemas/BreachObligationType'
+        status:
+          $ref: '#/components/schemas/BreachObligationStatus'
+        dueAt:
+          type: string
+          format: date-time
+          description: The deadline; absent for a duty due without delay.
+        doneAt:
+          type: string
+          format: date-time
+        reference:
+          type: string
+    BreachPatients:
+      type: object
+      required: [total, told, waiting, unreachable, held]
+      properties:
+        total:
+          type: integer
+          format: int32
+        told:
+          type: integer
+          format: int32
+          description: Sent a message with a link to the notice.
+        waiting:
+          type: integer
+          format: int32
+          description: Waiting for their message to be sent.
+        unreachable:
+          type: integer
+          format: int32
+          description: No mobile number on record, so the lab tells them another way.
+        held:
+          type: integer
+          format: int32
+          description: In a drill, counted and never told.
+        firstAddedAt:
+          type: string
+          format: date-time
+    BreachEventKind:
+      type: string
+      enum: [reported, assessed, note, cert_in_reported, board_intimated, board_extended, board_reported, patients_added, closed]
+    BreachEvent:
+      type: object
+      required: [at, kind]
+      properties:
+        at:
+          type: string
+          format: date-time
+        kind:
+          $ref: '#/components/schemas/BreachEventKind'
+        text:
+          type: string
+          description: A note's text.
+        version:
+          type: integer
+          format: int32
+          description: The assessment's version.
+        reference:
+          type: string
+        count:
+          type: integer
+          format: int32
+          description: The patients added.
+        until:
+          type: string
+          format: date-time
+          description: The date the Board allowed.
+    BoardExtension:
+      type: object
+      required: [until, reference]
+      properties:
+        until:
+          type: string
+          format: date-time
+        reference:
+          type: string
+    BreachClosure:
+      type: object
+      required: [lessons, closedAt]
+      properties:
+        lessons:
+          type: string
+        closedAt:
+          type: string
+          format: date-time
+    Breach:
+      type: object
+      required: [id, summary, description, awareAt, reportedAt, drill, state, obligations, patients, timeline]
+      properties:
+        id:
+          type: string
+          format: uuid
+        summary:
+          type: string
+        description:
+          type: string
+        location:
+          type: string
+        occurredFrom:
+          type: string
+          format: date-time
+        occurredUntil:
+          type: string
+          format: date-time
+        awareAt:
+          type: string
+          format: date-time
+        reportedAt:
+          type: string
+          format: date-time
+        drill:
+          type: boolean
+        state:
+          type: string
+          enum: [open, closed]
+        assessment:
+          $ref: '#/components/schemas/BreachAssessment'
+        boardExtension:
+          $ref: '#/components/schemas/BoardExtension'
+        obligations:
+          type: array
+          description: CERT-In, the Board's intimation, the patients and the Board's report, in that order.
+          items:
+            $ref: '#/components/schemas/BreachObligation'
+        patients:
+          $ref: '#/components/schemas/BreachPatients'
+        timeline:
+          type: array
+          description: Every step and note, in the order they happened.
+          items:
+            $ref: '#/components/schemas/BreachEvent'
+        closure:
+          $ref: '#/components/schemas/BreachClosure'
+    BreachList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Breach'
+    BreachNoteAdding:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    BreachNoticeKind:
+      type: string
+      enum: [patients, board_intimation, board_report]
+    BreachNoticeSection:
+      type: object
+      required: [paragraphs, items]
+      properties:
+        heading:
+          type: string
+        paragraphs:
+          type: array
+          items:
+            type: string
+        items:
+          type: array
+          items:
+            type: string
+    BreachNotice:
+      type: object
+      required: [notice, language, languages, drill, sent, templateVersion, title, sections, text]
+      properties:
+        notice:
+          $ref: '#/components/schemas/BreachNoticeKind'
+        language:
+          type: string
+        languages:
+          type: array
+          description: The languages it can be shown in.
+          items:
+            type: string
+        drill:
+          type: boolean
+        sent:
+          type: boolean
+          description: Whether this is the notice as it was sent, rather than one made now.
+        templateVersion:
+          type: integer
+          format: int32
+        title:
+          type: string
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/BreachNoticeSection'
+        text:
+          type: string
+          description: The whole notice as plain text, to copy.
+    BreachNotificationRecord:
+      type: object
+      required: [obligation, at]
+      properties:
+        obligation:
+          type: string
+          enum: [cert_in, board_intimation, board_report]
+        at:
+          type: string
+          format: date-time
+          description: When it was sent; not before the lab became aware, nor in the future.
+        reference:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The acknowledgement or reference the authority gave.
+    BoardExtensionRecord:
+      type: object
+      required: [until, reference]
+      properties:
+        until:
+          type: string
+          format: date-time
+          description: The date the Board allowed, after the 72-hour deadline.
+        reference:
+          type: string
+          minLength: 1
+          maxLength: 200
+    PatientSelection:
+      type: object
+      required: [method]
+      properties:
+        method:
+          type: string
+          enum: [registered, numbers]
+        registeredFrom:
+          type: string
+          format: date
+          description: For `registered`, the first day; absent for from the first patient.
+        registeredUntil:
+          type: string
+          format: date
+          description: For `registered`, the last day, included; absent for up to today.
+        numbers:
+          type: array
+          maxItems: 5000
+          uniqueItems: true
+          description: For `numbers`, the patients' numbers.
+          items:
+            type: string
+            pattern: '^P[0-9]{8,}$'
+    PatientsAdded:
+      type: object
+      required: [added, alreadyIncluded, unknownNumbers, breach]
+      properties:
+        added:
+          type: integer
+          format: int32
+        alreadyIncluded:
+          type: integer
+          format: int32
+        unknownNumbers:
+          type: array
+          description: Numbers the lab has no patient for.
+          items:
+            type: string
+        breach:
+          $ref: '#/components/schemas/Breach'
+    BreachClosing:
+      type: object
+      required: [lessons]
+      properties:
+        lessons:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: What the lab learned, and what it changes.
+    ProcessingRecord:
+      type: object
+      required: [generatedAt, confirmed, fiduciary, notice, purposes, principals, processors, safeguards, storage, retention, rights]
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        confirmed:
+          type: boolean
+          description: Whether counsel and the lab have confirmed the processing description.
+        fiduciary:
+          type: object
+          required: [name, address, contactEmail, contactPhone]
+          properties:
+            name:
+              type: string
+            address:
+              type: string
+            contactEmail:
+              type: string
+            contactPhone:
+              type: string
+        notice:
+          type: object
+          required: [template, version, publishedAt]
+          properties:
+            template:
+              type: string
+            version:
+              type: integer
+              format: int32
+            publishedAt:
+              type: string
+              format: date-time
+        purposes:
+          type: array
+          items:
+            type: object
+            required: [code, title, description, data, basis]
+            properties:
+              code:
+                type: string
+              title:
+                type: string
+              description:
+                type: array
+                items:
+                  type: string
+              data:
+                type: array
+                items:
+                  type: string
+              basis:
+                type: string
+        principals:
+          type: array
+          description: Whose personal data is processed.
+          items:
+            type: string
+        processors:
+          type: array
+          items:
+            type: object
+            required: [name, service, location]
+            properties:
+              name:
+                type: string
+              service:
+                type: string
+              location:
+                type: string
+        safeguards:
+          type: array
+          items:
+            type: string
+        storage:
+          type: string
+          description: Where the data is kept.
+        retention:
+          type: array
+          items:
+            type: object
+            required: [key, record, period, basis, confirmed]
+            properties:
+              key:
+                type: string
+              record:
+                type: string
+              period:
+                type: string
+              basis:
+                type: string
+              confirmed:
+                type: boolean
+        rights:
+          type: array
+          description: The period the lab takes to answer each kind of rights request.
+          items:
+            type: object
+            required: [type, days]
+            properties:
+              type:
+                $ref: '#/components/schemas/RightsRequestType'
+              days:
+                type: integer
+                format: int32
+    ProcessingReviewing:
+      type: object
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: What the reviewer checked or changed.
+    ProcessingReviewSummary:
+      type: object
+      required: [number, recordedAt]
+      properties:
+        number:
+          type: integer
+          format: int32
+        recordedAt:
+          type: string
+          format: date-time
+        note:
+          type: string
+    ProcessingReview:
+      allOf:
+        - $ref: '#/components/schemas/ProcessingReviewSummary'
+        - type: object
+          required: [record]
+          properties:
+            record:
+              $ref: '#/components/schemas/ProcessingRecord'
+    ProcessingReviewList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProcessingReviewSummary'

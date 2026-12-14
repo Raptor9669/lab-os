@@ -1,5 +1,7 @@
 import type { BaseTest, TestMapping, TestMappingPage } from '@labos/api-client/catalog';
 import type {
+  Breach,
+  BreachNotice,
   ConsentCapture,
   Invitation,
   MobileCheck,
@@ -10,6 +12,7 @@ import type {
   NoticeVersion,
   PatientConsents,
   PatientRightsRequests,
+  ProcessingRecord,
   PurposeConsent,
   RetentionReason,
   RightsRequest,
@@ -33,6 +36,7 @@ export const deskSession: StaffSession = {
     userId: '2b3c4d5e-6f70-4812-9a3b-4c5d6e7f8091',
   },
   permissions: [
+    'consent.breach.report',
     'consent.notice.view',
     'consent.record.capture',
     'consent.record.view',
@@ -100,8 +104,11 @@ export const adminSession: StaffSession = {
     'catalog.mapping.import',
     'catalog.mapping.propose',
     'catalog.mapping.view',
+    'consent.breach.manage',
+    'consent.breach.report',
     'consent.notice.publish',
     'consent.notice.view',
+    'consent.processing.manage',
     'consent.record.capture',
     'consent.record.view',
     'consent.rights.manage',
@@ -377,3 +384,101 @@ export const retentionReasons: RetentionReason[] = [
     basis: { en: 'the evidence behind the report', hi: 'रिपोर्ट का आधार' },
   },
 ];
+
+export const BREACHES_PATH = '/api/v1/consent/breaches';
+
+/** A desk laptop left on a train, reported at 10:30 AM, the lab aware of it since 10:00 AM: nothing done yet. */
+export const reportedBreach: Breach = {
+  id: '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f',
+  summary: 'A laptop was left on a train',
+  description: 'The desk laptop was left on the 08:10 train. It was locked.',
+  awareAt: '2026-12-14T04:30:00Z',
+  reportedAt: '2026-12-14T05:00:00Z',
+  drill: false,
+  state: 'open',
+  obligations: [
+    { type: 'cert_in', status: 'due', dueAt: '2026-12-14T10:30:00Z' },
+    { type: 'board_intimation', status: 'due' },
+    { type: 'patients', status: 'due' },
+    { type: 'board_report', status: 'due', dueAt: '2026-12-17T04:30:00Z' },
+  ],
+  patients: { total: 0, told: 0, waiting: 0, unreachable: 0, held: 0 },
+  timeline: [{ at: '2026-12-14T05:00:00Z', kind: 'reported' }],
+};
+
+/** The same incident assessed: a personal data breach that CERT-In needn't hear of. */
+export const assessedBreach: Breach = {
+  ...reportedBreach,
+  assessment: {
+    version: 1,
+    assessedAt: '2026-12-14T06:00:00Z',
+    personalData: true,
+    certIn: false,
+    kind: 'lost_device',
+    data: ['identity', 'contact'],
+    affectedEstimate: 40,
+    consequences: ['unwanted_contact'],
+    measures: ['access_revoked'],
+    steps: ['beware_calls'],
+    impact: 'Patients could get unwanted calls.',
+  },
+  obligations: [
+    { type: 'cert_in', status: 'not_required', dueAt: '2026-12-14T10:30:00Z' },
+    { type: 'board_intimation', status: 'due' },
+    { type: 'patients', status: 'due' },
+    { type: 'board_report', status: 'due', dueAt: '2026-12-17T04:30:00Z' },
+  ],
+  timeline: [...reportedBreach.timeline, { at: '2026-12-14T06:00:00Z', kind: 'assessed', version: 1 }],
+};
+
+/** The Board's intimation of [assessedBreach], as it would be made now. */
+export const boardIntimation: BreachNotice = {
+  notice: 'board_intimation',
+  language: 'en',
+  languages: ['en'],
+  drill: false,
+  sent: false,
+  templateVersion: 1,
+  title: 'Intimation of a personal data breach',
+  sections: [
+    { paragraphs: ['Demo Diagnostics intimates the Board of a personal data breach.'], items: [] },
+    { heading: 'Extent', paragraphs: ['About 40 Data Principals may be affected.'], items: ['Name, age and sex'] },
+  ],
+  text: 'Intimation of a personal data breach\n\nDemo Diagnostics intimates the Board of a personal data breach.',
+};
+
+export const PROCESSING_RECORD_PATH = '/api/v1/consent/processing-record';
+export const PROCESSING_REVIEWS_PATH = '/api/v1/consent/processing-reviews';
+
+/** The lab's records of processing, as generated from its first notice; counsel hasn't confirmed them. */
+export const processingRecord: ProcessingRecord = {
+  generatedAt: '2026-12-14T08:30:00Z',
+  confirmed: false,
+  fiduciary: {
+    name: 'Demo Diagnostics Private Limited',
+    address: '12 Fixture Road, Pune',
+    contactEmail: 'privacy@demo.example',
+    contactPhone: '+91 20 5550 0100',
+  },
+  notice: { template: 'patient', version: 1, publishedAt: '2026-12-14T04:30:00Z' },
+  purposes: [
+    {
+      code: 'testing-and-reporting',
+      title: 'Testing your samples and reporting the results',
+      description: ['To run the tests your doctor asked for.'],
+      data: ['Your name, age and sex'],
+      basis: 'Consent, given for each purpose separately.',
+    },
+  ],
+  principals: ['Patients whose samples the lab tests'],
+  processors: [{ name: 'Amazon Web Services', service: 'Cloud hosting', location: 'Mumbai, India' }],
+  safeguards: ['Data encrypted in transit and at rest'],
+  storage: 'In India.',
+  retention: [
+    { key: 'reports', record: 'Signed reports', period: 'for 10 years', basis: 'NABL 112A', confirmed: false },
+  ],
+  rights: [
+    { type: 'access', days: 30 },
+    { type: 'grievance', days: 30 },
+  ],
+};

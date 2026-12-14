@@ -1,0 +1,76 @@
+# Test text for the server's tests only (application-test.yaml). Counsel has not approved it.
+template: board
+version: 1
+approval:
+  approvedBy: "Nobody: test text"
+  approvedOn: 2026-12-14
+  reference: None
+text:
+  en:
+    drill: "This is a drill, an exercise of the lab's breach procedure. It is not to be sent to the Board."
+    intimationTitle: Intimation of a personal data breach
+    intimationIntroduction: >-
+      {fiduciaryName}, {fiduciaryAddress}, intimates the Data Protection Board of India of a
+      personal data breach, under rule 7(2)(a) of the Digital Personal Data Protection Rules, 2025.
+    reportTitle: Report on a personal data breach
+    reportIntroduction: >-
+      {fiduciaryName}, {fiduciaryAddress}, reports to the Data Protection Board of India on the
+      personal data breach it intimated on {intimated}, under rule 7(2)(b) of the Digital Personal
+      Data Protection Rules, 2025.
+    headings:
+      nature: Nature of the breach
+      extent: Extent
+      timing: Timing
+      location: Location
+      impact: Likely impact
+      facts: Facts and circumstances
+      mitigation: Measures to mitigate the risk
+      findings: Findings on the person who caused the breach
+      remedial: Measures to prevent it happening again
+      intimations: Intimations to the Data Principals affected
+      contact: Contact
+    extent: "About {affected} Data Principals may be affected. The personal data involved:"
+    timing:
+      between: "Between {from} and {until}."
+      on: "On {from}."
+      since: "From {from}."
+      before: "Before {until}."
+      unknown: Not known yet.
+      aware: "The lab became aware of it at {aware}."
+    locationUnknown: Not known yet.
+    findingsNone: Not known yet.
+    intimations:
+      told: "{told} were told by SMS between {first} and {last}, each with a link to the notice."
+      waiting: "{waiting} are still to be told."
+      unreachable: "{unreachable} have no mobile number on record, and are being told another way."
+      held: "{held} were listed in this drill, and none was told."
+      none: No Data Principal has been told yet.
+    contact: "{fiduciaryName}: {contactEmail}, {contactPhone}."
+    codes:
+      kind:
+        lost_device: A device holding personal data was lost or stolen.
+        wrong_recipient: Personal data was disclosed to the wrong recipient.
+        unauthorised_access: Unauthorised access to the lab's systems.
+        malware: Malicious software affected the lab's systems.
+        processor: A breach at a Data Processor acting for the lab.
+        paper_records: Paper records were lost, stolen or disclosed.
+        other: Another personal data breach.
+      data:
+        identity: Name, age and sex
+        contact: Mobile numbers and addresses
+        results: Test results and reports
+        requisitions: Tests ordered, and referring doctors' details
+        payments: Bills and payments
+        consent: Consent records
+      consequence:
+        unwanted_contact: Unwanted calls or messages
+        fraud: Fraud or impersonation
+        health_disclosure: Disclosure of health information
+        report_delay: Delayed reports
+        report_error: Reports that may have been altered
+      measure:
+        contained: The breach was contained.
+        access_revoked: The access that was misused was revoked.
+        recovered: The data was recovered.
+        police: The police were informed.
+        safeguards_reviewed: The safeguards were reviewed and strengthened.

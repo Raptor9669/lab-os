@@ -1,0 +1,128 @@
+# Demo text, only for trying breach notices locally (application-dev.yaml). Counsel has not
+# approved it, and none of it is ever copied into the product's templates
+# (server: consent/breach-notices/README.md).
+template: patients
+version: 1
+approval:
+  approvedBy: "Nobody: demo text, not approved by counsel"
+  approvedOn: 2026-12-14
+  reference: None
+text:
+  en:
+    title: Notice of a personal data breach
+    drill: "This is a drill, an exercise of the lab's breach procedure. Nothing has happened to your data."
+    introduction: >-
+      {fiduciaryName} is telling you about a breach of personal data that may affect you, as the
+      Digital Personal Data Protection Rules, 2025 require.
+    happened: What happened
+    involved: "The personal data involved:"
+    timing:
+      between: "It happened between {from} and {until}."
+      on: "It happened on {from}."
+      since: "It began on {from}."
+      before: "It happened before {until}."
+      unknown: We do not know yet when it happened.
+      aware: "We became aware of it on {aware}."
+    consequences:
+      heading: What it could mean for you
+      none: We do not expect it to affect you.
+    measures:
+      heading: What we have done
+      none: We are still deciding what to do, and will tell you.
+    steps:
+      heading: What you can do
+      none: You do not need to do anything.
+    contactHeading: Who to contact
+    contact: "To ask about this breach, contact {fiduciaryName} at {contactEmail} or {contactPhone}."
+    codes:
+      kind:
+        lost_device: A device holding personal data was lost or stolen.
+        wrong_recipient: Personal data was sent to the wrong person.
+        unauthorised_access: Someone without permission got into our systems.
+        malware: Malicious software affected our systems.
+        processor: A service provider that handles data for us had a breach.
+        paper_records: Paper records were lost, stolen or seen by someone who should not have seen them.
+        other: A breach of personal data happened at the lab.
+      data:
+        identity: Your name, age and sex
+        contact: Your mobile number and address
+        results: Your test results and reports
+        requisitions: The tests you were asked to have, and your doctor's details
+        payments: Your bills and payments
+        consent: Your consent choices
+      consequence:
+        unwanted_contact: You may get calls or messages from people you do not know.
+        fraud: Someone may pretend to be you, or to be us, to get money or information.
+        health_disclosure: Others may learn about your health.
+        report_delay: Your report may be late.
+        report_error: A report may have been changed. We are checking every one.
+      measure:
+        contained: We have stopped the breach.
+        access_revoked: We have removed the access that was misused.
+        recovered: We have got the data back.
+        police: We have told the police.
+        safeguards_reviewed: We have reviewed and strengthened our safeguards.
+      step:
+        beware_calls: Be careful of calls or messages that ask for money, codes or personal details, even if they use our name.
+        keep_codes: Never share a one-time code with anyone.
+        check_reports: Check your reports, and tell us if anything looks wrong.
+        tell_lab: Tell us if you notice anything unusual.
+  hi:
+    title: व्यक्तिगत डेटा उल्लंघन की सूचना
+    drill: "यह एक अभ्यास है, लैब की उल्लंघन प्रक्रिया का अभ्यास। आपके डेटा के साथ कुछ नहीं हुआ है।"
+    introduction: >-
+      {fiduciaryName} आपको व्यक्तिगत डेटा के एक उल्लंघन के बारे में बता रही है, जिसका असर आप पर
+      हो सकता है, जैसा डिजिटल व्यक्तिगत डेटा संरक्षण नियम, 2025 में आवश्यक है।
+    happened: क्या हुआ
+    involved: "इसमें शामिल व्यक्तिगत डेटा:"
+    timing:
+      between: "यह {from} और {until} के बीच हुआ।"
+      on: "यह {from} को हुआ।"
+      since: "यह {from} को शुरू हुआ।"
+      before: "यह {until} से पहले हुआ।"
+      unknown: हमें अभी पता नहीं है कि यह कब हुआ।
+      aware: "हमें इसका पता {aware} को चला।"
+    consequences:
+      heading: आपके लिए इसका क्या अर्थ हो सकता है
+      none: हमें नहीं लगता कि इसका असर आप पर होगा।
+    measures:
+      heading: हमने क्या किया है
+      none: हम अभी तय कर रहे हैं कि क्या करना है, और आपको बताएँगे।
+    steps:
+      heading: आप क्या कर सकते हैं
+      none: आपको कुछ करने की ज़रूरत नहीं है।
+    contactHeading: किससे संपर्क करें
+    contact: "इस उल्लंघन के बारे में पूछने के लिए {fiduciaryName} से {contactEmail} या {contactPhone} पर संपर्क करें।"
+    codes:
+      kind:
+        lost_device: व्यक्तिगत डेटा वाला एक उपकरण खो गया या चोरी हो गया।
+        wrong_recipient: व्यक्तिगत डेटा गलत व्यक्ति को भेजा गया।
+        unauthorised_access: बिना अनुमति किसी ने हमारे सिस्टम तक पहुँच बनाई।
+        malware: हानिकारक सॉफ़्टवेयर ने हमारे सिस्टम को प्रभावित किया।
+        processor: हमारे लिए डेटा संभालने वाले एक सेवा प्रदाता के यहाँ उल्लंघन हुआ।
+        paper_records: कागज़ी रिकॉर्ड खो गए, चोरी हो गए या किसी ऐसे व्यक्ति ने देखे जिसे नहीं देखने चाहिए थे।
+        other: लैब में व्यक्तिगत डेटा का एक उल्लंघन हुआ।
+      data:
+        identity: आपका नाम, आयु और लिंग
+        contact: आपका मोबाइल नंबर और पता
+        results: आपकी जाँच के परिणाम और रिपोर्ट
+        requisitions: आपको कराने के लिए कही गई जाँचें, और आपके डॉक्टर का विवरण
+        payments: आपके बिल और भुगतान
+        consent: आपकी सहमति के विकल्प
+      consequence:
+        unwanted_contact: आपको अनजान लोगों के कॉल या संदेश आ सकते हैं।
+        fraud: कोई आप होने का, या हम होने का, दिखावा करके पैसे या जानकारी माँग सकता है।
+        health_disclosure: दूसरों को आपके स्वास्थ्य के बारे में पता चल सकता है।
+        report_delay: आपकी रिपोर्ट में देर हो सकती है।
+        report_error: हो सकता है कोई रिपोर्ट बदली गई हो। हम हर रिपोर्ट की जाँच कर रहे हैं।
+      measure:
+        contained: हमने उल्लंघन रोक दिया है।
+        access_revoked: हमने उस पहुँच को हटा दिया है जिसका दुरुपयोग हुआ।
+        recovered: हमें डेटा वापस मिल गया है।
+        police: हमने पुलिस को बता दिया है।
+        safeguards_reviewed: हमने अपने सुरक्षा उपायों की समीक्षा करके उन्हें मज़बूत किया है।
+      step:
+        beware_calls: पैसे, कोड या व्यक्तिगत जानकारी माँगने वाले कॉल या संदेशों से सावधान रहें, चाहे वे हमारा नाम लें।
+        keep_codes: वन-टाइम कोड किसी के साथ कभी साझा न करें।
+        check_reports: अपनी रिपोर्ट देखें, और कुछ गलत लगे तो हमें बताएँ।
+        tell_lab: कुछ असामान्य दिखे तो हमें बताएँ।

@@ -138,6 +138,18 @@ labos:
       response-periods:
         grievance: 30d
       escalation-lead: 7d
+    # The breach notice templates counsel approved, which ship inside the server; none does yet,
+    # so a deployment can't tell patients or the Board until one is added (ADR-034).
+    breach-notice-templates: classpath*:consent/breach-notices/*/*.yaml
+    # What the deployment says of its processing, for the records of processing (ADR-034).
+    processing-description: classpath:consent/processing.yaml
+    # The breach register's time limits, from when the lab became aware of an incident: CERT-In's
+    # Directions of 28 April 2022 give 6 hours, and DPDP Rule 7(2)(b) 72 hours for the Board's
+    # report. A deployment may set shorter ones, never longer.
+    breaches:
+      cert-in-within: 6h
+      board-report-within: 72h
+      send-batch: 100
 
   # Likely-duplicate warnings (implementation guide §22.7). Versioned configuration (plan §6.1
   # principle 10): change any value only together with the version.

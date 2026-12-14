@@ -1,4 +1,5 @@
 import { devices, expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 
 import { expectAccessible } from './support/accessibility';
 import { inventedFamilyName, inventedLabPhone, inventedMobile } from './support/demo-tenant';
@@ -7,7 +8,8 @@ import { messageTo } from './support/messages';
 import { signIn } from './support/staff';
 
 /*
- * The demo tenant's notice text is tools/dev/demo-notices/: demo text that counsel has not approved.
+ * The demo tenant's notice text is tools/dev/demo-notices/, and its breach notices'
+ * tools/dev/demo-breach-notices/: demo text that counsel has not approved.
  * Each run publishes the notice's next version, with a phone number of its own. The journeys run in
  * order, because consent is taken under the notice the first one publishes.
  */
@@ -337,5 +339,138 @@ test.describe('The privacy kit', () => {
     await expectAccessible(phone);
     expect((await phoneBrowser.cookies()).length).toBe(0);
     await phoneBrowser.close();
+  });
+
+  test('[REQ-CONS-008] [REQ-CONS-009] [REQ-CONS-010] the desk reports a breach; the admin assesses it, tells the Board and the patient affected, and closes it', async ({
+    browser,
+    request,
+  }) => {
+    const mobile = inventedMobile();
+    const fullName = `Rekha ${inventedFamilyName()}`;
+    const incident = `A desk tablet went missing, case ${randomUUID().slice(0, 8)}`;
+    const deskBrowser = await browser.newContext();
+    const desk = await deskBrowser.newPage();
+    await signIn(desk, 'desk', '/patients/new');
+    await desk.getByLabel('Full name').fill(fullName);
+    await choose(desk, 'Sex', 'Female');
+    await choose(desk, 'Date of birth or age', 'Age');
+    await desk.getByRole('textbox', { name: 'Age' }).fill('39');
+    await desk.getByLabel('Mobile number 1').fill(mobile);
+    await desk.getByRole('button', { name: 'Register patient' }).click();
+    const registered = desk.getByText(/^Patient P\d{8} registered\.$/);
+    await expect(registered).toBeVisible();
+    const patientNumber = /P\d{8}/.exec((await registered.textContent()) ?? '')?.[0];
+    if (patientNumber === undefined) throw new Error('No patient ID after registering');
+
+    // Whoever notices it reports it at once, with what they know; the desk can't see the register.
+    await desk.getByRole('link', { name: 'Report a breach' }).click();
+    await desk.getByRole('textbox', { name: 'What happened, in one line' }).fill(incident);
+    await desk
+      .getByRole('textbox', { name: 'What you know' })
+      .fill('The tablet used for consent was not on the desk this morning. It has a screen lock.');
+    await desk.getByRole('textbox', { name: 'Where it happened, if known' }).fill('The front desk');
+    await expectAccessible(desk);
+    await desk.getByRole('button', { name: 'Report the breach' }).click();
+    await expect(
+      desk.getByText(`Reported: ${incident}. The lab admin will see it on the breach register.`),
+    ).toBeVisible();
+    await deskBrowser.close();
+
+    // The admin finds it on the register and assesses it: personal data, but not for CERT-In.
+    const adminBrowser = await browser.newContext();
+    const admin = await adminBrowser.newPage();
+    await signIn(admin, 'admin', '/breaches');
+    await expect(admin.getByRole('heading', { level: 1, name: 'Breach register' })).toBeVisible();
+    await expectAccessible(admin);
+    await admin.getByRole('link', { name: incident }).click();
+    await expect(admin.getByRole('heading', { level: 1, name: incident })).toBeFocused();
+    await choose(admin, 'Is it a personal data breach?', 'Yes');
+    await choose(admin, 'Must CERT-In be told?', 'No');
+    await admin.getByRole('combobox', { name: 'What kind of breach' }).selectOption({ label: 'Lost or stolen device' });
+    await admin.getByRole('checkbox', { name: 'Name, age and sex' }).check();
+    await admin.getByRole('checkbox', { name: 'Mobile numbers and addresses' }).check();
+    await admin.getByRole('textbox', { name: 'About how many patients may be affected' }).fill('1');
+    await admin.getByRole('checkbox', { name: 'Unwanted calls or messages' }).check();
+    await admin.getByRole('checkbox', { name: 'Removed the access that was misused' }).check();
+    await admin.getByRole('checkbox', { name: 'Never share a one-time code' }).check();
+    await admin
+      .getByRole('textbox', { name: 'Likely impact' })
+      .fill('Someone holding the tablet could see the names and mobiles of patients who consented on it.');
+    await expectAccessible(admin);
+    await admin.getByRole('button', { name: 'Save as version 1' }).click();
+    await expect(admin.getByText(/^Version 1, saved on /)).toBeVisible();
+    await expect(admin.getByText("The assessment says CERT-In needn't be told.")).toBeVisible();
+    await expect(admin.getByRole('heading', { level: 3, name: 'Notice of a personal data breach' })).toBeVisible();
+
+    // The Board's intimation is copied into the Board's form, outside Lab OS, then recorded here.
+    await choose(admin, 'Notice', 'Board: intimation');
+    await expect(admin.getByRole('heading', { level: 3, name: 'Intimation of a personal data breach' })).toBeVisible();
+    await choose(admin, 'Duty done', 'Board: intimation');
+    await admin.getByRole('textbox', { name: 'Reference given back, if any' }).fill('E2E-INTIMATION');
+    await admin.getByRole('button', { name: 'Record it' }).click();
+    await expect(admin.getByText(/^Done on .*\. Reference: E2E-INTIMATION\.$/)).toBeVisible();
+
+    // The patient affected is told by message, with a link to the notice on their privacy page.
+    await choose(admin, 'Choose patients', 'By patient number');
+    await admin.getByRole('textbox', { name: 'Patient numbers' }).fill(patientNumber);
+    await admin.getByRole('button', { name: 'Add these patients' }).click();
+    await expect(admin.getByText('Added 1 patient.')).toBeVisible();
+    await expect(admin.getByText(/^The patients' notice was fixed on /)).toBeVisible();
+    const message = await messageTo(request, mobile, 'consent.breach-notice');
+    expect(message).toContain('must tell you about a breach that may affect your personal data');
+    const link = /https?:\/\/\S+\/p\/[A-Za-z0-9_-]{43}/.exec(message)?.[0];
+    if (link === undefined) throw new Error(`No link in “${message}”`);
+    const phoneBrowser = await browser.newContext({ ...devices['Pixel 7'], locale: 'en-IN' });
+    const phone = await phoneBrowser.newPage();
+    await phone.goto(link);
+    const notices = phone.getByRole('region', { name: 'Data breach notices' });
+    await expect(notices.getByRole('heading', { level: 3, name: 'Notice of a personal data breach' })).toBeVisible();
+    await expect(notices.getByText(/^Sent on /)).toBeVisible();
+    await expect(notices.getByText('Never share a one-time code with anyone.')).toBeVisible();
+    await expect(phone.getByText(fullName)).toHaveCount(0);
+    await expectAccessible(phone);
+    expect((await phoneBrowser.cookies()).length).toBe(0);
+    await phoneBrowser.close();
+
+    // The Board's report follows, from the assessment updated with the facts and what the lab is
+    // changing; with every duty done, the admin closes it with what the lab learnt.
+    await admin.reload();
+    await expect(admin.getByText('Told', { exact: true })).toBeVisible();
+    await admin
+      .getByRole('textbox', { name: 'Facts and circumstances' })
+      .fill('The tablet was left on the desk overnight and was gone in the morning.');
+    await admin
+      .getByRole('textbox', { name: 'Measures to prevent it happening again' })
+      .fill('Tablets are locked away at the end of each day.');
+    await admin.getByRole('button', { name: 'Save as version 2' }).click();
+    await expect(admin.getByText(/^Version 2, saved on /)).toBeVisible();
+    await choose(admin, 'Notice', 'Board: report');
+    await expect(admin.getByRole('heading', { level: 3, name: 'Report on a personal data breach' })).toBeVisible();
+    await choose(admin, 'Duty done', 'Board: report');
+    await admin.getByRole('textbox', { name: 'Reference given back, if any' }).fill('E2E-REPORT');
+    await admin.getByRole('button', { name: 'Record it' }).click();
+    await expect(admin.getByText(/^Done on .*\. Reference: E2E-REPORT\.$/)).toBeVisible();
+    await admin
+      .getByRole('textbox', { name: 'Lessons learnt' })
+      .fill('Tablets are locked away at the end of each day.');
+    await expectAccessible(admin);
+    await admin.getByRole('button', { name: 'Close the incident' }).click();
+    await expect(admin.getByRole('heading', { level: 2, name: /^Closed on / })).toBeVisible();
+    await admin.getByRole('link', { name: 'Back to the breach register' }).click();
+    await choose(admin, 'Show', 'Closed');
+    await expect(admin.getByRole('row', { name: new RegExp(incident) })).toBeVisible();
+
+    // The records of processing, generated from the published notice, are reviewed and kept.
+    await admin.getByRole('link', { name: 'Privacy notice' }).click();
+    await admin.getByRole('link', { name: 'Records of processing' }).click();
+    await expect(admin.getByRole('heading', { level: 1, name: 'Records of processing' })).toBeVisible();
+    await expect(admin.getByText(/^Generated on .* from privacy notice version \d+\.$/)).toBeVisible();
+    await admin
+      .getByRole('textbox', { name: 'What you checked, if you want to say' })
+      .fill('Checked after the breach drill.');
+    await expectAccessible(admin);
+    await admin.getByRole('button', { name: 'Record the review' }).click();
+    await expect(admin.getByText(/^Review \d+ recorded\.$/)).toBeVisible();
+    await adminBrowser.close();
   });
 });

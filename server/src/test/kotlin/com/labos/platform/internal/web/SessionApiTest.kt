@@ -49,8 +49,11 @@ class SessionApiTest
                             "catalog.mapping.import",
                             "catalog.mapping.propose",
                             "catalog.mapping.view",
+                            "consent.breach.manage",
+                            "consent.breach.report",
                             "consent.notice.publish",
                             "consent.notice.view",
+                            "consent.processing.manage",
                             "consent.record.capture",
                             "consent.record.view",
                             "consent.rights.manage",
@@ -79,6 +82,7 @@ class SessionApiTest
                 jsonPath("$.permissions") {
                     value(
                         contains(
+                            "consent.breach.report",
                             "consent.notice.view",
                             "consent.record.capture",
                             "consent.record.view",
@@ -96,6 +100,7 @@ class SessionApiTest
                     value(
                         contains(
                             "catalog.mapping.view",
+                            "consent.breach.report",
                             "consent.notice.view",
                             "consent.record.view",
                             "identity.patient.view",
@@ -172,6 +177,7 @@ class SessionApiTest
                             value(
                                 contains(
                                     "catalog.mapping.view",
+                                    "consent.breach.report",
                                     "consent.notice.view",
                                     "consent.record.view",
                                     "identity.patient.view",

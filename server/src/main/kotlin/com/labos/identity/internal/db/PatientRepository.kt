@@ -36,6 +36,7 @@ import org.jooq.Select
 import org.jooq.impl.DSL
 import org.jooq.impl.SQLDataType
 import org.springframework.stereotype.Repository
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -121,6 +122,50 @@ internal class PatientRepository(
                 .fetch { Contact(MobileNumber.of(it.value1()), ContactRelationship.fromCode(it.value2())) }
         return record.toPatient(contacts)
     }
+
+    /** The patients registered at or after [from] and before [until], either end open, oldest first. */
+    fun registeredBetween(
+        from: Instant?,
+        until: Instant?,
+    ): List<PatientId> =
+        dsl
+            .select(PATIENT.ID)
+            .from(PATIENT)
+            .where(
+                listOfNotNull(
+                    from?.let { PATIENT.CREATED_AT.ge(it.atUtc()) },
+                    until?.let { PATIENT.CREATED_AT.lt(it.atUtc()) },
+                ),
+            ).orderBy(PATIENT.CREATED_AT, PATIENT.ID)
+            .fetch { PatientId(it.value1()) }
+
+    /** The patients with [numbers], by number; a number no patient has is left out. */
+    fun idsByNumber(numbers: Collection<String>): Map<String, PatientId> =
+        if (numbers.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .select(PATIENT.PATIENT_NUMBER, PATIENT.ID)
+                .from(PATIENT)
+                .where(PATIENT.PATIENT_NUMBER.`in`(numbers))
+                .fetchMap({ it.value1() }, { PatientId(it.value2()) })
+        }
+
+    /** Each of [ids]' contact numbers, in the order the desk gave them; a patient without any is left out. */
+    fun contactsOf(ids: Collection<PatientId>): Map<PatientId, List<Contact>> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .select(PATIENT_CONTACT.PATIENT_ID, PATIENT_CONTACT.MOBILE, PATIENT_CONTACT.RELATIONSHIP)
+                .from(PATIENT_CONTACT)
+                .where(PATIENT_CONTACT.PATIENT_ID.`in`(ids.map { it.value }))
+                .orderBy(PATIENT_CONTACT.PATIENT_ID, PATIENT_CONTACT.POSITION)
+                .fetchGroups(
+                    { PatientId(it.value1()) },
+                    { Contact(MobileNumber.of(it.value2()), ContactRelationship.fromCode(it.value3())) },
+                )
+        }
 
     /** One page of [query]'s results after [after], best first, then by ID. */
     fun search(

@@ -2,6 +2,7 @@ import { getGetNoticeQueryKey, type NoticeVersionSummary, useGetNotice } from '@
 import { formatDateTime } from '@labos/i18n';
 import { Alert, Badge, Button } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
@@ -36,6 +37,8 @@ function PrivacyNotice() {
   const { t } = useTranslation(['consent', 'common']);
   const queryClient = useQueryClient();
   const canPublish = useCan(ConsentPermissions.publishNotice);
+  // The records of processing are generated from the notice, so they open from it.
+  const canKeepRecords = useCan(ConsentPermissions.manageProcessing);
   const notice = useGetNotice(PATIENT_NOTICE);
   const [chosen, setChosen] = useState<number>();
   const [publishing, setPublishing] = useState(false);
@@ -62,16 +65,23 @@ function PrivacyNotice() {
           <h1 className="text-xl font-semibold">{t('page.title')}</h1>
           <p className="text-muted-foreground">{t('page.intro')}</p>
         </div>
-        {canPublish && notice.isSuccess && !publishing ? (
-          <Button
-            onClick={() => {
-              setOutcome(undefined);
-              setPublishing(true);
-            }}
-          >
-            {latest === 0 ? t('publish.first') : t('publish.next')}
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-3">
+          {canKeepRecords ? (
+            <Button asChild variant="secondary">
+              <Link to="/processing-record">{t('processing.title')}</Link>
+            </Button>
+          ) : null}
+          {canPublish && notice.isSuccess && !publishing ? (
+            <Button
+              onClick={() => {
+                setOutcome(undefined);
+                setPublishing(true);
+              }}
+            >
+              {latest === 0 ? t('publish.first') : t('publish.next')}
+            </Button>
+          ) : null}
+        </div>
       </div>
       {outcome === undefined ? null : (
         <Alert ref={outcomeRef} tabIndex={-1} tone={outcome.tone} className="outline-none">

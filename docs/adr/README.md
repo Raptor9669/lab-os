@@ -47,3 +47,4 @@ Number new records from the next free number.
 | [ADR-031](ADR-031-consent-on-the-patients-own-phone.md) | Consent on the patient's own phone: invitations, patient links and the patient actor | Proposed |
 | [ADR-032](ADR-032-withdrawal-and-the-privacy-page.md) | Withdrawing consent at the desk or from a link in every message | Proposed |
 | [ADR-033](ADR-033-rights-requests.md) | Rights requests: identity checks, deadlines and outcomes | Proposed |
+| [ADR-034](ADR-034-breach-register-and-records-of-processing.md) | The breach register, breach notices and records of processing | Proposed |

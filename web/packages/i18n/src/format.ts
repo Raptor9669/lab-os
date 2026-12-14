@@ -8,6 +8,7 @@ const IST = 'Asia/Kolkata';
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TYPED_DATE = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/;
 const COMPACT_DATE = /^(\d{2})(\d{2})(\d{4})$/;
+const TYPED_TIME = /^(\d{1,2})[:.](\d{2})\s*([ap]\.?m\.?)?$/i;
 
 export type Clock = '12h' | '24h';
 
@@ -73,4 +74,28 @@ export function parseDate(text: string): string | undefined {
 /** Today's date in India, as an ISO date. */
 export function todayInIst(now: Date = new Date()): string {
   return isoDateInIst.format(now);
+}
+
+/**
+ * A time in India typed as DD-MM-YYYY HH:MM, on the 24-hour clock or with AM or PM, as an instant
+ * (an ISO timestamp with India's offset). Undefined unless both the date and the time are real.
+ */
+export function parseDateTime(text: string): string | undefined {
+  const trimmed = text.trim();
+  const space = trimmed.search(/\s/);
+  if (space < 0) return undefined;
+  const date = parseDate(trimmed.slice(0, space));
+  const time = TYPED_TIME.exec(trimmed.slice(space).trim());
+  if (date === undefined || time === null) return undefined;
+  const [, typedHour, minute = '', period] = time;
+  const hour = Number(typedHour);
+  const afternoon = period?.toLowerCase().startsWith('p') === true;
+  if (Number(minute) > 59 || (period === undefined ? hour > 23 : hour < 1 || hour > 12)) return undefined;
+  const hour24 = period === undefined ? hour : (hour % 12) + (afternoon ? 12 : 0);
+  return `${date}T${String(hour24).padStart(2, '0')}:${minute}:00+05:30`;
+}
+
+/** An instant as its date and time in India, as [parseDateTime] reads it back: 14-12-2026 13:35. */
+export function formatDateTimeInput(instant: string | Date): string {
+  return formatDateTime(instant, '24h');
 }

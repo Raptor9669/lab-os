@@ -33,6 +33,7 @@ labos:
   # Notice templates only for the tests; not approved, and never the product's.
   consent:
     notice-templates: classpath:consent/test-notices/*/*.yaml
+    breach-notice-templates: classpath:consent/test-breach-notices/*/*.yaml
   # Sends no messages: FakeMessageSender keeps them for the tests to read.
   integration:
     messaging:

@@ -72,6 +72,15 @@ by a code. `admin` works them from "Rights requests" in the navigation, soonest 
 closes each with an answer the patient reads on their privacy page. Each type's period to answer
 is `labos.consent.rights-requests` in application.yaml.
 
+Anyone on staff reports a suspected breach from "Report a breach". `admin` works it from
+"Breaches": assesses it, records CERT-In and the Board told on their own forms, outside Lab OS,
+and chooses the patients affected, who are each sent a message linking to the notice on their
+privacy page. The Board's notices and the patients' are made from the assessment; locally their
+text is `tools/dev/demo-breach-notices/`, which counsel has not approved. A drill runs the same
+procedure and tells no patient: `docs/runbooks/breach.md` is the procedure and the drill's script.
+`admin` also keeps the lab's records of processing, opened from the privacy notice screen and
+generated from the notice, the retention schedule and `consent/processing.yaml`.
+
 For hot reload of the staff web, run `./dev web` alongside `./dev server` and open
 http://localhost:5173.
 

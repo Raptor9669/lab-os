@@ -27,6 +27,9 @@ internal class ConsentConfiguration {
      * The staff who take consent also record a patient's withdrawal at the desk (ADR-032), and the
      * rights requests patients make to them; the lab admin works those requests (ADR-033).
      *
+     * Anyone on staff reports a suspected breach, since anyone may notice one first. The lab admin
+     * works the breach register, and keeps the records of processing (ADR-034).
+     *
      * Patients answer the invitation themselves, and see and withdraw their consents on their
      * privacy page, on their own record only: the link fixes whose (ADR-031, ADR-032). No member
      * of staff holds those permissions.
@@ -50,6 +53,9 @@ internal class ConsentConfiguration {
                     setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
                 ),
                 PermissionDefinition(ConsentPermissions.MANAGE_RIGHTS, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(ConsentPermissions.REPORT_BREACH, setOf(Purpose.STATUTORY), StandardRole.entries.toSet()),
+                PermissionDefinition(ConsentPermissions.MANAGE_BREACHES, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(ConsentPermissions.MANAGE_PROCESSING, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(ConsentPermissions.ANSWER_INVITATION, setOf(Purpose.STATUTORY), emptySet(), patients = true),
                 PermissionDefinition(ConsentPermissions.MANAGE_PRIVACY, setOf(Purpose.STATUTORY), emptySet(), patients = true),
             ),
@@ -65,4 +71,7 @@ internal object ConsentPermissions {
     const val MANAGE_PRIVACY = "consent.privacy.manage"
     const val OPEN_RIGHTS = "consent.rights.open"
     const val MANAGE_RIGHTS = "consent.rights.manage"
+    const val REPORT_BREACH = "consent.breach.report"
+    const val MANAGE_BREACHES = "consent.breach.manage"
+    const val MANAGE_PROCESSING = "consent.processing.manage"
 }

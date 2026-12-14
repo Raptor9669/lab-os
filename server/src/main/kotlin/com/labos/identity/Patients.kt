@@ -1,5 +1,7 @@
 package com.labos.identity
 
+import java.time.LocalDate
+
 /**
  * What other modules may read about the current lab's patients (implementation guide §22.7). It
  * checks no permission of its own: the use case that calls it has checked its own, and records the
@@ -14,6 +16,18 @@ interface Patients {
      * show the whole name; null when the lab has no such patient.
      */
     fun initials(patient: PatientId): String?
+
+    /** The patients registered on [from] to [until], IST days, either end open, oldest first. */
+    fun registeredBetween(
+        from: LocalDate?,
+        until: LocalDate?,
+    ): List<PatientId>
+
+    /** The patients with [numbers], such as `P00000123`, by number; a number the lab has no patient for is left out. */
+    fun withNumbers(numbers: Collection<String>): Map<String, PatientId>
+
+    /** The mobile numbers on each of [patients]' records, in the order the desk gave them; a patient without any is left out. */
+    fun mobiles(patients: Collection<PatientId>): Map<PatientId, List<PatientMobile>>
 }
 
 /**

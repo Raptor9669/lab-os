@@ -120,3 +120,53 @@
   source: [guide §19 1a.3, guide §5.5, DPDP Rules 14(3), ADR-033]
   risk: high
   verify: automated
+
+- id: REQ-CONS-008
+  title: Every incident is in the lab's breach register, with each obligation's deadline counted from when the lab became aware
+  statement: >
+    Anyone on staff reports a suspected incident: what happened, where, when it happened if known,
+    and when the lab became aware of it, which can't be in the future or before it happened. Only
+    the lab admin sees the register and works it, and only the admin runs a drill. The admin
+    assesses each incident, and revises the assessment as more is known, each revision a new
+    version that names the one it replaces. The assessment says whether it is a personal data
+    breach and whether CERT-In must hear of it; a personal data breach names the data involved and
+    about how many patients are affected. From the moment the lab became aware, CERT-In is due a
+    report within 6 hours, the Board an intimation and each affected patient a notice without
+    delay, and the Board a detailed report within 72 hours, or by the later date the Board
+    allowed. Each shows as due, overdue, done or not required, and the admin records each done
+    once, with when and the reference given. The timeline lists the deadlines with every step and
+    note in order. An incident closes once every obligation is done or not required, and then
+    never changes. Reporting one publishes BreachRecorded, and every step is audited.
+  source: [guide §19 1a.4, guide §22.8, plan §6.5, DPDP Act §8(6), DPDP Rules 7, CERT-In Directions 2022 (ii), ADR-034]
+  risk: high
+  verify: automated
+
+- id: REQ-CONS-009
+  title: Notices of a breach say what DPDP Rule 7 requires, and each affected patient is told once, on their privacy page
+  statement: >
+    Notices come from the latest breach notice templates counsel approved, with a text for every
+    code in each language. The patients' notice says what happened and when, the data involved,
+    the likely consequences, what the lab has done, what the patient can do, and whom to ask. The
+    Board's intimation gives the nature, extent, timing, location and likely impact; its report
+    adds the facts, the mitigation, the findings, the remedial measures and how many patients
+    were told and when. Each notice is kept exactly as made. The admin chooses the affected
+    patients, those registered in a period or by their patient numbers, and may add more later;
+    no patient is told twice. Each patient is sent a message with a link to their privacy page,
+    which shows the notice in a language of their choosing, while a patient without a mobile
+    number is counted instead. A drill sends nothing, and each notice it makes says it is a drill.
+  source: [guide §19 1a.4, guide §22.8, DPDP Rules 7(1), DPDP Rules 7(2), ADR-034]
+  risk: high
+  verify: automated
+
+- id: REQ-CONS-010
+  title: The lab's records of processing are generated from its notice and configuration, and each review is kept
+  statement: >
+    The record of processing names the lab and its contacts, each purpose in its published notice
+    with the data used and its basis, whose data is processed, the processors and where they
+    work, the safeguards, where the data is kept, the retention schedule, and the period for
+    answering each rights request. It says which parts counsel hasn't confirmed. The lab admin
+    reviews it and records each review, which keeps that copy of the record unchanged, numbered in
+    order.
+  source: [guide §19 1a.4, guide §22.8, plan §9.3, ADR-034]
+  risk: medium
+  verify: automated

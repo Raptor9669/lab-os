@@ -152,6 +152,20 @@ internal class CaptureRepository(
     /** [patient]'s latest capture, with the choice they made on each purpose. */
     fun latest(patient: PatientId): Capture? = find(CAPTURE.PATIENT_ID.eq(patient.value))
 
+    /** The language each of [patients] was last shown the notice in, by patient; one who never consented is left out. */
+    fun latestLanguages(patients: Collection<PatientId>): Map<PatientId, String> =
+        if (patients.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .selectDistinct(CAPTURE.PATIENT_ID, CAPTURE.LANGUAGE)
+                .on(CAPTURE.PATIENT_ID)
+                .from(CAPTURE)
+                .where(CAPTURE.PATIENT_ID.`in`(patients.map { it.value }))
+                .orderBy(CAPTURE.PATIENT_ID, CAPTURE.CAPTURED_AT.desc(), CAPTURE.ID.desc())
+                .fetchMap({ PatientId(it.value1()) }, { it.value2() })
+        }
+
     fun find(id: UUID): Capture? = find(CAPTURE.ID.eq(id))
 
     /** The capture that answered [invitation], if the patient has recorded their choices through it. */

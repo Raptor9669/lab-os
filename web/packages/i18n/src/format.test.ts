@@ -1,4 +1,12 @@
-import { formatDate, formatDateTime, formatNumber, parseDate, todayInIst } from './format';
+import {
+  formatDate,
+  formatDateTime,
+  formatDateTimeInput,
+  formatNumber,
+  parseDate,
+  parseDateTime,
+  todayInIst,
+} from './format';
 
 describe('formats', () => {
   it('groups digits the Indian way', () => {
@@ -36,5 +44,31 @@ describe('formats', () => {
 
   it('knows the date in India when it differs from UTC', () => {
     expect(todayInIst(new Date('2026-12-14T19:00:00Z'))).toBe('2026-12-15');
+  });
+
+  it.each([
+    ['14-12-2026 13:35', '2026-12-14T13:35:00+05:30'],
+    ['14/12/2026 1:35 PM', '2026-12-14T13:35:00+05:30'],
+    ['14-12-2026 12:05 am', '2026-12-14T00:05:00+05:30'],
+    ['14-12-2026 12:05 p.m.', '2026-12-14T12:05:00+05:30'],
+    [' 14-12-2026  09.05 ', '2026-12-14T09:05:00+05:30'],
+  ])('reads the time %s as %s', (typed, instant) => {
+    expect(parseDateTime(typed)).toBe(instant);
+  });
+
+  it.each([
+    '14-12-2026',
+    '14-12-2026 24:00',
+    '14-12-2026 13:35 PM',
+    '14-12-2026 0:10 am',
+    '14-12-2026 10:60',
+    '31-04-2026 10:00',
+  ])('refuses the time %s', (typed) => {
+    expect(parseDateTime(typed)).toBeUndefined();
+  });
+
+  it('writes a time in India as it is typed', () => {
+    expect(formatDateTimeInput('2026-12-14T08:05:00Z')).toBe('14-12-2026 13:35');
+    expect(parseDateTime(formatDateTimeInput('2026-12-14T19:00:00Z'))).toBe('2026-12-15T00:30:00+05:30');
   });
 });

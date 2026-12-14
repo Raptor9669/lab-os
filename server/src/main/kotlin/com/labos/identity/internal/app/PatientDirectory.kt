@@ -4,8 +4,10 @@ import com.labos.identity.PatientId
 import com.labos.identity.PatientMobile
 import com.labos.identity.Patients
 import com.labos.identity.internal.db.PatientRepository
+import com.labos.platform.IST
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
 
 /** Answers other modules' questions about the current lab's patients. */
 @Service
@@ -18,4 +20,23 @@ internal class PatientDirectory(
 
     @Transactional(readOnly = true)
     override fun initials(patient: PatientId): String? = patients.findById(patient)?.details?.name?.initials
+
+    @Transactional(readOnly = true)
+    override fun registeredBetween(
+        from: LocalDate?,
+        until: LocalDate?,
+    ): List<PatientId> =
+        patients.registeredBetween(
+            from?.atStartOfDay(IST)?.toInstant(),
+            until?.plusDays(1)?.atStartOfDay(IST)?.toInstant(),
+        )
+
+    @Transactional(readOnly = true)
+    override fun withNumbers(numbers: Collection<String>): Map<String, PatientId> = patients.idsByNumber(numbers)
+
+    @Transactional(readOnly = true)
+    override fun mobiles(patients: Collection<PatientId>): Map<PatientId, List<PatientMobile>> =
+        this.patients.contactsOf(patients).mapValues { (_, contacts) ->
+            contacts.map { PatientMobile(it.mobile.digits, it.relationship.code) }
+        }
 }

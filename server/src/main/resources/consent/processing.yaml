@@ -1,0 +1,46 @@
+# What this deployment says of its processing, for each lab's records of processing (ADR-034,
+# REQ-CONS-010). A lab's records join this to its published notice, the retention schedule and the
+# rights-request periods. Counsel and the lab confirm it before go-live; until then `confirmed` is
+# false, and the records say they are unconfirmed.
+#
+#   purposeBasis  the basis for every purpose of a lab's notice
+#   principals    whose personal data a lab processes
+#   processors    who processes it for the lab: the name, what it does, and where
+#   safeguards    the security safeguards (DPDP Rule 6)
+#   storage       where the data is kept
+#
+# Providers not yet chosen are described, not named; each is named here once it is chosen, and is on
+# the sub-processor list (plan §4.2, implementation guide §12.1).
+confirmed: false
+purposeBasis: >-
+  The patient's consent, given for each purpose separately and withdrawable at any time (DPDP Act,
+  section 6).
+principals:
+  - Patients whose samples the lab collects and tests
+  - Parents and lawful guardians acting for a child or a person with a disability
+  - Relatives whose mobile numbers patients give as contacts
+  - Doctors who refer patients, as named on requisitions
+  - The lab's staff who use Lab OS
+processors:
+  - name: The Lab OS provider
+    service: Runs the laboratory information system for the lab, under a data processing agreement
+    location: India
+  - name: Amazon Web Services
+    service: Cloud hosting, databases, storage and backups
+    location: Mumbai (ap-south-1), with disaster recovery in Hyderabad (ap-south-2), India
+  - name: The SMS provider in the lab's DLT delivery chain
+    service: Delivers SMS messages from the lab's registered headers and templates
+    location: To be confirmed when the provider is chosen
+  - name: The WhatsApp provider
+    service: Delivers WhatsApp messages from the lab's own WhatsApp Business account
+    location: To be confirmed when the provider is chosen
+safeguards:
+  - Data encrypted in transit with TLS, and at rest with keys held for each lab
+  - Each lab's data kept apart by row-level security in the database
+  - Staff see and change only what their role permits, after signing in
+  - Every access to and change of personal data recorded in a tamper-evident audit log, kept for at least one year
+  - Backups replicated to a second Indian region, and restores rehearsed every quarter
+  - Personal data erased once its purpose is served, unless a law requires it to be kept
+storage: >-
+  In India, on Amazon Web Services in Mumbai, replicated to Hyderabad for disaster recovery. Where
+  the messaging providers keep the messages they deliver is to be confirmed when they are chosen.

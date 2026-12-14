@@ -1,5 +1,8 @@
 import { createRootRoute, createRoute, createRouter, type RouterHistory } from '@tanstack/react-router';
 import { redirect } from '@tanstack/react-router';
+import { BreachPage } from '../features/breaches/breach-page';
+import { BreachRegisterPage } from '../features/breaches/register-page';
+import { ReportBreachPage } from '../features/breaches/report-page';
 import { CataloguePage } from '../features/catalogue/catalogue-page';
 import { ConsentCapturePage } from '../features/consent/capture-page';
 import { ConsentInvitationPage } from '../features/consent/invitation-page';
@@ -8,6 +11,7 @@ import { RecordRightsRequestPage } from '../features/rights-requests/record-requ
 import { RightsRequestPage } from '../features/rights-requests/request-page';
 import { RightsRequestQueuePage } from '../features/rights-requests/request-queue-page';
 import { PrivacyNoticePage } from '../features/privacy-notice/notice-page';
+import { ProcessingRecordPage } from '../features/processing/processing-record-page';
 import { PatientPage } from '../features/patients/patient-page';
 import { RegisterPatientPage } from '../features/patients/register-page';
 import { PatientSearchPage } from '../features/patients/search-page';
@@ -94,6 +98,30 @@ const privacyNoticeRoute = createRoute({
   component: PrivacyNoticePage,
 });
 
+const breachRegisterRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/breaches',
+  component: BreachRegisterPage,
+});
+
+const reportBreachRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/breaches/new',
+  component: ReportBreachPage,
+});
+
+const breachRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/breaches/$breachId',
+  component: BreachPage,
+});
+
+const processingRecordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/processing-record',
+  component: ProcessingRecordPage,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   patientSearchRoute,
@@ -107,6 +135,10 @@ const routeTree = rootRoute.addChildren([
   rightsRequestRoute,
   catalogueRoute,
   privacyNoticeRoute,
+  breachRegisterRoute,
+  reportBreachRoute,
+  breachRoute,
+  processingRecordRoute,
 ]);
 
 export function createAppRouter(history?: RouterHistory) {

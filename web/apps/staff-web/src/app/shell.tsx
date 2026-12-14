@@ -25,6 +25,8 @@ export function Shell() {
   // The privacy kit is in every plan, so only the permission decides.
   const canViewNotice = useCan(ConsentPermissions.viewNotice);
   const canManageRights = useCan(ConsentPermissions.manageRights);
+  const canReportBreach = useCan(ConsentPermissions.reportBreach);
+  const canManageBreaches = useCan(ConsentPermissions.manageBreaches);
 
   useShortcut(
     shortcuts.findPatient,
@@ -68,6 +70,12 @@ export function Shell() {
               {canViewCatalogue ? <NavItem to="/catalogue">{t('catalog:nav.catalogue')}</NavItem> : null}
               {canViewNotice ? <NavItem to="/privacy-notice">{t('consent:nav.notice')}</NavItem> : null}
               {canManageRights ? <NavItem to="/rights-requests">{t('consent:nav.rights')}</NavItem> : null}
+              {/* The admin reports from the register; everyone else on staff only reports. */}
+              {canManageBreaches ? (
+                <NavItem to="/breaches">{t('consent:nav.breaches')}</NavItem>
+              ) : canReportBreach ? (
+                <NavItem to="/breaches/new">{t('consent:nav.reportBreach')}</NavItem>
+              ) : null}
             </ul>
           </nav>
           <div className="ml-auto flex items-center gap-3">
@@ -96,7 +104,14 @@ export function Shell() {
 }
 
 interface NavItemProps {
-  to: '/patients' | '/patients/new' | '/catalogue' | '/privacy-notice' | '/rights-requests';
+  to:
+    | '/patients'
+    | '/patients/new'
+    | '/catalogue'
+    | '/privacy-notice'
+    | '/rights-requests'
+    | '/breaches'
+    | '/breaches/new';
   shortcut?: Shortcut;
   children: ReactNode;
 }
