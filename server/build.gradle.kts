@@ -45,6 +45,8 @@ dependencies {
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.springmockk)
+    // Golden tests read rendered reports' text and page images (com.labos.test.golden).
+    testImplementation(libs.pdfbox)
     testImplementation(libs.archunit)
 }
 
@@ -82,6 +84,8 @@ sourceSets {
 
 val contractsDir = rootProject.layout.projectDirectory.dir("contracts/openapi")
 val keycloakRealm = rootProject.layout.projectDirectory.file("infra/keycloak/staff-realm.json")
+val gotenbergImage = rootProject.layout.projectDirectory.dir("infra/gotenberg")
+val goldenBaselines = layout.projectDirectory.dir("src/test/resources/reports/golden")
 
 tasks.test {
     systemProperty("labos.db.bootstrap", bootstrapSql.asFile.absolutePath)
@@ -95,6 +99,15 @@ tasks.test {
     systemProperty("labos.mailpit.image", libs.versions.mailpit.image.get())
     systemProperty("labos.keycloak.realm", keycloakRealm.asFile.absolutePath)
     inputs.file(keycloakRealm).withPathSensitivity(PathSensitivity.RELATIVE)
+    // Golden tests render through our Gotenberg image and compare with the approved baselines,
+    // which -Plabos.golden.approve rewrites in place for review (infra/gotenberg/README.md).
+    systemProperty("labos.gotenberg.dir", gotenbergImage.asFile.absolutePath)
+    inputs.dir(gotenbergImage).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("labos.golden.baselines", goldenBaselines.asFile.absolutePath)
+    systemProperty("labos.golden.output", layout.buildDirectory.dir("golden").get().asFile.absolutePath)
+    val approveGolden = providers.gradleProperty("labos.golden.approve").isPresent
+    systemProperty("labos.golden.approve", approveGolden)
+    if (approveGolden) outputs.upToDateWhen { false }
     maxHeapSize = "2g"
 }
 

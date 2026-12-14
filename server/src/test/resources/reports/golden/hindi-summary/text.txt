@@ -1,0 +1,48 @@
+--- page 1 ---
+Fixture for rendering tests: not a medical report. People, results and intervals are invented.
+Laboratory report
+Patient Ojasvini Kanaryavanshi (ओजस्विनी कनार्यवंशी) Patient ID P00000001
+Sex, age Female, 42 years Sample ID S-FIXTURE-0001
+Collected 14-12-2026 08:05 Reported 14-12-2026 13:40
+Test Result Unit Reference interval
+Haematology
+Haemoglobin 13.2 g/dL Fixture
+Total leucocyte count 7.4 10³/µL Fixture
+Platelet count 248 10³/µL Fixture
+Red blood cell count 4.62 10⁶/µL Fixture
+Haematocrit 40.1 % Fixture
+Erythrocyte sedimentation rate 12 mm/h Fixture
+Biochemistry
+Glucose fasting 92 mg/dL Fixture
+Glucose random 118 mg/dL Fixture
+Glycated haemoglobin (HbA1c) 5.4 % Fixture
+Creatinine 0.84 mg/dL Fixture
+Blood urea nitrogen 11 mg/dL Fixture
+Uric acid 4.9 mg/dL Fixture
+Sodium 139 mmol/L Fixture
+Potassium 4.2 mmol/L Fixture
+Calcium total 9.3 mg/dL Fixture
+Liver function
+Alanine aminotransferase (SGPT) 24 U/L Fixture
+Aspartate aminotransferase (SGOT) 21 U/L Fixture
+Bilirubin total 0.7 mg/dL Fixture
+Lipid profile
+Cholesterol total 176 mg/dL Fixture
+Triglycerides 128 mg/dL Fixture
+Demo Diagnostics Fixture laboratory, Pune · Registration FIXTURE-0001
+Fixture for rendering tests: not a medical report Page 1 of 2
+--- page 2 ---
+Test Result Unit Reference interval
+HDL cholesterol 48 mg/dL Fixture
+Thyroid
+Thyroid stimulating hormone 2.1 mIU/L Fixture
+Blood bank
+ABO blood group B Fixture
+Rh (D) type Positive Fixture
+रोगी के लिए सारांश
+यह सारांश के वल आपकी जानकारी के लिए है। अंग्रेज़ी रिपोर्ट ही कानूनी अभिलेख है।
+आपकी जाँचों के परिणाम ऊपर की तालिका में दिए गए हैं। आपके स्वास्थ्य से जुड़े प्रश्नों के लिए किसी विशेषज्ञ चिकित्सक से संपर्क करें।
+नमूना लेने का क्षेत्र: पुणे कें द्र। रिपोर्ट की तारीख: १४ दिसंबर २०२६।
+End of report
+Demo Diagnostics Fixture laboratory, Pune · Registration FIXTURE-0001
+Fixture for rendering tests: not a medical report Page 2 of 2

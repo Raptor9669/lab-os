@@ -22,6 +22,7 @@ json-canonicalization = "1.1"
 logstash-logback-encoder = "9.0"
 awssdk = "2.60.4"
 kotest = "6.2.7"
+pdfbox = "3.0.7"
 mockk = "1.14.13"
 springmockk = "5.0.1"
 archunit = "1.5.1"
@@ -56,6 +57,7 @@ spring-boot-configuration-processor = { module = "org.springframework.boot:sprin
 jackson-module-kotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
 jackson-dataformat-yaml = { module = "tools.jackson.dataformat:jackson-dataformat-yaml" }
 jackson-dataformat-csv = { module = "tools.jackson.dataformat:jackson-dataformat-csv" }
+pdfbox = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect" }
 flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
 flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }

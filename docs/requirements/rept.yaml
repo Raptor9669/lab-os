@@ -1,0 +1,14 @@
+# Report requirements (implementation guide §10, §22).
+
+- id: REQ-REPT-001
+  title: Reports render English and Hindi as approved, in the Noto fonts of our renderer image
+  statement: >
+    Reports are rendered to PDF by Chromium in our own Gotenberg image, which carries Noto Sans
+    and Noto Serif for English and the Indian scripts. Hindi is shaped correctly (conjuncts,
+    vowel signs, nukta, chandrabindu and Devanagari digits) and set in Noto Sans Devanagari, with
+    no fallback font. Every page carries the running header and "Page x of y". Fixture reports
+    match the baselines a person approved, as extracted text and as page images within a small
+    tolerance, so a change of fonts, Chromium or template shows before any report goes out.
+  source: [guide §10.3, guide §18 Phase 0.5, plan §11]
+  risk: high
+  verify: automated
