@@ -1,6 +1,6 @@
-import type { NoticeText } from '@labos/api-client/consent';
+import type { NoticePurpose, NoticeText } from '@labos/api-client/consent';
 import { Button } from '@labos/ui';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 /** A language's own name for itself, such as हिन्दी for `hi`, so anyone can find theirs. */
@@ -16,12 +16,24 @@ interface NoticeDocumentProps {
   texts: NoticeText[];
   /** The level of the notice's title in the page's outline; its parts are one below. */
   headingLevel?: HeadingLevel;
+  /** The language shown, for a caller that needs to know it; otherwise the document keeps its own. */
+  language?: string;
+  onLanguageChange?: (language: string) => void;
+  /** What follows each purpose, such as the patient's choice, in the language shown. */
+  purposeEnd?: (purpose: NoticePurpose, language: string) => ReactNode;
 }
 
 /** A notice as patients read it, in one of its languages at a time. */
-export function NoticeDocument({ texts, headingLevel = 2 }: NoticeDocumentProps) {
+export function NoticeDocument({
+  texts,
+  headingLevel = 2,
+  language: chosen,
+  onLanguageChange,
+  purposeEnd,
+}: NoticeDocumentProps) {
   const { t } = useTranslation('consent');
-  const [language, setLanguage] = useState(texts[0]?.language);
+  const [own, setOwn] = useState(texts[0]?.language);
+  const language = chosen ?? own;
   const text = texts.find((each) => each.language === language) ?? texts[0];
   if (text === undefined) return null;
   const [Title, Part] = headings[headingLevel];
@@ -38,7 +50,8 @@ export function NoticeDocument({ texts, headingLevel = 2 }: NoticeDocumentProps)
               aria-pressed={each.language === text.language}
               lang={each.language}
               onClick={() => {
-                setLanguage(each.language);
+                setOwn(each.language);
+                onLanguageChange?.(each.language);
               }}
             >
               {languageName(each.language)}
@@ -64,6 +77,7 @@ export function NoticeDocument({ texts, headingLevel = 2 }: NoticeDocumentProps)
                   <li key={item}>{item}</li>
                 ))}
               </ul>
+              {purposeEnd?.(purpose, text.language)}
             </li>
           ))}
         </ol>

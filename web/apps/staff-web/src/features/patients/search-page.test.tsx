@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
-import { patient, signedIn, summaryOf } from '../../test/fixtures';
+import { patient, patientRecord, signedIn, summaryOf } from '../../test/fixtures';
 import { renderApp } from '../../test/render-app';
 
 const SEARCH = 'POST /api/v1/identity/patient-searches';
@@ -60,7 +60,7 @@ describe('finding a patient', () => {
     fakeApi({
       ...signedIn(),
       [SEARCH]: json({ items: [summaryOf(patient)] }),
-      [`GET /api/v1/identity/patients/${patient.id}`]: json(patient),
+      ...patientRecord(),
     });
 
     const { user } = renderApp('/patients');

@@ -48,6 +48,13 @@ the notice text counsel approved, with the lab's own details. Locally the notice
 `tools/dev/demo-notices/`, which counsel has not approved; the product ships the approved texts
 from `server/src/main/resources/consent/notices/`.
 
+A patient's record shows what they agreed to and declined under the notice, purpose by purpose.
+`desk` takes their consent on the desk tablet: the patient reads the notice in their language,
+ticks the purposes they agree to, and confirms with a code sent by SMS or WhatsApp to a number on
+their record; they are then sent a receipt. Locally no message leaves the machine: the fake sender
+delivers each one to Mailpit, addressed to `<mobile>@sms.labos.invalid` or
+`<mobile>@whatsapp.labos.invalid`, where the code can be read.
+
 For hot reload of the staff web, run `./dev web` alongside `./dev server` and open
 http://localhost:5173.
 
@@ -73,7 +80,7 @@ dependency, secret, code and image scans (implementation guide §14.1).
 | Server and staff web | http://localhost:8080 | `./dev server`, with the `dev` profile |
 | Staff web, hot reload | http://localhost:5173 | `./dev web`; calls go through to the server |
 | Keycloak | http://localhost:8081 | Admin console: `admin` / `admin` |
-| Mailpit | http://localhost:8025 | Catches all email |
+| Mailpit | http://localhost:8025 | Catches all email, and every SMS and WhatsApp message |
 | PostgreSQL | `localhost:15432`, database `labos` | Set `LABOS_DB_PORT` to move it; `./dev psql` opens a shell |
 
 Every credential above works only against these local containers.

@@ -18,6 +18,10 @@ internal class ConsentConfiguration {
      * Who may see and publish the lab's notices (implementation guide §8.4). Every member of staff
      * may read them, since the desk shows them to patients; the lab admin publishes them. A notice
      * holds no personal data, and keeping it is one of the lab's duties under DPDP, hence the purpose.
+     *
+     * Whoever registers patients takes their consent too: the desk, the phlebotomist on a home
+     * collection and the lab admin. Every member of staff who can see a patient can see what they
+     * consented to, since anything that contacts or shares has to respect it.
      */
     @Bean
     fun consentPermissions(): PermissionSet =
@@ -26,6 +30,12 @@ internal class ConsentConfiguration {
             listOf(
                 PermissionDefinition(ConsentPermissions.VIEW_NOTICE, setOf(Purpose.STATUTORY), StandardRole.entries.toSet()),
                 PermissionDefinition(ConsentPermissions.PUBLISH_NOTICE, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(
+                    ConsentPermissions.CAPTURE_CONSENT,
+                    setOf(Purpose.STATUTORY),
+                    setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
+                ),
+                PermissionDefinition(ConsentPermissions.VIEW_CONSENT, setOf(Purpose.STATUTORY), StandardRole.entries.toSet()),
             ),
         )
 }
@@ -33,4 +43,6 @@ internal class ConsentConfiguration {
 internal object ConsentPermissions {
     const val VIEW_NOTICE = "consent.notice.view"
     const val PUBLISH_NOTICE = "consent.notice.publish"
+    const val CAPTURE_CONSENT = "consent.record.capture"
+    const val VIEW_CONSENT = "consent.record.view"
 }

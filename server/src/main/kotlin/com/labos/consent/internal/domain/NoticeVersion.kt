@@ -25,6 +25,9 @@ data class NoticeVersion(
     val publishedBy: UUID,
 ) {
     val languages: List<String> get() = texts.map { it.language }
+
+    /** The purposes a patient consents to, in the notice's order; every language lists the same ones. */
+    val purposes: List<String> get() = texts.first().purposes.map { it.code }
 }
 
 /** A published version in the notice's history. */

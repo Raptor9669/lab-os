@@ -7,6 +7,10 @@ info:
     ship with the server; a lab publishes its notice from the latest version of a template, with
     its own details in place of the placeholders. Each version is kept exactly as patients are
     shown it, in every language of its template. Notices hold no personal data.
+
+    Patients consent purpose by purpose to the latest version of the lab's notice, at the desk or
+    on their own phone. A one-time code sent to a mobile number on their record, and entered back,
+    is the evidence of each capture (ADR-030).
 servers:
   - url: /
 security:
@@ -16,6 +20,8 @@ tags:
     description: The notice texts counsel approved, shared by every lab.
   - name: notices
     description: The lab's own notices, and every version it published.
+  - name: consents
+    description: What each patient consents to, purpose by purpose, and how it was captured.
 paths:
   /api/v1/consent/notice-templates:
     get:
@@ -183,6 +189,144 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/consent/patients/{patientId}:
+    get:
+      tags: [consents]
+      operationId: getPatientConsents
+      summary: Get what a patient consents to
+      description: >
+        Where the patient stands on each purpose of the lab's current notice, and on any other
+        purpose they still consent to, with the latest capture behind it.
+      x-permission: consent.record.view
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+      responses:
+        '200':
+          description: The patient's consents.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientConsents'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/consent/patients/{patientId}/mobile-checks:
+    post:
+      tags: [consents]
+      operationId: sendMobileCheck
+      summary: Send the patient a one-time code
+      description: >
+        Sends a six-digit code, valid for ten minutes, to a mobile number on the patient's record,
+        by SMS or WhatsApp, in the language the patient reads the notice in. A patient is sent at
+        most five codes an hour.
+      x-permission: consent.record.capture
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileCheckRequest'
+      responses:
+        '201':
+          description: The code is on its way.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobileCheck'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/patients/{patientId}/captures:
+    post:
+      tags: [consents]
+      operationId: captureConsent
+      summary: Record the patient's choices
+      description: >
+        Records what the patient chose on the latest version of the lab's notice, with the code
+        they were sent. Each purpose they ticked is consented to from now, replacing their earlier
+        consent; each they left unticked ends any consent they had given to it. They are sent a
+        receipt. Five wrong codes need a new code; each code records one capture.
+      x-permission: consent.record.capture
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsentChoices'
+      responses:
+        '201':
+          description: The choices are recorded.
+          headers:
+            Location:
+              description: The capture's URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsentCapture'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/patients/{patientId}/captures/{captureId}:
+    get:
+      tags: [consents]
+      operationId: getConsentCapture
+      summary: Get a capture
+      description: What the patient chose on that occasion, on which notice version, and how.
+      x-permission: consent.record.view
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+        - name: captureId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The capture.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsentCapture'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
 components:
   securitySchemes:
     session:
@@ -190,6 +334,13 @@ components:
       in: cookie
       name: LABOS_SESSION
   parameters:
+    PatientId:
+      name: patientId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     Template:
       name: template
       in: path
@@ -415,3 +566,139 @@ components:
         publishedAt:
           type: string
           format: date-time
+    MessageChannel:
+      type: string
+      enum: [sms, whatsapp]
+      description: How the code and the receipt are sent. Each lab sends from its own sender.
+    MobileCheckRequest:
+      type: object
+      required: [mobile, channel, language]
+      properties:
+        mobile:
+          type: string
+          pattern: '^[6-9][0-9]{9}$'
+          description: A mobile number on the patient's record, ten digits.
+        channel:
+          $ref: '#/components/schemas/MessageChannel'
+        language:
+          type: string
+          pattern: '^[a-z]{2,3}$'
+          description: The language the patient reads the notice in, which the code is sent in.
+    MobileCheck:
+      type: object
+      required: [id, channel, mobileLastFour, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          $ref: '#/components/schemas/MessageChannel'
+        mobileLastFour:
+          type: string
+          pattern: '^[0-9]{4}$'
+        expiresAt:
+          type: string
+          format: date-time
+    ConsentChoices:
+      type: object
+      required: [noticeVersion, language, purposes, mobileCheckId, code]
+      properties:
+        noticeVersion:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The number of the notice version the patient read, which must be the latest.
+        language:
+          type: string
+          pattern: '^[a-z]{2,3}$'
+          description: The language the patient read it in.
+        purposes:
+          type: array
+          maxItems: 50
+          description: The purposes the patient ticked. The notice's other purposes are declined.
+          items:
+            type: string
+            pattern: '^[a-z][a-z0-9-]{0,63}$'
+        mobileCheckId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: '^[0-9]{6}$'
+    CaptureChannel:
+      type: string
+      enum: [desk, qr, web]
+      description: >
+        desk: on the desk's tablet; qr: on the patient's own phone, from the QR code the desk
+        shows; web: on the web, from a link the lab sends.
+    PurposeChoice:
+      type: object
+      required: [purpose, given]
+      properties:
+        purpose:
+          type: string
+        given:
+          type: boolean
+    ConsentCapture:
+      type: object
+      required: [id, patientId, noticeVersion, language, channel, mobileLastFour, capturedAt, choices]
+      properties:
+        id:
+          type: string
+          format: uuid
+        patientId:
+          type: string
+          format: uuid
+        noticeVersion:
+          type: integer
+          format: int32
+        language:
+          type: string
+        channel:
+          $ref: '#/components/schemas/CaptureChannel'
+        mobileLastFour:
+          type: string
+          description: The last four digits of the number the code went to.
+        capturedAt:
+          type: string
+          format: date-time
+        choices:
+          type: array
+          description: Every purpose the notice version offered, in its order.
+          items:
+            $ref: '#/components/schemas/PurposeChoice'
+    ConsentStatus:
+      type: string
+      enum: [given, declined, not_asked]
+      description: >
+        given: consented, and not withdrawn; declined: asked, and left unticked; not_asked: no
+        capture has offered the purpose yet.
+    PurposeConsent:
+      type: object
+      required: [purpose, status]
+      properties:
+        purpose:
+          type: string
+        status:
+          $ref: '#/components/schemas/ConsentStatus'
+        since:
+          type: string
+          format: date-time
+          description: When the patient consented or declined.
+        noticeVersion:
+          type: integer
+          format: int32
+          description: The notice version they consented or declined under.
+    PatientConsents:
+      type: object
+      required: [patientId, purposes]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        purposes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurposeConsent'
+        lastCapture:
+          $ref: '#/components/schemas/ConsentCapture'

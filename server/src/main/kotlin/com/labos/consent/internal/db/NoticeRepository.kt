@@ -99,6 +99,9 @@ internal class NoticeRepository(
             .orderBy(NOTICE_VERSION.NUMBER.desc())
             .fetch { (number, templateVersion, publishedAt) -> NoticeVersionSummary(number, templateVersion, publishedAt.toInstant()) }
 
+    /** The latest version of the lab's notice from [template], if it published one. */
+    fun latestVersion(template: String): NoticeVersion? = find(template)?.let { findVersion(template, it.version) }
+
     fun findVersion(
         template: String,
         number: Int,

@@ -1,5 +1,15 @@
 import type { BaseTest, TestMapping, TestMappingPage } from '@labos/api-client/catalog';
-import type { Notice, NoticeDetails, NoticeTemplate, NoticeText, NoticeVersion } from '@labos/api-client/consent';
+import type {
+  ConsentCapture,
+  MobileCheck,
+  Notice,
+  NoticeDetails,
+  NoticeTemplate,
+  NoticeText,
+  NoticeVersion,
+  PatientConsents,
+  PurposeConsent,
+} from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
 import type { StaffSession } from '@labos/api-client/platform';
 import type { PlanEntitlements } from '@labos/api-client/saas';
@@ -17,7 +27,13 @@ export const deskSession: StaffSession = {
     tenantName: 'Demo Diagnostics',
     userId: '2b3c4d5e-6f70-4812-9a3b-4c5d6e7f8091',
   },
-  permissions: ['consent.notice.view', 'identity.patient.register', 'identity.patient.view'],
+  permissions: [
+    'consent.notice.view',
+    'consent.record.capture',
+    'consent.record.view',
+    'identity.patient.register',
+    'identity.patient.view',
+  ],
 };
 
 export const ENTITLEMENTS_PATH = '/api/v1/saas/entitlements';
@@ -80,6 +96,8 @@ export const adminSession: StaffSession = {
     'catalog.mapping.view',
     'consent.notice.publish',
     'consent.notice.view',
+    'consent.record.capture',
+    'consent.record.view',
   ],
 };
 
@@ -87,7 +105,13 @@ export const adminSession: StaffSession = {
 export const pathologistSession: StaffSession = {
   ...deskSession,
   displayName: 'Pathologist Tester',
-  permissions: ['catalog.mapping.approve', 'catalog.mapping.propose', 'catalog.mapping.view', 'consent.notice.view'],
+  permissions: [
+    'catalog.mapping.approve',
+    'catalog.mapping.propose',
+    'catalog.mapping.view',
+    'consent.notice.view',
+    'consent.record.view',
+  ],
 };
 
 export const fastingGlucose: BaseTest = {
@@ -225,5 +249,55 @@ export function notice(...numbers: number[]): Notice {
       const { templateVersion, publishedAt } = noticeVersion(number);
       return { number, templateVersion, publishedAt };
     }),
+  };
+}
+
+/** The fake API's replies for the lab's notice, with versions 1 to [latest] published. */
+export function publishedNotice(latest = 1) {
+  return {
+    [`GET ${NOTICE_PATH}`]: json(notice(...Array.from({ length: latest }, (_, index) => index + 1))),
+    [`GET ${NOTICE_PATH}/versions/${String(latest)}`]: json(noticeVersion(latest)),
+  };
+}
+
+export const CONSENTS_PATH = '/api/v1/consent/patients';
+
+/** What [of] chose: nothing asked yet, unless [purposes] say otherwise. */
+export function patientConsents(
+  of: Patient,
+  purposes: PurposeConsent[] = noticeTemplate.purposes.map((purpose) => ({ purpose, status: 'not_asked' })),
+  lastCapture?: ConsentCapture,
+): PatientConsents {
+  return { patientId: of.id, purposes, ...(lastCapture === undefined ? {} : { lastCapture }) };
+}
+
+/** The fake API's replies for [of]'s record, with its privacy choices under notice version 1. */
+export function patientRecord(of: Patient = patient, consents: PatientConsents = patientConsents(of)) {
+  return {
+    [`GET /api/v1/identity/patients/${of.id}`]: json(of),
+    [`GET ${CONSENTS_PATH}/${of.id}`]: json(consents),
+    ...publishedNotice(),
+  };
+}
+
+/** A code sent by SMS to the test patient's own number. */
+export const mobileCheck: MobileCheck = {
+  id: '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f',
+  channel: 'sms',
+  mobileLastFour: '3210',
+  expiresAt: '2026-12-14T08:15:00Z',
+};
+
+/** [of]'s choices at the desk under notice version 1, agreeing to the [given] purposes only. */
+export function consentCapture(given: string[], of: Patient = patient): ConsentCapture {
+  return {
+    id: '6d7e8f9a-0b1c-4d2e-8f3a-4b5c6d7e8f9a',
+    patientId: of.id,
+    noticeVersion: 1,
+    language: 'en',
+    channel: 'desk',
+    mobileLastFour: mobileCheck.mobileLastFour,
+    capturedAt: '2026-12-14T08:05:00Z',
+    choices: noticeTemplate.purposes.map((purpose) => ({ purpose, given: given.includes(purpose) })),
   };
 }

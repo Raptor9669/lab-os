@@ -5,14 +5,14 @@ import org.springframework.modulith.PackageInfo
 
 /**
  * DPDP notices, consent by purpose, withdrawal, rights requests, the breach register and records
- * of processing (implementation guide §22.8). So far: notice templates, which counsel approves,
- * and each lab's notice, published from a template with the lab's own details.
- *
- * Consent capture comes next, citing the exact notice version shown; it brings in `identity`, for
- * the patient, and `integration`, for the OTP and the receipt.
+ * of processing (implementation guide §22.8). So far: notice templates, which counsel approves;
+ * each lab's notice, published from a template with the lab's own details; and consent by
+ * purpose, captured against the exact notice version shown, with a one-time code to a mobile
+ * number on the patient's record as evidence (ADR-030). Other modules ask [Consents] before they
+ * act, and hear of changes through its events.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */
 @PackageInfo
-@ApplicationModule(displayName = "Consent", allowedDependencies = ["platform"])
+@ApplicationModule(displayName = "Consent", allowedDependencies = ["platform", "identity", "integration"])
 class ModuleMetadata

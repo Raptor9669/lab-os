@@ -6,8 +6,11 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
+import { useCan } from '../../app/session';
 import { ScreenAccess } from '../../app/screen-access';
 import { ProblemAlert } from '../../app/problem-alert';
+import { PatientConsents } from '../consent/patient-consents';
+import { ConsentPermissions } from '../privacy-notice/permissions';
 import { formatMobile, languageOfScript, usePatientFormat } from './format';
 import { PATIENTS_FEATURE, PatientPermissions } from './permissions';
 
@@ -24,6 +27,7 @@ function PatientRecord({ patientId }: { patientId: string }) {
   const { t } = useTranslation(['identity', 'common']);
   const patient = useGetPatient(patientId);
   const registeredNumber = useRouterState({ select: (state) => state.location.state.registeredNumber });
+  const canViewConsents = useCan(ConsentPermissions.viewConsents);
   useDocumentTitle(patient.data?.patientNumber ?? t('common:status.loading'));
 
   return (
@@ -38,7 +42,10 @@ function PatientRecord({ patientId }: { patientId: string }) {
       ) : patient.isError ? (
         <ProblemAlert problem={patient.error} />
       ) : (
-        <PatientDetails patient={patient.data} />
+        <>
+          <PatientDetails patient={patient.data} />
+          {canViewConsents ? <PatientConsents patientId={patient.data.id} /> : null}
+        </>
       )}
       <Button asChild variant="secondary" className="w-fit">
         <Link to="/patients">{t('search.title')}</Link>

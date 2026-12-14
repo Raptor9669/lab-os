@@ -47,5 +47,41 @@
       "email": "Give an email address, such as privacy@yourlab.in.",
       "phone": "Give a phone number of 6 to 20 digits, with spaces or hyphens if you like."
     }
+  },
+  "consents": {
+    "title": "Privacy choices",
+    "status": {
+      "given": "Agreed",
+      "declined": "Declined",
+      "not_asked": "Not asked"
+    },
+    "since": "Since {{date}}, under notice version {{version}}",
+    "lastCapture": "Last recorded on {{date}}, confirmed with a code sent to the number ending {{lastFour}}.",
+    "ask": "Ask for consent",
+    "askAgain": "Record new choices"
+  },
+  "capture": {
+    "intro": "Hand the tablet to the patient. They read the notice in their language, tick each purpose they agree to, and confirm with a code sent to their mobile. Nothing is ticked until they tick it.",
+    "noMobile": "This patient has no mobile number on their record, and the code that confirms their choices goes to one. Add their number to the record first.",
+    "choices": "Their choices",
+    "agree": "I agree to: {{purpose}}",
+    "confirm": "Confirm with a code",
+    "mobile": "Send the code to",
+    "channel": "Send it by",
+    "channels": {
+      "sms": "SMS",
+      "whatsapp": "WhatsApp"
+    },
+    "send": "Send code",
+    "sendAgain": "Send a new code",
+    "sending": "Sending…",
+    "sent": "A code was sent to the number ending {{lastFour}} by {{channel}}. It works until {{time}}.",
+    "code": "Code from the message",
+    "codeHint": "Six digits.",
+    "codeInvalid": "Enter the six digits from the message.",
+    "record": "Record choices",
+    "recording": "Recording…",
+    "done": "Choices recorded on {{date}}. A receipt was sent to the number ending {{lastFour}}.",
+    "back": "Back to the record"
   }
 }

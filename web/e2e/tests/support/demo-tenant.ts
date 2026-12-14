@@ -59,3 +59,13 @@ export function inventedLabPhone(): string {
     .padStart(4, '0');
   return `+91 20 5550 ${digits}`;
 }
+
+/**
+ * A mobile number no earlier run has registered, so a run reads only its own messages: 6, then the
+ * last nine digits of the time in milliseconds, which repeat only after about eleven days.
+ */
+export function inventedMobile(): string {
+  return `6${String(Date.now() % 10 ** MOBILE_TIME_DIGITS).padStart(MOBILE_TIME_DIGITS, '0')}`;
+}
+
+const MOBILE_TIME_DIGITS = 9;

@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { fakeApi, json, problem, unreachable } from '../../test/fake-api';
-import { deskSession, likelyMatch, patient, signedIn } from '../../test/fixtures';
+import { deskSession, likelyMatch, patient, patientRecord, signedIn } from '../../test/fixtures';
 import { renderApp } from '../../test/render-app';
 
 const REGISTER = 'POST /api/v1/identity/patients';
@@ -21,7 +21,7 @@ describe('registering a patient', () => {
       ...signedIn(),
       [MATCHES]: json({ items: [likelyMatch] }),
       [REGISTER]: json(patient, 201),
-      [`GET /api/v1/identity/patients/${patient.id}`]: json(patient),
+      ...patientRecord(),
     });
 
     const { user } = renderApp('/patients/new');
@@ -97,7 +97,7 @@ describe('registering a patient', () => {
       ...signedIn(),
       [MATCHES]: json({ items: [] }),
       [REGISTER]: [unreachable(), json(patient, 201)],
-      [`GET /api/v1/identity/patients/${patient.id}`]: json(patient),
+      ...patientRecord(),
     });
 
     const { user } = renderApp('/patients/new');
@@ -117,7 +117,7 @@ describe('registering a patient', () => {
       ...signedIn(),
       [MATCHES]: json({ items: [] }),
       [REGISTER]: json(patient, 201),
-      [`GET /api/v1/identity/patients/${patient.id}`]: json(patient),
+      ...patientRecord(),
     });
 
     const { user } = renderApp('/patients/new');

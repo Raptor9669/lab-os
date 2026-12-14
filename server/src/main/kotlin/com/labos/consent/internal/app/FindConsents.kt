@@ -1,0 +1,64 @@
+package com.labos.consent.internal.app
+
+import com.labos.consent.Consents
+import com.labos.consent.internal.ConsentPermissions
+import com.labos.consent.internal.db.CaptureRepository
+import com.labos.consent.internal.db.NoticeRepository
+import com.labos.consent.internal.domain.Capture
+import com.labos.consent.internal.domain.PatientConsents
+import com.labos.consent.internal.domain.PatientNotice
+import com.labos.identity.PatientId
+import com.labos.identity.Patients
+import com.labos.platform.Policy
+import com.labos.platform.Purpose
+import com.labos.platform.ResourceNotFound
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+/** What a patient consents to, purpose by purpose, for the staff who look after them. */
+@Service
+internal class FindConsents(
+    private val policy: Policy,
+    private val patients: Patients,
+    private val notices: NoticeRepository,
+    private val captures: CaptureRepository,
+) {
+    @Transactional(readOnly = true)
+    fun forPatient(patient: PatientId): PatientConsents {
+        policy.require(ConsentPermissions.VIEW_CONSENT, Purpose.STATUTORY)
+        patients.mobiles(patient) ?: throw ResourceNotFound("patient")
+        return PatientConsents.of(
+            patientId = patient,
+            currentPurposes = notices.latestVersion(PatientNotice.TEMPLATE)?.purposes.orEmpty(),
+            open = captures.openConsents(patient),
+            captures = captures.summaries(patient),
+            lastCapture = captures.latest(patient),
+        )
+    }
+
+    /** [patient]'s capture [id]. */
+    @Transactional(readOnly = true)
+    fun capture(
+        patient: PatientId,
+        id: UUID,
+    ): Capture {
+        policy.require(ConsentPermissions.VIEW_CONSENT, Purpose.STATUTORY)
+        return captures.find(id)?.takeIf { it.patientId == patient } ?: throw ResourceNotFound("consent.capture")
+    }
+}
+
+/**
+ * Answers other modules: whether a patient consents to a purpose now. It checks no permission of
+ * its own; the use case asking checks its own.
+ */
+@Service
+internal class ConsentLedger(
+    private val captures: CaptureRepository,
+) : Consents {
+    @Transactional(readOnly = true)
+    override fun has(
+        patient: PatientId,
+        purpose: String,
+    ): Boolean = captures.hasOpen(patient, purpose)
+}

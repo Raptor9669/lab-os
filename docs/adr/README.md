@@ -43,3 +43,4 @@ Number new records from the next free number.
 | [ADR-027](ADR-027-supply-chain-policy.md) | Dependencies are a week old, from the registry, and scanned as shipped | Proposed |
 | [ADR-028](ADR-028-journeys-in-the-check-pipeline.md) | End-to-end journeys run in the check pipeline, against the local stack | Proposed |
 | [ADR-029](ADR-029-report-renderer-image-and-golden-tests.md) | The report renderer's image, and how golden tests compare reports | Proposed |
+| [ADR-030](ADR-030-consent-ledger-captures-and-one-time-codes.md) | The consent ledger: captures, records by purpose, and one-time codes as evidence | Proposed |

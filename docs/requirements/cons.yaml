@@ -26,3 +26,23 @@
   source: [guide §22.8, guide §19 1a.1, plan §4.2]
   risk: high
   verify: automated
+
+- id: REQ-CONS-003
+  title: Consent is captured purpose by purpose against the exact notice version shown, with a one-time code as evidence
+  statement: >
+    At the desk, a patient reads the latest version of the lab's notice in a language of their
+    choice and ticks the purposes they consent to; nothing is ticked for them. A six-digit code,
+    valid for ten minutes, goes by SMS or WhatsApp only to a mobile number on the patient's record,
+    at most five an hour, and entering it back is the evidence the capture records with the notice
+    version, the language, the channel, the time and who helped. Five wrong codes need a new code,
+    an expired code is refused, and each code backs one capture; a retried capture records once.
+    Each ticked purpose is consented to from then, replacing the patient's earlier consent to it;
+    each purpose left unticked ends any consent given to it, and the change is announced to the
+    rest of the system. The patient is sent a receipt. Choices on a superseded notice version, or
+    naming a purpose or language the notice doesn't have, are refused. Captures, codes and records
+    are never rewritten, except that a consent record ends once. Staff who can see a patient can
+    see their consents, the desk, phlebotomists and the lab admin can capture them, and no lab
+    sees another's.
+  source: [guide §19 1a.2, guide §22.8, plan §4.2, ADR-019, ADR-030]
+  risk: high
+  verify: automated

@@ -51,6 +51,8 @@ class SessionApiTest
                             "catalog.mapping.view",
                             "consent.notice.publish",
                             "consent.notice.view",
+                            "consent.record.capture",
+                            "consent.record.view",
                             "identity.patient.register",
                             "identity.patient.view",
                             "probe.record.export",
@@ -76,6 +78,8 @@ class SessionApiTest
                     value(
                         contains(
                             "consent.notice.view",
+                            "consent.record.capture",
+                            "consent.record.view",
                             "identity.patient.register",
                             "identity.patient.view",
                             "probe.record.create",
@@ -90,6 +94,7 @@ class SessionApiTest
                         contains(
                             "catalog.mapping.view",
                             "consent.notice.view",
+                            "consent.record.view",
                             "identity.patient.view",
                             "probe.record.validate",
                             "probe.record.view",
@@ -165,6 +170,7 @@ class SessionApiTest
                                 contains(
                                     "catalog.mapping.view",
                                     "consent.notice.view",
+                                    "consent.record.view",
                                     "identity.patient.view",
                                     "probe.record.validate",
                                     "probe.record.view",

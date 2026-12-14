@@ -1,6 +1,14 @@
 import { screen, waitFor } from '@testing-library/react';
 import { fakeApi, json, problem } from '../test/fake-api';
-import { deskSession, ENTITLEMENTS_PATH, lisEntitlements, patient, SESSION_PATH, signedIn } from '../test/fixtures';
+import {
+  deskSession,
+  ENTITLEMENTS_PATH,
+  lisEntitlements,
+  patient,
+  patientRecord,
+  SESSION_PATH,
+  signedIn,
+} from '../test/fixtures';
 import { renderApp } from '../test/render-app';
 
 const twoLabs = {
@@ -32,7 +40,7 @@ describe('signing in', () => {
     sessionStorage.setItem('labos.returnPath', `/patients/${patient.id}`);
     fakeApi({
       ...signedIn(),
-      [`GET /api/v1/identity/patients/${patient.id}`]: json(patient),
+      ...patientRecord(),
     });
 
     renderApp('/');
