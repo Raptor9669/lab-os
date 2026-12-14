@@ -1,5 +1,7 @@
 package com.labos.platform.internal.web
 
+import com.labos.platform.PatientLinkKind
+import com.labos.platform.internal.patientpages.PatientPagesConfiguration
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Configuration
@@ -32,7 +34,11 @@ data class StaffWebProperties(
 @EnableConfigurationProperties(StaffWebProperties::class)
 internal class StaffWebConfiguration(
     private val properties: StaffWebProperties,
+    patientLinks: List<PatientLinkKind>,
 ) : WebMvcConfigurer {
+    /** First path segments the server answers itself, which must never fall back to the app. */
+    private val serverPaths: Set<String> = SERVER_PATHS + patientLinks.map { it.prefix } + PATIENT_PAGE_ASSETS
+
     /** The resource handler never resolves an empty path, so the root forwards to the page. */
     override fun addViewControllers(registry: ViewControllerRegistry) {
         registry.addViewController("/").setViewName("forward:/$APP_PAGE")
@@ -48,11 +54,13 @@ internal class StaffWebConfiguration(
             .addResourceLocations(properties.location)
             .setCacheControl(CacheControl.noCache())
             .resourceChain(true)
-            .addResolver(AppRouteResolver())
+            .addResolver(AppRouteResolver(serverPaths))
     }
 
     /** Resolves a path that names no file, and belongs to no server endpoint, to the app's page. */
-    private class AppRouteResolver : PathResourceResolver() {
+    private class AppRouteResolver(
+        private val serverPaths: Set<String>,
+    ) : PathResourceResolver() {
         override fun getResource(
             resourcePath: String,
             location: Resource,
@@ -62,7 +70,7 @@ internal class StaffWebConfiguration(
             resourcePath: String,
             location: Resource,
         ): Resource? {
-            val isServerPath = resourcePath.substringBefore('/') in SERVER_PATHS
+            val isServerPath = resourcePath.substringBefore('/') in serverPaths
             val isFile = '.' in resourcePath.substringAfterLast('/')
             return if (isServerPath || isFile) null else super.getResource(APP_PAGE, location)
         }
@@ -72,7 +80,7 @@ internal class StaffWebConfiguration(
         const val APP_PAGE = "index.html"
         val ASSET_LIFETIME: Duration = Duration.ofDays(365)
 
-        /** First path segments the server answers itself, which must never fall back to the app. */
         val SERVER_PATHS = setOf("api", "actuator", "oauth2", "login", "logout", "error")
+        val PATIENT_PAGE_ASSETS = PatientPagesConfiguration.ASSETS_PATH.trim('/')
     }
 }

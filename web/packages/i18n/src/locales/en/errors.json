@@ -43,6 +43,7 @@
   "PLATFORM_STALE_VERSION": "Someone changed this after you opened it. Reload to see their changes.",
   "PLATFORM_TENANT_NOT_SELECTED": "Choose a lab to work for first.",
   "PLATFORM_TENANT_SLUG_TAKEN": "That lab address is already taken.",
+  "PLATFORM_TOO_MANY_REQUESTS": "Too many tries in a short time. Wait a few minutes, then try again.",
   "PLATFORM_UNAVAILABLE": "Lab OS is busy or being updated. Try again in a minute.",
   "PLATFORM_UNSUPPORTED_MEDIA_TYPE": "Lab OS didn't understand that request. Reload the page and try again.",
   "SAAS_ALREADY_SUBSCRIBED": "This lab already has a plan. Change its plan instead.",

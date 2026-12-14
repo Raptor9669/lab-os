@@ -17,6 +17,12 @@ enum class ActorType(
 
     /** An enrolled device, such as a Lab Connect agent. */
     DEVICE("device"),
+
+    /**
+     * A patient, or whoever holds the link for them, acting on their own record through a link the
+     * lab gave them (ADR-031). The actor's ID is the patient's.
+     */
+    PATIENT("patient"),
 }
 
 /**
@@ -36,6 +42,9 @@ data class Actor(
     /** The staff member's user ID, when the actor is a signed-in user. */
     val userId: UserId? get() = if (type == ActorType.USER && id != null) UserId(id) else null
 
+    /** The patient's ID, when the actor is a patient acting through a link. */
+    val patientId: UUID? get() = if (type == ActorType.PATIENT) id else null
+
     companion object {
         val SYSTEM = Actor(ActorType.SYSTEM, null)
 
@@ -44,6 +53,8 @@ data class Actor(
             siteId: SiteId? = null,
             deviceId: DeviceId? = null,
         ): Actor = Actor(ActorType.USER, userId.value, siteId, deviceId)
+
+        fun patient(patientId: UUID): Actor = Actor(ActorType.PATIENT, patientId)
     }
 }
 

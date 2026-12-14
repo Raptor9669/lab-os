@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<!--/*
+  The frame of every patient page (implementation guide §9.1, ADR-013): a page in the patient's
+  language, readable on a small phone, with no script. A page passes its title and its <main>:
+
+    <html th:replace="~{patient-pages/layout :: page(title=${...}, content=~{::main})}">
+*/-->
+<html lang="en" th:lang="${#locale.language}" th:fragment="page(title, content)" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title th:text="${title}">Lab OS</title>
+    <link rel="stylesheet" href="/patient-pages/patient-pages.css" th:href="@{/patient-pages/patient-pages.css}">
+  </head>
+  <body>
+    <a class="skip-link" href="#main" th:text="#{patient-pages.skip-to-content}">Skip to the page</a>
+    <main id="main" tabindex="-1" th:replace="${content}"></main>
+  </body>
+</html>

@@ -36,10 +36,19 @@ spring:
   mvc:
     problemdetails:
       enabled: false
-  # StaffWebConfiguration serves the staff web; nothing else is static.
+  # StaffWebConfiguration serves the staff web, and PatientPagesConfiguration the patient pages'
+  # stylesheet; nothing else is static.
   web:
     resources:
       add-mappings: false
+  # The words of the patient pages, in each language they come in (implementation guide §9.1).
+  messages:
+    basename: patient-pages/messages
+    fallback-to-system-locale: false
+  thymeleaf:
+    # A page that fails part-way shows the error page, never half a page.
+    servlet:
+      produce-partial-output-while-processing: false
   # Server-side sessions in PostgreSQL, so any server task can serve any request (guide §8.2).
   session:
     timeout: 12h
@@ -101,6 +110,11 @@ labos:
       invitation-lifespan: 72h
     staff-web:
       location: ${LABOS_STAFF_WEB_LOCATION:classpath:/staff-web/}
+    # Where patients open the lab's links, such as https://c.example.in (ADR-031). A link in a
+    # text message holds at most 90 characters, so with /c/ and the 43-character token this
+    # address holds at most 44.
+    patient-pages:
+      base-url: ${LABOS_PATIENT_PAGES_URL}
 
   catalog:
     # The India base catalogue, from catalog/base/ (implementation guide §22.9).

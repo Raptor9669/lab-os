@@ -22,6 +22,10 @@ labos:
     # The output of `pnpm build:web`; `pnpm --filter @labos/staff-web dev` serves it with hot reload instead.
     staff-web:
       location: ${LABOS_STAFF_WEB_LOCATION:file:web/apps/staff-web/dist/}
+    # The same server: a phone on the same network opens the links with LABOS_PATIENT_PAGES_URL set
+    # to this machine's address.
+    patient-pages:
+      base-url: ${LABOS_PATIENT_PAGES_URL:http://localhost:8080}
     audit:
       anchor-store:
         type: filesystem

@@ -17,6 +17,8 @@ dependencies {
     implementation(libs.spring.boot.starter.oauth2.client)
     implementation(libs.spring.boot.starter.session.jdbc)
     implementation(libs.spring.boot.starter.actuator)
+    // Public patient pages are rendered on the server (guide §9.1, ADR-013).
+    implementation(libs.spring.boot.starter.thymeleaf)
     implementation(libs.spring.modulith.starter.core)
     implementation(libs.spring.modulith.starter.jdbc)
     implementation(libs.jackson.module.kotlin)
@@ -28,6 +30,11 @@ dependencies {
     implementation(libs.java.uuid.generator)
     implementation(libs.icu4j)
     implementation(libs.json.canonicalization)
+    // Rate limits on patient pages (guide §8.7), counted in a bounded cache.
+    implementation(libs.bucket4j)
+    implementation(libs.caffeine)
+    // QR codes for patient links (ADR-031), and later for report verification (guide §10.6).
+    implementation(libs.qrcodegen)
     // Flyway runs only in the one-off migration task (Migrations.kt), never inside the application.
     implementation(libs.flyway.core)
     implementation(libs.flyway.postgresql)

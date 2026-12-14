@@ -3,6 +3,7 @@ package com.labos.platform.internal.policy
 import com.labos.platform.Actor
 import com.labos.platform.ActorContext
 import com.labos.platform.ActorType
+import com.labos.platform.PermissionDefinition
 import com.labos.platform.PermissionDenied
 import com.labos.platform.Purpose
 import com.labos.platform.SiteId
@@ -65,6 +66,23 @@ internal class PolicyTest
                 ActorContext.runAs(Actor(ActorType.SUPPORT, UUID.randomUUID())) {
                     policy.allows("probe.record.view") shouldBe false
                 }
+            }
+        }
+
+        @Test
+        fun `a patient holds only the permissions marked for patients, which no member of staff holds`() {
+            val tenant = tenants.create()
+
+            TenantContext.runAs(tenant.tenantId) {
+                ActorContext.runAs(Actor.patient(UUID.randomUUID())) {
+                    policy.require("probe.record.answer", Purpose.STATUTORY)
+                    policy.allows("probe.record.view") shouldBe false
+                    shouldThrow<PermissionDenied> { policy.require("probe.record.export", Purpose.STATUTORY) }
+                }
+            }
+            tenant.asAdmin { policy.allows("probe.record.answer") shouldBe false }
+            shouldThrow<IllegalArgumentException> {
+                PermissionDefinition("probe.record.mixed", setOf(Purpose.CARE), setOf(StandardRole.FRONT_DESK), patients = true)
             }
         }
 

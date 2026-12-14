@@ -20,6 +20,8 @@ labos:
     staff-directory:
       client-id: labos-server
       client-secret: test-only
+    patient-pages:
+      base-url: https://patient.example.invalid
     audit:
       sealing-batch-size: 50
       anchor-store:

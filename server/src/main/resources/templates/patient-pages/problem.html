@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<!--/* A patient page that couldn't be shown: an unknown or closed link, too many tries, or a failure. */-->
+<html th:replace="~{patient-pages/layout :: page(title=#{|patient-pages.problem.${problem}.title|}, content=~{::main})}"
+      xmlns:th="http://www.thymeleaf.org">
+  <main id="main" tabindex="-1" class="page">
+    <h1 th:text="#{|patient-pages.problem.${problem}.title|}">This link doesn't work</h1>
+    <p th:text="#{|patient-pages.problem.${problem}.text|}">Ask the lab for a new one.</p>
+    <p class="muted" th:if="${requestId != null}" th:text="#{patient-pages.problem.reference(${requestId})}">Reference: 0193</p>
+  </main>
+</html>

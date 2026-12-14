@@ -1,5 +1,6 @@
 package com.labos.platform.internal.web
 
+import com.labos.platform.PatientLinkKind
 import com.labos.platform.Policy
 import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer
 import org.springframework.boot.web.servlet.FilterRegistrationBean
@@ -14,9 +15,12 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 @Configuration(proxyBeanMethods = false)
 internal class WebConfiguration(
     private val policy: Policy,
+    private val patientLinks: List<PatientLinkKind>,
 ) : WebMvcConfigurer {
+    /** The API, and the pages patients open from the lab's links, which check permissions alike. */
     override fun addInterceptors(registry: InterceptorRegistry) {
-        registry.addInterceptor(PermissionInterceptor(policy)).addPathPatterns("/api/**")
+        val patientPages = patientLinks.map { "/${it.prefix}/**" }
+        registry.addInterceptor(PermissionInterceptor(policy)).addPathPatterns(listOf("/api/**") + patientPages)
     }
 
     /** First of all filters, so even a request the security filters refuse has an ID. */

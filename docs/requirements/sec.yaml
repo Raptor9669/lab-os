@@ -73,3 +73,16 @@
   source: [guide §8.1, plan §5.3, plan §6.5]
   risk: high
   verify: automated
+
+- id: REQ-SEC-008
+  title: Patient pages trust only their link, keep no session, and are rate-limited
+  statement: >
+    A page a patient opens from the lab's link acts only for the patient that link names, with
+    only the permissions marked for patients, which no member of staff holds. The link's token
+    holds the lab's ID and 128 random bits, and anything but a token's exact encoding is refused.
+    The pages set no cookie and keep no session; they are never cached, framed, or followed by a
+    referrer, and load no script. Requests are limited by address, and codes also by link, and a
+    limited request gets a page asking to wait. The audit trail records the patient as the actor.
+  source: [guide §8.7, guide §9.1, ADR-031]
+  risk: high
+  verify: automated

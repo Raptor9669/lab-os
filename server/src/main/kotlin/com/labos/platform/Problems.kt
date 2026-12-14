@@ -34,6 +34,7 @@ private const val NOT_FOUND = 404
 private const val CONFLICT = 409
 private const val PRECONDITION_FAILED = 412
 private const val UNPROCESSABLE_CONTENT = 422
+private const val TOO_MANY_REQUESTS = 429
 
 /** A business rule was broken: 422. */
 open class BusinessRuleViolation(
@@ -96,3 +97,7 @@ class PlanLimitReached(
     limit: String,
     value: Long,
 ) : BusinessRuleViolation("PLATFORM_PLAN_LIMIT_REACHED", "The lab's plan allows $value for $limit")
+
+/** A rate limit refused the request (429): [RateLimits.take]. */
+class TooManyRequests :
+    ApplicationProblem("PLATFORM_TOO_MANY_REQUESTS", "Too many requests; wait a few minutes and try again", TOO_MANY_REQUESTS)

@@ -25,6 +25,8 @@ import org.springframework.transaction.support.TransactionTemplate
  * - The system (jobs and listeners) may do anything a use case allows.
  * - A user needs a grant of a role that holds the permission, for the site or for every site, and
  *   the purpose must be one the permission allows.
+ * - A patient, acting through a link the lab gave them, holds only the permissions marked for
+ *   patients (ADR-031). The link fixes whose record they act on.
  * - Support and device actors are refused until support sessions (guide §8.5) and device
  *   permissions exist.
  */
@@ -73,6 +75,7 @@ internal class PolicyService(
         return when (actor.type) {
             ActorType.SYSTEM -> true
             ActorType.USER -> grantsOf(actor).any { it.role in definition.roles && it.covers(site) }
+            ActorType.PATIENT -> definition.patients
             ActorType.SUPPORT, ActorType.DEVICE -> false
         }
     }

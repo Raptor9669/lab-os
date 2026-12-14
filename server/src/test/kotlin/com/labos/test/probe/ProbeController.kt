@@ -108,6 +108,7 @@ class ProbePermissions {
                 PermissionDefinition("probe.record.validate", setOf(Purpose.CARE), setOf(StandardRole.TECHNOLOGIST)),
                 PermissionDefinition("probe.record.create", setOf(Purpose.CARE), setOf(StandardRole.FRONT_DESK)),
                 PermissionDefinition("probe.record.export", setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition("probe.record.answer", setOf(Purpose.STATUTORY), emptySet(), patients = true),
             ),
         )
 }
