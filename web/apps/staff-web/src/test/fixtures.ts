@@ -20,6 +20,7 @@ import type {
 } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
 import type { Site, StaffMember, StaffSession } from '@labos/api-client/platform';
+import type { RateItem } from '@labos/api-client/pricing';
 import type { PlanEntitlements } from '@labos/api-client/saas';
 import { json } from './fake-api';
 
@@ -44,6 +45,8 @@ export const deskSession: StaffSession = {
     'identity.patient.register',
     'identity.patient.view',
     'platform.site.view',
+    'pricing.quote.view',
+    'pricing.rate.view',
   ],
 };
 
@@ -51,7 +54,7 @@ export const ENTITLEMENTS_PATH = '/api/v1/saas/entitlements';
 
 /** What a lab on an LIS plan may use. */
 export const lisEntitlements: PlanEntitlements = {
-  features: ['catalog.tests', 'identity.patients'],
+  features: ['catalog.tests', 'identity.patients', 'pricing.rates'],
   limits: [{ key: 'platform.users', value: 10 }],
 };
 
@@ -129,6 +132,9 @@ export const adminSession: StaffSession = {
     'platform.site.view',
     'platform.staff.manage',
     'platform.staff.view',
+    'pricing.quote.view',
+    'pricing.rate.manage',
+    'pricing.rate.view',
   ],
 };
 
@@ -145,6 +151,7 @@ export const pathologistSession: StaffSession = {
     'catalog.test.view',
     'consent.notice.view',
     'consent.record.view',
+    'pricing.rate.view',
   ],
 };
 
@@ -262,6 +269,25 @@ export function cbcTest(draft?: TestVersion): Test {
     ],
   };
 }
+
+// The walk-in rate card: invented prices.
+
+export const RATES_PATH = '/api/v1/pricing/walk-in-rates';
+
+/** The CBC at ₹450 since the start of December. */
+export const cbcRate: RateItem = {
+  testId: '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+  code: 'CBC',
+  name: 'Complete blood count',
+  current: { amountPaise: 45000, effectiveFrom: '2026-12-01T04:30:00Z' },
+};
+
+/** The blood group, with no price yet. */
+export const aboRate: RateItem = {
+  testId: '8b2c3d4e-5f60-4b7c-9d8e-0f1a2b3c4d5e',
+  code: 'ABO',
+  name: 'Blood group',
+};
 
 export function testSummaryOf(test: Test): TestSummary {
   return {

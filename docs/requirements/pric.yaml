@@ -1,0 +1,34 @@
+# Pricing requirements (implementation guide §22.10, ADR-038).
+
+- id: REQ-PRIC-001
+  title: A test's walk-in price is set from a moment on, and a price that was in effect never changes
+  statement: >
+    The lab admin sets a test's walk-in price, in whole paise from 0 to 10,00,00,000, from now or
+    from the start of a later day in IST up to a year ahead; only a test with an active version can
+    be priced. A price
+    set is added, never changed or deleted. At any moment the price in effect is the latest one
+    whose start has passed, and of two that start together, the one set later. Every price set is
+    audited.
+  source: [guide §22.10, plan §4.5]
+  risk: medium
+  verify: automated
+
+- id: REQ-PRIC-002
+  title: A quote is the sum of the walk-in prices in effect, and only orderable, priced tests are quoted
+  statement: >
+    A quote for a list of tests gives each test's walk-in price in effect now, in paise, and their
+    total. It refuses a list with a test that has no active version, has no price, or appears more
+    than once, and names each such test.
+  source: [guide §22.10, plan §4.5]
+  risk: medium
+  verify: automated
+
+- id: REQ-PRIC-003
+  title: Each site's rate list shows every orderable test with its price, to print and display
+  statement: >
+    Anyone on the lab's staff can open and print the rate list of any of its sites: the lab, the
+    site, the date, and every test with an active version and a price, with that price. Its
+    headings and notes are in English and Hindi.
+  source: [guide §22.10, Clinical Establishments Rules 2012 rule 9(i)]
+  risk: high
+  verify: automated

@@ -9,6 +9,7 @@ const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TYPED_DATE = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/;
 const COMPACT_DATE = /^(\d{2})(\d{2})(\d{4})$/;
 const TYPED_TIME = /^(\d{1,2})[:.](\d{2})\s*([ap]\.?m\.?)?$/i;
+const TYPED_RUPEES = /^(\d{1,12})(?:\.(\d{1,2}))?$/;
 
 export type Clock = '12h' | '24h';
 
@@ -48,6 +49,24 @@ export function formatNumber(value: number): string {
 export function formatShare(part: number, whole: number): string | undefined {
   if (whole === 0) return undefined;
   return `${formatNumber(Math.floor((part * 100) / whole))}%`;
+}
+
+/** An amount in paise as rupees, with Indian digit grouping: 45000 as ₹450, 10000050 as ₹1,00,000.50. */
+export function formatRupees(paise: number): string {
+  if (!Number.isSafeInteger(paise) || paise < 0) throw new RangeError(`Not an amount in paise: ${String(paise)}`);
+  const rest = paise % 100;
+  return `₹${formatNumber(Math.floor(paise / 100))}${rest === 0 ? '' : `.${String(rest).padStart(2, '0')}`}`;
+}
+
+/**
+ * Rupees typed as 450, 450.5, 1,00,000 or ₹450.50, as paise. Undefined unless it is a whole number
+ * of paise.
+ */
+export function parseRupees(text: string): number | undefined {
+  const match = TYPED_RUPEES.exec(text.trim().replace(/^₹\s*/, '').replaceAll(',', ''));
+  if (match === null) return undefined;
+  const [, rupees = '', paise = ''] = match;
+  return Number(rupees) * 100 + Number(paise.padEnd(2, '0'));
 }
 
 /** An ISO date, such as 2026-12-14, as 14-12-2026. */

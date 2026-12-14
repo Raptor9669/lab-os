@@ -6,6 +6,7 @@ import { CatalogPermissions, TESTS_FEATURE } from '../features/catalogue/permiss
 import { ConsentPermissions } from '../features/privacy-notice/permissions';
 import { PatientPermissions } from '../features/patients/permissions';
 import { focusPatientSearch } from '../features/patients/search-input';
+import { RATES_FEATURE, RatePermissions } from '../features/rates/permissions';
 import { StaffPermissions } from '../features/staff/permissions';
 import { TestPermissions } from '../features/tests/permissions';
 import { LanguageSelect } from './language-select';
@@ -15,7 +16,7 @@ import { SignOutButton } from './sign-out';
 
 /** The frame around every screen: the lab, the navigation, the language and the user. */
 export function Shell() {
-  const { t } = useTranslation(['common', 'identity', 'catalog', 'consent', 'platform']);
+  const { t } = useTranslation(['common', 'identity', 'catalog', 'pricing', 'consent', 'platform']);
   const session = useSession();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -25,6 +26,8 @@ export function Shell() {
   const catalogueIncluded = useIncludes(TESTS_FEATURE);
   const canViewCatalogue = useCan(CatalogPermissions.view) && catalogueIncluded;
   const canViewTests = useCan(TestPermissions.view) && catalogueIncluded;
+  const ratesIncluded = useIncludes(RATES_FEATURE);
+  const canViewRates = useCan(RatePermissions.view) && ratesIncluded;
   // The privacy kit is in every plan, so only the permission decides.
   const canViewNotice = useCan(ConsentPermissions.viewNotice);
   const canManageRights = useCan(ConsentPermissions.manageRights);
@@ -54,7 +57,7 @@ export function Shell() {
       >
         {t('app.skipToContent')}
       </a>
-      <header className="border-b border-border bg-surface">
+      <header className="border-b border-border bg-surface print:hidden">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
           <div className="flex items-baseline gap-2">
             <span className="font-semibold">{t('app.name')}</span>
@@ -74,6 +77,7 @@ export function Shell() {
               ) : null}
               {canViewCatalogue ? <NavItem to="/catalogue">{t('catalog:nav.catalogue')}</NavItem> : null}
               {canViewTests ? <NavItem to="/tests">{t('catalog:nav.tests')}</NavItem> : null}
+              {canViewRates ? <NavItem to="/rates">{t('pricing:nav.rates')}</NavItem> : null}
               {canViewNotice ? <NavItem to="/privacy-notice">{t('consent:nav.notice')}</NavItem> : null}
               {canManageRights ? <NavItem to="/rights-requests">{t('consent:nav.rights')}</NavItem> : null}
               {/* The admin reports from the register; everyone else on staff only reports. */}
@@ -116,6 +120,7 @@ interface NavItemProps {
     | '/patients/new'
     | '/catalogue'
     | '/tests'
+    | '/rates'
     | '/privacy-notice'
     | '/rights-requests'
     | '/breaches'

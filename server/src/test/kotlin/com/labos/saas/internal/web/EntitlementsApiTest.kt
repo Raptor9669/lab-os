@@ -27,7 +27,7 @@ internal class EntitlementsApiTest
 
             mvc.get(ENTITLEMENTS) { with(signIn.asStaff(tenant, technologist)) }.andExpect {
                 status { isOk() }
-                jsonPath("$.features") { value(contains("catalog.tests", "identity.patients")) }
+                jsonPath("$.features") { value(contains("catalog.tests", "identity.patients", "pricing.rates")) }
                 jsonPath("$.limits.length()") { value(1) }
                 jsonPath("$.limits[0].key") { value("platform.users") }
                 jsonPath("$.limits[0].value") { value(3) }

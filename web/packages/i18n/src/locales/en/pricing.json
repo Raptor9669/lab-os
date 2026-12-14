@@ -1,0 +1,63 @@
+{
+  "nav": {
+    "rates": "Rates"
+  },
+  "rates": {
+    "title": "Walk-in rates",
+    "intro": "What a walk-in patient pays for each test, including every charge. Every site of the lab charges these rates.",
+    "printList": "Print a site's rate list",
+    "empty": "No test can be priced yet: a test needs a version the pathologist has approved.",
+    "columns": {
+      "code": "Code",
+      "name": "Test",
+      "current": "Price now",
+      "next": "Next change",
+      "actions": "Actions"
+    },
+    "notPriced": "Not priced",
+    "since": "since {{date}}",
+    "nextChange": "{{price}} from {{date}}",
+    "change": "Change price",
+    "changeOf": "Change price of {{code}}"
+  },
+  "price": {
+    "title": "New price of {{code}}",
+    "amount": "Price (₹)",
+    "amountHint": "Including every charge, such as 450 or 450.50.",
+    "when": "Takes effect",
+    "now": "Now",
+    "onDay": "From the start of a later day",
+    "day": "Day",
+    "dayHint": "DD-MM-YYYY",
+    "submit": "Set price",
+    "saving": "Setting…",
+    "cancel": "Cancel",
+    "savedNow": "{{code}} now costs {{price}}.",
+    "savedLater": "{{code}} will cost {{price}} from {{date}}.",
+    "validation": {
+      "amountRequired": "Enter the price in rupees.",
+      "amountInvalid": "Enter the price in rupees, such as 450 or 450.50.",
+      "amountTooHigh": "A price can be up to ₹10,00,000.",
+      "dayInvalid": "Enter a real date as DD-MM-YYYY.",
+      "dayPast": "Choose a day after today, or let it take effect now.",
+      "dayTooFar": "Choose a day within a year from today."
+    }
+  },
+  "list": {
+    "title": "Rate list",
+    "intro": "Print each site's list and display it where patients can see it, as the Clinical Establishments Rules ask. It shows every test with a walk-in price, with its headings in English and Hindi.",
+    "site": "Site",
+    "print": "Print",
+    "noSites": "The lab has no active site.",
+    "back": "Back to the rates"
+  },
+  "sheet": {
+    "title": "Rate list",
+    "asOn": "Rates as on {{date}}",
+    "code": "Code",
+    "test": "Test",
+    "price": "Price",
+    "note": "Prices include all charges. No other fee is added.",
+    "empty": "No test has a walk-in price yet."
+  }
+}

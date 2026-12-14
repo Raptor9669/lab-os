@@ -1,0 +1,204 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, pricing module
+  version: v1
+  description: >
+    The lab's walk-in rate card and quotes (implementation guide §22.10, ADR-038). Every price is
+    in whole paise and includes everything the patient pays. Prices are not personal data.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: rates
+    description: The walk-in price of each test the lab can order, and its changes.
+  - name: quotes
+    description: What a list of tests costs at the walk-in rate now.
+paths:
+  /api/v1/pricing/walk-in-rates:
+    get:
+      tags: [rates]
+      operationId: getWalkInRates
+      summary: Get the walk-in rate card
+      description: >
+        Every test the lab can order, by code, with its walk-in price in effect now, if it has one,
+        and the next change scheduled. Each site's printed rate list shows the tests with a price.
+      x-permission: pricing.rate.view
+      responses:
+        '200':
+          description: The walk-in rate card.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateCard'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/pricing/walk-in-rates/prices:
+    post:
+      tags: [rates]
+      operationId: setWalkInPrice
+      summary: Set a test's walk-in price
+      description: >
+        Sets the price from now, or from the start of a later day in IST. A price set is never
+        changed: a later one replaces it from its own start. PRICING_TEST_NOT_ORDERABLE when the
+        lab has no such test with an active version.
+      x-permission: pricing.rate.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPrice'
+      responses:
+        '201':
+          description: The test's rates, with the price set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateItem'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/pricing/quote:
+    get:
+      tags: [quotes]
+      operationId: getQuote
+      summary: Price a list of tests
+      description: >
+        Each test's walk-in price in effect now, and the total. PRICING_QUOTE_INVALID, naming each
+        `testId[i]`, when a test can't be ordered (NotOrderable), has no price (NotPriced) or is
+        listed twice (Duplicate).
+      x-permission: pricing.quote.view
+      parameters:
+        - name: testId
+          in: query
+          required: true
+          description: The tests, in the order the lines should follow.
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 50
+            items:
+              type: string
+              format: uuid
+      responses:
+        '200':
+          description: The quote.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quote'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  schemas:
+    Paise:
+      type: integer
+      format: int64
+      minimum: 0
+      maximum: 100000000
+      description: An amount in whole paise; 45000 is ₹450.
+      example: 45000
+    Price:
+      type: object
+      required: [amountPaise, effectiveFrom]
+      properties:
+        amountPaise:
+          $ref: '#/components/schemas/Paise'
+        effectiveFrom:
+          type: string
+          format: date-time
+          description: When the price takes effect.
+    RateItem:
+      type: object
+      required: [testId, code, name]
+      properties:
+        testId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: CBC
+        name:
+          type: string
+          description: The name of the test's active version.
+          example: Complete blood count
+        current:
+          $ref: '#/components/schemas/Price'
+        next:
+          $ref: '#/components/schemas/Price'
+    RateCard:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: Every test the lab can order, by code.
+          items:
+            $ref: '#/components/schemas/RateItem'
+    NewPrice:
+      type: object
+      required: [testId, amountPaise]
+      properties:
+        testId:
+          type: string
+          format: uuid
+        amountPaise:
+          $ref: '#/components/schemas/Paise'
+        effectiveOn:
+          type: string
+          format: date
+          description: >
+            The day in IST the price takes effect from, at its start: a later day than today.
+            Absent, or today, for now.
+    QuoteLine:
+      type: object
+      required: [testId, code, name, amountPaise]
+      properties:
+        testId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        amountPaise:
+          $ref: '#/components/schemas/Paise'
+    Quote:
+      type: object
+      required: [lines, totalPaise, pricedAt]
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuoteLine'
+        totalPaise:
+          type: integer
+          format: int64
+          minimum: 0
+        pricedAt:
+          type: string
+          format: date-time
+          description: The moment whose prices the quote gives.

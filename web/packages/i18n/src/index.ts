@@ -7,9 +7,11 @@ export {
   formatDateTime,
   formatDateTimeInput,
   formatNumber,
+  formatRupees,
   formatShare,
   parseDate,
   parseDateTime,
+  parseRupees,
   todayInIst,
 } from './format';
 export {

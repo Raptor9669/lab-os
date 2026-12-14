@@ -1,5 +1,8 @@
 package com.labos.catalog.internal.db
 
+import com.labos.catalog.OrderableTest
+import com.labos.catalog.TestId
+import com.labos.catalog.TestVersionId
 import com.labos.catalog.internal.db.jooq.Tables.TEST
 import com.labos.catalog.internal.db.jooq.Tables.TEST_VERSION
 import com.labos.catalog.internal.db.jooq.tables.records.TestVersionRecord
@@ -130,6 +133,26 @@ internal class TestRepository(
                 }
         return TestRecord(test, activeVersion(id), openVersion(id), versions)
     }
+
+    /** The active version of every test that has one or, given [ids], of those tests; by code. */
+    fun activeVersions(ids: Collection<UUID>? = null): List<OrderableTest> =
+        dsl
+            .select(TEST.ID, TEST.CODE, TEST_VERSION.ID, TEST_VERSION.NUMBER, TEST_VERSION.NAME)
+            .distinctOn(TEST.ID)
+            .from(TEST)
+            .join(TEST_VERSION)
+            .on(TEST_VERSION.TEST_ID.eq(TEST.ID), TEST_VERSION.STATUS.eq(TestVersionStatus.APPROVED.code))
+            .where(if (ids == null) DSL.noCondition() else TEST.ID.`in`(ids))
+            .orderBy(TEST.ID, TEST_VERSION.NUMBER.desc())
+            .fetch { row ->
+                OrderableTest(
+                    id = TestId(row[TEST.ID]),
+                    code = row[TEST.CODE],
+                    name = row[TEST_VERSION.NAME],
+                    versionId = TestVersionId(row[TEST_VERSION.ID]),
+                    versionNumber = row[TEST_VERSION.NUMBER],
+                )
+            }.sortedBy { it.code }
 
     /** Every test of the lab, by code, named by its active version or else its draft. */
     fun listing(): List<TestListing> {

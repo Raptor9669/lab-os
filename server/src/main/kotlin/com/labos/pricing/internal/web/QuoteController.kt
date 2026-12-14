@@ -1,0 +1,21 @@
+package com.labos.pricing.internal.web
+
+import com.labos.catalog.TestId
+import com.labos.platform.Purpose
+import com.labos.platform.Requires
+import com.labos.pricing.internal.PricingPermissions
+import com.labos.pricing.internal.app.QuoteTests
+import com.labos.pricing.internal.web.api.QuotesApi
+import com.labos.pricing.internal.web.api.model.Quote
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.RestController
+import java.util.UUID
+
+/** Quotes at the walk-in rate (contract: contracts/openapi/pricing/pricing.yaml, ADR-038). */
+@RestController
+internal class QuoteController(
+    private val quoteTests: QuoteTests,
+) : QuotesApi {
+    @Requires(PricingPermissions.QUOTE, Purpose.BILLING)
+    override fun getQuote(testId: List<UUID>): ResponseEntity<Quote> = ResponseEntity.ok(quoteTests.quote(testId.map(::TestId)).toView())
+}

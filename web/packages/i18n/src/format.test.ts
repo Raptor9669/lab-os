@@ -3,9 +3,11 @@ import {
   formatDateTime,
   formatDateTimeInput,
   formatNumber,
+  formatRupees,
   formatShare,
   parseDate,
   parseDateTime,
+  parseRupees,
   todayInIst,
 } from './format';
 
@@ -20,6 +22,29 @@ describe('formats', () => {
     expect(formatShare(999, 1000)).toBe('99%');
     expect(formatShare(7, 7)).toBe('100%');
     expect(formatShare(0, 0)).toBeUndefined();
+  });
+
+  it('writes paise as rupees, with paise only when there are some', () => {
+    expect(formatRupees(45000)).toBe('₹450');
+    expect(formatRupees(15050)).toBe('₹150.50');
+    expect(formatRupees(10000005)).toBe('₹1,00,000.05');
+    expect(formatRupees(0)).toBe('₹0');
+    expect(() => formatRupees(-1)).toThrow(RangeError);
+    expect(() => formatRupees(1.5)).toThrow(RangeError);
+  });
+
+  it.each([
+    ['450', 45000],
+    ['450.5', 45050],
+    ['₹ 150.05', 15005],
+    ['1,00,000', 10000000],
+    ['0', 0],
+  ])('reads %s as %d paise', (typed, paise) => {
+    expect(parseRupees(typed)).toBe(paise);
+  });
+
+  it.each(['', '4.505', '-450', '45 0', 'abc', '1e5'])('refuses %j as rupees', (typed) => {
+    expect(parseRupees(typed)).toBeUndefined();
   });
 
   it('writes dates as DD-MM-YYYY', () => {

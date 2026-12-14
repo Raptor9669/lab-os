@@ -11,6 +11,8 @@ apis:
     root: openapi/identity/identity.yaml
   platform:
     root: openapi/platform/platform.yaml
+  pricing:
+    root: openapi/pricing/pricing.yaml
   saas:
     root: openapi/saas/saas.yaml
 

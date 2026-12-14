@@ -30,7 +30,7 @@ internal class EntitlementsTest
             tenants.create(plan = "solo").asAdmin {
                 entitlements.includes(PATIENTS) shouldBe true
                 entitlements.limitOf(USERS) shouldBe 3L
-                entitlements.current() shouldBe TenantEntitlements(setOf(PATIENTS, TESTS), mapOf(USERS to 3L))
+                entitlements.current() shouldBe TenantEntitlements(setOf(PATIENTS, TESTS, RATES), mapOf(USERS to 3L))
             }
             tenants.create(plan = "comply").asAdmin {
                 entitlements.includes(PATIENTS) shouldBe false
@@ -121,6 +121,7 @@ internal class EntitlementsTest
         private companion object {
             const val PATIENTS = "identity.patients"
             const val TESTS = "catalog.tests"
+            const val RATES = "pricing.rates"
             const val USERS = "platform.users"
         }
     }
