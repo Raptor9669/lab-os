@@ -24,7 +24,7 @@ import org.springframework.web.filter.OncePerRequestFilter
 
 /**
  * The pages patients open from the lab's links (ADR-031), in a filter chain of their own, ahead of
- * the staff's.
+ * the staff's and behind the ops console's, so the ops host never serves them.
  *
  * The link's token is the patient's credential, and it is in the address, not in the browser:
  * these pages create no session and set no cookie. That is also why they need no CSRF token: with
@@ -35,7 +35,7 @@ import org.springframework.web.filter.OncePerRequestFilter
 @Configuration(proxyBeanMethods = false)
 internal class PatientPagesSecurity {
     @Bean
-    @Order(Ordered.HIGHEST_PRECEDENCE)
+    @Order(Ordered.HIGHEST_PRECEDENCE + 1)
     fun patientPagesFilterChain(
         http: HttpSecurity,
         kinds: List<PatientLinkKind>,

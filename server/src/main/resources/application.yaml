@@ -110,6 +110,14 @@ labos:
       invitation-lifespan: 72h
     staff-web:
       location: ${LABOS_STAFF_WEB_LOCATION:classpath:/staff-web/}
+    # Our own team's app, on its own host, where operators sign in through the ops realm (ADR-035).
+    ops-console:
+      host: ${LABOS_OPS_CONSOLE_HOST}
+      issuer: ${LABOS_OPS_KEYCLOAK_ISSUER}
+      client-id: ${LABOS_OPS_KEYCLOAK_CLIENT_ID:labos-ops-console}
+      client-secret: ${LABOS_OPS_KEYCLOAK_CLIENT_SECRET}
+      max-session-lifetime: 8h
+      location: ${LABOS_OPS_CONSOLE_LOCATION:classpath:/ops-console/}
     # Where patients open the lab's links, such as https://c.example.in (ADR-031). A link in a
     # text message holds at most 90 characters, so with /c/ and the 43-character token this
     # address holds at most 44.

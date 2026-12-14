@@ -83,7 +83,7 @@ those to labs comes in 1a.5.
   CERT-In's reporting channels. The register keeps what was sent, when and the reference.
 - **Counsel approves** the breach notice templates and the processing description. The new
   message is registered on DLT, and the Hindi text reviewed.
-- **Our own incidents** reach each lab's register through the ops console (1a.5). Until then we
-  tell each lab by phone and email, as plan §6.5 says.
+- **Our own incidents** will reach each lab's register through the ops console, in an iteration
+  after 1a.5 (ADR-035). Until then we tell each lab by phone and email, as plan §6.5 says.
 
 **If accepted:** update guide §22.8.

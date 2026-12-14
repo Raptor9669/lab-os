@@ -3,11 +3,13 @@ import enCommon from './locales/en/common.json';
 import enConsent from './locales/en/consent.json';
 import enErrors from './locales/en/errors.json';
 import enIdentity from './locales/en/identity.json';
+import enOps from './locales/en/ops.json';
 import hiCatalog from './locales/hi/catalog.json';
 import hiCommon from './locales/hi/common.json';
 import hiConsent from './locales/hi/consent.json';
 import hiErrors from './locales/hi/errors.json';
 import hiIdentity from './locales/hi/identity.json';
+import hiOps from './locales/hi/ops.json';
 
 /** The languages staff screens come in (plan §11). English is the fallback for anything missing. */
 export const languages = ['en', 'hi'] as const;
@@ -20,13 +22,15 @@ export function isLanguage(value: unknown): value is Language {
 
 /**
  * Problem messages sit under `errors` in the default namespace, so a problem's `i18nKey`, such as
- * `errors.PLATFORM_NOT_FOUND`, is a key as it stands. Each module's screens have a namespace.
+ * `errors.PLATFORM_NOT_FOUND`, is a key as it stands. Each module's screens have a namespace, and
+ * the ops console, our own team's app, has its own (ADR-035).
  */
 const en = {
   common: { ...enCommon, errors: enErrors },
   catalog: enCatalog,
   consent: enConsent,
   identity: enIdentity,
+  ops: enOps,
 };
 
 const hi: typeof en = {
@@ -34,6 +38,7 @@ const hi: typeof en = {
   catalog: hiCatalog,
   consent: hiConsent,
   identity: hiIdentity,
+  ops: hiOps,
 };
 
 export const resources: Record<Language, typeof en> = { en, hi };

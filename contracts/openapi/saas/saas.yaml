@@ -3,7 +3,8 @@ info:
   title: Lab OS staff API, saas module
   version: v1
   description: >
-    What the current lab's plan includes and limits (implementation guide §9.4, §22.4).
+    What the current lab's plan includes and limits (implementation guide §9.4, §22.4); and, for
+    our own team in the ops console, setting labs up and moving them between plans (ADR-035).
 servers:
   - url: /
 security:
@@ -11,6 +12,8 @@ security:
 tags:
   - name: entitlements
     description: The features and limits of the lab's plan.
+  - name: labs
+    description: Every lab and its plan, for our own team in the ops console, on its own host only.
 paths:
   /api/v1/saas/entitlements:
     get:
@@ -32,6 +35,159 @@ paths:
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
           $ref: '../common/responses.yaml#/Forbidden'
+  /ops/v1/saas/labs:
+    get:
+      tags: [labs]
+      operationId: listLabs
+      summary: List the labs, with the plan each is on
+      description: >
+        Every lab in slug order, a page at a time. It reads who each lab is and its plan, never any
+        of its data.
+      x-permission: saas.lab.view
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: The nextCursor of the previous page.
+          schema:
+            type: string
+            maxLength: 63
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of labs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabPage'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [labs]
+      operationId: setUpLab
+      summary: Set up a lab, with its first site, its lab admin and its plan
+      description: >
+        Creates the lab, its first site and its lab admin, whom Keycloak invites by email to set a
+        password, and puts the lab on the latest version of the plan, renewing on the date given.
+        The plan and the date are checked before anything is created.
+      x-permission: saas.lab.set-up
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabSetUp'
+      responses:
+        '201':
+          description: The lab is set up.
+          headers:
+            Location:
+              description: The lab's URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lab'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /ops/v1/saas/labs/{labId}:
+    get:
+      tags: [labs]
+      operationId: getLab
+      summary: Get a lab and its plan
+      x-permission: saas.lab.view
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+      responses:
+        '200':
+          description: The lab.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lab'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /ops/v1/saas/labs/{labId}/plan:
+    put:
+      tags: [labs]
+      operationId: changeLabPlan
+      summary: Move a lab to another plan
+      description: >
+        Moves the lab to the latest version of the plan: at once for a higher tier, at renewal
+        otherwise. A move still waiting to start is cancelled. Choosing the plan the lab is on keeps
+        it there, so sending the same choice again changes nothing.
+      x-permission: saas.plan.change
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanChoice'
+      responses:
+        '200':
+          description: The lab, with its plan as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lab'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+  /ops/v1/saas/plans:
+    get:
+      tags: [labs]
+      operationId: listPlans
+      summary: List the plans a lab can be put on
+      description: The latest version of each plan, lowest tier first.
+      x-permission: saas.lab.view
+      responses:
+        '200':
+          description: The plans.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
 components:
   securitySchemes:
     session:
@@ -41,6 +197,14 @@ components:
       description: >
         The server-side session cookie (guide §8.2). Requests that change data also send the
         XSRF-TOKEN cookie's value in an X-XSRF-TOKEN header.
+  parameters:
+    LabId:
+      name: labId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   schemas:
     PlanEntitlements:
       type: object
@@ -74,3 +238,178 @@ components:
           minimum: 0
           description: The most the plan allows. Absent when the plan sets no limit.
           example: 10
+    LabSetUp:
+      type: object
+      required: [slug, legalName, displayName, site, admin, plan, renewsOn]
+      properties:
+        slug:
+          type: string
+          description: >
+            The lab's short name in addresses and in Keycloak: lower-case letters, digits and
+            hyphens. It never changes.
+          pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+          example: sharma-diagnostics
+        legalName:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The business's registered name, for contracts and invoices.
+          example: Sharma Diagnostics Private Limited
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The name staff and patients see.
+          example: Sharma Diagnostics
+        site:
+          $ref: '#/components/schemas/FirstSite'
+        admin:
+          $ref: '#/components/schemas/FirstAdmin'
+        plan:
+          type: string
+          minLength: 1
+          maxLength: 50
+          example: comply
+        renewsOn:
+          type: string
+          format: date
+          description: When the paid term ends. After today.
+    FirstSite:
+      type: object
+      required: [code, name, stateCode, pincode]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]{1,5}$'
+          description: The site's short code, printed on sample labels.
+          example: MAIN
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Sharma Diagnostics, Main Road
+        stateCode:
+          type: string
+          pattern: '^IN-[A-Z]{2}$'
+          description: The state or union territory, as ISO 3166-2:IN.
+          example: IN-MH
+        pincode:
+          type: string
+          pattern: '^[1-9][0-9]{5}$'
+          example: '411001'
+    FirstAdmin:
+      type: object
+      required: [displayName, email]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Asha Verma
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Where Keycloak sends the invitation to set a password, and their username.
+    Lab:
+      type: object
+      description: A lab and its plan. Nothing of its data.
+      required: [id, slug, legalName, displayName, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        legalName:
+          type: string
+        displayName:
+          type: string
+        status:
+          type: string
+          enum: [active, suspended, exited]
+        createdAt:
+          type: string
+          format: date-time
+        plan:
+          $ref: '#/components/schemas/LabPlan'
+    LabPlan:
+      type: object
+      description: The plan in force, and a move waiting to start at renewal, if any. Absent when the lab is on no plan.
+      required: [plan, version, effectiveFrom, renewsOn]
+      properties:
+        plan:
+          type: string
+          example: comply
+        version:
+          type: integer
+          minimum: 1
+        effectiveFrom:
+          type: string
+          format: date-time
+        renewsOn:
+          type: string
+          format: date
+        next:
+          $ref: '#/components/schemas/PlanMove'
+    PlanMove:
+      type: object
+      required: [plan, version, effectiveFrom]
+      properties:
+        plan:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        effectiveFrom:
+          type: string
+          format: date-time
+    LabPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Lab'
+        nextCursor:
+          type: string
+          description: Present when there are more labs.
+    PlanChoice:
+      type: object
+      required: [plan]
+      properties:
+        plan:
+          type: string
+          minLength: 1
+          maxLength: 50
+    PlanList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanOffer'
+    PlanOffer:
+      type: object
+      required: [plan, version, tier, features, limits]
+      properties:
+        plan:
+          type: string
+          example: solo
+        version:
+          type: integer
+          minimum: 1
+        tier:
+          type: integer
+          minimum: 1
+        features:
+          type: array
+          description: Feature keys, in alphabetical order.
+          items:
+            type: string
+        limits:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanLimit'

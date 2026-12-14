@@ -1,5 +1,6 @@
-# Lint rules for the staff API contract (implementation guide §7.1). One document per module:
-# each generates its own server interfaces, inside that module's package.
+# Lint rules for the API contract of the staff web and the ops console (implementation guide §7.1,
+# ADR-035). One document per module: each generates its own server interfaces, inside that
+# module's package.
 
 apis:
   catalog:
@@ -29,8 +30,8 @@ rules:
       type: Operation
       property: x-permission
     message: >
-      Every operation names the permission it needs in x-permission, or `authenticated` when any
-      signed-in staff member may call it (guide §7.1, §8.4).
+      Every operation names the permission it needs in x-permission, or `authenticated` when anyone
+      signed in to the app may call it (guide §7.1, §8.4).
     severity: error
     assertions:
       defined: true
@@ -83,7 +84,9 @@ rules:
   rule/paths-are-versioned-by-module:
     subject:
       type: Paths
-    message: Paths are /api/v1/<module>/<resources>, in kebab-case with camelCase parameters (guide §7.2).
+    message: >
+      Paths are /api/v1/<module>/<resources> for the staff web, or /ops/v1/<module>/<resources> for
+      the ops console (ADR-035), in kebab-case with camelCase parameters (guide §7.2).
     severity: error
     assertions:
-      pattern: '/^\/api\/v1\/[a-z][a-z0-9]*(\/([a-z0-9]+(-[a-z0-9]+)*|\{[a-z][a-zA-Z0-9]*\}))+$/'
+      pattern: '/^\/(api|ops)\/v1\/[a-z][a-z0-9]*(\/([a-z0-9]+(-[a-z0-9]+)*|\{[a-z][a-zA-Z0-9]*\}))+$/'

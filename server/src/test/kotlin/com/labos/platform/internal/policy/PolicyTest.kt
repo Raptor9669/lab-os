@@ -18,7 +18,9 @@ import com.labos.test.asAdmin
 import com.labos.test.asSystem
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.inspectors.forAll
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -83,6 +85,28 @@ internal class PolicyTest
             tenant.asAdmin { policy.allows("probe.record.answer") shouldBe false }
             shouldThrow<IllegalArgumentException> {
                 PermissionDefinition("probe.record.mixed", setOf(Purpose.CARE), setOf(StandardRole.FRONT_DESK), patients = true)
+            }
+        }
+
+        @Test
+        @Verifies("REQ-PLAT-016")
+        fun `an operator holds only the permissions marked for operators, in no lab, which no member of staff holds`() {
+            val tenant = tenants.create()
+
+            ActorContext.runAs(Actor.operator(UUID.randomUUID())) {
+                policy.require("saas.lab.set-up", Purpose.SUPPORT)
+                shouldThrow<PermissionDenied> { policy.require("saas.lab.set-up", Purpose.CARE) }
+                TenantContext.runAs(tenant.tenantId) {
+                    policy.allows("probe.record.view") shouldBe false
+                    shouldThrow<PermissionDenied> { policy.require("probe.record.answer", Purpose.STATUTORY) }
+                }
+                val held = policy.permissionsOfCurrentActor()
+                held shouldContain "saas.lab.view"
+                held.forAll { checkNotNull(policy.definition(it)).operators shouldBe true }
+            }
+            tenant.asAdmin { policy.allows("saas.lab.set-up") shouldBe false }
+            shouldThrow<IllegalArgumentException> {
+                PermissionDefinition("probe.record.mixed", setOf(Purpose.SUPPORT), setOf(StandardRole.LAB_ADMIN), operators = true)
             }
         }
 

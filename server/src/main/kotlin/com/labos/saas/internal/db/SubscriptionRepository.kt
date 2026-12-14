@@ -3,6 +3,7 @@ package com.labos.saas.internal.db
 import com.labos.platform.TenantContext
 import com.labos.platform.atUtc
 import com.labos.saas.internal.db.jooq.Tables.TENANT_SUBSCRIPTION
+import com.labos.saas.internal.db.jooq.tables.records.TenantSubscriptionRecord
 import org.jooq.DSLContext
 import org.jooq.impl.DSL.selectOne
 import org.springframework.stereotype.Repository
@@ -32,15 +33,17 @@ internal class SubscriptionRepository(
             .and(TENANT_SUBSCRIPTION.EFFECTIVE_FROM.le(at.atUtc()))
             .orderBy(TENANT_SUBSCRIPTION.EFFECTIVE_FROM.desc())
             .limit(1)
-            .fetchOne { record ->
-                Subscription(
-                    id = record.id,
-                    plan = record.planCode,
-                    version = record.planVersion,
-                    effectiveFrom = record.effectiveFrom.toInstant(),
-                    renewsOn = record.renewsOn,
-                )
-            }
+            .fetchOne(::toSubscription)
+
+    /** The move due to start after [at], if one is waiting: a change starts no later than renewal. */
+    fun startingAfter(at: Instant): Subscription? =
+        dsl
+            .selectFrom(TENANT_SUBSCRIPTION)
+            .where(TENANT_SUBSCRIPTION.CANCELLED_AT.isNull)
+            .and(TENANT_SUBSCRIPTION.EFFECTIVE_FROM.gt(at.atUtc()))
+            .orderBy(TENANT_SUBSCRIPTION.EFFECTIVE_FROM)
+            .limit(1)
+            .fetchOne(::toSubscription)
 
     /** Whether the tenant has ever been put on a plan. */
     fun any(): Boolean = dsl.fetchExists(selectOne().from(TENANT_SUBSCRIPTION).where(TENANT_SUBSCRIPTION.CANCELLED_AT.isNull))
@@ -73,4 +76,13 @@ internal class SubscriptionRepository(
             .returningResult(TENANT_SUBSCRIPTION.ID)
             .fetch(TENANT_SUBSCRIPTION.ID)
             .filterNotNull()
+
+    private fun toSubscription(record: TenantSubscriptionRecord): Subscription =
+        Subscription(
+            id = record.id,
+            plan = record.planCode,
+            version = record.planVersion,
+            effectiveFrom = record.effectiveFrom.toInstant(),
+            renewsOn = record.renewsOn,
+        )
 }

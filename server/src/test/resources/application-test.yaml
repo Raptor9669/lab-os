@@ -16,6 +16,12 @@ labos:
       issuer: http://keycloak.invalid/realms/staff
       client-id: labos-staff-web
       client-secret: test-only
+    # Never contacted: tests sign operators in directly, on the ops console's host.
+    ops-console:
+      host: ops.labos.test
+      issuer: http://keycloak.invalid/realms/ops
+      client-id: labos-ops-console
+      client-secret: test-only
     # Never contacted either: InMemoryStaffDirectory stands in for Keycloak.
     staff-directory:
       client-id: labos-server

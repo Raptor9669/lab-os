@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 #
-# The one container image (implementation guide §5.6): the server, with the staff web it serves.
+# The one container image (implementation guide §5.6): the server, with the staff web and the ops
+# console it serves (ADR-035).
 # It packages what CI has already built and tested, so build those first:
 #
 #   ./gradlew :server:bootJar && pnpm build:web
@@ -36,7 +37,9 @@ COPY --from=layers /build/extracted/spring-boot-loader/ ./
 COPY --from=layers /build/extracted/snapshot-dependencies/ ./
 COPY --from=layers /build/extracted/application/ ./
 COPY web/apps/staff-web/dist/ staff-web/
+COPY web/apps/ops-console/dist/ ops-console/
 ENV LABOS_STAFF_WEB_LOCATION=file:/app/staff-web/ \
+    LABOS_OPS_CONSOLE_LOCATION=file:/app/ops-console/ \
     JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 USER labos:labos
 EXPOSE 8080

@@ -27,6 +27,8 @@ import org.springframework.transaction.support.TransactionTemplate
  *   the purpose must be one the permission allows.
  * - A patient, acting through a link the lab gave them, holds only the permissions marked for
  *   patients (ADR-031). The link fixes whose record they act on.
+ * - An operator, one of our team in the ops console, holds only the permissions marked for
+ *   operators (ADR-035), in every lab.
  * - Support and device actors are refused until support sessions (guide §8.5) and device
  *   permissions exist.
  */
@@ -56,13 +58,17 @@ internal class PolicyService(
         site: SiteId?,
     ): Boolean = holds(definitionOf(permission), site)
 
-    /** Every permission the current actor holds at one site or more: what the staff web offers them. */
+    /**
+     * Every permission the current actor holds, at one site or more: what the staff web, or for an
+     * operator the ops console, offers them.
+     */
     fun permissionsOfCurrentActor(): Set<String> {
         val actor = ActorContext.currentOrNull() ?: return emptySet()
-        val roles = grantsOf(actor).mapTo(HashSet()) { it.role }
+        val roles = if (actor.type == ActorType.OPERATOR) emptySet() else grantsOf(actor).mapTo(HashSet()) { it.role }
         return definitions.values
-            .filter { definition -> definition.roles.any(roles::contains) }
-            .mapTo(sortedSetOf()) { it.name }
+            .filter { definition ->
+                if (actor.type == ActorType.OPERATOR) definition.operators else definition.roles.any(roles::contains)
+            }.mapTo(sortedSetOf()) { it.name }
     }
 
     fun definition(permission: String): PermissionDefinition? = definitions[permission]
@@ -76,6 +82,7 @@ internal class PolicyService(
             ActorType.SYSTEM -> true
             ActorType.USER -> grantsOf(actor).any { it.role in definition.roles && it.covers(site) }
             ActorType.PATIENT -> definition.patients
+            ActorType.OPERATOR -> definition.operators
             ActorType.SUPPORT, ActorType.DEVICE -> false
         }
     }

@@ -1,5 +1,7 @@
 # Keycloak realms
 
+## The staff realm
+
 `staff-realm.json` is the staff realm for local development and tests of the sign-in itself
 (implementation guide §4, §8.1). `./dev up` imports it into the local Keycloak.
 
@@ -31,4 +33,21 @@
 - **The demo authenticator.** Every demo staff member but `newcomer` has a TOTP credential with
   the key `NRQWE33TFVSGK3LPFV2G65DQEE`; `./dev otp` shows its current code.
 
-Production realms are managed as infrastructure code with real secrets, never from this file.
+## The ops realm
+
+`ops-realm.json` is our own team's realm, for the ops console (ADR-015, ADR-035). `./dev up`
+imports it too; a Keycloak started before the file existed imports it at its next start
+(`docker compose --file tools/dev/compose.yaml restart keycloak`).
+
+- **Client `labos-ops-console`:** the server's confidential client, with PKCE, for the ops
+  console's sign-in. Locally the console is `http://127.0.0.1:8080`, or `http://127.0.0.1:5174`
+  with `./dev ops`: another site than the staff web's `localhost`, and the same site as this
+  realm when it is reached at `http://127.0.0.1:8081`. Its secret is `local-development-only`.
+- **No organizations.** Everyone in this realm is one of our team, an operator; the server holds
+  their permissions.
+- **A second factor for everyone,** as in the staff realm: the `ops browser` flow asks for the
+  password and then a one-time code, and its references stay valid for 8 hours, the longest an
+  ops session lasts.
+- **The demo operator,** `operator` with the password `demo`, has the demo authenticator too.
+
+Production realms are managed as infrastructure code with real secrets, never from these files.

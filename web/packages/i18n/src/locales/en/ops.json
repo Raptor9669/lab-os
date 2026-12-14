@@ -1,0 +1,93 @@
+{
+  "app": {
+    "name": "Lab OS operations",
+    "mainNavigation": "Main"
+  },
+  "nav": {
+    "labs": "Labs",
+    "setUp": "Set up a lab"
+  },
+  "session": {
+    "signInFailed": {
+      "title": "Sign-in didn't work",
+      "body": "Only our own team can use the ops console. Sign in again with your ops account, or ask whoever runs the ops realm to check it."
+    }
+  },
+  "notFound": {
+    "action": "Go to labs"
+  },
+  "labs": {
+    "title": "Labs",
+    "intro": "Every lab on Lab OS and the plan it is on. Nothing of a lab's data is here.",
+    "empty": "No labs are set up yet.",
+    "lab": "Lab",
+    "slug": "Address",
+    "plan": "Plan",
+    "renewsOn": "Renews on",
+    "status": "Status",
+    "noPlan": "No plan",
+    "planVersion": "{{plan}}, version {{version}}",
+    "statuses": {
+      "active": "Active",
+      "suspended": "Suspended",
+      "exited": "Exited"
+    }
+  },
+  "setUp": {
+    "title": "Set up a lab",
+    "intro": "The lab, its first site and its lab admin, who sets up the rest. Keycloak invites the lab admin by email to set a password.",
+    "lab": "The lab",
+    "slug": "Address",
+    "slugHint": "Lower-case letters, digits and hyphens, such as sharma-diagnostics. It never changes.",
+    "legalName": "Registered name",
+    "legalNameHint": "As on the contract and invoices.",
+    "displayName": "Name staff and patients see",
+    "site": "First site",
+    "siteCode": "Site code",
+    "siteCodeHint": "2 to 6 capital letters or digits, starting with a letter, such as MAIN. It is printed on sample labels.",
+    "siteName": "Site name",
+    "stateCode": "State or union territory",
+    "stateCodeHint": "Its ISO 3166-2:IN code, such as IN-MH for Maharashtra.",
+    "pincode": "PIN code",
+    "admin": "Lab admin",
+    "adminName": "Full name",
+    "adminEmail": "Email",
+    "adminEmailHint": "Their username, and where the invitation to set a password goes.",
+    "plan": "Plan",
+    "planChoice": "{{plan}}, tier {{tier}}",
+    "planFeatures": "Includes: {{features}}",
+    "planPrivacyOnly": "Includes the privacy kit only.",
+    "renewsOn": "Renews on",
+    "renewsOnHint": "When the paid term ends.",
+    "submit": "Set up the lab",
+    "submitting": "Setting up…",
+    "done": "{{name}} is set up. Its lab admin has been invited by email to set a password.",
+    "problems": {
+      "required": "Fill this in.",
+      "slug": "Use lower-case letters, digits and hyphens, starting and ending with a letter or digit.",
+      "siteCode": "Use 2 to 6 capital letters or digits, starting with a letter.",
+      "stateCode": "Use the ISO code, such as IN-MH.",
+      "pincode": "Enter the 6-digit PIN code.",
+      "email": "Enter an email address.",
+      "renewsOn": "Choose a date after today."
+    }
+  },
+  "lab": {
+    "details": "Details",
+    "legalName": "Registered name",
+    "slug": "Address",
+    "createdAt": "Set up",
+    "plan": {
+      "title": "Plan",
+      "none": "The lab is on no plan.",
+      "current": "On {{plan}}, version {{version}}, since {{date}}.",
+      "renewsOn": "Renews on {{date}}.",
+      "next": "Moves to {{plan}}, version {{version}}, on {{date}}.",
+      "change": "Move to",
+      "changeHint": "A higher tier starts at once; any other move starts at renewal, and replaces a move still waiting.",
+      "submit": "Change the plan",
+      "submitting": "Changing…",
+      "changed": "The plan is changed."
+    }
+  }
+}

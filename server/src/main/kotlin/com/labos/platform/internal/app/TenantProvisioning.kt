@@ -4,55 +4,34 @@ import com.labos.platform.Actor
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
-import com.labos.platform.BusinessRuleViolation
+import com.labos.platform.PreparedTenant
+import com.labos.platform.ProvisionTenant
+import com.labos.platform.ProvisionedTenant
 import com.labos.platform.SiteId
 import com.labos.platform.StandardRole
 import com.labos.platform.TenantContext
 import com.labos.platform.TenantId
+import com.labos.platform.TenantSlugTaken
+import com.labos.platform.TenantStatus
+import com.labos.platform.TenantSummary
+import com.labos.platform.Tenants
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.platform.internal.db.AppUserRepository
 import com.labos.platform.internal.db.RoleGrantRepository
 import com.labos.platform.internal.db.SiteRepository
 import com.labos.platform.internal.db.TenantRepository
+import com.labos.platform.internal.db.jooq.tables.records.TenantRecord
 import com.labos.platform.nowMicros
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 
-/** A new lab business, with its first site and the lab admin who sets up the rest (guide §24.2). */
-data class ProvisionTenant(
-    val slug: String,
-    val legalName: String,
-    val displayName: String,
-    val firstSite: NewSite,
-    val firstAdmin: NewStaffMember,
-)
-
-data class NewSite(
-    val code: String,
-    val name: String,
-    val stateCode: String,
-    val pincode: String,
-)
-
-data class NewStaffMember(
-    val displayName: String,
-    /** Where Keycloak sends the invitation to set a password, and the person's username. */
-    val email: String,
-)
-
-data class ProvisionedTenant(
-    val tenantId: TenantId,
-    val siteId: SiteId,
-    val adminUserId: UserId,
-    /** The lab admin's Keycloak user ID. */
-    val adminSubject: String,
-)
-
 /**
- * Creates a tenant (implementation guide §22.3). Our own team runs it during onboarding; it is
- * never exposed to labs.
+ * Creates tenants and finds them (implementation guide §22.3). Our own team runs it, from the ops
+ * console (ADR-035), and the demo-tenant loader and tests run it as the system; it is never
+ * exposed to labs.
  *
  * Keycloak comes first: the lab's organization, the admin's account, invited to set a password,
  * and their membership. Each step there is idempotent, so a failure is finished by provisioning
@@ -71,35 +50,60 @@ class TenantProvisioning internal constructor(
     private val grants: RoleGrantRepository,
     private val auditLog: AuditLog,
     private val clock: Clock,
-) {
+) : Tenants {
+    /** Prepares and creates a lab in one go, as [actor]: for the demo-tenant loader and tests. */
     fun provision(
         command: ProvisionTenant,
         actor: Actor = Actor.SYSTEM,
     ): ProvisionedTenant {
-        if (tenants.existsBySlug(command.slug)) {
-            throw BusinessRuleViolation("PLATFORM_TENANT_SLUG_TAKEN", "A tenant with this slug already exists")
-        }
-        directory.ensureOrganization(command.slug, command.displayName)
-        val adminSubject = command.firstAdmin.let { directory.ensurePerson(it.email, it.displayName) }
-        directory.addMember(command.slug, adminSubject)
-
-        val tenantId = TenantId.new()
-        return TenantContext.runAs(tenantId) {
-            ActorContext.runAs(actor) {
-                requireNotNull(transactions.execute { create(tenantId, command, adminSubject, actor) })
-            }
+        val prepared = prepare(command)
+        return TenantContext.runAs(prepared.tenantId) {
+            ActorContext.runAs(actor) { create(command, prepared) }
         }
     }
 
-    private fun create(
-        tenantId: TenantId,
-        command: ProvisionTenant,
-        adminSubject: String,
-        actor: Actor,
+    override fun page(
+        afterSlug: String?,
+        limit: Int,
+    ): List<TenantSummary> {
+        require(limit > 0) { "A page holds at least one lab" }
+        return tenants.page(afterSlug, limit).map { it.toSummary() }
+    }
+
+    override fun find(id: TenantId): TenantSummary? = tenants.findById(id)?.toSummary()
+
+    override fun findBySlug(slug: String): TenantSummary? = tenants.findBySlug(slug)?.toSummary()
+
+    override fun prepare(tenant: ProvisionTenant): PreparedTenant {
+        if (tenants.existsBySlug(tenant.slug)) throw TenantSlugTaken()
+        directory.ensureOrganization(tenant.slug, tenant.displayName)
+        val adminSubject = tenant.firstAdmin.let { directory.ensurePerson(it.email, it.displayName) }
+        directory.addMember(tenant.slug, adminSubject)
+        return PreparedTenant(TenantId.new(), adminSubject)
+    }
+
+    override fun create(
+        tenant: ProvisionTenant,
+        prepared: PreparedTenant,
     ): ProvisionedTenant {
+        check(TenantContext.currentOrNull() == prepared.tenantId) { "Create a tenant inside its own tenant context" }
+        return requireNotNull(transactions.execute { record(tenant, prepared) })
+    }
+
+    private fun record(
+        command: ProvisionTenant,
+        prepared: PreparedTenant,
+    ): ProvisionedTenant {
+        // Another lab may have taken the slug since it was prepared; the unique index is the last word.
+        if (tenants.existsBySlug(command.slug)) throw TenantSlugTaken()
         val now = clock.nowMicros().atUtc()
-        val by = actor.userId?.value
-        tenants.insert(tenantId, command.slug, command.legalName, command.displayName, now)
+        val by = ActorContext.current().userId?.value
+        val tenantId = prepared.tenantId
+        try {
+            tenants.insert(tenantId, command.slug, command.legalName, command.displayName, now)
+        } catch (_: DuplicateKeyException) {
+            throw TenantSlugTaken()
+        }
         auditLog.record(AuditEntry("platform.tenant.provisioned", "platform.tenant", tenantId.value, purpose = null))
 
         val siteId = SiteId.new()
@@ -107,7 +111,7 @@ class TenantProvisioning internal constructor(
         auditLog.record(AuditEntry("platform.site.created", "platform.site", siteId.value, purpose = null))
 
         val adminId = UserId.new()
-        command.firstAdmin.let { users.insert(adminId, adminSubject, it.displayName, it.email, now, by) }
+        command.firstAdmin.let { users.insert(adminId, prepared.adminSubject, it.displayName, it.email, now, by) }
         auditLog.record(AuditEntry("platform.user.created", "platform.app-user", adminId.value, purpose = null))
 
         val grantId = grants.grant(adminId, StandardRole.LAB_ADMIN, siteId = null, now, by)
@@ -120,6 +124,16 @@ class TenantProvisioning internal constructor(
                 detail = mapOf("userId" to adminId.value, "role" to StandardRole.LAB_ADMIN.code),
             ),
         )
-        return ProvisionedTenant(tenantId, siteId, adminId, adminSubject)
+        return ProvisionedTenant(tenantId, siteId, adminId, prepared.adminSubject)
     }
+
+    private fun TenantRecord.toSummary() =
+        TenantSummary(
+            id = TenantId(id),
+            slug = slug,
+            legalName = legalName,
+            displayName = displayName,
+            status = TenantStatus.fromCode(status),
+            createdAt = createdAt.toInstant(),
+        )
 }

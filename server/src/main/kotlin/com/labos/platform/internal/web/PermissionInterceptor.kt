@@ -1,5 +1,7 @@
 package com.labos.platform.internal.web
 
+import com.labos.platform.ActorContext
+import com.labos.platform.ActorType
 import com.labos.platform.NoPermissionRequired
 import com.labos.platform.PermissionDenied
 import com.labos.platform.Policy
@@ -28,7 +30,9 @@ internal class PermissionInterceptor(
         if (handler !is HandlerMethod || !isOurs(handler)) return true
         val requires = handler.getMethodAnnotation(Requires::class.java)
         if (requires != null) {
-            if (TenantContext.currentOrNull() == null) throw TenantNotSelected()
+            // Operators act on labs one at a time inside each use case, never in a chosen lab (ADR-035).
+            val operator = ActorContext.currentOrNull()?.type == ActorType.OPERATOR
+            if (!operator && TenantContext.currentOrNull() == null) throw TenantNotSelected()
             policy.require(requires.permission, requires.purpose)
         } else if (!handler.hasMethodAnnotation(NoPermissionRequired::class.java)) {
             log.error("{} declares no permission, so it is refused", handler.shortLogMessage)

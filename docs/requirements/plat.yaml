@@ -142,3 +142,26 @@
   source: [guide §8.1, guide §18 0.2]
   risk: medium
   verify: automated
+
+- id: REQ-PLAT-015
+  title: Our team works in the ops console, on its own host, and never with a lab's session
+  statement: >
+    The server serves the ops console on its own host, where only operators sign in, through the
+    ops realm and with a second factor. A request to the ops host meets only the ops console's
+    security, and any other host only the staff web's: the staff host refuses the ops API, and the
+    ops host refuses the staff API and staff sign-in. An ops session lasts at most its configured
+    lifetime, however active.
+  source: [guide §9.1, ADR-015, ADR-035]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-016
+  title: Operators hold only operator permissions, and what they change in a lab is audited under them
+  statement: >
+    An operator holds only the permissions marked for operators, and no lab role holds one, so an
+    operator never reaches a lab's patients through the staff API. Whatever an operator changes in
+    a lab is recorded in that lab's audit chain with the operator as the actor.
+  source: [plan §6.5, guide §6.6, ADR-035]
+  risk: high
+  verify: automated
+

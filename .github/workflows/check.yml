@@ -85,6 +85,13 @@ jobs:
           path: web/apps/staff-web/dist/
           if-no-files-found: error
           retention-days: 7
+      - name: Keep the ops console
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ops-console
+          path: web/apps/ops-console/dist/
+          if-no-files-found: error
+          retention-days: 7
 
   dependencies:
     name: Dependency vulnerabilities
@@ -145,7 +152,11 @@ jobs:
         with:
           name: staff-web
           path: web/apps/staff-web/dist/
-      - name: Build the image from the tested jar and staff web
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ops-console
+          path: web/apps/ops-console/dist/
+      - name: Build the image from the tested jar, staff web and ops console
         run: docker build --tag "labos-server:$GITHUB_SHA" .
       - name: Scan the image with Trivy
         run: |
@@ -174,7 +185,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Start PostgreSQL, Keycloak and Mailpit, and load the demo tenant
         run: ./dev up
-      - name: Build the staff web
+      - name: Build the staff web and the ops console
         run: pnpm build:web
       - name: Install the browser
         run: pnpm --filter @labos/e2e exec playwright install --with-deps chromium

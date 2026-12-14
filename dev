@@ -6,7 +6,8 @@
 #   ./dev reset    Delete the containers and all their data, then start again from empty
 #   ./dev server   Run the server with the dev profile, on http://localhost:8080
 #   ./dev web      Run the staff web with hot reload, on http://localhost:5173
-#   ./dev e2e      Build the staff web and run the end-to-end journeys against the server
+#   ./dev ops      Run the ops console with hot reload, on http://127.0.0.1:5174
+#   ./dev e2e      Build the web apps and run the end-to-end journeys against the server
 #   ./dev logs     Follow the containers' logs (name one to see only its own)
 #   ./dev psql     Open psql on the local database, as the application role
 #   ./dev otp      Show the demo authenticator's one-time code, for signing in locally
@@ -16,7 +17,7 @@ cd "$(dirname "$0")"
 compose=(docker compose --file tools/dev/compose.yaml)
 
 usage() {
-  sed -n '4,12s/^# \{0,1\}//p' "$0"
+  sed -n '4,13s/^# \{0,1\}//p' "$0"
 }
 
 up() {
@@ -30,6 +31,9 @@ Ready.
   Sign in as    desk, admin, phlebotomist, technologist, signatory, quality or accounts,
                 with the password "demo" and the code from ./dev otp
                 (or add the key NRQWE33TFVSGK3LPFV2G65DQEE to an authenticator app)
+  Ops console   ./dev server, then http://127.0.0.1:8080 (after `pnpm build:web`)
+                or ./dev ops, then http://127.0.0.1:5174 (hot reload)
+                as operator, with the password "demo" and the same code
   Keycloak      http://localhost:8081 (admin / admin)
   Email         http://localhost:8025
 DONE
@@ -45,6 +49,7 @@ case "${1:-}" in
     ;;
   server) ./gradlew :server:bootRun ;;
   web) pnpm generate:api && pnpm --filter @labos/staff-web dev ;;
+  ops) pnpm generate:api && pnpm --filter @labos/ops-console dev ;;
   e2e) pnpm e2e:web ;;
   logs) shift; "${compose[@]}" logs --follow "$@" ;;
   psql) "${compose[@]}" exec postgres psql --username=labos_app --dbname=labos ;;

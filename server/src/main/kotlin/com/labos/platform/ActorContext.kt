@@ -23,6 +23,12 @@ enum class ActorType(
      * lab gave them (ADR-031). The actor's ID is the patient's.
      */
     PATIENT("patient"),
+
+    /**
+     * One of our own team, signed in to the ops console (ADR-035). The actor's ID is their account
+     * in the ops realm. Operators set labs up and change their plans; they never see a lab's data.
+     */
+    OPERATOR("operator"),
 }
 
 /**
@@ -45,6 +51,9 @@ data class Actor(
     /** The patient's ID, when the actor is a patient acting through a link. */
     val patientId: UUID? get() = if (type == ActorType.PATIENT) id else null
 
+    /** The operator's ID, when the actor is one of our team in the ops console. */
+    val operatorId: UUID? get() = if (type == ActorType.OPERATOR) id else null
+
     companion object {
         val SYSTEM = Actor(ActorType.SYSTEM, null)
 
@@ -55,6 +64,8 @@ data class Actor(
         ): Actor = Actor(ActorType.USER, userId.value, siteId, deviceId)
 
         fun patient(patientId: UUID): Actor = Actor(ActorType.PATIENT, patientId)
+
+        fun operator(operatorId: UUID): Actor = Actor(ActorType.OPERATOR, operatorId)
     }
 }
 

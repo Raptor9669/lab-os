@@ -1,7 +1,7 @@
 {
   "name": "lab-os",
   "private": true,
-  "description": "pnpm workspace for the staff API contract and the web apps (implementation guide §3, §9)",
+  "description": "pnpm workspace for the API contract and the web apps (implementation guide §3, §9)",
   "packageManager": "pnpm@12.29.0",
   "type": "module",
   "engines": {
@@ -14,7 +14,7 @@
     "format:web": "prettier --write web",
     "typecheck:web": "pnpm generate:api && pnpm --filter \"./web/**\" --parallel typecheck",
     "test:web": "pnpm generate:api && pnpm --filter \"./web/**\" test",
-    "build:web": "pnpm generate:api && pnpm --filter @labos/staff-web build",
+    "build:web": "pnpm generate:api && pnpm --filter @labos/staff-web --filter @labos/ops-console build",
     "check:web": "pnpm lint:web && pnpm typecheck:web && pnpm test:web && pnpm build:web",
     "e2e:web": "pnpm build:web && pnpm --filter @labos/e2e e2e"
   },

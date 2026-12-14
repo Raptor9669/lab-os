@@ -10,6 +10,12 @@ export const SIGN_IN_PATH = '/oauth2/authorization/staff';
  */
 export const SIGN_IN_AFRESH_PATH = `${SIGN_IN_PATH}?prompt=login`;
 
+/** Where our own team signs in to the ops console, through the ops realm (ADR-035). */
+export const OPS_SIGN_IN_PATH = '/oauth2/authorization/ops';
+
+/** Signing in to the ops console again, with every factor afresh. */
+export const OPS_SIGN_IN_AFRESH_PATH = `${OPS_SIGN_IN_PATH}?prompt=login`;
+
 /** The query parameter the server adds when a sign-in failed, on its way back to the app. */
 export const SIGN_IN_PROBLEM_PARAMETER = 'sign-in';
 

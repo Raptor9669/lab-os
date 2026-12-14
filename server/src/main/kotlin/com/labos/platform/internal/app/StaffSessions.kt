@@ -7,10 +7,10 @@ import com.labos.platform.AuditLog
 import com.labos.platform.ResourceNotFound
 import com.labos.platform.TenantContext
 import com.labos.platform.TenantId
+import com.labos.platform.TenantStatus
 import com.labos.platform.UserId
 import com.labos.platform.internal.db.AppUserRepository
 import com.labos.platform.internal.db.TenantRepository
-import com.labos.platform.internal.db.TenantStatus
 import com.labos.platform.internal.db.UserStatus
 import com.labos.platform.nowMicros
 import org.springframework.stereotype.Service

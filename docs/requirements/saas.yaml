@@ -55,3 +55,16 @@
   source: [plan §5.2, plan §5.3]
   risk: high
   verify: inspection
+
+- id: REQ-SAAS-006
+  title: Our team sets a lab up in one step, with its first site, its lab admin and its plan
+  statement: >
+    From the ops console, an operator sets up a lab with its slug, legal and display names, first
+    site, first lab admin and plan, renewing on a future date. The plan is checked before anything
+    is created, so a lab is never left without one, and the same request sent again sets the lab up
+    once. The lab admin is invited by email to set a password. The console lists every lab with its
+    plan, and an operator moves a lab to another plan, by the rules of REQ-SAAS-003.
+  source: [plan §5.5, guide §19 1a.5, ADR-035]
+  risk: medium
+  verify: automated
+

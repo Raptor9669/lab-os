@@ -78,7 +78,7 @@ enum class StandardRole(
     }
 }
 
-/** One permission, the purposes it may be used for, and who holds it: standard roles, or patients. */
+/** One permission, the purposes it may be used for, and who holds it: standard roles, patients or operators. */
 data class PermissionDefinition(
     /** `<module>.<resource>.<action>`, for example `results.result.validate`. */
     val name: String,
@@ -89,11 +89,17 @@ data class PermissionDefinition(
      * No staff role holds a permission patients hold, and patients hold no other.
      */
     val patients: Boolean = false,
+    /**
+     * Whether operators hold it: our own team, in the ops console (ADR-035). No staff role and no
+     * patient holds a permission operators hold, and operators hold no other.
+     */
+    val operators: Boolean = false,
 ) {
     init {
         require(NAME_FORMAT.matches(name)) { "Permissions are <module>.<resource>.<action>: $name" }
         require(purposes.isNotEmpty()) { "Permission $name needs at least one purpose" }
         require(!patients || roles.isEmpty()) { "Permission $name is held by patients, so no staff role may hold it" }
+        require(!operators || (roles.isEmpty() && !patients)) { "Permission $name is held by operators, so no one else may hold it" }
     }
 
     val module: String get() = name.substringBefore('.')

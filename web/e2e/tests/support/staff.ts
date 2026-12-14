@@ -76,12 +76,7 @@ export async function enterUsernameAndPassword(page: Page, username: DemoStaff):
  * journeys, such as with `./dev otp`, so a rejected code is followed by one fresh one. Keycloak's
  * authenticator set-up page doesn't tie its label to the field, so there it is found by name.
  */
-export async function enterOneTimeCode(
-  page: Page,
-  username: DemoStaff,
-  key: Uint8Array,
-  submit: string,
-): Promise<void> {
+export async function enterOneTimeCode(page: Page, username: string, key: Uint8Array, submit: string): Promise<void> {
   const field = page.getByLabel('One-time code').or(page.locator('input[name="totp"]'));
   for (let attempt = 1; ; attempt += 1) {
     await field.fill(await claimOneTimeCode(username, key));
@@ -116,7 +111,7 @@ async function codeRejected(page: Page): Promise<boolean> {
  */
 const CLAIMED_CODES = join(E2E_ROOT, '.cache', 'one-time-codes');
 
-async function claimOneTimeCode(username: DemoStaff, key: Uint8Array): Promise<string> {
+async function claimOneTimeCode(username: string, key: Uint8Array): Promise<string> {
   mkdirSync(CLAIMED_CODES, { recursive: true });
   const authenticator = createHash('sha256').update(username).update(key).digest('hex').slice(0, 16);
   const now = timeStep();

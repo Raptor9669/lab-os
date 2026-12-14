@@ -22,6 +22,14 @@ labos:
     # The output of `pnpm build:web`; `pnpm --filter @labos/staff-web dev` serves it with hot reload instead.
     staff-web:
       location: ${LABOS_STAFF_WEB_LOCATION:file:web/apps/staff-web/dist/}
+    # The ops console on http://127.0.0.1:8080: another site than localhost, so it never shares the
+    # staff web's cookies, and the same site as the ops realm at http://127.0.0.1:8081 (ADR-035).
+    ops-console:
+      host: 127.0.0.1
+      issuer: http://127.0.0.1:8081/realms/ops
+      client-id: labos-ops-console
+      client-secret: local-development-only
+      location: ${LABOS_OPS_CONSOLE_LOCATION:file:web/apps/ops-console/dist/}
     # The same server: a phone on the same network opens the links with LABOS_PATIENT_PAGES_URL set
     # to this machine's address.
     patient-pages:

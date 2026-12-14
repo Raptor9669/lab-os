@@ -4,7 +4,7 @@ info:
   version: v1
   description: >
     The signed-in staff member, the labs they work for, and the permissions they hold
-    (implementation guide §8.1–8.4).
+    (implementation guide §8.1–8.4); and the operator signed in to the ops console (ADR-035).
 servers:
   - url: /
 security:
@@ -12,6 +12,8 @@ security:
 tags:
   - name: session
     description: The staff member's browser session.
+  - name: operator-session
+    description: The operator's browser session in the ops console, on its own host only.
 paths:
   /api/v1/platform/session:
     get:
@@ -58,6 +60,22 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /ops/v1/platform/session:
+    get:
+      tags: [operator-session]
+      operationId: getOperatorSession
+      summary: Get the signed-in operator and their permissions
+      description: Only on the ops console's host; every other host refuses it.
+      x-permission: authenticated
+      responses:
+        '200':
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorSession'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
 components:
   securitySchemes:
     session:
@@ -119,3 +137,18 @@ components:
         tenantId:
           type: string
           format: uuid
+    OperatorSession:
+      type: object
+      description: One of our team, signed in to the ops console.
+      required: [displayName, permissions]
+      properties:
+        displayName:
+          type: string
+          example: Omkar Operator
+        permissions:
+          type: array
+          description: The operator permissions they hold.
+          uniqueItems: true
+          items:
+            type: string
+            example: saas.lab.set-up

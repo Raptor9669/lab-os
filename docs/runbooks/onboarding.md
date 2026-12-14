@@ -1,0 +1,75 @@
+# Runbook: setting up a lab
+
+Status: draft for the pilot (guide §16.3, §19 iteration 1a.5 and §24.2). It covers a lab in
+Comply mode, which uses Lab OS for its privacy duties only. Steps for labs on higher plans, and
+tenant exit, come with the iterations that build them.
+
+The goal of iteration 1a.5 is that a second lab can be set up in a day: from a signed contract to
+the lab admin signed in and the privacy notice published.
+
+## Before you start
+
+- The contract and the data processing agreement are signed. Lab OS is the lab's processor; the
+  lab is the Data Fiduciary (plan §6.5).
+- You have, from the lab:
+  - its registered name, as on its certificate of incorporation or registration, and the shorter
+    name its staff and patients know it by;
+  - its first site's name, state or union territory, and PIN code;
+  - its lab admin's full name and work email address: the person who manages its staff and its
+    privacy notice;
+  - the plan it signed for, and the date the plan renews.
+- Choose the lab's address, its slug: lower-case letters, digits and hyphens, such as
+  `sharma-diagnostics`. Staff sign in with it, and it can't be changed later.
+
+## 1. Set the lab up in the ops console
+
+1. Open the ops console, `ops.<domain>`, and sign in with your password and authenticator. A
+   session lasts 8 hours at most.
+2. Choose **Set up a lab** and fill in the form. The first site's code is `MAIN` unless the lab
+   has its own codes for its sites. The state is its ISO code, such as `IN-MH` for Maharashtra.
+3. Choose the plan; the form shows what it includes. Check the renewal date: it defaults to a year
+   from today.
+4. Choose **Set up the lab**. The lab's page opens and confirms it is set up.
+
+One request sets up the lab, its first site, its lab admin and its plan, or nothing at all. If the
+page can't reach Lab OS, choose **Set up the lab** again without changing anything: the lab is set
+up once. If the address is taken, choose another; if the lab is already there, find it in
+**Labs** instead.
+
+What you do in a lab is recorded in that lab's audit trail under your name (ADR-035). You never
+see its patients.
+
+## 2. The lab admin signs in
+
+Keycloak emails the lab admin an invitation to set a password, from the address the realm sends
+from. The link works for 72 hours (`labos.platform.staff-directory.invitation-lifespan`).
+
+1. The lab admin opens the link and sets a password.
+2. They open the staff web and sign in with their email address and password.
+3. Lab OS asks them to set up an authenticator app, such as Google Authenticator or Microsoft
+   Authenticator, and then to sign in once more with a code from it.
+
+If the link has expired, or the email didn't arrive, tell them to use **Forgot password?** on the
+sign-in page with the same email address.
+
+## 3. The lab publishes its privacy notice
+
+The lab admin publishes the lab's privacy notice in the staff web, under **Privacy notice**, from
+the approved notice text. Consent can't be taken until a notice is published. Help them with the
+lab's privacy contact and the purposes it collects data for; the text itself is the lab's.
+
+## Changing a lab's plan
+
+Open the lab in **Labs**, choose the plan under **Move to** and choose **Change the plan**. A move
+to a higher tier starts at once. Any other move waits for the renewal date, and the lab's page
+shows it until then. Choosing the lab's own plan again cancels a move that is waiting, when the
+lab is on that plan's latest version.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| "That lab address is already taken." | Choose another address, or find the lab in **Labs** if it is already set up. |
+| "The renewal date must be after today." | Enter the renewal date from the contract. |
+| The lab is set up, but the invitation didn't arrive | Ask the lab admin to check their spam folder, then to use **Forgot password?**. |
+| The lab admin is asked to sign in again after setting up the authenticator | That is expected: the first sign-in with a code completes it. |
