@@ -22,7 +22,7 @@ export const statusTones = {
 
 export const outcomeTones = {
   completed: 'success',
-  'partly-completed': 'warning',
+  partly_completed: 'warning',
   refused: 'neutral',
 } as const satisfies Record<RequestOutcome, string>;
 

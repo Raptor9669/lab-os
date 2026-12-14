@@ -49,7 +49,7 @@ describe("the lab admin's rights requests", () => {
       status: 'closed',
       timer: undefined,
       closure: {
-        outcome: 'partly-completed',
+        outcome: 'partly_completed',
         response: 'Your other data is erased.',
         kept: ['reports'],
         closedAt: '2026-12-20T05:30:00Z',
@@ -83,7 +83,7 @@ describe("the lab admin's rights requests", () => {
       screen.getByText('Signed reports and result data: kept for 10 years. Basis: NABL 112A.'),
     ).toBeInTheDocument();
     expect(api.sentTo(CLOSE)[0]?.body).toEqual({
-      outcome: 'partly-completed',
+      outcome: 'partly_completed',
       response: 'Your other data is erased.',
       kept: ['reports'],
     });

@@ -109,7 +109,7 @@ internal class RequestPageTest
             val phone = consentedPhone()
             phone.request("erasure")
 
-            close(phone, mapOf("outcome" to "partly-completed", "response" to "Your other data is erased.", "kept" to listOf("reports")))
+            close(phone, mapOf("outcome" to "partly_completed", "response" to "Your other data is erased.", "kept" to listOf("reports")))
             val answer = messages.latestLink(phone.scene.mobile, "consent.rights-answer").removePrefix(BASE_URL)
             phone.get(answer).andExpect {
                 content { string(containsString("Done in part, on")) }

@@ -28,7 +28,7 @@ data class RightsRequestEscalated(
     val stage: String,
 ) : TenantEvent
 
-/** The lab answered a request, with [outcome]: `completed`, `partly-completed` or `refused`. */
+/** The lab answered a request, with [outcome]: `completed`, `partly_completed` or `refused`. */
 data class RightsRequestClosed(
     override val eventId: UUID,
     override val tenantId: TenantId,

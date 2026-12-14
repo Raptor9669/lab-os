@@ -156,14 +156,14 @@
     },
     "outcomes": {
       "completed": "पूरा हुआ",
-      "partly-completed": "कुछ हिस्सा पूरा हुआ",
+      "partly_completed": "कुछ हिस्सा पूरा हुआ",
       "refused": "अस्वीकार"
     },
     "documents": {
       "aadhaar": "आधार",
       "pan": "पैन कार्ड",
-      "voter-id": "मतदाता पहचान पत्र",
-      "driving-licence": "ड्राइविंग लाइसेंस",
+      "voter_id": "मतदाता पहचान पत्र",
+      "driving_licence": "ड्राइविंग लाइसेंस",
       "passport": "पासपोर्ट",
       "other": "कोई अन्य सरकारी पहचान पत्र"
     },

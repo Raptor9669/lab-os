@@ -58,8 +58,8 @@ internal enum class IdentityDocument(
 ) {
     AADHAAR("aadhaar"),
     PAN("pan"),
-    VOTER_ID("voter-id"),
-    DRIVING_LICENCE("driving-licence"),
+    VOTER_ID("voter_id"),
+    DRIVING_LICENCE("driving_licence"),
     PASSPORT("passport"),
     OTHER("other"),
     ;
@@ -111,7 +111,7 @@ internal enum class RequestOutcome(
     COMPLETED("completed"),
 
     /** Done in part: for an erasure, records another law requires were kept. */
-    PARTLY_COMPLETED("partly-completed"),
+    PARTLY_COMPLETED("partly_completed"),
     REFUSED("refused"),
     ;
 

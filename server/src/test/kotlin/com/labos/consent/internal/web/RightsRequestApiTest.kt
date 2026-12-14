@@ -179,19 +179,19 @@ internal class RightsRequestApiTest
                 jsonPath("$.items[0].confirmed") { value(false) }
                 jsonPath("$.items[0].record.hi") { exists() }
             }
-            val erasure = open(scene, "erasure", identity = document("voter-id")).id()
+            val erasure = open(scene, "erasure", identity = document("voter_id")).id()
 
-            close(scene, erasure, "partly-completed", "Some records are kept.").andExpect {
+            close(scene, erasure, "partly_completed", "Some records are kept.").andExpect {
                 status { isBadRequest() }
                 jsonPath("$.errors[0].field") { value("kept") }
                 jsonPath("$.errors[0].code") { value("Required") }
             }
-            close(scene, erasure, "partly-completed", "Some records are kept.", kept = listOf("reports", "quality", "reports")).andExpect {
+            close(scene, erasure, "partly_completed", "Some records are kept.", kept = listOf("reports", "quality", "reports")).andExpect {
                 status { isBadRequest() }
                 jsonPath("$.errors[*].field") { value(contains("kept[1]", "kept[2]")) }
                 jsonPath("$.errors[*].code") { value(contains("Unknown", "Duplicate")) }
             }
-            close(scene, erasure, "partly-completed", "Your other data is erased.", kept = listOf("reports", "requisitions")).andExpect {
+            close(scene, erasure, "partly_completed", "Your other data is erased.", kept = listOf("reports", "requisitions")).andExpect {
                 status { isOk() }
                 jsonPath("$.closure.kept") { value(contains("reports", "requisitions")) }
             }

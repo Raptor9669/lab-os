@@ -156,14 +156,14 @@
     },
     "outcomes": {
       "completed": "Completed",
-      "partly-completed": "Partly completed",
+      "partly_completed": "Partly completed",
       "refused": "Refused"
     },
     "documents": {
       "aadhaar": "Aadhaar",
       "pan": "PAN card",
-      "voter-id": "Voter ID",
-      "driving-licence": "Driving licence",
+      "voter_id": "Voter ID",
+      "driving_licence": "Driving licence",
       "passport": "Passport",
       "other": "Other government ID"
     },

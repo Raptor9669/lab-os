@@ -1227,7 +1227,7 @@ components:
           pattern: '^[6-9][0-9]{9}$'
     IdentityDocument:
       type: string
-      enum: [aadhaar, pan, voter-id, driving-licence, passport, other]
+      enum: [aadhaar, pan, voter_id, driving_licence, passport, other]
       description: The kind of document the staff saw. Its number is never sent or kept.
     IdentityProof:
       type: object
@@ -1289,7 +1289,7 @@ components:
           format: date-time
     RequestOutcome:
       type: string
-      enum: [completed, partly-completed, refused]
+      enum: [completed, partly_completed, refused]
     RequestClosing:
       type: object
       required: [outcome, response]

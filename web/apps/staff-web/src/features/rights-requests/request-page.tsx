@@ -283,7 +283,7 @@ function CloseForm({ request, onClosed }: { request: RightsRequest; onClosed: (r
     const found: CloseProblems = {
       ...(outcome === undefined ? { outcome: t('rights.request.outcomeRequired') } : {}),
       ...(response.trim() === '' ? { response: t('rights.request.responseRequired') } : {}),
-      ...(keeps && outcome === RequestOutcome['partly-completed'] && kept.size === 0
+      ...(keeps && outcome === RequestOutcome.partly_completed && kept.size === 0
         ? { kept: t('rights.request.keptRequired') }
         : {}),
     };
