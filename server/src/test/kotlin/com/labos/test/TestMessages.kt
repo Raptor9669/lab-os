@@ -42,8 +42,13 @@ internal class TestMessages(
     fun latestCode(mobile: String): String = sentTo(mobile).first { it.template == "consent.mobile-check" }.parameters.getValue("code")
 
     /** The latest consent invitation's link sent to [mobile]. */
-    fun latestInvitationLink(mobile: String): String =
-        sentTo(mobile).first { it.template == "consent.invitation" }.parameters.getValue("link")
+    fun latestInvitationLink(mobile: String): String = latestLink(mobile, "consent.invitation")
+
+    /** The link in the latest message from [template] sent to [mobile]. */
+    fun latestLink(
+        mobile: String,
+        template: String,
+    ): String = sentTo(mobile).first { it.template == template }.parameters.getValue("link")
 
     private companion object {
         val SCHEDULED_TASKS = DSL.table("framework.scheduled_tasks")

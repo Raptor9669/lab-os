@@ -61,6 +61,10 @@ Mailpit catches too. The link opens a page the server renders, at http://localho
 needs no sign-in. To open it from a phone on the same network, start the server with
 `LABOS_PATIENT_PAGES_URL` set to this machine's address, such as `http://192.168.1.20:8080`.
 
+Withdrawing takes fewer steps than consenting. At the patient's request, `desk` withdraws any
+purpose from the record's "Withdraw consent", with no code. Every receipt also carries a link to
+the patient's privacy page, at http://localhost:8080/p/…, where they withdraw what they tick.
+
 For hot reload of the staff web, run `./dev web` alongside `./dev server` and open
 http://localhost:5173.
 

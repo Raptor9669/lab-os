@@ -31,7 +31,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.servlet.ModelAndView
-import org.springframework.web.servlet.view.RedirectView
 import java.time.Duration
 
 /**
@@ -179,29 +178,17 @@ internal class InvitationPageController(
         return ModelAndView(VIEW, mapOf("page" to view), status)
     }
 
-    /** The notice language the patient chose, else the first of their browser's the notice comes in, else the notice's first. */
     private fun languageFor(
         page: InvitationPage,
         form: AnswerForm,
         request: HttpServletRequest,
-    ): String {
-        val offered = page.notice.languages
-        return form.lang?.takeIf { it in offered }
-            ?: request.locales.asSequence().map { it.language }.firstOrNull { it in offered }
-            ?: offered.first()
-    }
+    ): String = ConsentPages.languageFor(page.notice.languages, form.lang, request)
 
     /** The filter let the request through only for a well-formed token; anything else never gets here. */
     private fun linkToken(token: String): PatientLinkToken =
         PatientLinkToken.parse(token) ?: throw PermissionDenied(ConsentPermissions.ANSWER_INVITATION)
 
-    private fun redirect(path: String): ModelAndView =
-        ModelAndView(
-            RedirectView(path, true).apply {
-                setStatusCode(HttpStatus.SEE_OTHER)
-                setExposeModelAttributes(false)
-            },
-        )
+    private fun redirect(path: String): ModelAndView = ConsentPages.redirect(path)
 
     private companion object {
         const val VIEW = "consent/invitation"

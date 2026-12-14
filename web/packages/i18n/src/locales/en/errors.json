@@ -19,6 +19,7 @@
   "CONSENT_NOTICE_VERSION_SUPERSEDED": "A newer version of the privacy notice was published. Show the patient the new version and ask again.",
   "CONSENT_NO_MOBILE_ON_RECORD": "This patient has no mobile number on their record, so a code can't confirm their choices. Add one first.",
   "CONSENT_TOO_MANY_CODES": "This patient has been sent five codes in the last hour. Try again later.",
+  "CONSENT_WITHDRAWAL_INVALID": "The patient no longer consents to one of these purposes, or one is named twice. Load their consents again and tick what they ask to withdraw.",
   "IDENTITY_AADHAAR_NOT_ALLOWED": "Aadhaar numbers can't be stored. Remove the Aadhaar number and try again.",
   "IDENTITY_ADDRESS_TOO_LONG": "The address is too long. Keep it to 500 characters.",
   "IDENTITY_BIRTH_DATE_OUT_OF_RANGE": "The date of birth must be within the last 150 years, and not in the future.",

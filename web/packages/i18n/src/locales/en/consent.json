@@ -53,13 +53,15 @@
     "status": {
       "given": "Agreed",
       "declined": "Declined",
+      "withdrawn": "Withdrawn",
       "not_asked": "Not asked"
     },
     "since": "Since {{date}}, under notice version {{version}}",
     "lastCapture": "Last recorded on {{date}}, confirmed with a code sent to the number ending {{lastFour}}.",
     "ask": "Ask for consent",
     "askAgain": "Record new choices",
-    "askOnPhone": "On the patient's phone"
+    "askOnPhone": "On the patient's phone",
+    "withdraw": "Withdraw consent"
   },
   "capture": {
     "intro": "Hand the tablet to the patient. They read the notice in their language, tick each purpose they agree to, and confirm with a code sent to their mobile. Nothing is ticked until they tick it.",
@@ -110,6 +112,18 @@
       "expired": "The invitation has expired. Invite the patient again."
     },
     "again": "Invite again",
+    "back": "Back to the record"
+  },
+  "withdraw": {
+    "title": "Withdraw consent",
+    "intro": "Tick each purpose the patient asks to withdraw. No code is needed: the patient's request is enough. They are sent a receipt with a link to their privacy page.",
+    "purposes": "Purposes they agreed to",
+    "withdrawOne": "Withdraw: {{purpose}}",
+    "noneTicked": "Tick at least one purpose to withdraw.",
+    "nothingGiven": "The patient doesn't consent to any purpose now, so there is nothing to withdraw.",
+    "submit": "Withdraw",
+    "withdrawing": "Withdrawing…",
+    "done": "Withdrawn on {{date}}. The lab no longer uses the patient's data for these purposes:",
     "back": "Back to the record"
   }
 }

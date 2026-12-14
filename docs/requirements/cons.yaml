@@ -65,3 +65,21 @@
   source: [guide §19 1a.2, guide §22.8, guide §9.1, plan §4.2, ADR-031]
   risk: high
   verify: automated
+
+- id: REQ-CONS-005
+  title: A patient can withdraw consent at the desk, or on their privacy page from a link in every message
+  statement: >
+    Withdrawing takes fewer steps than consenting. At the patient's request, staff who take consent
+    withdraw any purposes the patient consents to, with no code. Every message to a patient about
+    their care or their data, other than a one-time code, carries a new link to their privacy page,
+    open for a year: the consent receipt and the withdrawal receipt now, and every later message.
+    The page names the patient by their initials only, shows where they stand on each purpose in a
+    language of the notice, and works without JavaScript; the patient ticks what to withdraw and
+    presses one button. Only the link's hash is kept, and an expired or unknown link opens nothing.
+    A withdrawal ends each consent record it names as withdrawn, records who took it, or the link
+    used, publishes ConsentWithdrawn, and sends a receipt to the number the latest capture was
+    confirmed with, while it is on the record. A purpose the patient doesn't consent to, or names
+    twice, withdraws nothing. The patient's consents then show each purpose withdrawn, with when.
+  source: [guide §19 1a.3, guide §22.8, plan §4.2, DPDP Act §6(4), ADR-032]
+  risk: high
+  verify: automated

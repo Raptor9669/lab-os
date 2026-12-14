@@ -25,6 +25,7 @@ internal class FindConsents(
     private val policy: Policy,
     private val patients: Patients,
     private val notices: NoticeRepository,
+    private val standings: ConsentStandings,
     private val captures: CaptureRepository,
     private val invitations: InvitationRepository,
     private val clock: Clock,
@@ -33,13 +34,7 @@ internal class FindConsents(
     fun forPatient(patient: PatientId): PatientConsents {
         policy.require(ConsentPermissions.VIEW_CONSENT, Purpose.STATUTORY)
         patients.mobiles(patient) ?: throw ResourceNotFound("patient")
-        return PatientConsents.of(
-            patientId = patient,
-            currentPurposes = notices.latestVersion(PatientNotice.TEMPLATE)?.purposes.orEmpty(),
-            open = captures.openConsents(patient),
-            captures = captures.summaries(patient),
-            lastCapture = captures.latest(patient),
-        )
+        return standings.of(patient, notices.latestVersion(PatientNotice.TEMPLATE))
     }
 
     /** [patient]'s invitation [id], where it stands, and the capture that answered it, for the desk to follow (REQ-CONS-004). */
@@ -65,16 +60,20 @@ internal class FindConsents(
 }
 
 /**
- * Answers other modules: whether a patient consents to a purpose now. It checks no permission of
- * its own; the use case asking checks its own.
+ * Answers other modules: whether a patient consents to a purpose now, and a link to their privacy
+ * page for a message to them. It checks no permission of its own; the use case asking checks its own.
  */
 @Service
 internal class ConsentLedger(
     private val captures: CaptureRepository,
+    private val privacyLinks: PrivacyLinks,
 ) : Consents {
     @Transactional(readOnly = true)
     override fun has(
         patient: PatientId,
         purpose: String,
     ): Boolean = captures.hasOpen(patient, purpose)
+
+    @Transactional
+    override fun privacyLink(patient: PatientId): String = privacyLinks.issue(patient)
 }

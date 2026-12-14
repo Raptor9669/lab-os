@@ -59,3 +59,8 @@ class InvalidInvitation(
 class InvalidCapture(
     errors: List<FieldError>,
 ) : InvalidInput("CONSENT_CAPTURE_INVALID", "The choices don't fit the notice", errors)
+
+/** The purposes to withdraw are missing, repeated, or ones the patient doesn't consent to; [fieldErrors] names each (ADR-032). */
+class InvalidWithdrawal(
+    errors: List<FieldError>,
+) : InvalidInput("CONSENT_WITHDRAWAL_INVALID", "The purposes to withdraw are invalid", errors)

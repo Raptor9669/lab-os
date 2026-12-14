@@ -79,6 +79,9 @@ internal enum class ConsentStatus(
 
     /** Asked, and left unticked. */
     DECLINED("declined"),
+
+    /** Given, then withdrawn without being asked again (ADR-032). */
+    WITHDRAWN("withdrawn"),
     NOT_ASKED("not_asked"),
 }
 
@@ -113,33 +116,50 @@ internal data class PatientConsents(
     companion object {
         /**
          * Where [patientId] stands on each purpose of the lab's current notice, [currentPurposes],
-         * then on any other purpose they still consent to: given while a consent record is open,
-         * declined when a capture offered the purpose and the patient left it unticked, otherwise
-         * not asked.
+         * then on any other purpose they still consent to. A purpose is given while a consent
+         * record is open. Otherwise it stands as the latest of the captures that offered it
+         * (declined) and the withdrawals that ended it (withdrawn); it is not asked when neither
+         * has happened.
          */
         fun of(
             patientId: PatientId,
             currentPurposes: List<String>,
             open: List<OpenConsent>,
             captures: List<CaptureSummary>,
+            withdrawn: List<WithdrawnConsent>,
             lastCapture: Capture?,
         ): PatientConsents {
             val openByPurpose = open.associateBy { it.purpose }
             val purposes = currentPurposes + (openByPurpose.keys - currentPurposes.toSet()).sorted()
             return PatientConsents(
                 patientId = patientId,
-                purposes =
-                    purposes.map { purpose ->
-                        val given = openByPurpose[purpose]
-                        val asked = captures.filter { purpose in it.offered }.maxByOrNull { it.capturedAt }
-                        when {
-                            given != null -> PurposeConsent(purpose, ConsentStatus.GIVEN, given.givenAt, given.noticeVersion)
-                            asked != null -> PurposeConsent(purpose, ConsentStatus.DECLINED, asked.capturedAt, asked.noticeVersion)
-                            else -> PurposeConsent(purpose, ConsentStatus.NOT_ASKED, null, null)
-                        }
-                    },
+                purposes = purposes.map { purpose -> standing(purpose, openByPurpose[purpose], captures, withdrawn) },
                 lastCapture = lastCapture,
             )
+        }
+
+        private fun standing(
+            purpose: String,
+            given: OpenConsent?,
+            captures: List<CaptureSummary>,
+            withdrawn: List<WithdrawnConsent>,
+        ): PurposeConsent {
+            if (given != null) return PurposeConsent(purpose, ConsentStatus.GIVEN, given.givenAt, given.noticeVersion)
+            val asked = captures.filter { purpose in it.offered }.maxByOrNull { it.capturedAt }
+            val withdrawal = withdrawn.filter { it.purpose == purpose }.maxByOrNull { it.withdrawnAt }
+            return when {
+                withdrawal != null && (asked == null || withdrawal.withdrawnAt.isAfter(asked.capturedAt)) -> {
+                    PurposeConsent(purpose, ConsentStatus.WITHDRAWN, withdrawal.withdrawnAt, withdrawal.noticeVersion)
+                }
+
+                asked != null -> {
+                    PurposeConsent(purpose, ConsentStatus.DECLINED, asked.capturedAt, asked.noticeVersion)
+                }
+
+                else -> {
+                    PurposeConsent(purpose, ConsentStatus.NOT_ASKED, null, null)
+                }
+            }
         }
     }
 }

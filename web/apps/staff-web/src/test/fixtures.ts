@@ -10,6 +10,7 @@ import type {
   NoticeVersion,
   PatientConsents,
   PurposeConsent,
+  Withdrawal,
 } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
 import type { StaffSession } from '@labos/api-client/platform';
@@ -318,4 +319,13 @@ export const webInvitation: Invitation = {
   channel: 'web',
   expiresAt: '2026-12-21T08:05:00Z',
   sentTo: { mobileLastFour: '3210', relationship: 'self', channel: 'sms' },
+};
+
+/** The test patient's withdrawal at the desk of their consent to reports by SMS. */
+export const deskWithdrawal: Withdrawal = {
+  id: '8f9a0b1c-2d3e-4f4a-8b5c-6d7e8f9a0b1c',
+  patientId: patient.id,
+  channel: 'desk',
+  withdrawnAt: '2026-12-14T08:20:00Z',
+  purposes: ['report-by-sms'],
 };

@@ -11,12 +11,14 @@ import { purposeTitles, useLatestNotice } from '../privacy-notice/latest-notice'
 import { ConsentPermissions } from '../privacy-notice/permissions';
 
 /** How each status stands out: a purpose never asked about is the one the desk should act on. */
-export const statusTones = { given: 'success', declined: 'neutral', not_asked: 'warning' } as const satisfies Record<
-  ConsentStatus,
-  string
->;
+export const statusTones = {
+  given: 'success',
+  declined: 'neutral',
+  withdrawn: 'neutral',
+  not_asked: 'warning',
+} as const satisfies Record<ConsentStatus, string>;
 
-/** What the patient has agreed to and declined, purpose by purpose, with a way to ask them again. */
+/** What the patient has agreed to and declined, purpose by purpose, with ways to ask them again or withdraw. */
 export function PatientConsents({ patientId }: { patientId: string }) {
   const { t, i18n } = useTranslation(['consent', 'common']);
   const titleId = useId();
@@ -80,6 +82,13 @@ export function PatientConsents({ patientId }: { patientId: string }) {
                     {t('consents.askOnPhone')}
                   </Link>
                 </Button>
+                {consents.data.purposes.some((each) => each.status === 'given') ? (
+                  <Button asChild variant="ghost" className="w-fit">
+                    <Link to="/patients/$patientId/consent/withdraw" params={{ patientId }}>
+                      {t('consents.withdraw')}
+                    </Link>
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </>

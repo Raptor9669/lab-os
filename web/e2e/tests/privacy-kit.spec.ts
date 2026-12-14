@@ -167,4 +167,77 @@ test.describe('The privacy kit', () => {
     await expect(choices.getByText('Declined')).toHaveCount(3);
     await deskBrowser.close();
   });
+
+  test('[REQ-CONS-005] the patient withdraws consent at the desk, and from the link in the receipt on their phone', async ({
+    browser,
+    request,
+  }) => {
+    const mobile = inventedMobile();
+    const fullName = `Sunita ${inventedFamilyName()}`;
+    const deskBrowser = await browser.newContext();
+    const desk = await deskBrowser.newPage();
+    await signIn(desk, 'desk', '/patients/new');
+    await desk.getByLabel('Full name').fill(fullName);
+    await choose(desk, 'Sex', 'Female');
+    await choose(desk, 'Date of birth or age', 'Age');
+    await desk.getByRole('textbox', { name: 'Age' }).fill('52');
+    await desk.getByLabel('Mobile number 1').fill(mobile);
+    await desk.getByRole('button', { name: 'Register patient' }).click();
+    await expect(desk.getByRole('heading', { level: 1, name: fullName })).toBeVisible();
+
+    // The patient agrees to three purposes at the desk.
+    const choices = desk.getByRole('region', { name: 'Privacy choices' });
+    await choices.getByRole('link', { name: 'Ask for consent' }).click();
+    for (const purpose of [
+      'Testing your samples and reporting the results',
+      'Reports by WhatsApp',
+      'Reminders for repeat tests',
+    ])
+      await desk.getByRole('checkbox', { name: `I agree to: ${purpose}` }).check();
+    await desk.getByRole('button', { name: 'Send code' }).click();
+    const code = /\d{6}/.exec(await messageTo(request, mobile, 'consent.mobile-check'))?.[0];
+    if (code === undefined) throw new Error('No code in the message');
+    await desk.getByRole('textbox', { name: 'Code from the message' }).fill(code);
+    await desk.getByRole('button', { name: 'Record choices' }).click();
+    await expect(desk.getByText(/^Choices recorded on /)).toBeFocused();
+    await desk.getByRole('link', { name: 'Back to the record' }).click();
+
+    // They ask the desk to stop the reminders: a tick and a button, with no code.
+    await choices.getByRole('link', { name: 'Withdraw consent' }).click();
+    await desk.getByRole('checkbox', { name: 'Withdraw: Reminders for repeat tests' }).check();
+    await expectAccessible(desk);
+    await desk.getByRole('button', { name: 'Withdraw', exact: true }).click();
+    await expect(desk.getByRole('status')).toContainText('Reminders for repeat tests');
+    await expect(desk.getByRole('status')).toBeFocused();
+    await desk.getByRole('link', { name: 'Back to the record' }).click();
+    await expect(choices.getByText('Withdrawn')).toHaveCount(1);
+
+    // Later, on their phone, they open the link in the receipt and stop the WhatsApp reports themselves.
+    const receipt = await messageTo(request, mobile, 'consent.withdrawal');
+    expect(receipt).toContain('that you withdrew consent');
+    const link = /https?:\/\/\S+\/p\/[A-Za-z0-9_-]{43}/.exec(receipt)?.[0];
+    if (link === undefined) throw new Error(`No link in “${receipt}”`);
+    const phoneBrowser = await browser.newContext({ ...devices['Pixel 7'], locale: 'en-IN' });
+    const phone = await phoneBrowser.newPage();
+    await phone.goto(link);
+    await expect(phone.getByRole('heading', { level: 1, name: 'Your privacy' })).toBeVisible();
+    await expect(phone.getByText(fullName)).toHaveCount(0);
+    await expect(phone.getByText(/^You withdrew your consent on /)).toHaveCount(1);
+    await phone.getByRole('checkbox', { name: 'Withdraw my consent to: Reports by WhatsApp' }).check();
+    await expectAccessible(phone);
+    await phone.getByRole('button', { name: 'Withdraw my consent' }).click();
+
+    await expect(phone.getByRole('status')).toHaveText(
+      'Your consent is withdrawn. The lab no longer uses your data for those purposes.',
+    );
+    await expect(phone.getByText(/^You withdrew your consent on /)).toHaveCount(2);
+    await expectAccessible(phone);
+    expect((await phoneBrowser.cookies()).length).toBe(0);
+    await phoneBrowser.close();
+
+    await desk.reload();
+    await expect(choices.getByText('Withdrawn')).toHaveCount(2);
+    await expect(choices.getByText('Agreed')).toHaveCount(1);
+    await deskBrowser.close();
+  });
 });

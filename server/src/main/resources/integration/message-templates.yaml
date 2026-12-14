@@ -21,10 +21,11 @@ templates:
       hi: "{labName} में अपनी गोपनीयता संबंधी पसंद की पुष्टि के लिए आपका कोड {code} है। यह {minutes} मिनट में समाप्त हो जाएगा। इसे किसी से साझा न करें।"
 
   - key: consent.receipt
-    parameters: [labName, date, phone]
+    parameters: [labName, date, link]
+    links: [link]
     text:
-      en: "{labName} has recorded your privacy choices on {date}. To change them, call {phone}."
-      hi: "{labName} ने {date} को आपकी गोपनीयता संबंधी पसंद दर्ज कर ली है। इन्हें बदलने के लिए {phone} पर कॉल करें।"
+      en: "{labName} has recorded your privacy choices on {date}. To see them or withdraw consent, open {link}"
+      hi: "{labName} ने {date} को आपकी गोपनीयता संबंधी पसंद दर्ज कर ली है। इन्हें देखने या सहमति वापस लेने के लिए खोलें: {link}"
 
   - key: consent.invitation
     parameters: [labName, link, date]
@@ -32,3 +33,10 @@ templates:
     text:
       en: "Read the privacy notice of {labName} and make your choices at {link} This link works until {date}."
       hi: "{labName} की गोपनीयता सूचना पढ़ें और अपनी पसंद यहाँ चुनें: {link} यह लिंक {date} तक काम करेगा।"
+
+  - key: consent.withdrawal
+    parameters: [labName, date, link]
+    links: [link]
+    text:
+      en: "{labName} has recorded on {date} that you withdrew consent. To see your choices, open {link}"
+      hi: "{labName} ने {date} को आपकी सहमति वापस लेना दर्ज कर लिया है। अपनी पसंद देखने के लिए खोलें: {link}"

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<!--/*
+  The patient's privacy page, opened from the link in a message from the lab (REQ-CONS-005,
+  ADR-032). It works without JavaScript: tick what to withdraw, and press one button. Its model,
+  `page`, is PrivacyPageView, with every value formatted already; this template only loops and
+  branches (ADR-013).
+*/-->
+<html th:replace="~{patient-pages/layout :: page(title=#{consent.privacy.page-title(${page.labName})}, content=~{::main})}"
+      xmlns:th="http://www.thymeleaf.org">
+  <main id="main" tabindex="-1" class="page">
+    <header class="stack">
+      <p class="lab" th:text="${page.labName}">Demo Diagnostics</p>
+      <h1 th:text="#{consent.privacy.title}">Your privacy</h1>
+      <p th:text="#{consent.privacy.for(${page.initials})}">For R. K.</p>
+      <nav th:if="${#lists.size(page.languages) > 1}" th:aria-label="#{consent.privacy.language}">
+        <ul class="languages">
+          <li th:each="language : ${page.languages}">
+            <a th:href="@{${language.href}}" th:lang="${language.code}" th:text="${language.name}"
+               th:aria-current="${language.current} ? 'true' : null">English</a>
+          </li>
+        </ul>
+      </nav>
+    </header>
+
+    <section th:if="${page.alert != null and page.alert.kind == 'success'}" class="alert success stack" role="status">
+      <p th:text="#{|consent.privacy.${page.alert.message}|}">Your consent is withdrawn.</p>
+    </section>
+
+    <div th:if="${!#lists.isEmpty(page.errors) or (page.alert != null and page.alert.kind == 'error')}"
+         class="alert error stack" role="alert" aria-labelledby="problem-title">
+      <h2 id="problem-title" th:text="#{consent.privacy.errors.title}">There is a problem</h2>
+      <p th:if="${page.alert != null and page.alert.kind == 'error'}" th:text="#{|consent.privacy.${page.alert.message}|}">
+        Your consents changed.</p>
+      <ul th:unless="${#lists.isEmpty(page.errors)}">
+        <li th:each="error : ${page.errors}">
+          <a th:href="|#${error.field}|" th:text="#{|consent.privacy.${error.message}|}">Tick a consent to withdraw.</a>
+        </li>
+      </ul>
+    </div>
+
+    <section id="consents" class="stack" tabindex="-1" aria-labelledby="consents-title">
+      <h2 id="consents-title" th:text="#{consent.privacy.consents}">Your consents</h2>
+      <p th:text="#{consent.privacy.consents-intro}">You can withdraw any consent at any time.</p>
+      <form class="stack" method="post" th:action="@{${page.withdrawAction}}" novalidate>
+        <input type="hidden" name="lang" th:value="${page.language}">
+        <ul class="purposes">
+          <li class="purpose" th:each="purpose : ${page.purposes}">
+            <h3 th:text="${purpose.title}">Reports by WhatsApp</h3>
+            <p th:text="${purpose.since != null} ? #{|consent.privacy.status.${purpose.status}|(${purpose.since})}
+                                                 : #{|consent.privacy.status.${purpose.status}|}">You agreed on 14-12-2026.</p>
+            <label class="check" th:if="${purpose.withdrawable}">
+              <input type="checkbox" name="purpose" th:value="${purpose.code}" th:checked="${purpose.ticked}" th:id="${purpose.box}">
+              <span th:text="#{consent.privacy.withdraw-one(${purpose.title})}">Withdraw my consent to: Reports by WhatsApp</span>
+            </label>
+          </li>
+        </ul>
+        <button th:if="${page.canWithdraw}" class="button" type="submit" th:text="#{consent.privacy.withdraw}">Withdraw my consent</button>
+        <p th:unless="${page.canWithdraw}" th:text="#{consent.privacy.nothing-to-withdraw}">You don't consent to anything now.</p>
+      </form>
+    </section>
+
+    <section class="stack" aria-labelledby="contact-title">
+      <h2 id="contact-title" th:text="#{consent.privacy.contact}">Questions and agreeing again</h2>
+      <p th:text="#{consent.privacy.agree-again}">To agree to a purpose again, ask the lab.</p>
+      <p th:text="#{consent.privacy.contact-text(${page.contactPhone}, ${page.contactEmail})}">Call or write to the lab.</p>
+    </section>
+  </main>
+</html>

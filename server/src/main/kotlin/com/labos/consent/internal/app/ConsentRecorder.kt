@@ -54,12 +54,14 @@ internal data class ConsentChoices(
  * case has checked its permission and the code, and records the audit event.
  *
  * Each purpose the patient ticks opens a consent record, superseding their earlier one; each they
- * leave unticked ends any consent they had given to it. They are sent a receipt.
+ * leave unticked ends any consent they had given to it. They are sent a receipt, with a link to
+ * their privacy page (ADR-032).
  */
 @Component
 internal class ConsentRecorder(
     private val notices: NoticeRepository,
     private val captures: CaptureRepository,
+    private val privacyLinks: PrivacyLinks,
     private val messaging: Messaging,
     private val events: ApplicationEventPublisher,
     private val auditLog: AuditLog,
@@ -176,8 +178,10 @@ internal class ConsentRecorder(
                     mapOf(
                         "labName" to MessageNames.labName(notice.details.fiduciaryName),
                         "date" to DATE.format(capture.capturedAt.atZone(IST)),
-                        "phone" to notice.details.contactPhone,
+                        "link" to privacyLinks.issue(capture.patientId),
                     ),
+                // The link is the patient's credential, so the outbox forgets it once it is sent.
+                sensitive = true,
             ),
         )
     }
@@ -191,7 +195,7 @@ internal class ConsentRecorder(
             events.publishEvent(ConsentGiven(Ids.new(), tenant, capture.capturedAt, capture.patientId, capture.id, capture.given))
         }
         if (withdrawn.isNotEmpty()) {
-            events.publishEvent(ConsentWithdrawn(Ids.new(), tenant, capture.capturedAt, capture.patientId, capture.id, withdrawn))
+            events.publishEvent(ConsentWithdrawn(Ids.new(), tenant, capture.capturedAt, capture.patientId, capture.id, null, withdrawn))
         }
     }
 

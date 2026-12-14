@@ -88,7 +88,7 @@ internal class ConsentCaptureApiTest
 
             val receipt = messages.sentTo(scene.mobile).first()
             receipt.template shouldBe "consent.receipt"
-            receipt.text shouldContain "+91 20 5550 0100 पर कॉल करें"
+            receipt.text shouldContain "इन्हें देखने या सहमति वापस लेने के लिए खोलें: https://patient.example.invalid/p/"
             scene.has("reminders") shouldBe true
             scene.has("report-by-sms") shouldBe false
             given(scene) shouldContainExactly listOf(listOf("testing-and-reporting", "reminders"))

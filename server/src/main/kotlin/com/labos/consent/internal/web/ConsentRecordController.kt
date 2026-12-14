@@ -5,6 +5,7 @@ import com.labos.consent.internal.app.CaptureConsent
 import com.labos.consent.internal.app.FindConsents
 import com.labos.consent.internal.app.InvitePatient
 import com.labos.consent.internal.app.SendMobileCheck
+import com.labos.consent.internal.app.WithdrawConsent
 import com.labos.consent.internal.domain.InvitationState
 import com.labos.consent.internal.domain.InvitationStatus
 import com.labos.consent.internal.web.api.ConsentsApi
@@ -16,6 +17,8 @@ import com.labos.consent.internal.web.api.model.InvitationRequest
 import com.labos.consent.internal.web.api.model.MobileCheck
 import com.labos.consent.internal.web.api.model.MobileCheckRequest
 import com.labos.consent.internal.web.api.model.PatientConsents
+import com.labos.consent.internal.web.api.model.Withdrawal
+import com.labos.consent.internal.web.api.model.WithdrawalRequest
 import com.labos.identity.PatientId
 import com.labos.platform.Idempotency
 import com.labos.platform.IdempotentResponse
@@ -31,13 +34,15 @@ import java.util.UUID
 /**
  * Patients' consents, captured at the desk (contract: contracts/openapi/consent/consent.yaml).
  * The tablet shows the notice; the patient ticks purposes, is sent a code, and enters it back. Or
- * the desk invites the patient to do the same on their own phone, and follows the invitation.
+ * the desk invites the patient to do the same on their own phone, and follows the invitation. At
+ * the patient's request, the desk withdraws their consents.
  */
 @RestController
 internal class ConsentRecordController(
     private val sendMobileCheck: SendMobileCheck,
     private val captureConsent: CaptureConsent,
     private val invitePatient: InvitePatient,
+    private val withdrawConsent: WithdrawConsent,
     private val findConsents: FindConsents,
     private val idempotency: Idempotency,
 ) : ConsentsApi {
@@ -125,8 +130,26 @@ internal class ConsentRecordController(
         captureId: UUID,
     ): ResponseEntity<ConsentCapture> = ResponseEntity.ok(findConsents.capture(PatientId(patientId), captureId).toView())
 
+    @Requires(ConsentPermissions.CAPTURE_CONSENT, Purpose.STATUTORY)
+    override fun withdrawConsent(
+        patientId: UUID,
+        idempotencyKey: UUID,
+        withdrawalRequest: WithdrawalRequest,
+    ): ResponseEntity<Withdrawal> =
+        idempotency
+            .execute(idempotencyKey, WITHDRAW_OPERATION, mapOf("patientId" to patientId, "request" to withdrawalRequest)) {
+                IdempotentResponse.created(withdrawConsent.atDesk(PatientId(patientId), withdrawalRequest.purposes).toView())
+            }.toResponseEntity { withdrawal -> location(URI.create("$PATIENTS/$patientId/withdrawals/${withdrawal.id}")) }
+
+    @Requires(ConsentPermissions.VIEW_CONSENT, Purpose.STATUTORY)
+    override fun getWithdrawal(
+        patientId: UUID,
+        withdrawalId: UUID,
+    ): ResponseEntity<Withdrawal> = ResponseEntity.ok(withdrawConsent.find(PatientId(patientId), withdrawalId).toView())
+
     private companion object {
         const val PATIENTS = "/api/v1/consent/patients"
+        const val WITHDRAW_OPERATION = "consent.withdrawal.record"
         const val SEND_CHECK_OPERATION = "consent.mobile-check.send"
         const val CAPTURE_OPERATION = "consent.capture.record"
         const val INVITE_OPERATION = "consent.invitation.issue"

@@ -24,8 +24,11 @@ internal class ConsentConfiguration {
      * member of staff who can see a patient can see what they consented to, since anything that
      * contacts or shares has to respect it.
      *
-     * Patients answer the invitation themselves, on their own record only: the link fixes whose
-     * (ADR-031). No member of staff holds that permission.
+     * The staff who take consent also record a patient's withdrawal at the desk (ADR-032).
+     *
+     * Patients answer the invitation themselves, and see and withdraw their consents on their
+     * privacy page, on their own record only: the link fixes whose (ADR-031, ADR-032). No member
+     * of staff holds those permissions.
      */
     @Bean
     fun consentPermissions(): PermissionSet =
@@ -41,6 +44,7 @@ internal class ConsentConfiguration {
                 ),
                 PermissionDefinition(ConsentPermissions.VIEW_CONSENT, setOf(Purpose.STATUTORY), StandardRole.entries.toSet()),
                 PermissionDefinition(ConsentPermissions.ANSWER_INVITATION, setOf(Purpose.STATUTORY), emptySet(), patients = true),
+                PermissionDefinition(ConsentPermissions.MANAGE_PRIVACY, setOf(Purpose.STATUTORY), emptySet(), patients = true),
             ),
         )
 }
@@ -51,4 +55,5 @@ internal object ConsentPermissions {
     const val CAPTURE_CONSENT = "consent.record.capture"
     const val VIEW_CONSENT = "consent.record.view"
     const val ANSWER_INVITATION = "consent.invitation.answer"
+    const val MANAGE_PRIVACY = "consent.privacy.manage"
 }

@@ -13,6 +13,10 @@ info:
     is the evidence of each capture (ADR-030). The desk invites a patient to choose on their own
     phone by a QR code or a link sent by message; the patient's pages are not part of this API
     (ADR-031).
+
+    Withdrawing takes fewer steps than consenting: at the desk the staff record the patient's
+    request, and on their privacy page, opened from a link in every message, the patient
+    withdraws on their own (ADR-032).
 servers:
   - url: /
 security:
@@ -399,6 +403,79 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConsentCapture'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/consent/patients/{patientId}/withdrawals:
+    post:
+      tags: [consents]
+      operationId: withdrawConsent
+      summary: Withdraw the patient's consent
+      description: >
+        Records, at the patient's request, that they withdraw their consent to the purposes named,
+        each of which they consent to now. Whatever relies on those purposes stops. No code is
+        needed. They are sent a receipt with a link to their privacy page.
+      x-permission: consent.record.capture
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WithdrawalRequest'
+      responses:
+        '201':
+          description: The consents are withdrawn.
+          headers:
+            Location:
+              description: The withdrawal's URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Withdrawal'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/patients/{patientId}/withdrawals/{withdrawalId}:
+    get:
+      tags: [consents]
+      operationId: getWithdrawal
+      summary: Get a withdrawal
+      description: The purposes the patient withdrew on that occasion, when, and where.
+      x-permission: consent.record.view
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+        - name: withdrawalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The withdrawal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Withdrawal'
         '400':
           $ref: '../common/responses.yaml#/BadRequest'
         '401':
@@ -821,10 +898,11 @@ components:
           description: For qr, in the response that issued it only, the QR code as an SVG image.
     ConsentStatus:
       type: string
-      enum: [given, declined, not_asked]
+      enum: [given, declined, withdrawn, not_asked]
       description: >
-        given: consented, and not withdrawn; declined: asked, and left unticked; not_asked: no
-        capture has offered the purpose yet.
+        given: consented, and not withdrawn; declined: asked, and left unticked; withdrawn:
+        consented, then withdrawn at the desk or on the privacy page; not_asked: no capture has
+        offered the purpose yet.
     PurposeConsent:
       type: object
       required: [purpose, status]
@@ -836,11 +914,49 @@ components:
         since:
           type: string
           format: date-time
-          description: When the patient consented or declined.
+          description: When the patient consented, declined or withdrew.
         noticeVersion:
           type: integer
           format: int32
-          description: The notice version they consented or declined under.
+          description: The notice version they consented or declined under; for a withdrawal, the one they had consented under.
+    WithdrawalRequest:
+      type: object
+      required: [purposes]
+      properties:
+        purposes:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: The purposes to withdraw, each one the patient consents to now.
+          items:
+            type: string
+            pattern: '^[a-z][a-z0-9-]{0,63}$'
+    WithdrawalChannel:
+      type: string
+      enum: [desk, web]
+      description: >
+        desk: the staff recorded the patient's request; web: the patient withdrew on their privacy
+        page.
+    Withdrawal:
+      type: object
+      required: [id, patientId, channel, withdrawnAt, purposes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        patientId:
+          type: string
+          format: uuid
+        channel:
+          $ref: '#/components/schemas/WithdrawalChannel'
+        withdrawnAt:
+          type: string
+          format: date-time
+        purposes:
+          type: array
+          description: The purposes withdrawn.
+          items:
+            type: string
     PatientConsents:
       type: object
       required: [patientId, purposes]

@@ -7,6 +7,7 @@ import com.labos.consent.internal.domain.InvitationState
 import com.labos.consent.internal.domain.MobileCheck
 import com.labos.consent.internal.domain.PatientConsents
 import com.labos.consent.internal.domain.PurposeConsent
+import com.labos.consent.internal.domain.Withdrawal
 import com.labos.consent.internal.web.api.model.CaptureChannel
 import com.labos.consent.internal.web.api.model.ConsentStatus
 import com.labos.consent.internal.web.api.model.InvitationRequest
@@ -23,6 +24,8 @@ import com.labos.consent.internal.web.api.model.MobileCheck as MobileCheckView
 import com.labos.consent.internal.web.api.model.PatientConsents as PatientConsentsView
 import com.labos.consent.internal.web.api.model.PurposeConsent as PurposeConsentView
 import com.labos.consent.internal.web.api.model.SentLink as SentLinkView
+import com.labos.consent.internal.web.api.model.Withdrawal as WithdrawalView
+import com.labos.consent.internal.web.api.model.WithdrawalChannel as WithdrawalChannelView
 import com.labos.integration.MessageChannel as Channel
 
 internal fun MessageChannel.toChannel(): Channel = Channel.fromCode(value)
@@ -80,6 +83,9 @@ internal fun Capture.toView(): ConsentCaptureView =
         capturedAt = capturedAt.atUtc(),
         choices = choices.map { PurposeChoice(it.purpose, it.given) },
     )
+
+internal fun Withdrawal.toView(): WithdrawalView =
+    WithdrawalView(id, patientId.value, WithdrawalChannelView.forValue(channel.code), withdrawnAt.atUtc(), purposes)
 
 internal fun PatientConsents.toView(): PatientConsentsView =
     PatientConsentsView(

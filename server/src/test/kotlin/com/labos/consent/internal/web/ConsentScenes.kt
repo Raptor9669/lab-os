@@ -3,6 +3,7 @@ package com.labos.consent.internal.web
 import com.jayway.jsonpath.JsonPath
 import com.labos.platform.StandardRole
 import com.labos.platform.internal.db.jooq.Tables.AUDIT_EVENT
+import com.labos.test.TestMessages
 import com.labos.test.TestSignIn
 import com.labos.test.TestTenant
 import com.labos.test.TestTenants
@@ -40,6 +41,7 @@ internal class ConsentScenes(
     private val json: JsonMapper,
     private val dsl: DSLContext,
     private val transactions: TransactionTemplate,
+    private val messages: TestMessages,
 ) {
     fun scene(): ConsentScene {
         val lab = tenants.create()
@@ -88,6 +90,31 @@ internal class ConsentScenes(
                 )
             }.andExpect { status { isCreated() } }
             .id()
+
+    /** Has [scene]'s patient consent at the desk to [purposes] of the notice, confirmed by a code sent to their number, in [language]. */
+    fun consent(
+        scene: ConsentScene,
+        purposes: List<String>,
+        language: String = "en",
+    ) {
+        val check =
+            mvc
+                .post("$PATIENTS/${scene.patient}/mobile-checks") {
+                    sendJson(this, scene.desk, mapOf("mobile" to scene.mobile, "channel" to "sms", "language" to language))
+                }.andExpect { status { isCreated() } }
+                .id()
+        val choices =
+            mapOf(
+                "noticeVersion" to 1,
+                "language" to language,
+                "purposes" to purposes,
+                "mobileCheckId" to check,
+                "code" to messages.latestCode(scene.mobile),
+            )
+        mvc
+            .post("$PATIENTS/${scene.patient}/captures") { sendJson(this, scene.desk, choices) }
+            .andExpect { status { isCreated() } }
+    }
 
     /** Makes [request] send [body] as [staff], with a new idempotency key unless given [key]. */
     fun sendJson(

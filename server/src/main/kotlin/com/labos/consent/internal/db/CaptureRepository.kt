@@ -82,18 +82,33 @@ internal class CaptureRepository(
             .execute()
     }
 
-    /** Ends open record [id] at [at], because of capture [byCapture]. */
+    /** Ends open record [id] at [at], for [reason], because of [capture]. */
     fun endRecord(
         id: UUID,
         at: Instant,
         reason: ConsentEnd,
-        byCapture: UUID?,
+        capture: UUID,
     ) {
         dsl
             .update(CONSENT_RECORD)
             .set(CONSENT_RECORD.ENDED_AT, at.atUtc())
             .set(CONSENT_RECORD.ENDED_REASON, reason.code)
-            .set(CONSENT_RECORD.ENDED_BY_CAPTURE_ID, byCapture)
+            .set(CONSENT_RECORD.ENDED_BY_CAPTURE_ID, capture)
+            .where(CONSENT_RECORD.ID.eq(id), CONSENT_RECORD.ENDED_AT.isNull)
+            .execute()
+    }
+
+    /** Ends consent record [id] as withdrawn by [withdrawal], at [at] (ADR-032). */
+    fun withdrawRecord(
+        id: UUID,
+        at: Instant,
+        withdrawal: UUID,
+    ) {
+        dsl
+            .update(CONSENT_RECORD)
+            .set(CONSENT_RECORD.ENDED_AT, at.atUtc())
+            .set(CONSENT_RECORD.ENDED_REASON, ConsentEnd.WITHDRAWN.code)
+            .set(CONSENT_RECORD.ENDED_BY_WITHDRAWAL_ID, withdrawal)
             .where(CONSENT_RECORD.ID.eq(id), CONSENT_RECORD.ENDED_AT.isNull)
             .execute()
     }

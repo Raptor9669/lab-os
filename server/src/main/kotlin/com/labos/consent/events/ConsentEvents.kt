@@ -17,8 +17,9 @@ data class ConsentGiven(
 ) : TenantEvent
 
 /**
- * A patient no longer consents to [purposes]: they withdrew, or left them unticked when asked
- * again in capture [captureId]. Whatever relies on those purposes stops (guide §22.8).
+ * A patient no longer consents to [purposes]: they left them unticked when asked again in capture
+ * [captureId], or withdrew them in withdrawal [withdrawalId] (ADR-032); exactly one of the two is
+ * set. Whatever relies on those purposes stops (guide §22.8).
  */
 data class ConsentWithdrawn(
     override val eventId: UUID,
@@ -26,5 +27,10 @@ data class ConsentWithdrawn(
     override val occurredAt: Instant,
     val patientId: PatientId,
     val captureId: UUID?,
+    val withdrawalId: UUID?,
     val purposes: List<String>,
-) : TenantEvent
+) : TenantEvent {
+    init {
+        require((captureId == null) != (withdrawalId == null)) { "A capture or a withdrawal ends a consent, not both" }
+    }
+}

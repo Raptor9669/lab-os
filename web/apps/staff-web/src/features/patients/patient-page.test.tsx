@@ -76,6 +76,10 @@ describe("a patient's privacy choices", () => {
       'href',
       `/patients/${patient.id}/consent/phone`,
     );
+    expect(within(choices).getByRole('link', { name: 'Withdraw consent' })).toHaveAttribute(
+      'href',
+      `/patients/${patient.id}/consent/withdraw`,
+    );
     await user.click(within(choices).getByRole('link', { name: 'Record new choices' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Privacy choices' })).toBeInTheDocument();
     expect(window.location.pathname).toBe(`/patients/${patient.id}/consent`);

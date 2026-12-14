@@ -45,3 +45,4 @@ Number new records from the next free number.
 | [ADR-029](ADR-029-report-renderer-image-and-golden-tests.md) | The report renderer's image, and how golden tests compare reports | Proposed |
 | [ADR-030](ADR-030-consent-ledger-captures-and-one-time-codes.md) | The consent ledger: captures, records by purpose, and one-time codes as evidence | Proposed |
 | [ADR-031](ADR-031-consent-on-the-patients-own-phone.md) | Consent on the patient's own phone: invitations, patient links and the patient actor | Proposed |
+| [ADR-032](ADR-032-withdrawal-and-the-privacy-page.md) | Withdrawing consent at the desk or from a link in every message | Proposed |

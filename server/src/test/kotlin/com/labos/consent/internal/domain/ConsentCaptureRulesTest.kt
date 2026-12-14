@@ -70,6 +70,7 @@ internal class ConsentCaptureRulesTest {
                         CaptureSummary(SENT, 1, setOf("testing-and-reporting", "report-by-sms", "reminders")),
                         CaptureSummary(later, 2, setOf("testing-and-reporting", "reminders")),
                     ),
+                withdrawn = emptyList(),
                 lastCapture = null,
             )
 
