@@ -13,7 +13,7 @@ import { OPS_CONSOLE_URL, signInToOpsConsole } from './support/ops';
  * finds patients by the ID the LIS gave them. Each run sets up a lab of its own.
  */
 test.describe('Setting up a lab', () => {
-  test('[REQ-PLAT-015] [REQ-SAAS-006] [REQ-IDEN-009] [REQ-IDEN-010] [REQ-PLAT-017] [REQ-PLAT-019] a new lab is set up, imports its patients, and its admin adds and removes staff', async ({
+  test('[REQ-PLAT-015] [REQ-SAAS-006] [REQ-IDEN-009] [REQ-IDEN-010] [REQ-PLAT-017] [REQ-PLAT-019] [REQ-CONS-011] a new lab is set up, imports its patients, its admin adds and removes staff, and sees its consent coverage', async ({
     page,
     browser,
     request,
@@ -28,6 +28,7 @@ test.describe('Setting up a lab', () => {
     const desk = { displayName: 'Dev Desk', email: `desk-${suffix}@labs.example`, password: `invented-desk-${suffix}` };
     // Invented people, as the lab's LIS would export them.
     const patients = [`Meera ${inventedFamilyName()}`, `Ravi ${inventedFamilyName()}`];
+    const registered = `Asha ${inventedFamilyName()}`;
     const patientList = `lab_reference,full_name,sex,age_years\nlis-1,${patients[0]},F,34\nLIS-2,${patients[1]},M,41\n`;
 
     await test.step('an operator sets the lab up in the ops console', async () => {
@@ -116,7 +117,7 @@ test.describe('Setting up a lab', () => {
       await deskPage.getByRole('button', { name: 'Find' }).click();
       await deskPage.getByRole('link', { name: 'Add this patient' }).click();
       await expect(deskPage.getByRole('textbox', { name: /Patient's ID in your LIS/ })).toHaveValue('LIS-3');
-      await deskPage.getByRole('textbox', { name: 'Full name' }).fill(`Asha ${inventedFamilyName()}`);
+      await deskPage.getByRole('textbox', { name: 'Full name' }).fill(registered);
       await choose(deskPage, 'Sex', 'Female');
       await deskPage.getByRole('textbox', { name: 'Date of birth' }).fill('04-02-1990');
       await expectAccessible(deskPage);
@@ -135,6 +136,20 @@ test.describe('Setting up a lab', () => {
       await deskPage.getByRole('button', { name: 'Find' }).click();
       await expect(deskPage.getByText("You don't have permission to do this. Ask your lab admin.")).toBeVisible();
       await deskPage.context().close();
+    });
+
+    await test.step('the lab admin sees how many registrations have consent, and who has none', async () => {
+      await adminPage.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Privacy notice' }).click();
+      await adminPage.getByRole('link', { name: 'Consent coverage' }).click();
+      await expect(adminPage.getByRole('heading', { level: 1, name: 'Consent coverage' })).toBeVisible();
+      // The patients imported from the LIS are not registrations; the one the desk added is, without consent yet.
+      await expect(adminPage.locator('dt:text-is("Registered") + dd')).toHaveText('1');
+      await expect(adminPage.locator('dt:text-is("With consent") + dd')).toHaveText('0');
+      await expect(adminPage.locator('dt:text-is("Covered") + dd')).toHaveText('0%');
+      const missing = adminPage.getByRole('table', { name: 'Registered without consent' });
+      await expect(missing.getByRole('row', { name: /P00000003/ })).toContainText(registered);
+      await expect(missing.getByRole('row', { name: /P00000003/ })).toContainText('LIS-3');
+      await expectAccessible(adminPage);
     });
 
     await adminPage.context().close();

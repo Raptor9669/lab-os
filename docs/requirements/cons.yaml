@@ -170,3 +170,16 @@
   source: [guide §19 1a.4, guide §22.8, plan §9.3, ADR-034]
   risk: medium
   verify: automated
+
+- id: REQ-CONS-011
+  title: The lab sees how many of its registrations have consent, day by day and by channel, and who has none
+  statement: >
+    For any period of up to 366 days, the lab admin and the quality manager see how many patients
+    were registered on each day, how many of them have consent captured, at the desk, by QR code
+    or on the web, and the share covered. They see who was registered without consent, newest
+    first, to follow up. Registrations count from the moment they are made: patients imported
+    from the lab's LIS are not registrations. A capture counts whatever the patient chose and
+    whenever it was taken, and the channel is that of the patient's first capture.
+  source: [plan §9.3 exit criteria, guide §19 1a.5, guide §22.8]
+  risk: medium
+  verify: automated

@@ -43,6 +43,8 @@ tags:
     description: The lab's breach register, its deadlines, and the notices for patients and the Board.
   - name: processing
     description: The lab's records of processing, and each review of them.
+  - name: coverage
+    description: How many of the lab's registrations have consent, and who has none.
 paths:
   /api/v1/consent/notice-templates:
     get:
@@ -1074,6 +1076,96 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/coverage:
+    get:
+      tags: [coverage]
+      operationId: getConsentCoverage
+      summary: How many of the lab's registrations have consent
+      description: >
+        For each day of the period, the patients registered that day, how many of them have consent
+        captured, and through which channel their first capture came. Patients imported from the
+        lab's LIS are not registrations, and don't count. A capture counts whatever the patient
+        chose and whenever it was taken.
+      x-permission: consent.coverage.view
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: The first day of the period, in India.
+          schema:
+            type: string
+            format: date
+        - name: until
+          in: query
+          required: true
+          description: The last day of the period, in India, at most 365 days after `from`.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The coverage, day by day.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsentCoverage'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/consent/coverage/patients-without-consent:
+    get:
+      tags: [coverage]
+      operationId: listPatientsWithoutConsent
+      summary: The patients registered in the period without consent
+      description: The patients registered in the period who have no consent captured, newest first, a page at a time.
+      x-permission: consent.coverage.view
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: The first day of the period, in India.
+          schema:
+            type: string
+            format: date
+        - name: until
+          in: query
+          required: true
+          description: The last day of the period, in India, at most 365 days after `from`.
+          schema:
+            type: string
+            format: date
+        - name: cursor
+          in: query
+          required: false
+          description: The nextCursor of the previous page.
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: One page of patients.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientsWithoutConsentPage'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
   /api/v1/consent/processing-record:
     get:
       tags: [processing]
@@ -1228,6 +1320,82 @@ components:
         format: int32
         minimum: 1
   schemas:
+    ConsentCoverage:
+      type: object
+      required: [from, until, registered, consented, days]
+      properties:
+        from:
+          type: string
+          format: date
+        until:
+          type: string
+          format: date
+        registered:
+          type: integer
+          format: int32
+          description: Patients registered in the period.
+        consented:
+          type: integer
+          format: int32
+          description: Of those, the patients with consent captured.
+        days:
+          type: array
+          description: Every day of the period, in order.
+          items:
+            $ref: '#/components/schemas/CoverageDay'
+    CoverageDay:
+      type: object
+      required: [day, registered, consented, desk, qr, web]
+      properties:
+        day:
+          type: string
+          format: date
+        registered:
+          type: integer
+          format: int32
+        consented:
+          type: integer
+          format: int32
+        desk:
+          type: integer
+          format: int32
+          description: Patients whose first capture was at the desk.
+        qr:
+          type: integer
+          format: int32
+          description: Patients whose first capture was on their own phone, through a QR code.
+        web:
+          type: integer
+          format: int32
+          description: Patients whose first capture was on the web, through a link sent to them.
+    PatientsWithoutConsentPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientWithoutConsent'
+        nextCursor:
+          type: string
+          description: Present when there are more patients.
+    PatientWithoutConsent:
+      type: object
+      required: [patientId, patientNumber, fullName, registeredAt]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        patientNumber:
+          type: string
+        fullName:
+          type: string
+        labReference:
+          type: string
+          description: The patient's ID in the lab's own LIS, if it gave one.
+        registeredAt:
+          type: string
+          format: date-time
     NoticeApproval:
       type: object
       description: Counsel's approval of the template version.

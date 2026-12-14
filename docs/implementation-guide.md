@@ -1100,7 +1100,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** DPDP notices, consent by purpose, withdrawal, rights requests, the breach register and records of processing.
 
-- **Owns:** `notice`, `notice_version` (language, purposes, approval), `consent_record` (patient, purpose, notice version, channel, the times consent was given and withdrawn, evidence), `rights_request` (type, status, deadline, identity check, outcome), `breach_incident` (timeline, assessment, notifications), `processing_record`
+- **Owns:** `notice`, `notice_version` (language, purposes, approval), `consent_record` (patient, purpose, notice version, channel, the times consent was given and withdrawn, evidence), `rights_request` (type, status, deadline, identity check, outcome), `breach_incident` (timeline, assessment, notifications), `processing_record`, `registration` (each patient registered, as heard from identity, for the consent-coverage report)
 - **Purposes** come from the notice the lawyer approves (plan §4.2). Examples are testing and reporting, each delivery channel, reminders, ABDM sharing, and sharing with the future super app (plan §10).
 - **Must always hold:**
   - consent is per purpose, and tied to the exact notice version shown
@@ -1109,7 +1109,8 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - rights-request deadlines are tracked and escalated
   - an incident's timeline shows the CERT-In 6-hour deadline and the Board deadlines (plan §6.5)
 - **Publishes:** `ConsentGiven`, `ConsentWithdrawn`, `RightsRequestOpened`, `RightsRequestClosed`, `BreachRecorded`
-- **API:** capture at the desk, by QR code or on the web; `Consents.has(patient, purpose)`; withdraw; rights requests; the breach register
+- **Listens to:** `PatientRegistered`, to count registrations against consent. Patients imported from a lab's LIS are not registrations (ADR-036).
+- **API:** capture at the desk, by QR code or on the web; `Consents.has(patient, purpose)`; withdraw; rights requests; the breach register; the consent-coverage report (registrations with consent, by day and channel, and who has none)
 
 ### 22.9 `catalog` (CATL)
 

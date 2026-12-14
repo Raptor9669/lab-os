@@ -110,6 +110,17 @@ The desk registers each patient in the lab's LIS first, as now. Then, in Lab OS,
 There is no name search without the full LIS. The LIS's ID keeps each patient apart, as
 duplicate matching does in the full LIS.
 
+## 7. The lab admin checks that every registration has consent
+
+Under **Privacy notice**, **Consent coverage** shows the last 30 days: how many patients were
+registered, how many of them have consent, and the share covered, day by day and by where consent
+was taken (at the desk, by QR code or on the web). Below it are the patients registered without
+consent, newest first; open one to take their consent. The quality manager sees the same.
+
+Patients imported from the LIS are not registrations, so they don't count: the report starts
+from the day the desk starts registering in Lab OS. Aim for 100% (plan §9.3); in the first days,
+check it daily with the desk.
+
 ## Changing a lab's plan
 
 Open the lab in **Labs**, choose the plan under **Move to** and choose **Change the plan**. A move
@@ -130,3 +141,5 @@ lab is on that plan's latest version.
 | "Some rows of the patient list are invalid, so nothing was imported." | Fix the rows listed in the file, then import it again. |
 | "The file is too large." | Split the export into parts of up to 10,000 patients, and import each. |
 | "Another patient has this ID in your LIS." | Choose **Open the patient with this ID**: they are in Lab OS already. |
+| Consent coverage shows fewer registrations than the desk made | A registration shows within a few seconds. If it still doesn't, check that the desk registered the patient in Lab OS, not only in the LIS. |
+| "Choose a period of a year or less." | Look at a year at a time. |

@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor
 import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.json.JsonMapper
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A lab with its notice published, its desk, and a patient registered with one mobile number. */
 internal data class ConsentScene(
@@ -71,10 +72,14 @@ internal class ConsentScenes(
             }.andExpect { status { isCreated() } }
     }
 
-    /** Registers a patient with [mobile] as their own number, or with none. */
+    /**
+     * Registers a patient with [mobile] as their own number, or with none; and with [labReference],
+     * the ID the lab's own LIS gave them, if there is one.
+     */
     fun register(
         desk: RequestPostProcessor,
         mobile: String?,
+        labReference: String? = null,
     ): UUID =
         mvc
             .post("/api/v1/identity/patients") {
@@ -86,7 +91,7 @@ internal class ConsentScenes(
                         "sex" to "female",
                         "birth" to mapOf("birthYear" to BIRTH_YEAR),
                         "contacts" to listOfNotNull(mobile?.let { mapOf("mobile" to it, "relationship" to "self") }),
-                    ),
+                    ) + listOfNotNull(labReference?.let { "labReference" to it }),
                 )
             }.andExpect { status { isCreated() } }
             .id()
@@ -109,6 +114,50 @@ internal class ConsentScenes(
         mvc
             .post("$PATIENTS/${scene.patient}/captures") { sendJson(this, scene.desk, choices) }
             .andExpect { status { isCreated() } }
+    }
+
+    /**
+     * Has [scene]'s patient answer an invitation by QR code on their own phone, choosing [purposes]
+     * and confirming with the code sent to their number.
+     */
+    fun answerByQr(
+        scene: ConsentScene,
+        purposes: List<String>,
+    ) {
+        val issued =
+            mvc
+                .post("$PATIENTS/${scene.patient}/invitations") { sendJson(this, scene.desk, mapOf("channel" to "qr")) }
+                .andExpect { status { isCreated() } }
+                .andReturn()
+                .response.contentAsString
+        val page = JsonPath.read<String>(issued, "$.link").removePrefix(PATIENT_PAGES)
+        val phone =
+            RequestPostProcessor { request ->
+                request.apply { remoteAddr = "192.0.2.${PHONES.incrementAndGet() % PHONE_RANGE + 1}" }
+            }
+        val choices: MockHttpServletRequestDsl.() -> Unit = {
+            with(phone)
+            contentType = MediaType.APPLICATION_FORM_URLENCODED
+            param("lang", "en")
+            param("notice", "1")
+            purposes.forEach { param("purpose", it) }
+            param("mobile", "0")
+            param("via", "sms")
+        }
+        val confirm =
+            mvc
+                .post("$page/code") { choices() }
+                .andExpect { status { isSeeOther() } }
+                .andReturn()
+                .response
+                .getHeader("Location")
+        val check = checkNotNull(confirm).substringAfter("check=").substringBefore('#')
+        mvc
+            .post(page) {
+                choices()
+                param("check", check)
+                param("code", messages.latestCode(scene.mobile))
+            }.andExpect { status { isSeeOther() } }
     }
 
     /** Has the desk send [scene]'s patient a code to their number, in [language]: the code's check, and the code they read out. */
@@ -160,6 +209,9 @@ internal class ConsentScenes(
         const val PATIENTS = "/api/v1/consent/patients"
         const val NOTICES = "/api/v1/consent/notices"
         private const val BIRTH_YEAR = 1980
+        private const val PATIENT_PAGES = "https://patient.example.invalid"
+        private const val PHONE_RANGE = 254
+        private val PHONES = AtomicInteger()
         val NOTICE_DETAILS =
             mapOf(
                 "fiduciaryName" to "Demo Diagnostics Private Limited",

@@ -592,5 +592,46 @@
       "showing": "Showing the records as review {{number}} kept them.",
       "backToCurrent": "Show the current records"
     }
+  },
+  "coverage": {
+    "title": "Consent coverage",
+    "intro": "How many of the patients registered each day have consent captured, and who has none, to follow up. Patients imported from your LIS are not registrations, and don't count.",
+    "period": {
+      "label": "Period",
+      "from": "From",
+      "until": "Until",
+      "dateHint": "DD-MM-YYYY",
+      "dateInvalid": "Enter the date as DD-MM-YYYY.",
+      "untilBeforeFrom": "This is before the first day.",
+      "tooLong": "Choose a period of a year or less.",
+      "show": "Show"
+    },
+    "totals": {
+      "registered": "Registered",
+      "consented": "With consent",
+      "share": "Covered",
+      "noShare": "None registered"
+    },
+    "days": {
+      "title": "Day by day",
+      "hint": "Newest first. Days without registrations are left out. A patient counts under the channel of their first consent.",
+      "none": "No patients were registered in this period.",
+      "day": "Day",
+      "registered": "Registered",
+      "consented": "With consent",
+      "desk": "At the desk",
+      "qr": "By QR code",
+      "web": "On the web",
+      "share": "Covered"
+    },
+    "missing": {
+      "title": "Registered without consent",
+      "intro": "Newest first. Take their consent when they next come in, or invite them to choose on their own phone.",
+      "none": "Every patient registered in this period has consent.",
+      "patientNumber": "Patient ID",
+      "labReference": "ID in your LIS",
+      "name": "Name",
+      "registeredAt": "Registered"
+    }
   }
 }

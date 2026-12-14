@@ -1,6 +1,7 @@
 package com.labos.identity.internal.app
 
 import com.labos.identity.PatientId
+import com.labos.identity.PatientLabel
 import com.labos.identity.PatientMobile
 import com.labos.identity.Patients
 import com.labos.identity.internal.db.PatientRepository
@@ -38,5 +39,11 @@ internal class PatientDirectory(
     override fun mobiles(patients: Collection<PatientId>): Map<PatientId, List<PatientMobile>> =
         this.patients.contactsOf(patients).mapValues { (_, contacts) ->
             contacts.map { PatientMobile(it.mobile.digits, it.relationship.code) }
+        }
+
+    @Transactional(readOnly = true)
+    override fun labels(patients: Collection<PatientId>): Map<PatientId, PatientLabel> =
+        this.patients.summaries(patients).mapValues { (_, summary) ->
+            PatientLabel(summary.number.value, summary.fullName, summary.labReference?.value)
         }
 }

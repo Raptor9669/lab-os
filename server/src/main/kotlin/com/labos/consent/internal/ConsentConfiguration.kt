@@ -30,6 +30,9 @@ internal class ConsentConfiguration {
      * Anyone on staff reports a suspected breach, since anyone may notice one first. The lab admin
      * works the breach register, and keeps the records of processing (ADR-034).
      *
+     * The lab admin and the quality manager see how many registrations have consent, and who has
+     * none, to follow up (REQ-CONS-011).
+     *
      * Patients answer the invitation themselves, and see and withdraw their consents on their
      * privacy page, on their own record only: the link fixes whose (ADR-031, ADR-032). No member
      * of staff holds those permissions.
@@ -56,6 +59,11 @@ internal class ConsentConfiguration {
                 PermissionDefinition(ConsentPermissions.REPORT_BREACH, setOf(Purpose.STATUTORY), StandardRole.entries.toSet()),
                 PermissionDefinition(ConsentPermissions.MANAGE_BREACHES, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(ConsentPermissions.MANAGE_PROCESSING, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(
+                    ConsentPermissions.VIEW_COVERAGE,
+                    setOf(Purpose.STATUTORY),
+                    setOf(StandardRole.LAB_ADMIN, StandardRole.QUALITY_MANAGER),
+                ),
                 PermissionDefinition(ConsentPermissions.ANSWER_INVITATION, setOf(Purpose.STATUTORY), emptySet(), patients = true),
                 PermissionDefinition(ConsentPermissions.MANAGE_PRIVACY, setOf(Purpose.STATUTORY), emptySet(), patients = true),
             ),
@@ -74,4 +82,5 @@ internal object ConsentPermissions {
     const val REPORT_BREACH = "consent.breach.report"
     const val MANAGE_BREACHES = "consent.breach.manage"
     const val MANAGE_PROCESSING = "consent.processing.manage"
+    const val VIEW_COVERAGE = "consent.coverage.view"
 }

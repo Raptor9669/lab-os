@@ -51,6 +51,7 @@ class SessionApiTest
                             "catalog.mapping.view",
                             "consent.breach.manage",
                             "consent.breach.report",
+                            "consent.coverage.view",
                             "consent.notice.publish",
                             "consent.notice.view",
                             "consent.processing.manage",

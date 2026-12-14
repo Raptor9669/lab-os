@@ -3,6 +3,7 @@ import {
   formatDateTime,
   formatDateTimeInput,
   formatNumber,
+  formatShare,
   parseDate,
   parseDateTime,
   todayInIst,
@@ -12,6 +13,13 @@ describe('formats', () => {
   it('groups digits the Indian way', () => {
     expect(formatNumber(100000)).toBe('1,00,000');
     expect(formatNumber(12345678.5)).toBe('1,23,45,678.5');
+  });
+
+  it('writes a share as a whole percentage, never 100% short of all', () => {
+    expect(formatShare(1, 4)).toBe('25%');
+    expect(formatShare(999, 1000)).toBe('99%');
+    expect(formatShare(7, 7)).toBe('100%');
+    expect(formatShare(0, 0)).toBeUndefined();
   });
 
   it('writes dates as DD-MM-YYYY', () => {

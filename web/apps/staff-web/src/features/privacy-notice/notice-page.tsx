@@ -39,6 +39,7 @@ function PrivacyNotice() {
   const canPublish = useCan(ConsentPermissions.publishNotice);
   // The records of processing are generated from the notice, so they open from it.
   const canKeepRecords = useCan(ConsentPermissions.manageProcessing);
+  const canViewCoverage = useCan(ConsentPermissions.viewCoverage);
   const notice = useGetNotice(PATIENT_NOTICE);
   const [chosen, setChosen] = useState<number>();
   const [publishing, setPublishing] = useState(false);
@@ -66,6 +67,11 @@ function PrivacyNotice() {
           <p className="text-muted-foreground">{t('page.intro')}</p>
         </div>
         <div className="flex flex-wrap gap-3">
+          {canViewCoverage ? (
+            <Button asChild variant="secondary">
+              <Link to="/consent-coverage">{t('coverage.title')}</Link>
+            </Button>
+          ) : null}
           {canKeepRecords ? (
             <Button asChild variant="secondary">
               <Link to="/processing-record">{t('processing.title')}</Link>

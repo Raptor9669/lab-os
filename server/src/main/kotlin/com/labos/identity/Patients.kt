@@ -28,7 +28,17 @@ interface Patients {
 
     /** The mobile numbers on each of [patients]' records, in the order the desk gave them; a patient without any is left out. */
     fun mobiles(patients: Collection<PatientId>): Map<PatientId, List<PatientMobile>>
+
+    /** What a list shows of each of [patients], to tell them apart; a patient the lab has no record of is left out. */
+    fun labels(patients: Collection<PatientId>): Map<PatientId, PatientLabel>
 }
+
+/** What a list shows of a patient: their patient ID, their name, and their ID in the lab's own LIS if it gave one. */
+data class PatientLabel(
+    val number: String,
+    val fullName: String,
+    val labReference: String?,
+)
 
 /**
  * A mobile number on a patient's record: ten digits, and whose number it is, such as `self` or

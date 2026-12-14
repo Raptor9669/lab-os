@@ -2,6 +2,8 @@
 export interface SentRequest {
   method: string;
   path: string;
+  /** The query string's parameters, which routes ignore. */
+  query: URLSearchParams;
   headers: Headers;
   body: unknown;
 }
@@ -23,7 +25,13 @@ export function fakeApi(replies: Record<string, Reply | Reply[]>) {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
     const method = (init?.method ?? 'GET').toUpperCase();
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-    const request: SentRequest = { method, path: url.pathname, headers: new Headers(init?.headers), body };
+    const request: SentRequest = {
+      method,
+      path: url.pathname,
+      query: url.searchParams,
+      headers: new Headers(init?.headers),
+      body,
+    };
     sent.push(request);
 
     const route = `${method} ${url.pathname}`;

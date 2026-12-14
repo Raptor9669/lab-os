@@ -121,3 +121,11 @@ class BreachObligationsOutstanding : BusinessRuleViolation(
 
 /** The Board's report follows its intimation, which hasn't been recorded yet (ADR-034). */
 class BoardNotIntimated : BusinessRuleViolation("CONSENT_BREACH_BOARD_NOT_INTIMATED", "Record the Board's intimation first")
+
+/** A coverage report covers whole days, from a day to the same day or later, a year at most (REQ-CONS-011). */
+class InvalidCoveragePeriod(
+    errors: List<FieldError>,
+) : InvalidInput("CONSENT_COVERAGE_PERIOD_INVALID", "The period must end on or after its first day, within a year", errors)
+
+/** The cursor of a list of patients without consent comes only from its previous page. */
+class InvalidCoverageCursor : InvalidInput("CONSENT_COVERAGE_CURSOR_INVALID", "The cursor doesn't come from a previous page of this list")

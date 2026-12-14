@@ -41,6 +41,15 @@ export function formatNumber(value: number): string {
   return numberFormat.format(value);
 }
 
+/**
+ * [part] of [whole] as a whole percentage, such as 91%. It rounds down, so that anything short of
+ * all never shows as 100%. Undefined when [whole] is 0, which has no share.
+ */
+export function formatShare(part: number, whole: number): string | undefined {
+  if (whole === 0) return undefined;
+  return `${formatNumber(Math.floor((part * 100) / whole))}%`;
+}
+
 /** An ISO date, such as 2026-12-14, as 14-12-2026. */
 export function formatDate(isoDate: string): string {
   const match = ISO_DATE.exec(isoDate);

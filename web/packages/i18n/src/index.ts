@@ -7,6 +7,7 @@ export {
   formatDateTime,
   formatDateTimeInput,
   formatNumber,
+  formatShare,
   parseDate,
   parseDateTime,
   todayInIst,

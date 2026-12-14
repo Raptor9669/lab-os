@@ -12,6 +12,7 @@ export const ConsentPermissions = {
   reportBreach: 'consent.breach.report',
   manageBreaches: 'consent.breach.manage',
   manageProcessing: 'consent.processing.manage',
+  viewCoverage: 'consent.coverage.view',
 } as const;
 
 /** The template of the notice patients are shown, which names the lab's notice (server: consent/notices/). */
