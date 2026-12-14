@@ -31,6 +31,10 @@ labos:
   catalog:
     base-catalogue: file:tools/dev/demo-base-catalogue.csv
 
+  # A notice template counsel has not approved, only for trying notices locally.
+  consent:
+    notice-templates: file:tools/dev/demo-notices/*/*.yaml
+
 logging:
   level:
     com.labos: debug

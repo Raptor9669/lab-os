@@ -1,4 +1,5 @@
 import type { BaseTest, TestMapping, TestMappingPage } from '@labos/api-client/catalog';
+import type { Notice, NoticeDetails, NoticeTemplate, NoticeText, NoticeVersion } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
 import type { StaffSession } from '@labos/api-client/platform';
 import type { PlanEntitlements } from '@labos/api-client/saas';
@@ -16,7 +17,7 @@ export const deskSession: StaffSession = {
     tenantName: 'Demo Diagnostics',
     userId: '2b3c4d5e-6f70-4812-9a3b-4c5d6e7f8091',
   },
-  permissions: ['identity.patient.register', 'identity.patient.view'],
+  permissions: ['consent.notice.view', 'identity.patient.register', 'identity.patient.view'],
 };
 
 export const ENTITLEMENTS_PATH = '/api/v1/saas/entitlements';
@@ -73,14 +74,20 @@ export const likelyMatch: PatientMatch = {
 export const adminSession: StaffSession = {
   ...deskSession,
   displayName: 'Admin Tester',
-  permissions: ['catalog.mapping.import', 'catalog.mapping.propose', 'catalog.mapping.view'],
+  permissions: [
+    'catalog.mapping.import',
+    'catalog.mapping.propose',
+    'catalog.mapping.view',
+    'consent.notice.publish',
+    'consent.notice.view',
+  ],
 };
 
 /** The lab's pathologist, who approves mappings. */
 export const pathologistSession: StaffSession = {
   ...deskSession,
   displayName: 'Pathologist Tester',
-  permissions: ['catalog.mapping.approve', 'catalog.mapping.propose', 'catalog.mapping.view'],
+  permissions: ['catalog.mapping.approve', 'catalog.mapping.propose', 'catalog.mapping.view', 'consent.notice.view'],
 };
 
 export const fastingGlucose: BaseTest = {
@@ -123,4 +130,100 @@ export const MAPPINGS_PATH = '/api/v1/catalog/test-mappings';
 /** A page of [items], with the lab's counts in each status. */
 export function mappingPage(items: TestMapping[], counts: Partial<TestMappingPage['counts']> = {}): TestMappingPage {
   return { items, counts: { unmapped: 0, proposed: 0, approved: 0, rejected: 0, ...counts } };
+}
+
+// The privacy notice: an invented lab's details, and test text that counsel has not approved.
+
+export const NOTICE_PATH = '/api/v1/consent/notices/patient';
+
+export const noticeTemplate: NoticeTemplate = {
+  template: 'patient',
+  version: 2,
+  languages: ['en', 'hi'],
+  purposes: ['testing-and-reporting', 'report-by-sms'],
+  approval: { approvedBy: 'Nobody: test text', approvedOn: '2026-12-14', reference: 'None' },
+};
+
+export const noticeDetails: NoticeDetails = {
+  fiduciaryName: 'Demo Diagnostics',
+  fiduciaryAddress: '12 Fixture Road, Pune',
+  contactEmail: 'privacy@demo.example',
+  contactPhone: '+91 20 5550 0100',
+};
+
+/** The test notice in English and Hindi, with [details] filled in. */
+export function noticeTexts(details: NoticeDetails = noticeDetails): NoticeText[] {
+  const { fiduciaryName, contactEmail, contactPhone } = details;
+  return [
+    {
+      language: 'en',
+      title: 'Privacy notice',
+      introduction: [`${fiduciaryName} uses your personal data as this notice describes.`],
+      purposes: [
+        {
+          code: 'testing-and-reporting',
+          title: 'Testing and reporting',
+          description: ['To test your samples and report the results.'],
+          data: ['Your name, age and sex', 'Your test results'],
+        },
+        {
+          code: 'report-by-sms',
+          title: 'Reports by SMS',
+          description: ['To tell you by SMS when your report is ready.'],
+          data: ['Your mobile number'],
+        },
+      ],
+      sections: [
+        { heading: 'Withdrawing your consent', paragraphs: [`Write to ${contactEmail} or call ${contactPhone}.`] },
+      ],
+    },
+    {
+      language: 'hi',
+      title: 'गोपनीयता सूचना',
+      introduction: [`${fiduciaryName} आपके व्यक्तिगत डेटा का उपयोग इस सूचना के अनुसार करता है।`],
+      purposes: [
+        {
+          code: 'testing-and-reporting',
+          title: 'जाँच और रिपोर्ट',
+          description: ['आपके नमूनों की जाँच और परिणामों की रिपोर्ट।'],
+          data: ['आपका नाम, आयु और लिंग', 'आपकी जाँच के परिणाम'],
+        },
+        {
+          code: 'report-by-sms',
+          title: 'एसएमएस से रिपोर्ट',
+          description: ['रिपोर्ट तैयार होने पर एसएमएस से सूचना।'],
+          data: ['आपका मोबाइल नंबर'],
+        },
+      ],
+      sections: [
+        { heading: 'अपनी सहमति वापस लेना', paragraphs: [`${contactEmail} पर लिखें या ${contactPhone} पर फ़ोन करें।`] },
+      ],
+    },
+  ];
+}
+
+export function noticeVersion(number: number, details: NoticeDetails = noticeDetails): NoticeVersion {
+  return {
+    template: 'patient',
+    number,
+    templateVersion: 2,
+    approval: noticeTemplate.approval,
+    details,
+    texts: noticeTexts(details),
+    contentHash: String(number).repeat(64),
+    publishedAt: `2026-12-${String(10 + number)}T04:30:00Z`,
+  };
+}
+
+/** The lab's notice with these versions published, newest first. */
+export function notice(...numbers: number[]): Notice {
+  const versions = [...numbers].sort((a, b) => b - a);
+  return {
+    template: 'patient',
+    version: versions[0] ?? 0,
+    versions: versions.map((number) => {
+      const { templateVersion, publishedAt } = noticeVersion(number);
+      return { number, templateVersion, publishedAt };
+    }),
+  };
 }

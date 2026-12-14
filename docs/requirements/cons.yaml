@@ -1,0 +1,28 @@
+# Consent requirements (implementation guide §22.8).
+
+- id: REQ-CONS-001
+  title: Notice templates are the text counsel approved, and a published template never changes
+  statement: >
+    Notice templates ship with the server, each version with counsel's approval recorded: who
+    approved it, when, and the record of the approval. Each lists the purposes a patient consents
+    to, and gives the whole notice in every language it offers, with every purpose itemised by the
+    personal data it uses; a template with a blank text, a purpose missing in a language, or a
+    placeholder other than the lab's details stops the import. A published template version never
+    changes: the server refuses to start when one differs from the copy it imported, or is gone.
+  source: [guide §22.8, guide §19 1a.1, plan §4.2, plan §9.2]
+  risk: high
+  verify: automated
+
+- id: REQ-CONS-002
+  title: A lab publishes its notice from the latest approved template, and every version is kept as shown
+  statement: >
+    The lab admin publishes the lab's notice from the latest version of a template, with the lab's
+    name, address, email and phone in place of the placeholders, after previewing it in every
+    language of the template. Each publication is the notice's next version, kept exactly as
+    patients are shown it, with a SHA-256 of its text that the database checks and the audit trail
+    records; it is never changed. Publishing from a superseded template, or from a stale copy of
+    the notice, is refused, and a retried publication publishes once. Every member of staff can see
+    the lab's notice and each earlier version, and no lab sees another's.
+  source: [guide §22.8, guide §19 1a.1, plan §4.2]
+  risk: high
+  verify: automated

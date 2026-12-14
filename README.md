@@ -42,6 +42,12 @@ CSV test list and proposes base tests, and `signatory`, the pathologist, approve
 mapping. Locally the base catalogue is `tools/dev/demo-base-catalogue.csv`, a few tests that no
 pathologist has reviewed; the product ships the reviewed `catalog/base/tests.csv`.
 
+The privacy notice screen shows the lab's DPDP notice for patients in each of its languages, and
+every earlier version exactly as patients were shown it. `admin` publishes the next version from
+the notice text counsel approved, with the lab's own details. Locally the notice text is
+`tools/dev/demo-notices/`, which counsel has not approved; the product ships the approved texts
+from `server/src/main/resources/consent/notices/`.
+
 For hot reload of the staff web, run `./dev web` alongside `./dev server` and open
 http://localhost:5173.
 
@@ -93,6 +99,6 @@ The [`Dockerfile`](Dockerfile) explains how to configure it and how to run the m
 | `catalog/` | Reviewed reference data the server ships with: the India base catalogue |
 | `web/` | The pnpm workspace: the staff web, its packages and the end-to-end tests |
 | `libs/testkit/` | Synthetic Indian test data. Real patient data never leaves production |
-| `infra/` | Keycloak realms; later, the OpenTofu infrastructure |
+| `infra/` | Keycloak realms and the report renderer's image; later, the OpenTofu infrastructure |
 | `tools/` | The local environment, CI scripts and the validation report |
 | `build-logic/` | Gradle conventions shared by every project |

@@ -48,3 +48,14 @@ export function inventedLabCode(): string {
 /** The year 2286. */
 const FAR_AHEAD_MS = 10 ** 13;
 const COUNTDOWN_DIGITS = 9;
+
+/**
+ * A phone number for the lab's privacy contact, different on each run, so a run can tell its own
+ * version of the notice from earlier runs'. 5550 is no exchange's prefix.
+ */
+export function inventedLabPhone(): string {
+  const digits = Math.floor(Math.random() * 10_000)
+    .toString()
+    .padStart(4, '0');
+  return `+91 20 5550 ${digits}`;
+}

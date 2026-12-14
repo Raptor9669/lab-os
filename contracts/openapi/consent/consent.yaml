@@ -1,0 +1,417 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, consent module
+  version: v1
+  description: >
+    The lab's DPDP notices (implementation guide §22.8). Counsel approves notice templates, which
+    ship with the server; a lab publishes its notice from the latest version of a template, with
+    its own details in place of the placeholders. Each version is kept exactly as patients are
+    shown it, in every language of its template. Notices hold no personal data.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: notice-templates
+    description: The notice texts counsel approved, shared by every lab.
+  - name: notices
+    description: The lab's own notices, and every version it published.
+paths:
+  /api/v1/consent/notice-templates:
+    get:
+      tags: [notice-templates]
+      operationId: listNoticeTemplates
+      summary: List the notice templates a lab can publish from
+      description: The latest version of each template, by template.
+      x-permission: consent.notice.publish
+      responses:
+        '200':
+          description: The templates.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeTemplateList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/consent/notice-templates/{template}/versions/{templateVersion}/preview:
+    post:
+      tags: [notice-templates]
+      operationId: previewNotice
+      summary: Preview a notice with the lab's details
+      description: >
+        The notice publishing would show, in every language of the template, without publishing
+        it. Only the template's latest version can be previewed, as only it can be published.
+      x-permission: consent.notice.publish
+      parameters:
+        - $ref: '#/components/parameters/Template'
+        - $ref: '#/components/parameters/TemplateVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoticeDetails'
+      responses:
+        '200':
+          description: The notice in each language.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticePreview'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/notices/{template}:
+    get:
+      tags: [notices]
+      operationId: getNotice
+      summary: Get the lab's notice and its history
+      description: >
+        Every version the lab published of its notice from the template, newest first; none before
+        the first. Its ETag names the latest version, `"0"` before the first, for publishing the next.
+      x-permission: consent.notice.view
+      parameters:
+        - $ref: '#/components/parameters/Template'
+      responses:
+        '200':
+          description: The notice.
+          headers:
+            ETag:
+              description: The latest version's number, to send back in If-Match when publishing.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notice'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/consent/notices/{template}/versions:
+    post:
+      tags: [notices]
+      operationId: publishNotice
+      summary: Publish the lab's notice
+      description: >
+        Publishes the notice as its next version, from the latest version of the template, with the
+        lab's details. If-Match carries the notice's ETag from when it was loaded, so a version
+        someone else published meanwhile is never passed over unseen. A published version never
+        changes.
+      x-permission: consent.notice.publish
+      parameters:
+        - $ref: '#/components/parameters/Template'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoticePublication'
+      responses:
+        '201':
+          description: The notice is published.
+          headers:
+            Location:
+              description: The new version's URL.
+              schema:
+                type: string
+            ETag:
+              description: The notice's new latest version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeVersion'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/notices/{template}/versions/{number}:
+    get:
+      tags: [notices]
+      operationId: getNoticeVersion
+      summary: Get a version of the lab's notice
+      description: The version in every language, exactly as patients are shown it.
+      x-permission: consent.notice.view
+      parameters:
+        - $ref: '#/components/parameters/Template'
+        - name: number
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeVersion'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  parameters:
+    Template:
+      name: template
+      in: path
+      required: true
+      description: The template the notice comes from, which names it.
+      schema:
+        type: string
+        pattern: '^[a-z][a-z0-9-]{0,31}$'
+        example: patient
+    TemplateVersion:
+      name: templateVersion
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+  schemas:
+    NoticeApproval:
+      type: object
+      description: Counsel's approval of the template version.
+      required: [approvedBy, approvedOn, reference]
+      properties:
+        approvedBy:
+          type: string
+        approvedOn:
+          type: string
+          format: date
+        reference:
+          type: string
+          description: The approval's own record, such as the opinion it was given in.
+    NoticeTemplate:
+      type: object
+      required: [template, version, languages, purposes, approval]
+      properties:
+        template:
+          type: string
+          example: patient
+        version:
+          type: integer
+          format: int32
+        languages:
+          type: array
+          description: ISO 639 codes, in the order the notice is offered.
+          items:
+            type: string
+            example: hi
+        purposes:
+          type: array
+          description: The purposes' codes, in the order the notice lists them.
+          items:
+            type: string
+            example: testing-and-reporting
+        approval:
+          $ref: '#/components/schemas/NoticeApproval'
+    NoticeTemplateList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NoticeTemplate'
+    NoticeDetails:
+      type: object
+      description: >
+        The lab's own details, which fill the template's placeholders. Each is kept on one line,
+        trimmed, with single spaces.
+      required: [fiduciaryName, fiduciaryAddress, contactEmail, contactPhone]
+      properties:
+        fiduciaryName:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The lab business's legal name, as the data fiduciary.
+          example: Demo Diagnostics Private Limited
+        fiduciaryAddress:
+          type: string
+          minLength: 1
+          maxLength: 500
+          example: 12 Fixture Road, Pune 411001
+        contactEmail:
+          type: string
+          minLength: 3
+          maxLength: 254
+          description: Where patients write to withdraw consent, exercise their rights or complain.
+          example: privacy@demo-diagnostics.example
+        contactPhone:
+          type: string
+          minLength: 6
+          maxLength: 20
+          description: Digits, with spaces or hyphens, and an optional leading +.
+          example: +91 20 5550 0100
+    NoticePurpose:
+      type: object
+      required: [code, title, description, data]
+      properties:
+        code:
+          type: string
+          example: testing-and-reporting
+        title:
+          type: string
+        description:
+          type: array
+          description: Paragraphs on what the purpose is for, and the service it enables.
+          items:
+            type: string
+        data:
+          type: array
+          description: Each item of personal data used for it.
+          items:
+            type: string
+    NoticeSection:
+      type: object
+      required: [heading, paragraphs]
+      properties:
+        heading:
+          type: string
+        paragraphs:
+          type: array
+          items:
+            type: string
+    NoticeText:
+      type: object
+      description: The whole notice in one language.
+      required: [language, title, introduction, purposes, sections]
+      properties:
+        language:
+          type: string
+          description: An ISO 639 code.
+          example: hi
+        title:
+          type: string
+        introduction:
+          type: array
+          items:
+            type: string
+        purposes:
+          type: array
+          items:
+            $ref: '#/components/schemas/NoticePurpose'
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/NoticeSection'
+    NoticePreview:
+      type: object
+      required: [texts]
+      properties:
+        texts:
+          type: array
+          description: The notice in each language, in the order it is offered.
+          items:
+            $ref: '#/components/schemas/NoticeText'
+    NoticePublication:
+      type: object
+      required: [templateVersion, details]
+      properties:
+        templateVersion:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The template version previewed, which must still be the latest.
+        details:
+          $ref: '#/components/schemas/NoticeDetails'
+    NoticeVersionSummary:
+      type: object
+      required: [number, templateVersion, publishedAt]
+      properties:
+        number:
+          type: integer
+          format: int32
+        templateVersion:
+          type: integer
+          format: int32
+        publishedAt:
+          type: string
+          format: date-time
+    Notice:
+      type: object
+      required: [template, version, versions]
+      properties:
+        template:
+          type: string
+          example: patient
+        version:
+          type: integer
+          format: int32
+          description: >
+            The latest version's number, 0 before the first. To publish the next, send it back in
+            If-Match, as `"<version>"`.
+        versions:
+          type: array
+          description: Every version published, newest first. A lab publishes a few a year.
+          items:
+            $ref: '#/components/schemas/NoticeVersionSummary'
+    NoticeVersion:
+      type: object
+      required: [template, number, templateVersion, approval, details, texts, contentHash, publishedAt]
+      properties:
+        template:
+          type: string
+          example: patient
+        number:
+          type: integer
+          format: int32
+          description: 1 for the lab's first version of the notice, then 2, and so on.
+        templateVersion:
+          type: integer
+          format: int32
+        approval:
+          $ref: '#/components/schemas/NoticeApproval'
+        details:
+          $ref: '#/components/schemas/NoticeDetails'
+        texts:
+          type: array
+          description: The notice in each language, in the order it is offered.
+          items:
+            $ref: '#/components/schemas/NoticeText'
+        contentHash:
+          type: string
+          description: SHA-256 of the texts as stored, in hex, which the audit trail records.
+        publishedAt:
+          type: string
+          format: date-time

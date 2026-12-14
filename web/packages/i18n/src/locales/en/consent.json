@@ -1,0 +1,51 @@
+{
+  "nav": {
+    "notice": "Privacy notice"
+  },
+  "page": {
+    "title": "Privacy notice",
+    "intro": "What the lab tells patients about their personal data, and the purposes they consent to. Each version is kept exactly as patients were shown it."
+  },
+  "notice": {
+    "none": "The lab hasn't published its privacy notice yet.",
+    "version": "Version {{number}}",
+    "published": "Published {{date}}",
+    "approval": "From notice text version {{templateVersion}}, approved by {{approvedBy}} on {{approvedOn}}.",
+    "contentHash": "Content hash (SHA-256): {{hash}}",
+    "language": "Language",
+    "dataUsed": "Personal data used"
+  },
+  "history": {
+    "title": "Versions",
+    "latest": "latest",
+    "item": "Version {{number}}, published {{date}}"
+  },
+  "publish": {
+    "first": "Publish the privacy notice",
+    "next": "Publish a new version",
+    "title": "Publish version {{number}}",
+    "intro": "The notice is the text counsel approved, with the lab's details filled in. Preview it in every language before publishing.",
+    "template": "Notice text version {{version}}, approved by {{approvedBy}} on {{approvedOn}}.",
+    "noTemplate": "No notice text has been approved yet, so there is nothing to publish.",
+    "fiduciaryName": "Lab's legal name",
+    "fiduciaryNameHint": "The business patients' data is entrusted to, as it is registered.",
+    "fiduciaryAddress": "Address",
+    "contactEmail": "Email for privacy requests",
+    "contactPhone": "Phone for privacy requests",
+    "contactHint": "Patients use it to withdraw consent, exercise their rights or complain.",
+    "preview": "Preview",
+    "previewing": "Preparing the preview…",
+    "previewTitle": "Preview of version {{number}}",
+    "submit": "Publish version {{number}}",
+    "submitting": "Publishing…",
+    "done": "Version {{number}} of the privacy notice is published.",
+    "stale": "Someone published a new version while you were working. It is shown below; publish again from it if you still need to.",
+    "validation": {
+      "required": "Fill this in.",
+      "nameLength": "Keep it to 200 characters.",
+      "addressLength": "Keep it to 500 characters.",
+      "email": "Give an email address, such as privacy@yourlab.in.",
+      "phone": "Give a phone number of 6 to 20 digits, with spaces or hyphens if you like."
+    }
+  }
+}

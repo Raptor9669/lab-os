@@ -49,6 +49,8 @@ class SessionApiTest
                             "catalog.mapping.import",
                             "catalog.mapping.propose",
                             "catalog.mapping.view",
+                            "consent.notice.publish",
+                            "consent.notice.view",
                             "identity.patient.register",
                             "identity.patient.view",
                             "probe.record.export",
@@ -71,12 +73,28 @@ class SessionApiTest
 
             mvc.get("/api/v1/platform/session") { with(signIn.asStaff(tenant, frontDesk)) }.andExpect {
                 jsonPath("$.permissions") {
-                    value(contains("identity.patient.register", "identity.patient.view", "probe.record.create", "probe.record.view"))
+                    value(
+                        contains(
+                            "consent.notice.view",
+                            "identity.patient.register",
+                            "identity.patient.view",
+                            "probe.record.create",
+                            "probe.record.view",
+                        ),
+                    )
                 }
             }
             mvc.get("/api/v1/platform/session") { with(signIn.asStaff(tenant, technologist)) }.andExpect {
                 jsonPath("$.permissions") {
-                    value(contains("catalog.mapping.view", "identity.patient.view", "probe.record.validate", "probe.record.view"))
+                    value(
+                        contains(
+                            "catalog.mapping.view",
+                            "consent.notice.view",
+                            "identity.patient.view",
+                            "probe.record.validate",
+                            "probe.record.view",
+                        ),
+                    )
                 }
             }
         }
@@ -143,7 +161,15 @@ class SessionApiTest
                         status { isOk() }
                         jsonPath("$.current.tenantName") { value("Lab B") }
                         jsonPath("$.permissions") {
-                            value(contains("catalog.mapping.view", "identity.patient.view", "probe.record.validate", "probe.record.view"))
+                            value(
+                                contains(
+                                    "catalog.mapping.view",
+                                    "consent.notice.view",
+                                    "identity.patient.view",
+                                    "probe.record.validate",
+                                    "probe.record.view",
+                                ),
+                            )
                         }
                     }.andReturn()
                     .response

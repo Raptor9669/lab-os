@@ -1,0 +1,43 @@
+# Test text for the server's tests only (application-test.yaml). Counsel has not approved it.
+template: patient
+version: 1
+approval:
+  approvedBy: "Nobody: test text"
+  approvedOn: 2026-12-14
+  reference: None
+purposes:
+  - testing-and-reporting
+  - report-by-sms
+text:
+  en:
+    title: Privacy notice
+    introduction:
+      - "{fiduciaryName}, {fiduciaryAddress}, uses your personal data as this notice describes."
+    purposes:
+      testing-and-reporting:
+        title: Testing and reporting
+        description: [To test your samples and report the results.]
+        data: ["Your name, age and sex", Your test results]
+      report-by-sms:
+        title: Reports by SMS
+        description: [To tell you by SMS when your report is ready.]
+        data: [Your mobile number]
+    sections:
+      - heading: Withdrawing your consent
+        paragraphs: ["Write to {contactEmail} or call {contactPhone}."]
+  hi:
+    title: गोपनीयता सूचना
+    introduction:
+      - "{fiduciaryName}, {fiduciaryAddress}, आपके व्यक्तिगत डेटा का उपयोग इस सूचना के अनुसार करता है।"
+    purposes:
+      testing-and-reporting:
+        title: जाँच और रिपोर्ट
+        description: [आपके नमूनों की जाँच और परिणामों की रिपोर्ट।]
+        data: ["आपका नाम, आयु और लिंग", आपकी जाँच के परिणाम]
+      report-by-sms:
+        title: एसएमएस से रिपोर्ट
+        description: [रिपोर्ट तैयार होने पर एसएमएस से सूचना।]
+        data: [आपका मोबाइल नंबर]
+    sections:
+      - heading: अपनी सहमति वापस लेना
+        paragraphs: ["{contactEmail} पर लिखें या {contactPhone} पर फ़ोन करें।"]

@@ -4,6 +4,8 @@
 apis:
   catalog:
     root: openapi/catalog/catalog.yaml
+  consent:
+    root: openapi/consent/consent.yaml
   identity:
     root: openapi/identity/identity.yaml
   platform:

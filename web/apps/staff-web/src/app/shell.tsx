@@ -3,6 +3,7 @@ import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-route
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CatalogPermissions, TESTS_FEATURE } from '../features/catalogue/permissions';
+import { ConsentPermissions } from '../features/privacy-notice/permissions';
 import { PATIENTS_FEATURE, PatientPermissions } from '../features/patients/permissions';
 import { focusPatientSearch } from '../features/patients/search-page';
 import { LanguageSelect } from './language-select';
@@ -12,7 +13,7 @@ import { SignOutButton } from './sign-out';
 
 /** The frame around every screen: the lab, the navigation, the language and the user. */
 export function Shell() {
-  const { t } = useTranslation(['common', 'identity', 'catalog']);
+  const { t } = useTranslation(['common', 'identity', 'catalog', 'consent']);
   const session = useSession();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -21,6 +22,8 @@ export function Shell() {
   const canRegister = useCan(PatientPermissions.register) && patientsIncluded;
   const catalogueIncluded = useIncludes(TESTS_FEATURE);
   const canViewCatalogue = useCan(CatalogPermissions.view) && catalogueIncluded;
+  // The privacy kit is in every plan, so only the permission decides.
+  const canViewNotice = useCan(ConsentPermissions.viewNotice);
 
   useShortcut(
     shortcuts.findPatient,
@@ -62,6 +65,7 @@ export function Shell() {
                 </NavItem>
               ) : null}
               {canViewCatalogue ? <NavItem to="/catalogue">{t('catalog:nav.catalogue')}</NavItem> : null}
+              {canViewNotice ? <NavItem to="/privacy-notice">{t('consent:nav.notice')}</NavItem> : null}
             </ul>
           </nav>
           <div className="ml-auto flex items-center gap-3">
@@ -90,7 +94,7 @@ export function Shell() {
 }
 
 interface NavItemProps {
-  to: '/patients' | '/patients/new' | '/catalogue';
+  to: '/patients' | '/patients/new' | '/catalogue' | '/privacy-notice';
   shortcut?: Shortcut;
   children: ReactNode;
 }

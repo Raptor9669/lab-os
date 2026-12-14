@@ -122,6 +122,8 @@ tasks.processResources {
         into("catalog/base")
         include("*.csv", "NOTICE.md")
     }
+    // The notice templates' README is for whoever adds a template, not for the server.
+    exclude("consent/notices/README.md")
 }
 
 tasks.bootJar {

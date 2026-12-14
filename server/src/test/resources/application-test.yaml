@@ -28,3 +28,6 @@ labos:
   # Base tests only for the tests; not reviewed, and never the product's catalogue.
   catalog:
     base-catalogue: classpath:catalog/test-base-catalogue.csv
+  # Notice templates only for the tests; not approved, and never the product's.
+  consent:
+    notice-templates: classpath:consent/test-notices/*/*.yaml
