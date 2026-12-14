@@ -73,7 +73,7 @@ spring-modulith-starter-test = { module = "org.springframework.modulith:spring-m
 spring-modulith-events-core = { module = "org.springframework.modulith:spring-modulith-events-core" }
 
 # Everything else
-db-scheduler = { module = "com.github.kagkarlsson:db-scheduler-spring-boot-starter", version.ref = "db-scheduler" }
+db-scheduler = { module = "com.github.kagkarlsson:db-scheduler-spring-boot-4-starter", version.ref = "db-scheduler" }
 java-uuid-generator = { module = "com.fasterxml.uuid:java-uuid-generator", version.ref = "java-uuid-generator" }
 icu4j = { module = "com.ibm.icu:icu4j", version.ref = "icu4j" }
 json-canonicalization = { module = "io.github.erdtman:java-json-canonicalization", version.ref = "json-canonicalization" }
