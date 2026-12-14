@@ -8,6 +8,12 @@ package com.labos.identity
 interface Patients {
     /** The mobile numbers on [patient]'s record, in the order the desk gave them; null when the lab has no such patient. */
     fun mobiles(patient: PatientId): List<PatientMobile>?
+
+    /**
+     * The first letter of each word of [patient]'s name, such as `R. K.`, for a page that mustn't
+     * show the whole name; null when the lab has no such patient.
+     */
+    fun initials(patient: PatientId): String?
 }
 
 /**

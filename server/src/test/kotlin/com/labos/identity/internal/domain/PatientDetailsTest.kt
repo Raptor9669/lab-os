@@ -30,6 +30,15 @@ class PatientDetailsTest {
     }
 
     @Test
+    fun `initials show a patient whose name the page mustn't, in their own script`() {
+        PatientName.of("Rahul Kumar Sharma").initials shouldBe "R. K. S."
+        PatientName.of("राहुल शर्मा").initials shouldBe "रा. श."
+        PatientName.of("Asha D'Souza-Rao").initials shouldBe "A. D."
+        PatientName.of("R. K. Sharma").initials shouldBe "R. K. S."
+        PatientName.of("anil b c d e").initials shouldBe "A. B. C. D."
+    }
+
+    @Test
     @Verifies("REQ-IDEN-004")
     fun `names can't contain digits, so no number hides in one`() {
         listOf("Rahul 2", "", " ", "-Rahul", "Rahul@Sharma", "x".repeat(PatientName.MAX_LENGTH + 1)).forEach {

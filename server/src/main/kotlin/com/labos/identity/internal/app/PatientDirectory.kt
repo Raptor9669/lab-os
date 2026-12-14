@@ -15,4 +15,7 @@ internal class PatientDirectory(
     @Transactional(readOnly = true)
     override fun mobiles(patient: PatientId): List<PatientMobile>? =
         patients.findById(patient)?.details?.contacts?.map { PatientMobile(it.mobile.digits, it.relationship.code) }
+
+    @Transactional(readOnly = true)
+    override fun initials(patient: PatientId): String? = patients.findById(patient)?.details?.name?.initials
 }
