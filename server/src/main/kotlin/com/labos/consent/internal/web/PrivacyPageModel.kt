@@ -5,8 +5,13 @@ import com.labos.consent.internal.app.PrivacyPage
 import com.labos.consent.internal.domain.ConsentStatus
 import com.labos.consent.internal.domain.NoticeVersion
 import com.labos.consent.internal.domain.PurposeConsent
+import com.labos.consent.internal.domain.RequestOutcome
+import com.labos.consent.internal.domain.RequestStatus
+import com.labos.consent.internal.domain.RightsRequest
+import com.labos.consent.internal.domain.RightsRequestType
 import com.labos.platform.IST
 import org.springframework.web.util.UriComponentsBuilder
+import java.time.Instant
 import java.time.format.DateTimeFormatter
 
 /** What the patient sent with the privacy page's form. Every value is text as it arrived. */
@@ -34,6 +39,11 @@ internal data class PrivacyPageView(
     val contactEmail: String,
     val errors: List<PageError>,
     val alert: PageAlert?,
+    /** The page for making a rights request, in the page's language. */
+    val requestLink: String,
+    val rights: List<Right>,
+    val requests: List<RequestStanding>,
+    val nominee: NomineeStanding?,
 ) {
     /** Whether the patient consents to anything they could withdraw. */
     val canWithdraw: Boolean get() = purposes.any { it.withdrawable }
@@ -51,6 +61,38 @@ internal data class PrivacyPageView(
         val withdrawable: Boolean get() = status == ConsentStatus.GIVEN.code
         val box: String get() = PrivacyPageViews.box(code)
     }
+
+    /** A right the patient can ask the lab to act on, by its type's code, and the days the lab takes to answer. */
+    data class Right(
+        val type: String,
+        val days: Long,
+    )
+
+    /** One of the patient's requests, and the lab's answer once it is closed. */
+    data class RequestStanding(
+        val type: String,
+        val received: String,
+        val due: String,
+        /** A [RequestStatus] code. */
+        val status: String,
+        /** A [RequestOutcome] code, once answered. */
+        val outcome: String?,
+        val answered: String?,
+        val response: String?,
+        val kept: List<Kept>,
+    )
+
+    /** Records an erasure kept: what they are, how long they are kept, and the law that requires it. */
+    data class Kept(
+        val record: String,
+        val period: String,
+        val basis: String,
+    )
+
+    data class NomineeStanding(
+        val name: String,
+        val relationship: String,
+    )
 }
 
 /** Builds the privacy page's view for [page], in [language], as [form] left it. */
@@ -82,6 +124,10 @@ internal class PrivacyPageViews(
             contactEmail = notice.details.contactEmail,
             errors = errors,
             alert = alert,
+            requestLink = RequestPageViews(token).pageLink(lang = language),
+            rights = RightsRequestType.entries.map { PrivacyPageView.Right(it.code, page.periods.getValue(it).toDays()) },
+            requests = page.requests.map { it.toStanding(page, language) },
+            nominee = page.nominee?.let { PrivacyPageView.NomineeStanding(it.name, it.relationship) },
         )
     }
 
@@ -99,6 +145,28 @@ internal class PrivacyPageViews(
             .build()
             .toUriString()
 
+    private fun RightsRequest.toStanding(
+        page: PrivacyPage,
+        language: String,
+    ): PrivacyPageView.RequestStanding =
+        PrivacyPageView.RequestStanding(
+            type = type.code,
+            received = date(receivedAt),
+            due = date(dueAt),
+            status = status.code,
+            outcome = closure?.outcome?.code,
+            answered = closure?.let { date(it.closedAt) },
+            response = closure?.response,
+            kept =
+                closure?.kept.orEmpty().mapNotNull { key ->
+                    page.retention.firstOrNull { it.key == key }?.let {
+                        PrivacyPageView.Kept(it.recordIn(language), it.periodIn(language), it.basisIn(language))
+                    }
+                },
+        )
+
+    private fun date(instant: Instant): String = DATE.format(instant.atZone(IST))
+
     private fun PurposeConsent.toStanding(
         page: PrivacyPage,
         language: String,
@@ -111,7 +179,7 @@ internal class PrivacyPageViews(
                     ?: noticeVersion?.let { page.earlierNotices[it] }?.let { titleOf(purpose, it, language) }
                     ?: purpose,
             status = status.code,
-            since = since?.let { DATE.format(it.atZone(IST)) },
+            since = since?.let(::date),
             ticked = purpose in ticked,
         )
 
@@ -128,6 +196,11 @@ internal class PrivacyPageViews(
     companion object {
         /** The ID of the page's section on consents. */
         const val CONSENTS = "consents"
+
+        /** What the patient just did, which the page says once it reloads. */
+        const val DONE_WITHDRAWN = "withdrawn"
+        const val DONE_REQUESTED = "requested"
+        val DONE = setOf(DONE_WITHDRAWN, DONE_REQUESTED)
         private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy")
 
         /** The ID of the box that withdraws [purpose]. */

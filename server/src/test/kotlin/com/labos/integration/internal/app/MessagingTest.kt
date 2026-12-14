@@ -61,7 +61,7 @@ internal class MessagingTest
             val sent = fake.sent(id)
             sent shouldHaveSize 1
             sent.single().text shouldBe
-                "482913 is your code to confirm your privacy choices at Test Lab. It expires in 10 minutes. Do not share it."
+                "482913 is your code to confirm your privacy choices or request at Test Lab. It expires in 10 minutes. Do not share it."
             val stored = lab.stored(id)
             stored.status shouldBe MessageStatus.SENT
             stored.attempts shouldBe 1

@@ -86,7 +86,7 @@ test.describe('The privacy kit', () => {
 
     // The code arrives in Hindi, through the outbox and the fake sender.
     const message = await messageTo(request, mobile, 'consent.mobile-check');
-    expect(message).toContain('Demo Diagnostics में अपनी गोपनीयता संबंधी पसंद');
+    expect(message).toContain('Demo Diagnostics में अपनी गोपनीयता संबंधी पसंद या अनुरोध');
     const code = /\d{6}/.exec(message)?.[0];
     if (code === undefined) throw new Error(`No code in “${message}”`);
     await desk.getByRole('textbox', { name: 'Code from the message' }).fill(code);
@@ -239,5 +239,103 @@ test.describe('The privacy kit', () => {
     await expect(choices.getByText('Withdrawn')).toHaveCount(2);
     await expect(choices.getByText('Agreed')).toHaveCount(1);
     await deskBrowser.close();
+  });
+
+  test('[REQ-CONS-006] [REQ-CONS-007] the patient asks for erasure at the desk and complains from their phone; the admin answers by the deadline', async ({
+    browser,
+    request,
+  }) => {
+    const mobile = inventedMobile();
+    const fullName = `Kavita ${inventedFamilyName()}`;
+    const deskBrowser = await browser.newContext();
+    const desk = await deskBrowser.newPage();
+    await signIn(desk, 'desk', '/patients/new');
+    await desk.getByLabel('Full name').fill(fullName);
+    await choose(desk, 'Sex', 'Female');
+    await choose(desk, 'Date of birth or age', 'Age');
+    await desk.getByRole('textbox', { name: 'Age' }).fill('47');
+    await desk.getByLabel('Mobile number 1').fill(mobile);
+    await desk.getByRole('button', { name: 'Register patient' }).click();
+    await expect(desk.getByRole('heading', { level: 1, name: fullName })).toBeVisible();
+    const record = desk.url();
+
+    // At the desk the patient asks for erasure, and shows an identity document.
+    const requests = desk.getByRole('region', { name: 'Rights requests' });
+    await requests.getByRole('link', { name: 'Record a request' }).click();
+    await desk.getByRole('radio', { name: 'Erasure' }).check();
+    await desk.getByRole('textbox', { name: 'Their request' }).fill('Please erase the data you hold about me.');
+    await choose(desk, 'Checked by', 'Identity document');
+    await desk.getByRole('combobox', { name: 'Document seen' }).selectOption({ label: 'Voter ID' });
+    await expectAccessible(desk);
+    await desk.getByRole('button', { name: 'Record request' }).click();
+    await expect(desk.getByRole('status')).toContainText('Erasure: Recorded. It is due on');
+    await expect(desk.getByRole('status')).toBeFocused();
+    await desk.getByRole('link', { name: 'Back to the record' }).click();
+    await expect(requests.getByText('In progress')).toHaveCount(1);
+    await deskBrowser.close();
+
+    // On their phone, from the link in the receipt, they see it and add a complaint, confirmed by a code.
+    const receipt = await messageTo(request, mobile, 'consent.rights-request');
+    expect(receipt).toContain('received your request on');
+    const link = /https?:\/\/\S+\/p\/[A-Za-z0-9_-]{43}/.exec(receipt)?.[0];
+    if (link === undefined) throw new Error(`No link in “${receipt}”`);
+    const phoneBrowser = await browser.newContext({ ...devices['Pixel 7'], locale: 'en-IN' });
+    const phone = await phoneBrowser.newPage();
+    await phone.goto(link);
+    await expect(phone.getByRole('heading', { level: 2, name: 'Your requests' })).toBeVisible();
+    await expect(phone.getByText('The lab is working on it.')).toHaveCount(1);
+    await expect(phone.getByText(/^Received on [\d-]+\. The lab answers by [\d-]+\.$/)).toHaveCount(1);
+    await expect(phone.getByText('The lab answers within 30 days.')).toHaveCount(5);
+    await expect(phone.getByText(fullName)).toHaveCount(0);
+    await phone.getByRole('link', { name: 'Make a request' }).click();
+    await phone.getByRole('radio', { name: /^Make a complaint/ }).check();
+    await phone.getByRole('button', { name: 'Continue' }).click();
+    await phone
+      .getByRole('textbox', { name: 'Your request, in your own words' })
+      .fill('My report was sent to an old number.');
+    await phone.getByRole('button', { name: 'Send code' }).click();
+    const code = /\d{6}/.exec(await messageTo(request, mobile, 'consent.mobile-check'))?.[0];
+    if (code === undefined) throw new Error('No code in the message');
+    await phone.getByRole('textbox', { name: 'Code from the message' }).fill(code);
+    await expectAccessible(phone);
+    await phone.getByRole('button', { name: 'Send my request' }).click();
+    await expect(phone.getByRole('status')).toHaveText(
+      'Your request is sent. The lab will write to you when it answers.',
+    );
+    await expect(phone.getByText('The lab is working on it.')).toHaveCount(2);
+    await expectAccessible(phone);
+
+    // The admin finds both in the queue by their deadlines, and answers the erasure in part.
+    const adminBrowser = await browser.newContext();
+    const admin = await adminBrowser.newPage();
+    await signIn(admin, 'admin', '/rights-requests');
+    await expect(admin.getByRole('heading', { level: 1, name: 'Rights requests' })).toBeVisible();
+    await expectAccessible(admin);
+    await admin.goto(record);
+    await admin.getByRole('region', { name: 'Rights requests' }).getByRole('link', { name: 'Erasure' }).click();
+    await expect(admin.getByRole('heading', { level: 1, name: 'Erasure request' })).toBeFocused();
+    await expect(admin.getByText(/with an identity document: Voter ID\.$/)).toBeVisible();
+    await expect(admin.getByText(/^Due \d{2}-\d{2}-\d{4} /)).toBeVisible();
+    await expect(admin.getByText('In progress')).toBeVisible();
+    await choose(admin, 'Outcome', 'Partly completed');
+    await admin
+      .getByRole('textbox', { name: 'Answer to the patient' })
+      .fill('We erased your data, except the records below.');
+    await admin.getByRole('checkbox', { name: /^Signed reports and result data/ }).check();
+    await expectAccessible(admin);
+    await admin.getByRole('button', { name: 'Close request' }).click();
+    await expect(admin.getByRole('heading', { name: /^Closed on .*: Partly completed\.$/ })).toBeVisible();
+    await adminBrowser.close();
+
+    // The patient reads the answer on their page, with the records kept and why.
+    const answer = await messageTo(request, mobile, 'consent.rights-answer');
+    expect(answer).toContain('has answered your request of');
+    await phone.reload();
+    await expect(phone.getByText(/^Done in part, on /)).toBeVisible();
+    await expect(phone.getByText('We erased your data, except the records below.')).toBeVisible();
+    await expect(phone.getByText(/^Signed reports and result data: kept for 10 years\. Basis: /)).toBeVisible();
+    await expectAccessible(phone);
+    expect((await phoneBrowser.cookies()).length).toBe(0);
+    await phoneBrowser.close();
   });
 });

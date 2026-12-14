@@ -9,7 +9,10 @@ import type {
   NoticeText,
   NoticeVersion,
   PatientConsents,
+  PatientRightsRequests,
   PurposeConsent,
+  RetentionReason,
+  RightsRequest,
   Withdrawal,
 } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
@@ -33,6 +36,7 @@ export const deskSession: StaffSession = {
     'consent.notice.view',
     'consent.record.capture',
     'consent.record.view',
+    'consent.rights.open',
     'identity.patient.register',
     'identity.patient.view',
   ],
@@ -100,6 +104,9 @@ export const adminSession: StaffSession = {
     'consent.notice.view',
     'consent.record.capture',
     'consent.record.view',
+    'consent.rights.manage',
+    'consent.rights.open',
+    'identity.patient.view',
   ],
 };
 
@@ -273,11 +280,16 @@ export function patientConsents(
   return { patientId: of.id, purposes, ...(lastCapture === undefined ? {} : { lastCapture }) };
 }
 
-/** The fake API's replies for [of]'s record, with its privacy choices under notice version 1. */
-export function patientRecord(of: Patient = patient, consents: PatientConsents = patientConsents(of)) {
+/** The fake API's replies for [of]'s record, with its privacy choices under notice version 1, and its rights requests. */
+export function patientRecord(
+  of: Patient = patient,
+  consents: PatientConsents = patientConsents(of),
+  requests: PatientRightsRequests = { items: [] },
+) {
   return {
     [`GET /api/v1/identity/patients/${of.id}`]: json(of),
     [`GET ${CONSENTS_PATH}/${of.id}`]: json(consents),
+    [`GET ${CONSENTS_PATH}/${of.id}/rights-requests`]: json(requests),
     ...publishedNotice(),
   };
 }
@@ -329,3 +341,39 @@ export const deskWithdrawal: Withdrawal = {
   withdrawnAt: '2026-12-14T08:20:00Z',
   purposes: ['report-by-sms'],
 };
+
+export const RIGHTS_REQUESTS_PATH = '/api/v1/consent/rights-requests';
+
+/** An erasure the test patient asked for at the desk, its identity checked by their Aadhaar card, due in thirty days. */
+export const erasureRequest: RightsRequest = {
+  id: '9a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d',
+  patientId: patient.id,
+  patientInitials: 'A. V.',
+  type: 'erasure',
+  channel: 'desk',
+  status: 'in_progress',
+  timer: 'on_time',
+  receivedAt: '2026-12-14T08:30:00Z',
+  language: 'en',
+  details: 'Please erase what you hold about me.',
+  dueAt: '2027-01-13T08:30:00Z',
+  identity: { method: 'document', document: 'aadhaar', checkedAt: '2026-12-14T08:30:00Z' },
+};
+
+/** The retention schedule's entries about patients, as the server gives them; counsel hasn't confirmed them. */
+export const retentionReasons: RetentionReason[] = [
+  {
+    key: 'reports',
+    confirmed: false,
+    record: { en: 'Signed reports and result data', hi: 'हस्ताक्षरित रिपोर्ट और जाँच के नतीजे' },
+    period: { en: 'for 10 years', hi: '10 साल तक' },
+    basis: { en: 'NABL 112A', hi: 'NABL 112A' },
+  },
+  {
+    key: 'requisitions',
+    confirmed: false,
+    record: { en: 'Requisitions, prescriptions and consent records', hi: 'जाँच के अनुरोध, पर्चे और सहमति के रिकॉर्ड' },
+    period: { en: 'as long as the report', hi: 'जितने समय तक रिपोर्ट रखी जाती है' },
+    basis: { en: 'the evidence behind the report', hi: 'रिपोर्ट का आधार' },
+  },
+];

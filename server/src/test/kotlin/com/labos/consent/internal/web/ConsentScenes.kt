@@ -97,23 +97,32 @@ internal class ConsentScenes(
         purposes: List<String>,
         language: String = "en",
     ) {
-        val check =
-            mvc
-                .post("$PATIENTS/${scene.patient}/mobile-checks") {
-                    sendJson(this, scene.desk, mapOf("mobile" to scene.mobile, "channel" to "sms", "language" to language))
-                }.andExpect { status { isCreated() } }
-                .id()
+        val (check, code) = deskCode(scene, language)
         val choices =
             mapOf(
                 "noticeVersion" to 1,
                 "language" to language,
                 "purposes" to purposes,
                 "mobileCheckId" to check,
-                "code" to messages.latestCode(scene.mobile),
+                "code" to code,
             )
         mvc
             .post("$PATIENTS/${scene.patient}/captures") { sendJson(this, scene.desk, choices) }
             .andExpect { status { isCreated() } }
+    }
+
+    /** Has the desk send [scene]'s patient a code to their number, in [language]: the code's check, and the code they read out. */
+    fun deskCode(
+        scene: ConsentScene,
+        language: String = "en",
+    ): Pair<UUID, String> {
+        val check =
+            mvc
+                .post("$PATIENTS/${scene.patient}/mobile-checks") {
+                    sendJson(this, scene.desk, mapOf("mobile" to scene.mobile, "channel" to "sms", "language" to language))
+                }.andExpect { status { isCreated() } }
+                .id()
+        return check to messages.latestCode(scene.mobile)
     }
 
     /** Makes [request] send [body] as [staff], with a new idempotency key unless given [key]. */

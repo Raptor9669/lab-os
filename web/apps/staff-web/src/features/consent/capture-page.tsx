@@ -4,15 +4,13 @@ import {
   type ConsentChoices,
   getGetNoticeQueryKey,
   getGetPatientConsentsQueryKey,
-  MessageChannel,
   type MobileCheck,
   type NoticeVersion,
   useCaptureConsent,
-  useSendMobileCheck,
 } from '@labos/api-client/consent';
 import { type Patient, useGetPatient } from '@labos/api-client/identity';
 import { formatDateTime } from '@labos/i18n';
-import { Alert, Badge, Button, ChoiceGroup, Field, Input } from '@labos/ui';
+import { Alert, Badge, Button } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -21,14 +19,13 @@ import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert, useProblemMessage } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
-import { formatMobile, languageOfScript } from '../patients/format';
+import { languageOfScript } from '../patients/format';
 import { purposeTitles, useLatestNotice } from '../privacy-notice/latest-notice';
 import { NoticeDocument } from '../privacy-notice/notice-document';
 import { ConsentPermissions, PATIENT_NOTICE } from '../privacy-notice/permissions';
+import { CODE, CODE_WRONG, CodeCheck } from './code-check';
 import { statusTones } from './patient-consents';
 
-const CODE = /^[0-9]{6}$/;
-const CODE_WRONG = 'CONSENT_CODE_WRONG';
 const NOTICE_SUPERSEDED = 'CONSENT_NOTICE_VERSION_SUPERSEDED';
 
 export function ConsentCapturePage() {
@@ -135,29 +132,16 @@ interface CaptureFormProps {
  */
 function CaptureForm({ patient, version, check, onSent, onRecorded, onSuperseded }: CaptureFormProps) {
   const { t } = useTranslation(['consent', 'identity', 'common']);
-  const clock = useLabClock();
   const message = useProblemMessage();
   const choicesId = useId();
   const confirmId = useId();
   const [language, setLanguage] = useState(version.texts[0]?.language ?? 'en');
   const [agreed, setAgreed] = useState<ReadonlySet<string>>(new Set());
-  const [mobile, setMobile] = useState(patient.contacts[0]?.mobile);
-  const [channel, setChannel] = useState<MessageChannel>(MessageChannel.sms);
   const [code, setCode] = useState('');
   const [codeInvalid, setCodeInvalid] = useState(false);
   const attempt = useRef<{ body: string; key: string }>(undefined);
   const codeInput = useRef<HTMLInputElement>(null);
 
-  const send = useSendMobileCheck({
-    mutation: {
-      onSuccess: (sent) => {
-        setCode('');
-        setCodeInvalid(false);
-        capture.reset();
-        onSent(sent);
-      },
-    },
-  });
   const capture = useCaptureConsent({
     mutation: {
       onSuccess: onRecorded,
@@ -168,25 +152,12 @@ function CaptureForm({ patient, version, check, onSent, onRecorded, onSuperseded
     },
   });
 
-  // The patient types the code as soon as it is sent.
-  useEffect(() => {
-    if (check !== undefined) codeInput.current?.focus();
-  }, [check]);
-
   const toggle = (purpose: string, ticked: boolean) => {
     setAgreed((current) => {
       const next = new Set(current);
       if (ticked) next.add(purpose);
       else next.delete(purpose);
       return next;
-    });
-  };
-  const sendCode = () => {
-    if (mobile === undefined) return;
-    send.mutate({
-      patientId: patient.id,
-      data: { mobile, channel, language },
-      headers: { 'Idempotency-Key': newIdempotencyKey() },
     });
   };
   const record = () => {
@@ -210,7 +181,7 @@ function CaptureForm({ patient, version, check, onSent, onRecorded, onSuperseded
   };
 
   const wrongCode = capture.error?.code === CODE_WRONG ? message(capture.error) : undefined;
-  const codeError = codeInvalid ? t('capture.codeInvalid') : wrongCode;
+  const codeError = codeInvalid ? t('code.invalid') : wrongCode;
 
   return (
     <form
@@ -250,66 +221,27 @@ function CaptureForm({ patient, version, check, onSent, onRecorded, onSuperseded
         <h2 id={confirmId} className="text-lg font-semibold">
           {t('capture.confirm')}
         </h2>
-        <ChoiceGroup
-          name="mobile"
-          legend={t('capture.mobile')}
-          choices={patient.contacts.map((contact) => ({
-            value: contact.mobile,
-            label: `${formatMobile(contact.mobile)} (${t(`identity:relationship.${contact.relationship}`)})`,
-          }))}
-          value={mobile}
-          onChange={setMobile}
+        <CodeCheck
+          patient={patient}
+          language={language}
+          check={check}
+          onSent={(sent) => {
+            setCode('');
+            setCodeInvalid(false);
+            capture.reset();
+            onSent(sent);
+          }}
+          code={code}
+          onCodeChange={(value) => {
+            setCode(value);
+            setCodeInvalid(false);
+            if (wrongCode !== undefined) capture.reset();
+          }}
+          codeError={codeError}
+          codeInput={codeInput}
         />
-        <ChoiceGroup
-          name="channel"
-          legend={t('capture.channel')}
-          choices={Object.values(MessageChannel).map((value) => ({ value, label: t(`capture.channels.${value}`) }))}
-          value={channel}
-          onChange={setChannel}
-        />
-        <Button
-          variant={check === undefined ? 'primary' : 'secondary'}
-          className="w-fit"
-          disabled={send.isPending}
-          onClick={sendCode}
-        >
-          {send.isPending ? t('capture.sending') : check === undefined ? t('capture.send') : t('capture.sendAgain')}
-        </Button>
-        {send.error === null ? null : <ProblemAlert problem={send.error} />}
         {check === undefined ? null : (
           <>
-            <Alert tone="info">
-              {t('capture.sent', {
-                lastFour: check.mobileLastFour,
-                channel: t(`capture.channels.${check.channel}`),
-                time: formatDateTime(check.expiresAt, clock),
-              })}
-            </Alert>
-            <Field
-              id="code"
-              label={t('capture.code')}
-              hint={t('capture.codeHint')}
-              error={codeError}
-              required
-              className="max-w-xs"
-            >
-              {(control) => (
-                <Input
-                  {...control}
-                  ref={codeInput}
-                  value={code}
-                  onChange={(event) => {
-                    setCode(event.target.value.replace(/\D/g, ''));
-                    setCodeInvalid(false);
-                    if (wrongCode !== undefined) capture.reset();
-                  }}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  className="font-mono tracking-widest"
-                />
-              )}
-            </Field>
             {capture.error === null || wrongCode !== undefined || capture.error.code === NOTICE_SUPERSEDED ? null : (
               <ProblemAlert problem={capture.error} />
             )}

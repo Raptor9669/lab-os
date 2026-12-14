@@ -153,8 +153,8 @@ function InviteForm({ patient, version, onIssued }: InviteFormProps) {
           />
           <ChoiceGroup
             name="channel"
-            legend={t('capture.channel')}
-            choices={Object.values(MessageChannel).map((value) => ({ value, label: t(`capture.channels.${value}`) }))}
+            legend={t('code.channel')}
+            choices={Object.values(MessageChannel).map((value) => ({ value, label: t(`code.channels.${value}`) }))}
             value={channel}
             onChange={setChannel}
           />
@@ -228,7 +228,7 @@ function Following({ patientId, issued, onAgain }: FollowingProps) {
         <Alert tone="info">
           {t('invite.sent', {
             lastFour: invitation.sentTo.mobileLastFour,
-            channel: t(`capture.channels.${invitation.sentTo.channel}`),
+            channel: t(`code.channels.${invitation.sentTo.channel}`),
             date: until,
           })}
         </Alert>

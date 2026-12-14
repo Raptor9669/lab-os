@@ -2,6 +2,8 @@ package com.labos.consent.internal.db
 
 import com.labos.consent.internal.db.jooq.Tables.CAPTURE
 import com.labos.consent.internal.db.jooq.Tables.MOBILE_CHECK
+import com.labos.consent.internal.db.jooq.Tables.RIGHTS_REQUEST
+import com.labos.consent.internal.domain.CodeScope
 import com.labos.consent.internal.domain.MobileCheck
 import com.labos.identity.PatientId
 import com.labos.integration.MessageChannel
@@ -25,7 +27,7 @@ internal class MobileCheckRepository(
         message: MessageId,
         sentBy: UUID?,
     ) {
-        check(check.invitationId == null || sentBy == null) { "A patient asks for a code through an invitation alone" }
+        check(check.scope == CodeScope.Desk || sentBy == null) { "A patient asks for a code themselves, through a link" }
         dsl
             .insertInto(MOBILE_CHECK)
             .set(MOBILE_CHECK.ID, check.id)
@@ -40,6 +42,7 @@ internal class MobileCheckRepository(
             .set(MOBILE_CHECK.EXPIRES_AT, check.expiresAt.atUtc())
             .set(MOBILE_CHECK.SENT_BY, sentBy)
             .set(MOBILE_CHECK.INVITATION_ID, check.invitationId)
+            .set(MOBILE_CHECK.PRIVACY_LINK_ID, check.privacyLinkId)
             .set(MOBILE_CHECK.RETENTION_CLASS, RETENTION_CLASS)
             .execute()
     }
@@ -103,10 +106,17 @@ internal class MobileCheckRepository(
             verifiedAt = record.get(MOBILE_CHECK.VERIFIED_AT)?.toInstant(),
             used = record.get(USED),
             invitationId = record.get(MOBILE_CHECK.INVITATION_ID),
+            privacyLinkId = record.get(MOBILE_CHECK.PRIVACY_LINK_ID),
         )
 
     private companion object {
         const val RETENTION_CLASS = "consent.mobile-check"
-        val USED = DSL.field(DSL.exists(DSL.selectOne().from(CAPTURE).where(CAPTURE.MOBILE_CHECK_ID.eq(MOBILE_CHECK.ID)))).`as`("used")
+        val USED =
+            DSL
+                .field(
+                    DSL
+                        .exists(DSL.selectOne().from(CAPTURE).where(CAPTURE.MOBILE_CHECK_ID.eq(MOBILE_CHECK.ID)))
+                        .or(DSL.exists(DSL.selectOne().from(RIGHTS_REQUEST).where(RIGHTS_REQUEST.MOBILE_CHECK_ID.eq(MOBILE_CHECK.ID)))),
+                ).`as`("used")
     }
 }

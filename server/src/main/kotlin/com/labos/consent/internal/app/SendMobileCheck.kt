@@ -1,6 +1,7 @@
 package com.labos.consent.internal.app
 
 import com.labos.consent.internal.ConsentPermissions
+import com.labos.consent.internal.domain.CodeScope
 import com.labos.consent.internal.domain.MobileCheck
 import com.labos.consent.internal.domain.MobileNotOnRecord
 import com.labos.identity.PatientId
@@ -34,6 +35,6 @@ internal class SendMobileCheck(
         val onRecord = patients.mobiles(patient) ?: throw ResourceNotFound("patient")
         val number = onRecord.firstOrNull { it.digits == mobile } ?: throw MobileNotOnRecord()
         val notice = mobileChecks.noticeIn(language)
-        return mobileChecks.send(patient, number, channel, language, notice, invitation = null)
+        return mobileChecks.send(patient, number, channel, language, notice, CodeScope.Desk)
     }
 }

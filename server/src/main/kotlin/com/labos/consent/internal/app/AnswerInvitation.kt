@@ -5,6 +5,7 @@ import com.labos.consent.internal.db.CaptureRepository
 import com.labos.consent.internal.db.InvitationRepository
 import com.labos.consent.internal.db.NoticeRepository
 import com.labos.consent.internal.domain.Capture
+import com.labos.consent.internal.domain.CodeScope
 import com.labos.consent.internal.domain.Invitation
 import com.labos.consent.internal.domain.InvitationClosed
 import com.labos.consent.internal.domain.InvitationEnd
@@ -76,7 +77,7 @@ internal class AnswerInvitation(
             notice = notices.latestVersion(PatientNotice.TEMPLATE) ?: throw NoticeNotPublished(),
             initials = patients.initials(patient) ?: throw ResourceNotFound("patient"),
             mobiles = patients.mobiles(patient).orEmpty(),
-            check = mobileCheckId?.let { mobileChecks.unused(patient, it, invitation.id) },
+            check = mobileCheckId?.let { mobileChecks.unused(patient, it, CodeScope.Invitation(invitation.id)) },
             capture = captures.answering(invitation.id),
         )
     }
@@ -93,7 +94,7 @@ internal class AnswerInvitation(
         val invitation = openInvitationFor(token)
         val number = patients.mobiles(invitation.patientId)?.getOrNull(mobileIndex) ?: throw MobileNotOnRecord()
         val notice = mobileChecks.noticeIn(language)
-        return mobileChecks.send(invitation.patientId, number, channel, language, notice, invitation.id)
+        return mobileChecks.send(invitation.patientId, number, channel, language, notice, CodeScope.Invitation(invitation.id))
     }
 
     /**
@@ -108,7 +109,7 @@ internal class AnswerInvitation(
     ) {
         policy.require(ConsentPermissions.ANSWER_INVITATION, Purpose.STATUTORY)
         val invitation = openInvitationFor(token)
-        mobileChecks.attempt(invitation.patientId, mobileCheckId, code, invitation.id)
+        mobileChecks.attempt(invitation.patientId, mobileCheckId, code, CodeScope.Invitation(invitation.id))
     }
 
     /** Records [choices] through the invitation, once [checkCode] has accepted the code, and closes it as answered. */
@@ -122,7 +123,7 @@ internal class AnswerInvitation(
         val invitation = openInvitationFor(token, lock = true)
         val patient = invitation.patientId
         val notice = recorder.noticeFor(choices)
-        val check = mobileChecks.vouching(patient, choices.mobileCheckId, choices.code, invitation.id)
+        val check = mobileChecks.vouching(patient, choices.mobileCheckId, choices.code, CodeScope.Invitation(invitation.id))
         val capture = recorder.record(patient, choices, notice, check, invitation.channel.captureChannel, invitation.id)
         invitations.close(invitation.id, capture.capturedAt, InvitationEnd.ANSWERED)
         return capture

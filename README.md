@@ -65,6 +65,13 @@ Withdrawing takes fewer steps than consenting. At the patient's request, `desk` 
 purpose from the record's "Withdraw consent", with no code. Every receipt also carries a link to
 the patient's privacy page, at http://localhost:8080/p/…, where they withdraw what they tick.
 
+Patients ask the lab to act on their rights: access, correction, erasure, naming a nominee, or a
+grievance. `desk` records a request from the record's "Rights requests", checking the patient's
+identity by a document or a code; the patient can also make one on their privacy page, confirmed
+by a code. `admin` works them from "Rights requests" in the navigation, soonest due first, and
+closes each with an answer the patient reads on their privacy page. Each type's period to answer
+is `labos.consent.rights-requests` in application.yaml.
+
 For hot reload of the staff web, run `./dev web` alongside `./dev server` and open
 http://localhost:5173.
 

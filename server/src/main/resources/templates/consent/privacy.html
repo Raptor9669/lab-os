@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!--/*
   The patient's privacy page, opened from the link in a message from the lab (REQ-CONS-005,
-  ADR-032). It works without JavaScript: tick what to withdraw, and press one button. Its model,
+  REQ-CONS-006, ADR-032, ADR-033). It works without JavaScript: tick what to withdraw, and press
+  one button. It lists the patient's rights and requests, and links to the page for making one. Its model,
   `page`, is PrivacyPageView, with every value formatted already; this template only loops and
   branches (ADR-013).
 */-->
@@ -57,6 +58,45 @@
         <button th:if="${page.canWithdraw}" class="button" type="submit" th:text="#{consent.privacy.withdraw}">Withdraw my consent</button>
         <p th:unless="${page.canWithdraw}" th:text="#{consent.privacy.nothing-to-withdraw}">You don't consent to anything now.</p>
       </form>
+    </section>
+
+    <section id="rights" class="stack" aria-labelledby="rights-title">
+      <h2 id="rights-title" th:text="#{consent.privacy.rights}">Your rights</h2>
+      <p th:text="#{consent.privacy.rights-intro}">You can ask the lab to do any of these.</p>
+      <ul class="cards">
+        <li class="card" th:each="right : ${page.rights}">
+          <h3 th:text="#{|consent.privacy.right.${right.type}.title|}">See your data</h3>
+          <p th:text="#{|consent.privacy.right.${right.type}.text|}">A summary of your data.</p>
+          <p class="muted" th:text="#{consent.privacy.right-period(${right.days})}">The lab answers within 30 days.</p>
+        </li>
+      </ul>
+      <p th:if="${page.nominee != null}"
+         th:text="${#messages.msg('consent.privacy.nominee', page.nominee.name,
+                   #messages.msg('consent.nominee.relationship.' + page.nominee.relationship))}">Your nominee is A. B. (Parent).</p>
+      <p><a class="button" th:href="@{${page.requestLink}}" th:text="#{consent.privacy.make-request}">Make a request</a></p>
+    </section>
+
+    <section id="requests" class="stack" tabindex="-1" aria-labelledby="requests-title" th:unless="${#lists.isEmpty(page.requests)}">
+      <h2 id="requests-title" th:text="#{consent.privacy.requests}">Your requests</h2>
+      <ul class="cards">
+        <li class="card" th:each="request : ${page.requests}">
+          <h3 th:text="#{|consent.privacy.right.${request.type}.title|}">Erase your data</h3>
+          <p th:text="#{consent.privacy.request.received(${request.received}, ${request.due})}">Received on 14-12-2026.</p>
+          <p th:if="${request.outcome == null}" th:text="#{|consent.privacy.request.status.${request.status}|}">The lab is working on it.</p>
+          <th:block th:if="${request.outcome != null}">
+            <p><strong th:text="#{|consent.privacy.request.outcome.${request.outcome}|(${request.answered})}">Done, on 20-12-2026.</strong></p>
+            <p th:text="#{consent.privacy.request.answer}">The lab's answer:</p>
+            <p class="answer" th:text="${request.response}">The answer.</p>
+            <th:block th:unless="${#lists.isEmpty(request.kept)}">
+              <p th:text="#{consent.privacy.request.kept}">Records the lab keeps, as the law requires:</p>
+              <ul>
+                <li th:each="kept : ${request.kept}"
+                    th:text="#{consent.privacy.request.kept-one(${kept.record}, ${kept.period}, ${kept.basis})}">Reports: kept for 10 years.</li>
+              </ul>
+            </th:block>
+          </th:block>
+        </li>
+      </ul>
     </section>
 
     <section class="stack" aria-labelledby="contact-title">

@@ -5,6 +5,7 @@ import com.labos.consent.internal.db.NoticeRepository
 import com.labos.consent.internal.domain.CodeAttempt
 import com.labos.consent.internal.domain.CodeExpired
 import com.labos.consent.internal.domain.CodeLocked
+import com.labos.consent.internal.domain.CodeScope
 import com.labos.consent.internal.domain.CodeUsed
 import com.labos.consent.internal.domain.InvalidCapture
 import com.labos.consent.internal.domain.MessageNames
@@ -60,8 +61,8 @@ internal class MobileChecks(
 
     /**
      * Sends a code to [number] on [patient]'s record by [channel], in [language], from the lab
-     * that published [notice]; [invitation] is the invitation the patient asked through, or null at
-     * the desk. A patient is sent at most [MAX_CODES] codes an hour, however they asked.
+     * that published [notice], where [scope] says it was asked for. A patient is sent at most
+     * [MAX_CODES] codes an hour, however they asked.
      */
     fun send(
         patient: PatientId,
@@ -69,7 +70,7 @@ internal class MobileChecks(
         channel: MessageChannel,
         language: String,
         notice: NoticeVersion,
-        invitation: UUID?,
+        scope: CodeScope,
     ): MobileCheck {
         val now = clock.nowMicros()
         if (checks.countSentSince(patient, now - LIMIT_WINDOW) >= MAX_CODES) throw TooManyCodes()
@@ -105,7 +106,8 @@ internal class MobileChecks(
                 failedAttempts = 0,
                 verifiedAt = null,
                 used = false,
-                invitationId = invitation,
+                invitationId = (scope as? CodeScope.Invitation)?.id,
+                privacyLinkId = (scope as? CodeScope.PrivacyPage)?.linkId,
             )
         checks.insert(check, message, ActorContext.current().userId?.value)
         auditLog.record(
@@ -120,7 +122,8 @@ internal class MobileChecks(
                         put("channel", channel.code)
                         put("relationship", number.relationship)
                         put("messageId", message.value)
-                        invitation?.let { put("invitationId", it) }
+                        check.invitationId?.let { put("invitationId", it) }
+                        check.privacyLinkId?.let { put("privacyLinkId", it) }
                     },
             ),
         )
@@ -128,7 +131,7 @@ internal class MobileChecks(
     }
 
     /**
-     * Checks [code] against [patient]'s check [checkId], asked for through [invitation], counting a
+     * Checks [code] against [patient]'s check [checkId], asked for in [scope], counting a
      * wrong one against the check's tries. Throws when the code doesn't confirm anything; the caller
      * runs it in a transaction of its own, which commits a wrong try.
      */
@@ -136,9 +139,9 @@ internal class MobileChecks(
         patient: PatientId,
         checkId: UUID,
         code: String,
-        invitation: UUID?,
+        scope: CodeScope,
     ) {
-        val check = checks.findForUpdate(checkId)?.takeIf { it.belongsTo(patient, invitation) } ?: throw ResourceNotFound(ENTITY)
+        val check = checks.findForUpdate(checkId)?.takeIf { it.belongsTo(patient, scope) } ?: throw ResourceNotFound(ENTITY)
         val now = clock.nowMicros()
         val refusal: ApplicationProblem? =
             when (check.attempt(code, now)) {
@@ -156,30 +159,30 @@ internal class MobileChecks(
         refusal?.let { throw it }
     }
 
-    /** [patient]'s check [checkId], asked for through [invitation], when [code] was accepted and no capture cites it yet. */
+    /** [patient]'s check [checkId], asked for in [scope], when [code] was accepted and nothing cites it yet. */
     fun vouching(
         patient: PatientId,
         checkId: UUID,
         code: String,
-        invitation: UUID?,
+        scope: CodeScope,
     ): MobileCheck {
-        val check = checks.find(checkId)?.takeIf { it.belongsTo(patient, invitation) } ?: throw ResourceNotFound(ENTITY)
+        val check = checks.find(checkId)?.takeIf { it.belongsTo(patient, scope) } ?: throw ResourceNotFound(ENTITY)
         if (check.used) throw CodeUsed()
         if (check.verifiedAt == null || !OneTimeCode.matches(check.id, code, check.codeHash)) throw WrongCode()
         return check
     }
 
-    /** [patient]'s check [checkId], asked for through [invitation], while no capture cites it. */
+    /** [patient]'s check [checkId], asked for in [scope], while nothing cites it. */
     fun unused(
         patient: PatientId,
         checkId: UUID,
-        invitation: UUID?,
-    ): MobileCheck? = checks.find(checkId)?.takeIf { it.belongsTo(patient, invitation) && !it.used }
+        scope: CodeScope,
+    ): MobileCheck? = checks.find(checkId)?.takeIf { it.belongsTo(patient, scope) && !it.used }
 
     private fun MobileCheck.belongsTo(
         patient: PatientId,
-        invitation: UUID?,
-    ): Boolean = patientId == patient && invitationId == invitation
+        scope: CodeScope,
+    ): Boolean = patientId == patient && this.scope == scope
 
     private companion object {
         const val TEMPLATE = "consent.mobile-check"

@@ -4,6 +4,9 @@ import { CataloguePage } from '../features/catalogue/catalogue-page';
 import { ConsentCapturePage } from '../features/consent/capture-page';
 import { ConsentInvitationPage } from '../features/consent/invitation-page';
 import { ConsentWithdrawalPage } from '../features/consent/withdrawal-page';
+import { RecordRightsRequestPage } from '../features/rights-requests/record-request-page';
+import { RightsRequestPage } from '../features/rights-requests/request-page';
+import { RightsRequestQueuePage } from '../features/rights-requests/request-queue-page';
 import { PrivacyNoticePage } from '../features/privacy-notice/notice-page';
 import { PatientPage } from '../features/patients/patient-page';
 import { RegisterPatientPage } from '../features/patients/register-page';
@@ -61,6 +64,24 @@ const consentWithdrawalRoute = createRoute({
   component: ConsentWithdrawalPage,
 });
 
+const recordRightsRequestRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/patients/$patientId/rights-requests/new',
+  component: RecordRightsRequestPage,
+});
+
+const rightsRequestQueueRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/rights-requests',
+  component: RightsRequestQueuePage,
+});
+
+const rightsRequestRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/rights-requests/$requestId',
+  component: RightsRequestPage,
+});
+
 const catalogueRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/catalogue',
@@ -81,6 +102,9 @@ const routeTree = rootRoute.addChildren([
   consentCaptureRoute,
   consentInvitationRoute,
   consentWithdrawalRoute,
+  recordRightsRequestRoute,
+  rightsRequestQueueRoute,
+  rightsRequestRoute,
   catalogueRoute,
   privacyNoticeRoute,
 ]);

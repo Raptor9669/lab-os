@@ -24,7 +24,8 @@ internal class ConsentConfiguration {
      * member of staff who can see a patient can see what they consented to, since anything that
      * contacts or shares has to respect it.
      *
-     * The staff who take consent also record a patient's withdrawal at the desk (ADR-032).
+     * The staff who take consent also record a patient's withdrawal at the desk (ADR-032), and the
+     * rights requests patients make to them; the lab admin works those requests (ADR-033).
      *
      * Patients answer the invitation themselves, and see and withdraw their consents on their
      * privacy page, on their own record only: the link fixes whose (ADR-031, ADR-032). No member
@@ -43,6 +44,12 @@ internal class ConsentConfiguration {
                     setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
                 ),
                 PermissionDefinition(ConsentPermissions.VIEW_CONSENT, setOf(Purpose.STATUTORY), StandardRole.entries.toSet()),
+                PermissionDefinition(
+                    ConsentPermissions.OPEN_RIGHTS,
+                    setOf(Purpose.STATUTORY),
+                    setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
+                ),
+                PermissionDefinition(ConsentPermissions.MANAGE_RIGHTS, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(ConsentPermissions.ANSWER_INVITATION, setOf(Purpose.STATUTORY), emptySet(), patients = true),
                 PermissionDefinition(ConsentPermissions.MANAGE_PRIVACY, setOf(Purpose.STATUTORY), emptySet(), patients = true),
             ),
@@ -56,4 +63,6 @@ internal object ConsentPermissions {
     const val VIEW_CONSENT = "consent.record.view"
     const val ANSWER_INVITATION = "consent.invitation.answer"
     const val MANAGE_PRIVACY = "consent.privacy.manage"
+    const val OPEN_RIGHTS = "consent.rights.open"
+    const val MANAGE_RIGHTS = "consent.rights.manage"
 }

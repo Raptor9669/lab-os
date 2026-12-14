@@ -17,6 +17,10 @@ info:
     Withdrawing takes fewer steps than consenting: at the desk the staff record the patient's
     request, and on their privacy page, opened from a link in every message, the patient
     withdraws on their own (ADR-032).
+
+    Patients ask the lab to act on their rights: access, correction, erasure, nomination and
+    grievances. The desk records requests made to it; the lab admin checks the patient's identity,
+    works each request by its deadline, and closes it with an answer (ADR-033).
 servers:
   - url: /
 security:
@@ -28,6 +32,8 @@ tags:
     description: The lab's own notices, and every version it published.
   - name: consents
     description: What each patient consents to, purpose by purpose, and how it was captured.
+  - name: rights-requests
+    description: Patients' requests to act on their rights, their identity checks, deadlines and answers.
 paths:
   /api/v1/consent/notice-templates:
     get:
@@ -484,6 +490,219 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/consent/patients/{patientId}/rights-requests:
+    post:
+      tags: [rights-requests]
+      operationId: openRightsRequest
+      summary: Record a patient's rights request
+      description: >
+        Records a request the patient made at the desk, by phone, by email or by letter. It is due
+        its type's response period from now. The patient's identity is checked now, by a document
+        the staff saw or a code sent to a number on the record, or later, before any work. The
+        patient is sent a receipt with a link to their privacy page.
+      x-permission: consent.rights.open
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RightsRequestOpening'
+      responses:
+        '201':
+          description: The request is recorded.
+          headers:
+            Location:
+              description: The request's URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RightsRequest'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+    get:
+      tags: [rights-requests]
+      operationId: getPatientRightsRequests
+      summary: Get a patient's rights requests
+      description: The patient's requests, newest first, and the nominee they name now.
+      x-permission: consent.rights.open
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+      responses:
+        '200':
+          description: The patient's requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientRightsRequests'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/consent/rights-requests:
+    get:
+      tags: [rights-requests]
+      operationId: listRightsRequests
+      summary: List the lab's rights requests
+      description: >
+        The open requests, soonest due first, each with where it stands against its deadline; or
+        the hundred closed last.
+      x-permission: consent.rights.manage
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, closed]
+            default: open
+      responses:
+        '200':
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RightsRequestList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/consent/rights-requests/{requestId}:
+    get:
+      tags: [rights-requests]
+      operationId: getRightsRequest
+      summary: Get a rights request
+      x-permission: consent.rights.manage
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RightsRequest'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/consent/rights-requests/{requestId}/identity-check:
+    post:
+      tags: [rights-requests]
+      operationId: checkRequestIdentity
+      summary: Record the patient's identity check
+      description: >
+        Records that the patient's identity is checked for the request, by a document the staff
+        saw, of which only the kind is kept, or by a code sent to a number on the record. Five wrong
+        codes need a new code. A request's identity is checked once.
+      x-permission: consent.rights.manage
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdentityProof'
+      responses:
+        '200':
+          description: The identity is checked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RightsRequest'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/rights-requests/{requestId}/closure:
+    post:
+      tags: [rights-requests]
+      operationId: closeRightsRequest
+      summary: Answer and close a rights request
+      description: >
+        Closes the request as completed, partly completed or refused, with the answer the patient
+        is sent a link to. Only a request whose identity is checked can be worked; one whose
+        identity can't be checked can only be refused. An erasure names the retention schedule's
+        entry for each kind of record it kept. A completed nomination names its nominee, replacing
+        the patient's earlier one. A request closes once.
+      x-permission: consent.rights.manage
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestClosing'
+      responses:
+        '200':
+          description: The request is closed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RightsRequest'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/retention-reasons:
+    get:
+      tags: [rights-requests]
+      operationId: listRetentionReasons
+      summary: List the reasons an erasure may keep a record
+      description: >
+        The retention schedule's entries for records about patients: what they are, how long they
+        are kept and why, in each language patients read. Each entry says whether counsel has
+        confirmed it.
+      x-permission: consent.rights.manage
+      responses:
+        '200':
+          description: The reasons.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionReasonList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
 components:
   securitySchemes:
     session:
@@ -491,6 +710,13 @@ components:
       in: cookie
       name: LABOS_SESSION
   parameters:
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     PatientId:
       name: patientId
       in: path
@@ -970,3 +1196,214 @@ components:
             $ref: '#/components/schemas/PurposeConsent'
         lastCapture:
           $ref: '#/components/schemas/ConsentCapture'
+    RightsRequestType:
+      type: string
+      enum: [access, correction, erasure, nomination, grievance]
+      description: >
+        access: a summary of the patient's data and what the lab does with it; correction:
+        correcting, completing or updating it; erasure: erasing it, except what another law
+        requires the lab to keep; nomination: naming someone to act for the patient; grievance: a
+        complaint about how the lab treats their data.
+    RequestChannel:
+      type: string
+      enum: [desk, phone, email, letter, web]
+      description: How the request reached the lab; web is the patient's privacy page.
+    StaffRequestChannel:
+      type: string
+      enum: [desk, phone, email, letter]
+    Nominee:
+      type: object
+      required: [name, relationship, mobile]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        relationship:
+          type: string
+          enum: [parent, spouse, child, sibling, guardian, relative, other]
+        mobile:
+          type: string
+          pattern: '^[6-9][0-9]{9}$'
+    IdentityDocument:
+      type: string
+      enum: [aadhaar, pan, voter-id, driving-licence, passport, other]
+      description: The kind of document the staff saw. Its number is never sent or kept.
+    IdentityProof:
+      type: object
+      required: [method]
+      description: >
+        document: the staff saw an identity document of the kind given; code: the patient entered
+        the code sent to a number on their record.
+      properties:
+        method:
+          type: string
+          enum: [document, code]
+        document:
+          $ref: '#/components/schemas/IdentityDocument'
+        mobileCheckId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: '^[0-9]{6}$'
+    RightsRequestOpening:
+      type: object
+      required: [type, channel, language, details]
+      properties:
+        type:
+          $ref: '#/components/schemas/RightsRequestType'
+        channel:
+          $ref: '#/components/schemas/StaffRequestChannel'
+        language:
+          type: string
+          pattern: '^[a-z]{2,3}$'
+          description: The language of the notice the patient is written to in.
+        details:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: What the patient asks, in their words.
+        nominee:
+          $ref: '#/components/schemas/Nominee'
+        identity:
+          $ref: '#/components/schemas/IdentityProof'
+    RequestStatus:
+      type: string
+      enum: [received, in_progress, closed]
+      description: received waits for the patient's identity to be checked.
+    RequestTimer:
+      type: string
+      enum: [on_time, due_soon, overdue]
+    IdentityCheck:
+      type: object
+      required: [method, checkedAt]
+      properties:
+        method:
+          type: string
+          enum: [document, code]
+        document:
+          $ref: '#/components/schemas/IdentityDocument'
+        checkedAt:
+          type: string
+          format: date-time
+    RequestOutcome:
+      type: string
+      enum: [completed, partly-completed, refused]
+    RequestClosing:
+      type: object
+      required: [outcome, response]
+      properties:
+        outcome:
+          $ref: '#/components/schemas/RequestOutcome'
+        response:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: The answer the patient reads. It says what the lab did, without personal data.
+        kept:
+          type: array
+          maxItems: 20
+          description: For an erasure not completed, the retention schedule's entry for each kind of record kept.
+          items:
+            type: string
+            pattern: '^[a-z][a-z0-9-]{0,63}$'
+    RequestClosure:
+      type: object
+      required: [outcome, response, kept, closedAt]
+      properties:
+        outcome:
+          $ref: '#/components/schemas/RequestOutcome'
+        response:
+          type: string
+        kept:
+          type: array
+          items:
+            type: string
+        closedAt:
+          type: string
+          format: date-time
+    RightsRequest:
+      type: object
+      required: [id, patientId, patientInitials, type, channel, status, receivedAt, language, details, dueAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        patientId:
+          type: string
+          format: uuid
+        patientInitials:
+          type: string
+        type:
+          $ref: '#/components/schemas/RightsRequestType'
+        channel:
+          $ref: '#/components/schemas/RequestChannel'
+        status:
+          $ref: '#/components/schemas/RequestStatus'
+        timer:
+          $ref: '#/components/schemas/RequestTimer'
+        receivedAt:
+          type: string
+          format: date-time
+        language:
+          type: string
+        details:
+          type: string
+        nominee:
+          $ref: '#/components/schemas/Nominee'
+        dueAt:
+          type: string
+          format: date-time
+        identity:
+          $ref: '#/components/schemas/IdentityCheck'
+        closure:
+          $ref: '#/components/schemas/RequestClosure'
+    RightsRequestList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RightsRequest'
+    PatientRightsRequests:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RightsRequest'
+        nominee:
+          $ref: '#/components/schemas/Nominee'
+    RetentionReason:
+      type: object
+      required: [key, confirmed, record, period, basis]
+      properties:
+        key:
+          type: string
+        confirmed:
+          type: boolean
+          description: Whether counsel and the quality manager have confirmed the period and its basis.
+        record:
+          type: object
+          additionalProperties:
+            type: string
+          description: What the records are, by language.
+        period:
+          type: object
+          additionalProperties:
+            type: string
+        basis:
+          type: object
+          additionalProperties:
+            type: string
+    RetentionReasonList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RetentionReason'

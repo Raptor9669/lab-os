@@ -7,6 +7,8 @@ export const ConsentPermissions = {
   publishNotice: 'consent.notice.publish',
   viewConsents: 'consent.record.view',
   captureConsent: 'consent.record.capture',
+  openRights: 'consent.rights.open',
+  manageRights: 'consent.rights.manage',
 } as const;
 
 /** The template of the notice patients are shown, which names the lab's notice (server: consent/notices/). */

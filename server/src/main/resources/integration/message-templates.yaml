@@ -17,8 +17,8 @@ templates:
   - key: consent.mobile-check
     parameters: [code, labName, minutes]
     text:
-      en: "{code} is your code to confirm your privacy choices at {labName}. It expires in {minutes} minutes. Do not share it."
-      hi: "{labName} में अपनी गोपनीयता संबंधी पसंद की पुष्टि के लिए आपका कोड {code} है। यह {minutes} मिनट में समाप्त हो जाएगा। इसे किसी से साझा न करें।"
+      en: "{code} is your code to confirm your privacy choices or request at {labName}. It expires in {minutes} minutes. Do not share it."
+      hi: "{labName} में अपनी गोपनीयता संबंधी पसंद या अनुरोध की पुष्टि के लिए आपका कोड {code} है। यह {minutes} मिनट में समाप्त हो जाएगा। इसे किसी से साझा न करें।"
 
   - key: consent.receipt
     parameters: [labName, date, link]
@@ -40,3 +40,17 @@ templates:
     text:
       en: "{labName} has recorded on {date} that you withdrew consent. To see your choices, open {link}"
       hi: "{labName} ने {date} को आपकी सहमति वापस लेना दर्ज कर लिया है। अपनी पसंद देखने के लिए खोलें: {link}"
+
+  - key: consent.rights-request
+    parameters: [labName, date, due, link]
+    links: [link]
+    text:
+      en: "{labName} received your request on {date} and will answer by {due}. To follow it, open {link}"
+      hi: "{labName} को {date} को आपका अनुरोध मिल गया है और {due} तक जवाब दिया जाएगा। इसकी स्थिति देखने के लिए खोलें: {link}"
+
+  - key: consent.rights-answer
+    parameters: [labName, date, link]
+    links: [link]
+    text:
+      en: "{labName} has answered your request of {date}. To read the answer, open {link}"
+      hi: "{labName} ने {date} के आपके अनुरोध का जवाब दे दिया है। जवाब पढ़ने के लिए खोलें: {link}"

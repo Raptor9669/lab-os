@@ -26,11 +26,26 @@ internal data class MobileCheck(
     val expiresAt: Instant,
     val failedAttempts: Int,
     val verifiedAt: Instant?,
-    /** Whether a capture cites it already: each code backs one capture. */
+    /** Whether a capture or a rights request cites it already: each code backs one of them (ADR-033). */
     val used: Boolean,
     /** The invitation the patient asked for it through, on their own phone; null for a code the desk sent. */
     val invitationId: UUID?,
+    /** The privacy link the patient asked for it through (ADR-033). */
+    val privacyLinkId: UUID? = null,
 ) {
+    init {
+        require(invitationId == null || privacyLinkId == null) { "A code is asked for in one place" }
+    }
+
+    /** Where the code was asked for, which is the only place it confirms anything. */
+    val scope: CodeScope
+        get() =
+            when {
+                invitationId != null -> CodeScope.Invitation(invitationId)
+                privacyLinkId != null -> CodeScope.PrivacyPage(privacyLinkId)
+                else -> CodeScope.Desk
+            }
+
     val mobileLastFour: String get() = mobile.takeLast(LAST_DIGITS)
 
     /** What entering [code] at [now] amounts to. */
@@ -91,4 +106,18 @@ internal object OneTimeCode {
         code: String,
         hash: String,
     ): Boolean = MessageDigest.isEqual(hash(checkId, code).toByteArray(), hash.toByteArray())
+}
+
+/** Where a code was asked for: at the desk, through an invitation, or on the privacy page (ADR-033). */
+internal sealed interface CodeScope {
+    /** A member of staff sent it, at the desk. */
+    data object Desk : CodeScope
+
+    data class Invitation(
+        val id: UUID,
+    ) : CodeScope
+
+    data class PrivacyPage(
+        val linkId: UUID,
+    ) : CodeScope
 }

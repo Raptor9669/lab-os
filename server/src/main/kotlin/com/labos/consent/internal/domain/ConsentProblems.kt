@@ -64,3 +64,19 @@ class InvalidCapture(
 class InvalidWithdrawal(
     errors: List<FieldError>,
 ) : InvalidInput("CONSENT_WITHDRAWAL_INVALID", "The purposes to withdraw are invalid", errors)
+
+/** What the patient asks doesn't fit the request's type or the lab's languages; [fieldErrors] names each (ADR-033). */
+class InvalidRightsRequest(
+    errors: List<FieldError>,
+) : InvalidInput("CONSENT_RIGHTS_REQUEST_INVALID", "The request is incomplete or invalid", errors)
+
+/** The closing doesn't fit the request; [fieldErrors] names each (ADR-033). */
+class InvalidClosure(
+    errors: List<FieldError>,
+) : InvalidInput("CONSENT_CLOSURE_INVALID", "The answer doesn't fit the request", errors)
+
+/** The request is closed already, so nothing about it changes (ADR-033). */
+class RightsRequestClosed : BusinessRuleViolation("CONSENT_RIGHTS_REQUEST_CLOSED", "This request is closed")
+
+/** The patient's identity is checked already for this request (ADR-033). */
+class IdentityChecked : BusinessRuleViolation("CONSENT_IDENTITY_CHECKED", "The patient's identity is checked already")

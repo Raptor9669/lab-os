@@ -50,7 +50,7 @@ internal class PrivacyPageController(
         request: HttpServletRequest,
     ): ModelAndView {
         limits.take(PAGES, pages.clientAddress(request))
-        val alert = PageAlert("withdrawn", kind = "success").takeIf { form.done == DONE_WITHDRAWN }
+        val alert = form.done?.takeIf { it in PrivacyPageViews.DONE }?.let { PageAlert(it, kind = "success") }
         return render(token, privacy.open(linkToken(token)), form, request, alert = alert)
     }
 
@@ -73,7 +73,7 @@ internal class PrivacyPageController(
         limits.take(WITHDRAWALS, address)
         return try {
             privacy.withdraw(link, form.purposes)
-            ConsentPages.redirect(PrivacyPageViews(token).pageLink(lang = form.lang, done = DONE_WITHDRAWN))
+            ConsentPages.redirect(PrivacyPageViews(token).pageLink(lang = form.lang, done = PrivacyPageViews.DONE_WITHDRAWN))
         } catch (problem: ApplicationProblem) {
             withdrawalRefused(problem, token, form, request)
         }
@@ -127,7 +127,6 @@ internal class PrivacyPageController(
 
     private companion object {
         const val VIEW = "consent/privacy"
-        const val DONE_WITHDRAWN = "withdrawn"
 
         /** Opening and reloading the page: generous, since patients behind one network share an address. */
         val PAGES = RateLimit("consent.privacy.pages", tries = 120, per = Duration.ofMinutes(1))

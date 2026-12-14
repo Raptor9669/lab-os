@@ -24,6 +24,7 @@ export function Shell() {
   const canViewCatalogue = useCan(CatalogPermissions.view) && catalogueIncluded;
   // The privacy kit is in every plan, so only the permission decides.
   const canViewNotice = useCan(ConsentPermissions.viewNotice);
+  const canManageRights = useCan(ConsentPermissions.manageRights);
 
   useShortcut(
     shortcuts.findPatient,
@@ -66,6 +67,7 @@ export function Shell() {
               ) : null}
               {canViewCatalogue ? <NavItem to="/catalogue">{t('catalog:nav.catalogue')}</NavItem> : null}
               {canViewNotice ? <NavItem to="/privacy-notice">{t('consent:nav.notice')}</NavItem> : null}
+              {canManageRights ? <NavItem to="/rights-requests">{t('consent:nav.rights')}</NavItem> : null}
             </ul>
           </nav>
           <div className="ml-auto flex items-center gap-3">
@@ -94,7 +96,7 @@ export function Shell() {
 }
 
 interface NavItemProps {
-  to: '/patients' | '/patients/new' | '/catalogue' | '/privacy-notice';
+  to: '/patients' | '/patients/new' | '/catalogue' | '/privacy-notice' | '/rights-requests';
   shortcut?: Shortcut;
   children: ReactNode;
 }

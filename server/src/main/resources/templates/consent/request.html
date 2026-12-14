@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<!--/*
+  The page where a patient makes a rights request, from their privacy page (REQ-CONS-006,
+  ADR-033). It works without JavaScript: choose the type, write the request, send a code, and send
+  the request with it. Its model, `page`, is RequestPageView, with every value formatted already;
+  this template only loops and branches (ADR-013).
+*/-->
+<html th:replace="~{patient-pages/layout :: page(title=#{consent.request.page-title(${page.labName})}, content=~{::main})}"
+      xmlns:th="http://www.thymeleaf.org">
+  <main id="main" tabindex="-1" class="page">
+    <header class="stack">
+      <p class="lab" th:text="${page.labName}">Demo Diagnostics</p>
+      <h1 th:text="#{consent.request.title}">Make a request</h1>
+      <p th:text="#{consent.request.for(${page.initials})}">For R. K.</p>
+      <nav th:if="${#lists.size(page.languages) > 1}" th:aria-label="#{consent.request.language}">
+        <ul class="languages">
+          <li th:each="language : ${page.languages}">
+            <a th:href="@{${language.href}}" th:lang="${language.code}" th:text="${language.name}"
+               th:aria-current="${language.current} ? 'true' : null">English</a>
+          </li>
+        </ul>
+      </nav>
+      <p><a th:href="@{${page.backLink}}" th:text="#{consent.request.back}">Back to your privacy page</a></p>
+    </header>
+
+    <div th:if="${!#lists.isEmpty(page.errors) or page.alert != null}" class="alert error stack" role="alert"
+         aria-labelledby="problem-title">
+      <h2 id="problem-title" th:text="#{consent.request.errors.title}">There is a problem</h2>
+      <p th:if="${page.alert != null}" th:text="#{|consent.request.${page.alert.message}|}">The code has expired.</p>
+      <ul th:unless="${#lists.isEmpty(page.errors)}">
+        <li th:each="error : ${page.errors}">
+          <a th:href="|#${error.field}|" th:text="#{|consent.request.${error.message}|}">Write your request.</a>
+        </li>
+      </ul>
+    </div>
+
+    <!--/* First, the type: a plain GET, so the address keeps the choice and nothing the patient writes. */-->
+    <form th:if="${page.type == null}" class="stack" method="get" th:action="@{${page.action}}" novalidate>
+      <input type="hidden" name="lang" th:value="${page.language}">
+      <input type="hidden" name="step" value="type">
+      <fieldset th:with="error=${page.errorFor('type-access')}" th:aria-describedby="${error != null} ? 'type-error' : null">
+        <legend th:text="#{consent.request.type}">What do you want to ask the lab?</legend>
+        <p id="type-error" class="field-error" th:if="${error != null}" th:text="#{|consent.request.${error}|}">Choose what to ask.</p>
+        <label class="choice rich" th:each="type : ${page.types}">
+          <input type="radio" name="type" th:id="${type.id}" th:value="${type.code}" th:checked="${type.checked}">
+          <span class="stack tight">
+            <strong th:text="#{|consent.privacy.right.${type.code}.title|}">See your data</strong>
+            <span th:text="#{|consent.privacy.right.${type.code}.text|}">A summary of your data.</span>
+            <span class="muted" th:text="#{consent.request.period(${type.days})}">The lab answers within 30 days.</span>
+          </span>
+        </label>
+      </fieldset>
+      <button class="button" type="submit" th:text="#{consent.request.continue}">Continue</button>
+    </form>
+
+    <form th:if="${page.type != null}" class="stack" method="post" th:action="@{${page.action}}" novalidate>
+      <input type="hidden" name="lang" th:value="${page.language}">
+      <input type="hidden" name="type" th:value="${page.type}">
+
+      <section class="stack" aria-labelledby="request-title">
+        <h2 id="request-title" th:text="#{|consent.privacy.right.${page.type}.title|}">Erase your data</h2>
+        <p th:text="#{|consent.privacy.right.${page.type}.text|}">Erase the personal data the lab holds about you.</p>
+        <p><a th:href="@{${page.restartLink}}" th:text="#{consent.request.choose-another}">Choose another request</a></p>
+        <div class="field" th:with="error=${page.errorFor('details')}">
+          <label for="details" th:text="#{consent.request.details}">Your request, in your own words</label>
+          <p id="details-hint" class="muted" th:text="#{consent.request.details-hint(${page.maxDetails})}">Say what you want.</p>
+          <p id="details-error" class="field-error" th:if="${error != null}" th:text="#{|consent.request.${error}|}">Write your request.</p>
+          <textarea id="details" name="details" rows="6" th:maxlength="${page.maxDetails}" th:text="${page.details}"
+                    th:aria-describedby="${error != null} ? 'details-hint details-error' : 'details-hint'"
+                    th:aria-invalid="${error != null} ? 'true' : null"></textarea>
+        </div>
+      </section>
+
+      <fieldset th:if="${page.nominating}" class="stack" aria-describedby="nominee-intro">
+        <legend th:text="#{consent.request.nominee}">Your nominee</legend>
+        <p id="nominee-intro" th:text="#{consent.request.nominee-intro}">The person who may use your rights for you.</p>
+        <div class="field" th:with="error=${page.errorFor('nominee-name')}">
+          <label for="nominee-name" th:text="#{consent.request.nominee-name}">Their full name</label>
+          <p id="nominee-name-error" class="field-error" th:if="${error != null}" th:text="#{|consent.request.${error}|}">Write their name.</p>
+          <input id="nominee-name" class="text" name="nomineeName" type="text" maxlength="100" autocomplete="off"
+                 th:value="${page.nominee.name}" th:aria-describedby="${error != null} ? 'nominee-name-error' : null"
+                 th:aria-invalid="${error != null} ? 'true' : null">
+        </div>
+        <div class="field" th:with="error=${page.errorFor('nominee-relationship')}">
+          <label for="nominee-relationship" th:text="#{consent.request.nominee-relationship}">Their relationship to you</label>
+          <p id="nominee-relationship-error" class="field-error" th:if="${error != null}" th:text="#{|consent.request.${error}|}">Choose one.</p>
+          <select id="nominee-relationship" name="nomineeRelationship"
+                  th:aria-describedby="${error != null} ? 'nominee-relationship-error' : null"
+                  th:aria-invalid="${error != null} ? 'true' : null">
+            <option value="" th:text="#{consent.request.nominee-relationship.choose}">Choose one</option>
+            <option th:each="relationship : ${page.relationships}" th:value="${relationship.code}" th:selected="${relationship.selected}"
+                    th:text="#{|consent.nominee.relationship.${relationship.code}|}">Parent</option>
+          </select>
+        </div>
+        <div class="field" th:with="error=${page.errorFor('nominee-mobile')}">
+          <label for="nominee-mobile" th:text="#{consent.request.nominee-mobile}">Their mobile number</label>
+          <p id="nominee-mobile-hint" class="muted" th:text="#{consent.request.nominee-mobile-hint}">Ten digits</p>
+          <p id="nominee-mobile-error" class="field-error" th:if="${error != null}" th:text="#{|consent.request.${error}|}">Write their number.</p>
+          <input id="nominee-mobile" class="text" name="nomineeMobile" type="text" inputmode="numeric" maxlength="10" autocomplete="off"
+                 th:value="${page.nominee.mobile}"
+                 th:aria-describedby="${error != null} ? 'nominee-mobile-hint nominee-mobile-error' : 'nominee-mobile-hint'"
+                 th:aria-invalid="${error != null} ? 'true' : null">
+        </div>
+      </fieldset>
+
+      <section id="confirm" class="stack" tabindex="-1" aria-labelledby="confirm-title">
+        <h2 id="confirm-title" th:text="#{consent.request.confirm}">Confirm it is you</h2>
+        <p th:if="${#lists.isEmpty(page.mobiles)}" class="alert" th:text="#{consent.request.no-mobile(${page.contactPhone})}">No number.</p>
+        <th:block th:unless="${#lists.isEmpty(page.mobiles)}">
+          <p th:text="#{consent.request.confirm-text}">We will send a code.</p>
+          <fieldset th:with="error=${page.errorFor('mobile-0')}" th:aria-describedby="${error != null} ? 'mobile-error' : null">
+            <legend th:text="#{consent.request.mobile}">Send the code to</legend>
+            <p id="mobile-error" class="field-error" th:if="${error != null}" th:text="#{|consent.request.${error}|}">Choose a number.</p>
+            <label class="choice" th:each="mobile : ${page.mobiles}">
+              <input type="radio" name="mobile" th:id="|mobile-${mobile.index}|" th:value="${mobile.index}" th:checked="${mobile.checked}">
+              <span th:text="${#messages.msg('consent.request.mobile-option', mobile.lastFour,
+                               #messages.msg('consent.invitation.relationship.' + mobile.relationship))}">Number ending 3210 (yours)</span>
+            </label>
+          </fieldset>
+          <fieldset th:with="error=${page.errorFor('via-sms')}" th:aria-describedby="${error != null} ? 'via-error' : null">
+            <legend th:text="#{consent.request.channel}">Send it by</legend>
+            <p id="via-error" class="field-error" th:if="${error != null}" th:text="#{|consent.request.${error}|}">Choose SMS or WhatsApp.</p>
+            <label class="choice" th:each="channel : ${page.channels}">
+              <input type="radio" name="via" th:id="|via-${channel.code}|" th:value="${channel.code}" th:checked="${channel.checked}">
+              <span th:text="#{|consent.invitation.channel.${channel.code}|}">SMS</span>
+            </label>
+          </fieldset>
+
+          <button th:if="${page.sent == null}" class="button" type="submit" th:formaction="@{${page.sendAction}}"
+                  th:text="#{consent.request.send}">Send code</button>
+
+          <th:block th:if="${page.sent != null}">
+            <p class="alert" role="status"
+               th:text="${#messages.msg('consent.request.sent', page.sent.lastFour,
+                         #messages.msg('consent.invitation.channel.' + page.sent.channel), page.sent.until)}">A code was sent.</p>
+            <input type="hidden" name="check" th:value="${page.sent.checkId}">
+            <div class="field" th:with="error=${page.errorFor('code')}">
+              <label for="code" th:text="#{consent.request.code}">Code from the message</label>
+              <p id="code-hint" class="muted" th:text="#{consent.request.code-hint}">Six digits</p>
+              <p id="code-error" class="field-error" th:if="${error != null}" th:text="#{|consent.request.${error}|}">The code is wrong.</p>
+              <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                     th:autofocus="${page.codeSent}"
+                     th:aria-describedby="${error != null} ? 'code-hint code-error' : 'code-hint'"
+                     th:aria-invalid="${error != null} ? 'true' : null">
+            </div>
+            <!--/* First in the form, so Enter in the code field sends the request. */-->
+            <button class="button" type="submit" th:text="#{consent.request.submit}">Send my request</button>
+            <button class="button secondary" type="submit" th:formaction="@{${page.sendAction}}"
+                    th:text="#{consent.request.send-again}">Send a new code</button>
+          </th:block>
+        </th:block>
+      </section>
+    </form>
+  </main>
+</html>

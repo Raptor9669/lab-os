@@ -83,3 +83,40 @@
   source: [guide §19 1a.3, guide §22.8, plan §4.2, DPDP Act §6(4), ADR-032]
   risk: high
   verify: automated
+
+- id: REQ-CONS-006
+  title: A patient can ask the lab to act on their rights, and the lab answers each request once their identity is checked
+  statement: >
+    A patient asks for access to their data, its correction, its erasure, the naming of a nominee,
+    or redress of a grievance: on their privacy page, or to staff at the desk, by phone, by email
+    or by letter, whom whoever takes consent records it for. Each request keeps the patient's
+    words, the channel, who received it and when, and the language they are written to in; a
+    nomination names its nominee, and only a nomination does. On the page the patient's identity
+    is always checked by a one-time code sent to a number on their record and asked for on that
+    page; staff check it by the same code, or by an identity document they saw, of which only the
+    kind is kept, never its number. A code confirms one thing only. Until the identity is checked
+    a request can only be refused. The lab admin closes each request once, as completed, partly
+    completed or refused, with an answer; an erasure not completed names the retention schedule's
+    entry for each kind of record it kept, and a completed nomination replaces the patient's
+    nominee. The patient is written to, with a link to their privacy page, when a request is
+    received and when it is answered; the page lists their requests with their deadlines and
+    answers, the records kept and why, their nominee, and the rights they have, with the period
+    the lab takes to answer each. A request publishes RightsRequestOpened and RightsRequestClosed,
+    and no request, check or answer is rewritten.
+  source: [guide §19 1a.3, guide §22.8, plan §4.2, plan §4.7, DPDP Act §11–§14, DPDP Rules 14, ADR-033]
+  risk: high
+  verify: automated
+
+- id: REQ-CONS-007
+  title: Each rights request is due within its type's configured period, and is escalated before and at its deadline
+  statement: >
+    A request is due its type's response period after it is received: thirty days unless the
+    deployment sets another, and never more than ninety days for a grievance. The admin's queue
+    lists the open requests soonest due first, each on time, due soon or overdue. A configured
+    lead before the deadline the request is escalated as due soon, and at the deadline as overdue,
+    unless it has closed: each escalation is recorded once on the request, audited as the system,
+    and publishes RightsRequestEscalated. The escalations are scheduled with the request, in the
+    same transaction, for its own lab only.
+  source: [guide §19 1a.3, guide §5.5, DPDP Rules 14(3), ADR-033]
+  risk: high
+  verify: automated

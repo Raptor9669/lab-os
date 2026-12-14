@@ -130,6 +130,14 @@ labos:
   consent:
     # The notice templates counsel approved, which ship inside the server (implementation guide §22.8).
     notice-templates: classpath*:consent/notices/*/*.yaml
+    # How long the lab takes to answer each type of rights request, as the privacy page publishes
+    # it, and how long before the deadline a request is escalated (ADR-033). A grievance's period
+    # can't exceed ninety days (DPDP Rule 14(3)). Counsel confirms these before go-live.
+    rights-requests:
+      default-period: 30d
+      response-periods:
+        grievance: 30d
+      escalation-lead: 7d
 
   # Likely-duplicate warnings (implementation guide §22.7). Versioned configuration (plan §6.1
   # principle 10): change any value only together with the version.

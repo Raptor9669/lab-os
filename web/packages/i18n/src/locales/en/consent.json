@@ -1,6 +1,7 @@
 {
   "nav": {
-    "notice": "Privacy notice"
+    "notice": "Privacy notice",
+    "rights": "Rights requests"
   },
   "page": {
     "title": "Privacy notice",
@@ -69,6 +70,12 @@
     "choices": "Their choices",
     "agree": "I agree to: {{purpose}}",
     "confirm": "Confirm with a code",
+    "record": "Record choices",
+    "recording": "Recording…",
+    "done": "Choices recorded on {{date}}. A receipt was sent to the number ending {{lastFour}}.",
+    "back": "Back to the record"
+  },
+  "code": {
     "mobile": "Send the code to",
     "channel": "Send it by",
     "channels": {
@@ -79,13 +86,9 @@
     "sendAgain": "Send a new code",
     "sending": "Sending…",
     "sent": "A code was sent to the number ending {{lastFour}} by {{channel}}. It works until {{time}}.",
-    "code": "Code from the message",
-    "codeHint": "Six digits.",
-    "codeInvalid": "Enter the six digits from the message.",
-    "record": "Record choices",
-    "recording": "Recording…",
-    "done": "Choices recorded on {{date}}. A receipt was sent to the number ending {{lastFour}}.",
-    "back": "Back to the record"
+    "label": "Code from the message",
+    "hint": "Six digits.",
+    "invalid": "Enter the six digits from the message."
   },
   "invite": {
     "title": "Consent on the patient's phone",
@@ -125,5 +128,150 @@
     "withdrawing": "Withdrawing…",
     "done": "Withdrawn on {{date}}. The lab no longer uses the patient's data for these purposes:",
     "back": "Back to the record"
+  },
+  "rights": {
+    "types": {
+      "access": "Access to their data",
+      "correction": "Correction",
+      "erasure": "Erasure",
+      "nomination": "Naming a nominee",
+      "grievance": "Grievance"
+    },
+    "channels": {
+      "desk": "At the desk",
+      "phone": "By phone",
+      "email": "By email",
+      "letter": "By letter",
+      "web": "On their privacy page"
+    },
+    "status": {
+      "received": "Identity not checked",
+      "in_progress": "In progress",
+      "closed": "Closed"
+    },
+    "timer": {
+      "on_time": "On time",
+      "due_soon": "Due soon",
+      "overdue": "Overdue"
+    },
+    "outcomes": {
+      "completed": "Completed",
+      "partly-completed": "Partly completed",
+      "refused": "Refused"
+    },
+    "documents": {
+      "aadhaar": "Aadhaar",
+      "pan": "PAN card",
+      "voter-id": "Voter ID",
+      "driving-licence": "Driving licence",
+      "passport": "Passport",
+      "other": "Other government ID"
+    },
+    "relationships": {
+      "parent": "Parent",
+      "spouse": "Husband or wife",
+      "child": "Son or daughter",
+      "sibling": "Brother or sister",
+      "guardian": "Guardian",
+      "relative": "Another relative",
+      "other": "Someone else"
+    },
+    "nominee": "Nominee: {{name}} ({{relationship}}), {{mobile}}",
+    "card": {
+      "title": "Rights requests",
+      "none": "The patient hasn't made any requests.",
+      "item": "Received {{received}}, due {{due}}",
+      "record": "Record a request"
+    },
+    "record": {
+      "title": "Record a rights request",
+      "intro": "Record what the patient asks, in their words. The lab admin works the request by its deadline, and the patient is sent a receipt with the date it is due.",
+      "type": "What they ask for",
+      "typeRequired": "Choose what the patient asks for.",
+      "channel": "How they asked",
+      "language": "They read messages in",
+      "details": "Their request",
+      "detailsHint": "In the patient's words. Don't write identity numbers.",
+      "detailsRequired": "Write what the patient asks.",
+      "nomineeTitle": "Their nominee",
+      "nomineeName": "Nominee's full name",
+      "nomineeNameRequired": "Write the nominee's full name.",
+      "nomineeRelationship": "Relationship to the patient",
+      "nomineeRelationshipChoose": "Choose one",
+      "nomineeRelationshipRequired": "Choose the nominee's relationship to the patient.",
+      "nomineeMobile": "Nominee's mobile number",
+      "nomineeMobileHint": "Ten digits.",
+      "nomineeMobileInvalid": "Enter the nominee's ten-digit mobile number.",
+      "submit": "Record request",
+      "submitting": "Recording…",
+      "done": "Recorded. It is due on {{due}}, and the patient was sent a receipt.",
+      "back": "Back to the record"
+    },
+    "identity": {
+      "title": "Their identity",
+      "method": "Checked by",
+      "methodRequired": "Choose how the patient's identity was checked.",
+      "methods": {
+        "document": "Identity document",
+        "code": "Code to their mobile",
+        "later": "Not checked yet"
+      },
+      "document": "Document seen",
+      "documentChoose": "Choose one",
+      "documentHint": "Only the kind of document is kept, never its number.",
+      "documentRequired": "Choose the document you saw.",
+      "laterHint": "The lab admin checks it before working the request. Until then the request can only be refused.",
+      "noMobile": "The patient has no mobile number on their record, so a code can't check their identity.",
+      "sendFirst": "Send the patient a code, then enter the code they read out."
+    },
+    "queue": {
+      "title": "Rights requests",
+      "state": "Show",
+      "states": {
+        "open": "Open",
+        "closed": "Closed"
+      },
+      "none": {
+        "open": "There are no open requests.",
+        "closed": "No request has been closed yet."
+      },
+      "columns": {
+        "patient": "Patient",
+        "type": "Request",
+        "received": "Received",
+        "due": "Due",
+        "status": "Status"
+      }
+    },
+    "request": {
+      "title": "{{type}} request",
+      "back": "Back to requests",
+      "received": "Received {{date}}, {{channel}}",
+      "due": "Due {{date}}",
+      "details": "Their request",
+      "identity": "Identity",
+      "checkedByDocument": "Checked on {{date}} with an identity document: {{document}}.",
+      "checkedByCode": "Checked on {{date}} with a code sent to their mobile.",
+      "notChecked": "Not checked. Check it before working the request, or refuse the request.",
+      "check": "Record the check",
+      "checking": "Recording…",
+      "closeTitle": "Answer and close",
+      "outcome": "Outcome",
+      "outcomeRequired": "Choose the outcome.",
+      "onlyRefuse": "Without an identity check, the request can only be refused.",
+      "response": "Answer to the patient",
+      "responseHint": "The patient reads this on their privacy page. Say what the lab did. Don't include personal data: send any data they asked for separately.",
+      "responseRequired": "Write the answer to the patient.",
+      "kept": "Records kept",
+      "keptHint": "Tick each kind of record the lab keeps because the law requires it. The patient is told which, and why.",
+      "keptRequired": "Tick each kind of record kept.",
+      "keptEntry": "{{record}}: kept {{period}}. Basis: {{basis}}.",
+      "unconfirmed": "Not yet confirmed by counsel",
+      "submit": "Close request",
+      "submitting": "Closing…",
+      "closed": "Closed on {{date}}: {{outcome}}.",
+      "answer": "Answer sent to the patient",
+      "keptList": "Records kept"
+    }
   }
 }
