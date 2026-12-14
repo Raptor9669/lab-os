@@ -11,6 +11,7 @@ import com.labos.platform.Entitlements
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 
 /** One page of the lab's mappings, each with its base test, and the lab's count in each status. */
@@ -29,7 +30,11 @@ internal class FindMappings(
     private val baseTests: BaseTestRepository,
     private val mappings: TestMappingRepository,
 ) {
-    @Transactional(readOnly = true)
+    /**
+     * One page and the counts, from one snapshot of the database, so the counts always agree with
+     * the page even while an import commits between the two reads.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun page(
         status: MappingStatus?,
         afterCode: String?,

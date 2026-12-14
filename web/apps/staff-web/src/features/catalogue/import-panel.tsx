@@ -24,7 +24,13 @@ export function ImportPanel() {
   const tooLarge = file !== undefined && file.size > MAX_FILE_BYTES;
   const importList = useImportTestList({
     mutation: {
-      onSuccess: () => void queryClient.invalidateQueries({ queryKey: getListTestMappingsQueryKey() }),
+      // A list still on its first load would only finish that load, which may predate the import:
+      // cancelling it first makes the list load again.
+      onSuccess: async () => {
+        const queryKey = getListTestMappingsQueryKey();
+        await queryClient.cancelQueries({ queryKey });
+        await queryClient.invalidateQueries({ queryKey });
+      },
     },
   });
 

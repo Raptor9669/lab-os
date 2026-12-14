@@ -61,6 +61,28 @@ describe('importing a test list', () => {
     expect(api.unexpected).toEqual([]);
   });
 
+  it('loads the list again when the import finishes before the first load does', async () => {
+    let finishFirstLoad: (response: Response) => void = () => undefined;
+    const firstLoad = new Promise<Response>((resolve) => {
+      finishFirstLoad = resolve;
+    });
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [LIST]: [() => firstLoad, json(mappingPage([unmappedTest], { unmapped: 1 }))],
+      [IMPORT]: json({ added: 1, renamed: 0, unchanged: 0, suggested: 0 }),
+    });
+
+    const { user } = renderApp('/catalogue');
+    await chooseFile(user, TEST_LIST);
+    await user.click(screen.getByRole('button', { name: 'Import' }));
+    expect(await screen.findByText(/^Imported: 1 new/)).toBeInTheDocument();
+    // The first load read the list before the import committed.
+    finishFirstLoad(json(mappingPage([])));
+
+    expect(await screen.findByText(unmappedTest.labName)).toBeInTheDocument();
+    expect(api.sentTo(LIST)).toHaveLength(2);
+  });
+
   it('lists what to fix when the server refuses the file', async () => {
     fakeApi({
       ...signedIn(adminSession),
