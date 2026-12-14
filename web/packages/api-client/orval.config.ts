@@ -2,7 +2,7 @@
 // (implementation guide §7.1). The output is not committed: every build regenerates it.
 import { defineConfig } from 'orval';
 
-const modules = ['catalog', 'consent', 'identity', 'orders', 'platform', 'pricing', 'saas'] as const;
+const modules = ['billing', 'catalog', 'consent', 'identity', 'orders', 'platform', 'pricing', 'saas'] as const;
 
 /** The shared definitions every module's contract may reference, and nothing else outside it. */
 const sharedDefinitions = ['parameters', 'responses', 'schemas'].map((file) => `../common/${file}.yaml`);

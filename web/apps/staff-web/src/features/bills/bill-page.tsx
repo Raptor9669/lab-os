@@ -1,0 +1,351 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { ApiProblem, newIdempotencyKey } from '@labos/api-client';
+import {
+  type Bill,
+  getGetBillQueryKey,
+  getListVisitBillsQueryKey,
+  type NewPayment,
+  type PaymentMethod,
+  useCreatePayment,
+  useGetBill,
+} from '@labos/api-client/billing';
+import { formatDateTime, formatRupees } from '@labos/i18n';
+import {
+  Alert,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  ChoiceGroup,
+  Field,
+  Input,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@labos/ui';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link, useParams, useRouterState } from '@tanstack/react-router';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
+import { browser } from '../../app/browser';
+import { useLabClock } from '../../app/clock';
+import { useDocumentTitle } from '../../app/hooks';
+import { ProblemAlert } from '../../app/problem-alert';
+import { ScreenAccess } from '../../app/screen-access';
+import { useCan } from '../../app/session';
+import {
+  isPaymentValidationKey,
+  paymentDefaults,
+  paymentSchema,
+  type PaymentValues,
+  serverFieldError,
+} from './payment-form';
+import { BILLS_FEATURE, BillPermissions } from './permissions';
+import { PaymentStatus } from './visit-bill';
+
+export function BillPage() {
+  const { billId } = useParams({ from: '/bills/$billId' });
+  return (
+    <ScreenAccess feature={BILLS_FEATURE} permission={BillPermissions.view}>
+      <BillRecord billId={billId} />
+    </ScreenAccess>
+  );
+}
+
+function BillRecord({ billId }: { billId: string }) {
+  const { t } = useTranslation(['billing', 'common']);
+  const bill = useGetBill(billId);
+  const issued = useRouterState({ select: (state) => state.location.state.billIssued });
+  const canTakePayment = useCan(BillPermissions.takePayment);
+  const [received, setReceived] = useState<string>();
+  useDocumentTitle(bill.data?.number ?? t('common:status.loading'));
+
+  if (bill.isError) return <ProblemAlert problem={bill.error} onRetry={() => void bill.refetch()} />;
+  if (bill.isPending) {
+    return (
+      <p aria-busy className="text-muted-foreground">
+        {t('common:status.loading')}
+      </p>
+    );
+  }
+  return (
+    <div className="flex max-w-4xl flex-col gap-4">
+      <div className="flex flex-col gap-4 print:hidden">
+        {received !== undefined ? (
+          <Alert tone="success">{received}</Alert>
+        ) : issued === true ? (
+          <Alert tone="success">{t('bill.issued', { number: bill.data.number })}</Alert>
+        ) : null}
+        <Button
+          variant="secondary"
+          className="w-fit"
+          onClick={() => {
+            browser.print();
+          }}
+        >
+          {t('bill.print')}
+        </Button>
+      </div>
+      <BillOfSupply bill={bill.data} />
+      {canTakePayment && bill.data.duePaise > 0 ? (
+        // Keyed by what is due, so each payment starts a fresh form with its own idempotency key.
+        <PaymentForm key={bill.data.duePaise} bill={bill.data} onReceived={setReceived} />
+      ) : null}
+    </div>
+  );
+}
+
+/** The bill as it was issued, with what has been paid against it: on screen, and printed. */
+function BillOfSupply({ bill }: { bill: Bill }) {
+  const { t } = useTranslation(['billing', 'common']);
+  const clock = useLabClock();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const issuedAt = formatDateTime(bill.issuedAt, clock);
+
+  useEffect(() => {
+    heading.current?.focus();
+  }, [bill.id]);
+
+  return (
+    <Card className="print:border-0 print:shadow-none">
+      <CardHeader className="flex flex-col gap-1">
+        <p className="text-lg font-semibold">{bill.supplier.legalName}</p>
+        <p className="text-muted-foreground">{bill.site.name}</p>
+        <h1 ref={heading} tabIndex={-1} className="mt-2 text-xl font-semibold outline-none">
+          {t('bill.title')}
+        </h1>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-6">
+        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          <Detail term={t('bill.number')}>
+            <span className="font-mono">{bill.number}</span>
+          </Detail>
+          <Detail term={t('bill.issuedAt')}>
+            {bill.issuedBy === undefined ? issuedAt : t('bill.issuedBy', { time: issuedAt, name: bill.issuedBy })}
+          </Detail>
+          <Detail term={t('bill.patient')}>
+            {bill.patient.fullName}{' '}
+            <span className="font-mono text-sm text-muted-foreground">{bill.patient.number}</span>
+          </Detail>
+          <Detail term={t('bill.visit')}>
+            <Link
+              to="/visits/$visitId"
+              params={{ visitId: bill.visit.id }}
+              className="font-mono text-primary underline-offset-4 hover:underline print:text-foreground"
+            >
+              {bill.visit.number}
+            </Link>
+          </Detail>
+        </dl>
+        <Table>
+          <TableHead>
+            <tr>
+              <TableHeader>{t('bill.columns.line')}</TableHeader>
+              <TableHeader>{t('bill.columns.code')}</TableHeader>
+              <TableHeader>{t('bill.columns.name')}</TableHeader>
+              <TableHeader className="text-right">{t('bill.columns.amount')}</TableHeader>
+            </tr>
+          </TableHead>
+          <TableBody>
+            {bill.lines.map((line) => (
+              <TableRow key={line.line}>
+                <TableCell>{line.line}</TableCell>
+                <TableCell className="font-medium">{line.testCode}</TableCell>
+                <TableCell>{line.testName}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatRupees(line.amountPaise)}</TableCell>
+              </TableRow>
+            ))}
+            <Sum label={t('bill.total')} paise={bill.totalPaise} />
+            <Sum label={t('bill.paid')} paise={bill.paidPaise} />
+            <Sum label={t('bill.due')} paise={bill.duePaise} />
+          </TableBody>
+        </Table>
+        <PaymentStatus bill={bill} />
+        <Payments bill={bill} />
+      </CardContent>
+    </Card>
+  );
+}
+
+function Sum({ label, paise }: { label: string; paise: number }) {
+  return (
+    <TableRow>
+      <TableHeader scope="row" colSpan={3}>
+        {label}
+      </TableHeader>
+      <TableCell className="text-right font-medium tabular-nums">{formatRupees(paise)}</TableCell>
+    </TableRow>
+  );
+}
+
+function Payments({ bill }: { bill: Bill }) {
+  const { t } = useTranslation('billing');
+  const clock = useLabClock();
+  const titleId = useId();
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2">
+      <h2 id={titleId} className="font-medium">
+        {t('bill.payments')}
+      </h2>
+      {bill.payments.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('bill.noPayments')}</p>
+      ) : (
+        <Table>
+          <TableHead>
+            <tr>
+              <TableHeader>{t('bill.paymentColumns.receivedAt')}</TableHeader>
+              <TableHeader>{t('bill.paymentColumns.method')}</TableHeader>
+              <TableHeader>{t('bill.paymentColumns.reference')}</TableHeader>
+              <TableHeader>{t('bill.paymentColumns.receivedBy')}</TableHeader>
+              <TableHeader className="text-right">{t('bill.paymentColumns.amount')}</TableHeader>
+            </tr>
+          </TableHead>
+          <TableBody>
+            {bill.payments.map((payment) => (
+              <TableRow key={payment.id}>
+                <TableCell>{formatDateTime(payment.receivedAt, clock)}</TableCell>
+                <TableCell>{t(`method.${payment.method}`)}</TableCell>
+                <TableCell className="font-mono">{payment.reference ?? '—'}</TableCell>
+                <TableCell>{payment.receivedBy ?? '—'}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatRupees(payment.amountPaise)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </section>
+  );
+}
+
+interface PaymentFormProps {
+  bill: Bill;
+  onReceived: (message: string) => void;
+}
+
+/**
+ * Takes cash, or records a UPI payment with its reference, up to what is due. One idempotency key
+ * covers the form, so a retry after a lost response never records the payment twice.
+ */
+function PaymentForm({ bill, onReceived }: PaymentFormProps) {
+  const { t } = useTranslation(['billing', 'common']);
+  const id = useId();
+  const queryClient = useQueryClient();
+  const [idempotencyKey] = useState(newIdempotencyKey);
+  const form = useForm<PaymentValues, unknown, NewPayment>({
+    resolver: zodResolver(paymentSchema(bill.duePaise)),
+    defaultValues: paymentDefaults(bill.duePaise),
+    mode: 'onTouched',
+  });
+  const method = useWatch({ control: form.control, name: 'method' });
+  const errors = form.formState.errors;
+  const message = (key: string | undefined) =>
+    key === undefined
+      ? undefined
+      : isPaymentValidationKey(key)
+        ? t(`payment.validation.${key}`)
+        : t('common:errors.fallback');
+
+  const take = useCreatePayment({
+    mutation: {
+      onSuccess: (paid, { data }) => {
+        queryClient.setQueryData(getGetBillQueryKey(paid.id), paid);
+        void queryClient.invalidateQueries({ queryKey: getListVisitBillsQueryKey({ visitId: paid.visit.id }) });
+        onReceived(t(`payment.received.${data.method}`, { amount: formatRupees(data.amountPaise) }));
+      },
+      onError: (problem) => {
+        if (!(problem instanceof ApiProblem)) return;
+        problem.errors
+          .map((error) => serverFieldError(error.field, error.code))
+          .forEach((error) => {
+            if (error !== null) form.setError(error.field, { message: error.message }, { shouldFocus: true });
+          });
+      },
+    },
+  });
+  // A problem the form shows at its fields isn't repeated above them.
+  const placed =
+    take.error instanceof ApiProblem && take.error.errors.some((error) => serverFieldError(error.field, error.code));
+
+  const submit = form.handleSubmit((payment) => {
+    take.mutate({ billId: bill.id, data: payment, headers: { 'Idempotency-Key': idempotencyKey } });
+  });
+
+  return (
+    <Card aria-labelledby={`${id}-title`} className="print:hidden">
+      <CardHeader>
+        <h2 id={`${id}-title`} className="text-lg font-semibold">
+          {t('payment.title')}
+        </h2>
+      </CardHeader>
+      <CardContent>
+        <form noValidate className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
+          {take.error === null || placed ? null : <ProblemAlert problem={take.error} />}
+          <Controller
+            control={form.control}
+            name="method"
+            render={({ field }) => (
+              <ChoiceGroup<PaymentMethod>
+                name={`${id}-method`}
+                legend={t('payment.method')}
+                choices={[
+                  { value: 'cash', label: t('method.cash') },
+                  { value: 'upi', label: t('method.upi') },
+                ]}
+                value={field.value}
+                onChange={field.onChange}
+                inputRef={field.ref}
+              />
+            )}
+          />
+          <div className="flex flex-wrap items-start gap-6">
+            <Field
+              id={`${id}-amount`}
+              label={t('payment.amount')}
+              hint={t('payment.amountHint', { due: formatRupees(bill.duePaise) })}
+              error={message(errors.amount?.message)}
+              required
+            >
+              {(control) => (
+                <Input {...control} {...form.register('amount')} inputMode="decimal" className="max-w-40" />
+              )}
+            </Field>
+            {method === 'upi' ? (
+              <Field
+                id={`${id}-reference`}
+                label={t('payment.reference')}
+                hint={t('payment.referenceHint')}
+                error={message(errors.reference?.message)}
+                required
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    {...form.register('reference')}
+                    autoComplete="off"
+                    className="max-w-60 font-mono"
+                  />
+                )}
+              </Field>
+            ) : null}
+          </div>
+          <Button type="submit" className="w-fit" disabled={take.isPending}>
+            {take.isPending ? t('payment.submitting') : t('payment.submit')}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Detail({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <dt className="text-sm text-muted-foreground">{term}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}

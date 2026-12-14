@@ -124,6 +124,11 @@ labos:
     patient-pages:
       base-url: ${LABOS_PATIENT_PAGES_URL}
 
+  billing:
+    # Cash of this much or more is refused, for one bill and from one patient in a day (plan §4.5,
+    # guide §12.5). Confirm the Income-tax Act 2025's section with the chartered accountant.
+    cash-limit-rupees: 200000
+
   catalog:
     # The India base catalogue, from catalog/base/ (implementation guide §22.9).
     base-catalogue: classpath:catalog/base/tests.csv

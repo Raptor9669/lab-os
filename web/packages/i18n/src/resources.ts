@@ -1,3 +1,4 @@
+import enBilling from './locales/en/billing.json';
 import enCatalog from './locales/en/catalog.json';
 import enCommon from './locales/en/common.json';
 import enConsent from './locales/en/consent.json';
@@ -7,6 +8,7 @@ import enOps from './locales/en/ops.json';
 import enOrders from './locales/en/orders.json';
 import enPlatform from './locales/en/platform.json';
 import enPricing from './locales/en/pricing.json';
+import hiBilling from './locales/hi/billing.json';
 import hiCatalog from './locales/hi/catalog.json';
 import hiCommon from './locales/hi/common.json';
 import hiConsent from './locales/hi/consent.json';
@@ -33,6 +35,7 @@ export function isLanguage(value: unknown): value is Language {
  */
 const en = {
   common: { ...enCommon, errors: enErrors },
+  billing: enBilling,
   catalog: enCatalog,
   consent: enConsent,
   identity: enIdentity,
@@ -44,6 +47,7 @@ const en = {
 
 const hi: typeof en = {
   common: { ...hiCommon, errors: hiErrors },
+  billing: hiBilling,
   catalog: hiCatalog,
   consent: hiConsent,
   identity: hiIdentity,

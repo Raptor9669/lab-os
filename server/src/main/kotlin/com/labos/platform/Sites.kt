@@ -3,7 +3,7 @@ package com.labos.platform
 /** One of the current lab's sites, as other modules see it. */
 data class SiteDetails(
     val id: SiteId,
-    /** Starts the site's visit and bill numbers (guide §6.4), such as `GGN1`. */
+    /** Starts the site's visit numbers (guide §6.4), such as `GGN1`, and its bill numbers when it fits (ADR-040). */
     val code: String,
     val name: String,
     /** Whether the site is open; a closed one takes no new work. */
@@ -17,4 +17,7 @@ data class SiteDetails(
 interface Sites {
     /** [site], or null when the lab has no such site. */
     fun find(site: SiteId): SiteDetails?
+
+    /** Every site of the lab, open or closed, in code order. */
+    fun all(): List<SiteDetails>
 }

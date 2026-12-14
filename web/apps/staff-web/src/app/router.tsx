@@ -27,6 +27,8 @@ import { NewTestPage } from '../features/tests/new-test-page';
 import { TestPage } from '../features/tests/test-page';
 import { TestsPage } from '../features/tests/tests-page';
 import { TestVersionPage } from '../features/tests/version-page';
+import { BillPage } from '../features/bills/bill-page';
+import { BillPrefixesPage } from '../features/bills/bill-prefixes-page';
 import { NewVisitPage } from '../features/visits/new-visit-page';
 import { VisitPage } from '../features/visits/visit-page';
 import { NotFound } from './not-found';
@@ -154,6 +156,18 @@ const visitRoute = createRoute({
   component: VisitPage,
 });
 
+const billRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/bills/$billId',
+  component: BillPage,
+});
+
+const billPrefixesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/bill-numbering',
+  component: BillPrefixesPage,
+});
+
 const ratesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/rates',
@@ -242,6 +256,8 @@ const routeTree = rootRoute.addChildren([
   rateListRoute,
   newVisitRoute,
   visitRoute,
+  billRoute,
+  billPrefixesRoute,
   privacyNoticeRoute,
   breachRegisterRoute,
   reportBreachRoute,
@@ -273,5 +289,7 @@ declare module '@tanstack/react-router' {
     testSaved?: 'created' | 'saved';
     /** Whether the visit was made just now, for its screen to confirm. */
     visitMade?: boolean;
+    /** Whether the bill was issued just now, for its screen to confirm. */
+    billIssued?: boolean;
   }
 }

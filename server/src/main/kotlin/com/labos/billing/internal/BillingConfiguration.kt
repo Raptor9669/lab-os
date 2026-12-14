@@ -1,0 +1,51 @@
+package com.labos.billing.internal
+
+import com.labos.platform.EntitlementSet
+import com.labos.platform.FeatureDefinition
+import com.labos.platform.PermissionDefinition
+import com.labos.platform.PermissionSet
+import com.labos.platform.Purpose
+import com.labos.platform.StandardRole
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+
+@Configuration(proxyBeanMethods = false)
+internal class BillingConfiguration {
+    /**
+     * Who bills (implementation guide §8.4, ADR-040). Those who quote bill visits, take payments
+     * and see bills: the desk, accounts and the admin. Only the admin sets bill prefixes.
+     */
+    @Bean
+    fun billingPermissions(): PermissionSet {
+        val billers = setOf(StandardRole.FRONT_DESK, StandardRole.ACCOUNTS, StandardRole.LAB_ADMIN)
+        return PermissionSet(
+            "billing",
+            listOf(
+                PermissionDefinition(BillingPermissions.CREATE_BILLS, setOf(Purpose.BILLING), billers),
+                PermissionDefinition(BillingPermissions.VIEW_BILLS, setOf(Purpose.BILLING), billers),
+                PermissionDefinition(BillingPermissions.TAKE_PAYMENTS, setOf(Purpose.BILLING), billers),
+                PermissionDefinition(BillingPermissions.MANAGE_PREFIXES, setOf(Purpose.BILLING), setOf(StandardRole.LAB_ADMIN)),
+            ),
+        )
+    }
+
+    /** What plans include of the billing module (plan §5.3): Bills of Supply are part of the LIS. */
+    @Bean
+    fun billingEntitlements(): EntitlementSet =
+        EntitlementSet(
+            "billing",
+            features = listOf(FeatureDefinition(BillingFeatures.BILLS, "Bills of Supply for visits, and payments by cash and UPI")),
+        )
+}
+
+/** The billing module's features. Every LIS plan includes [BILLS]; Comply doesn't (plan §5.3). */
+internal object BillingFeatures {
+    const val BILLS = "billing.bills"
+}
+
+internal object BillingPermissions {
+    const val CREATE_BILLS = "billing.bill.create"
+    const val VIEW_BILLS = "billing.bill.view"
+    const val TAKE_PAYMENTS = "billing.payment.create"
+    const val MANAGE_PREFIXES = "billing.prefix.manage"
+}

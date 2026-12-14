@@ -1,0 +1,62 @@
+package com.labos.billing.internal.web
+
+import com.labos.billing.internal.app.BillDetails
+import com.labos.billing.internal.app.SitePrefix
+import com.labos.billing.internal.domain.Payment
+import com.labos.billing.internal.domain.PaymentForm
+import com.labos.billing.internal.domain.PaymentMethod
+import com.labos.billing.internal.web.api.model.NewPayment
+import com.labos.platform.Paise
+import com.labos.platform.UserId
+import com.labos.platform.atUtc
+import com.labos.billing.internal.web.api.model.Bill as BillView
+import com.labos.billing.internal.web.api.model.BillLine as BillLineView
+import com.labos.billing.internal.web.api.model.BillPatient as BillPatientView
+import com.labos.billing.internal.web.api.model.BillPrefix as BillPrefixView
+import com.labos.billing.internal.web.api.model.BillSite as BillSiteView
+import com.labos.billing.internal.web.api.model.BillSupplier as BillSupplierView
+import com.labos.billing.internal.web.api.model.BillVisit as BillVisitView
+import com.labos.billing.internal.web.api.model.Payment as PaymentView
+import com.labos.billing.internal.web.api.model.PaymentMethod as PaymentMethodView
+
+internal fun NewPayment.toForm(): PaymentForm = PaymentForm(PaymentMethod.fromCode(method.value), Paise(amountPaise), reference)
+
+internal fun BillDetails.toView(): BillView =
+    BillView(
+        id = bill.id.value,
+        number = bill.number,
+        issuedAt = bill.issuedAt.atUtc(),
+        issuedBy = bill.issuedBy?.let(staffNames::get),
+        supplier = BillSupplierView(legalName = supplier.legalName),
+        site = BillSiteView(id = site.id.value, code = site.code, name = site.name),
+        visit = BillVisitView(id = bill.visitId.value, number = bill.visitNumber),
+        patient = BillPatientView(id = bill.patientId.value, number = bill.patientNumber, fullName = bill.patientName),
+        lines =
+            bill.lines.map {
+                BillLineView(line = it.line, testCode = it.testCode, testName = it.testName, amountPaise = it.amount.value)
+            },
+        totalPaise = bill.total.value,
+        paidPaise = paid.value,
+        duePaise = due.value,
+        payments = payments.map { it.toView(staffNames) },
+    )
+
+private fun Payment.toView(staffNames: Map<UserId, String>): PaymentView =
+    PaymentView(
+        id = id.value,
+        method = PaymentMethodView.forValue(method.code),
+        amountPaise = amount.value,
+        reference = reference,
+        receivedAt = receivedAt.atUtc(),
+        receivedBy = receivedBy?.let(staffNames::get),
+    )
+
+internal fun SitePrefix.toView(): BillPrefixView =
+    BillPrefixView(
+        siteId = site.id.value,
+        siteCode = site.code,
+        siteName = site.name,
+        prefix = prefix?.value,
+        fixed = fixed,
+        nextNumber = nextNumber,
+    )

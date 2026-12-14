@@ -1,0 +1,54 @@
+# Billing requirements (implementation guide §22.12, ADR-040).
+
+- id: REQ-BILL-001
+  title: A visit's Bill of Supply is issued once, with a gapless number of its site and financial year
+  statement: >
+    Staff who may bill at the visit's site issue the visit's Bill of Supply, with a line per item
+    at the price the visit was made at, and the visit's total. A visit has at most one bill, and a
+    retried request issues it once. The bill number is the site's prefix, the financial year in
+    IST and the bill of the year at the site, as GGN1/2627/000123, at most 16 characters; no two
+    bills share a number, and a bill that isn't issued leaves no gap. Staff see bills only at the
+    sites they work at. Each bill is audited.
+  source: [guide §22.12, guide §6.4, guide §20.1 iteration 1.1, plan §4.5, CGST Rule 49, ADR-040]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-002
+  title: A bill and its payments never change
+  statement: >
+    The database refuses to change or delete a bill, its lines or its payments. What has been paid
+    and what is due are the sums of the bill's payments.
+  source: [guide §22.12, ADR-040]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-003
+  title: Payments by cash and manual UPI, never more than is due
+  statement: >
+    Staff who may bill at the bill's site take a payment in cash, or record one by UPI with its
+    reference, of 6 to 35 letters or digits, which the lab records only once. A payment is more
+    than nothing and at most what is due, and a retried request records it once. Each payment
+    names who took it and is audited.
+  source: [guide §22.12, guide §12.5, ADR-040]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-004
+  title: Cash of ₹2 lakh or more is refused, for a bill and from a patient in a day
+  statement: >
+    A cash payment is refused when the cash taken for its bill, or from its patient on that day in
+    IST, would reach the configured limit, ₹2,00,000. Payments by UPI are not limited.
+  source: [guide §12.5, plan §4.5, Income-tax Act 2025, ADR-040]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-005
+  title: Each site's bill prefix is its own, at most four characters, and fixed by its first bill
+  statement: >
+    A site's bill prefix is its code when the code has at most four characters, unless the lab
+    admin sets another of one letter and up to three letters or digits. No two sites share a
+    prefix, and no prefix is another site's code. A site with neither can't bill. A prefix can't
+    change once its site has issued a bill.
+  source: [guide §6.4, CGST Rule 49, ADR-040]
+  risk: medium
+  verify: automated

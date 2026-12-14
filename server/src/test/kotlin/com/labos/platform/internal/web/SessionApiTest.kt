@@ -46,6 +46,10 @@ class SessionApiTest
                 jsonPath("$.permissions") {
                     value(
                         contains(
+                            "billing.bill.create",
+                            "billing.bill.view",
+                            "billing.payment.create",
+                            "billing.prefix.manage",
                             "catalog.mapping.import",
                             "catalog.mapping.propose",
                             "catalog.mapping.view",
@@ -94,6 +98,9 @@ class SessionApiTest
                 jsonPath("$.permissions") {
                     value(
                         contains(
+                            "billing.bill.create",
+                            "billing.bill.view",
+                            "billing.payment.create",
                             "consent.breach.report",
                             "consent.notice.view",
                             "consent.record.capture",

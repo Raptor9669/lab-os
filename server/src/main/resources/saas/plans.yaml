@@ -56,6 +56,13 @@ plans:
         limits:
           platform.users: 3
           orders.monthly-visits: 3000
+      # Adds Bills of Supply for visits, and payments by cash and UPI.
+      - version: 5
+        published: 2026-12-14
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills]
+        limits:
+          platform.users: 3
+          orders.monthly-visits: 3000
 
   - code: lab
     tier: 3
@@ -81,6 +88,13 @@ plans:
       - version: 4
         published: 2026-12-14
         features: [identity.patients, catalog.tests, pricing.rates, orders.visits]
+        limits:
+          platform.users: 10
+          orders.monthly-visits: 15000
+      # Adds Bills of Supply for visits, and payments by cash and UPI.
+      - version: 5
+        published: 2026-12-14
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills]
         limits:
           platform.users: 10
           orders.monthly-visits: 15000
@@ -112,6 +126,13 @@ plans:
         limits:
           platform.users: 30
           orders.monthly-visits: 60000
+      # Adds Bills of Supply for visits, and payments by cash and UPI.
+      - version: 5
+        published: 2026-12-14
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills]
+        limits:
+          platform.users: 30
+          orders.monthly-visits: 60000
 
   # Limits are set by contract, as overrides on each lab's subscription.
   - code: enterprise
@@ -138,6 +159,13 @@ plans:
       - version: 4
         published: 2026-12-14
         features: [identity.patients, catalog.tests, pricing.rates, orders.visits]
+        limits:
+          platform.users: unlimited
+          orders.monthly-visits: unlimited
+      # Adds Bills of Supply for visits, and payments by cash and UPI.
+      - version: 5
+        published: 2026-12-14
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills]
         limits:
           platform.users: unlimited
           orders.monthly-visits: unlimited

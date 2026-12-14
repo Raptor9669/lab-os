@@ -1,0 +1,424 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, billing module
+  version: v1
+  description: >
+    Bills of Supply and their payments (implementation guide §22.12, ADR-040). A visit's bill is
+    issued at once, with a number of its site and financial year that leaves no gaps, and neither
+    a bill nor a payment ever changes. Bills hold personal data: staff see them at the sites they
+    work at.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: bills
+    description: Bills of Supply for visits, and the payments against them.
+  - name: bill-prefixes
+    description: How each site's bill numbers start.
+paths:
+  /api/v1/billing/bills:
+    get:
+      tags: [bills]
+      operationId: listVisitBills
+      summary: List a visit's bills
+      description: The visit's bill, if it has one, when the staff member works at its site.
+      x-permission: billing.bill.view
+      parameters:
+        - name: visitId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The visit's bills.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [bills]
+      operationId: createBill
+      summary: Bill a visit
+      description: >
+        Issues the visit's Bill of Supply: a line per item at the price the visit was made at, and
+        the site's next bill number of the financial year in IST. 404 when the lab has no such
+        visit at a site the staff member bills at. BILLING_VISIT_BILLED when the visit already has
+        a bill; BILLING_PREFIX_REQUIRED when the site has no bill prefix yet; BILLING_SERIES_FULL
+        when the site has issued its millionth bill of the year.
+      x-permission: billing.bill.create
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewBill'
+      responses:
+        '201':
+          description: The bill is issued.
+          headers:
+            Location:
+              description: The new bill's URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bill'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/bills/{billId}:
+    get:
+      tags: [bills]
+      operationId: getBill
+      summary: Get a bill
+      x-permission: billing.bill.view
+      parameters:
+        - $ref: '#/components/parameters/BillId'
+      responses:
+        '200':
+          description: The bill, with its payments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bill'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/billing/bills/{billId}/payments:
+    post:
+      tags: [bills]
+      operationId: createPayment
+      summary: Take a payment against a bill
+      description: >
+        Records cash taken at the desk, or a UPI payment to the lab's own QR with its reference.
+        BILLING_PAYMENT_INVALID names each field it can't accept: `amountPaise` more than is due
+        (MoreThanDue), or `reference` missing for UPI (Required), given for cash (NotAllowed), not
+        6 to 35 letters or digits (Format) or already recorded (Used). BILLING_CASH_LIMIT when the
+        cash for the bill, or from the patient that day in IST, would reach ₹2 lakh.
+      x-permission: billing.payment.create
+      parameters:
+        - $ref: '#/components/parameters/BillId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPayment'
+      responses:
+        '201':
+          description: The payment is recorded; the bill as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bill'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/bill-prefixes:
+    get:
+      tags: [bill-prefixes]
+      operationId: listBillPrefixes
+      summary: List each site's bill prefix
+      description: Every site of the lab, in code order, with how its bill numbers start.
+      x-permission: billing.prefix.manage
+      responses:
+        '200':
+          description: The sites' bill prefixes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillPrefixList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/billing/bill-prefixes/{siteId}:
+    put:
+      tags: [bill-prefixes]
+      operationId: setBillPrefix
+      summary: Set a site's bill prefix
+      description: >
+        Sets how the site's bill numbers start, until its first bill; the request carries the
+        whole setting, so the last one sent stands. BILLING_PREFIX_INVALID names `prefix` when it
+        isn't a letter and up to three letters or digits (Format), or is another site's prefix or
+        code (Taken). BILLING_PREFIX_FIXED once the site has issued a bill. 404 when the lab has no
+        such site.
+      x-permission: billing.prefix.manage
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewBillPrefix'
+      responses:
+        '200':
+          description: The site's bill prefix, now set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillPrefix'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  parameters:
+    BillId:
+      name: billId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Paise:
+      type: integer
+      format: int64
+      minimum: 0
+      description: An amount in whole paise; 45000 is ₹450.
+      example: 45000
+    PaymentMethod:
+      type: string
+      enum: [cash, upi]
+      description: Cash at the desk, or UPI to the lab's own QR, recorded by hand with its reference.
+    NewBill:
+      type: object
+      required: [visitId]
+      properties:
+        visitId:
+          type: string
+          format: uuid
+    NewPayment:
+      type: object
+      required: [method, amountPaise]
+      properties:
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        amountPaise:
+          type: integer
+          format: int64
+          minimum: 1
+          description: At most what is due on the bill.
+        reference:
+          type: string
+          description: The UPI reference the patient's app shows; for UPI only.
+          example: '612345678901'
+    BillSupplier:
+      type: object
+      description: The lab, as its Bills of Supply name it.
+      required: [legalName]
+      properties:
+        legalName:
+          type: string
+          example: Demo Diagnostics Private Limited
+    BillSite:
+      type: object
+      required: [id, code, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: GGN1
+        name:
+          type: string
+    BillVisit:
+      type: object
+      required: [id, number]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+          example: GGN1-271015-0042
+    BillPatient:
+      type: object
+      description: The patient as the visit recorded them.
+      required: [id, number, fullName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+          example: P00012345
+        fullName:
+          type: string
+    BillLine:
+      type: object
+      required: [line, testCode, testName, amountPaise]
+      properties:
+        line:
+          type: integer
+          format: int32
+          minimum: 1
+        testCode:
+          type: string
+          example: CBC
+        testName:
+          type: string
+        amountPaise:
+          $ref: '#/components/schemas/Paise'
+    Payment:
+      type: object
+      required: [id, method, amountPaise, receivedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        amountPaise:
+          $ref: '#/components/schemas/Paise'
+        reference:
+          type: string
+          description: The UPI reference; absent for cash.
+        receivedAt:
+          type: string
+          format: date-time
+        receivedBy:
+          type: string
+          description: The display name of who took it.
+    Bill:
+      type: object
+      description: A Bill of Supply, with what has been paid against it.
+      required:
+        [id, number, issuedAt, supplier, site, visit, patient, lines, totalPaise, paidPaise, duePaise, payments]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+          description: Per site per financial year, at most 16 characters (guide §6.4).
+          example: GGN1/2627/000123
+        issuedAt:
+          type: string
+          format: date-time
+        issuedBy:
+          type: string
+          description: The display name of who issued it.
+        supplier:
+          $ref: '#/components/schemas/BillSupplier'
+        site:
+          $ref: '#/components/schemas/BillSite'
+        visit:
+          $ref: '#/components/schemas/BillVisit'
+        patient:
+          $ref: '#/components/schemas/BillPatient'
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillLine'
+        totalPaise:
+          $ref: '#/components/schemas/Paise'
+        paidPaise:
+          $ref: '#/components/schemas/Paise'
+        duePaise:
+          $ref: '#/components/schemas/Paise'
+        payments:
+          type: array
+          description: Oldest first.
+          items:
+            $ref: '#/components/schemas/Payment'
+    BillList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bill'
+    NewBillPrefix:
+      type: object
+      required: [prefix]
+      properties:
+        prefix:
+          type: string
+          description: A capital letter, then up to three capital letters or digits.
+          example: GGN1
+    BillPrefix:
+      type: object
+      required: [siteId, siteCode, siteName, fixed]
+      properties:
+        siteId:
+          type: string
+          format: uuid
+        siteCode:
+          type: string
+          example: GGN1
+        siteName:
+          type: string
+        prefix:
+          type: string
+          description: >
+            How the site's bill numbers start: the one set, or else the site's code when it has at
+            most four characters. Absent when there is neither, and the site can't bill.
+          example: GGN1
+        fixed:
+          type: boolean
+          description: Whether the site has issued a bill, after which its prefix never changes.
+        nextNumber:
+          type: string
+          description: The number the site's next bill would have now; absent without a prefix.
+          example: GGN1/2627/000124
+    BillPrefixList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillPrefix'

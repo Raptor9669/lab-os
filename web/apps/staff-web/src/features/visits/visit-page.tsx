@@ -20,6 +20,9 @@ import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
+import { VisitBill } from '../bills/visit-bill';
+import { BILLS_FEATURE, BillPermissions } from '../bills/permissions';
+import { useCan, useIncludes } from '../../app/session';
 import { usePatientFormat } from '../patients/format';
 import { VISITS_FEATURE, VisitPermissions } from './permissions';
 import { ageOn } from './visit-format';
@@ -37,6 +40,8 @@ function VisitRecord({ visitId }: { visitId: string }) {
   const { t } = useTranslation(['orders', 'common']);
   const visit = useGetVisit(visitId);
   const made = useRouterState({ select: (state) => state.location.state.visitMade });
+  const billsIncluded = useIncludes(BILLS_FEATURE);
+  const canViewBills = useCan(BillPermissions.view) && billsIncluded;
   useDocumentTitle(visit.data?.number ?? t('common:status.loading'));
 
   return visit.isError ? (
@@ -49,6 +54,7 @@ function VisitRecord({ visitId }: { visitId: string }) {
     <div className="flex flex-col gap-4">
       {made === true ? <Alert tone="success">{t('visit.made', { number: visit.data.number })}</Alert> : null}
       <VisitDetails visit={visit.data} />
+      {canViewBills ? <VisitBill visitId={visit.data.id} /> : null}
     </div>
   );
 }

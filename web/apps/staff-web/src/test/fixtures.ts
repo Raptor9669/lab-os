@@ -19,6 +19,7 @@ import type {
   Withdrawal,
 } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
+import type { Bill } from '@labos/api-client/billing';
 import type { Visit } from '@labos/api-client/orders';
 import type { Site, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { RateItem } from '@labos/api-client/pricing';
@@ -38,6 +39,9 @@ export const deskSession: StaffSession = {
     userId: '2b3c4d5e-6f70-4812-9a3b-4c5d6e7f8091',
   },
   permissions: [
+    'billing.bill.create',
+    'billing.bill.view',
+    'billing.payment.create',
     'consent.breach.report',
     'consent.notice.view',
     'consent.record.capture',
@@ -57,7 +61,7 @@ export const ENTITLEMENTS_PATH = '/api/v1/saas/entitlements';
 
 /** What a lab on an LIS plan may use. */
 export const lisEntitlements: PlanEntitlements = {
-  features: ['catalog.tests', 'identity.patients', 'orders.visits', 'pricing.rates'],
+  features: ['billing.bills', 'catalog.tests', 'identity.patients', 'orders.visits', 'pricing.rates'],
   limits: [{ key: 'platform.users', value: 10 }],
 };
 
@@ -115,6 +119,10 @@ export const adminSession: StaffSession = {
   ...deskSession,
   displayName: 'Admin Tester',
   permissions: [
+    'billing.bill.create',
+    'billing.bill.view',
+    'billing.payment.create',
+    'billing.prefix.manage',
     'catalog.mapping.import',
     'catalog.mapping.propose',
     'catalog.mapping.view',
@@ -694,3 +702,44 @@ export const cbcVisit: Visit = {
   createdAt: '2026-12-14T04:30:00Z',
   createdBy: 'Desk Tester',
 };
+
+// Bills: an invented bill of the invented visit.
+
+export const BILLS_PATH = '/api/v1/billing/bills';
+
+/** The CBC visit's Bill of Supply, issued at 10:05 AM on 14 December 2026 and not yet paid. */
+export const cbcBill: Bill = {
+  id: 'b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e',
+  number: 'MAIN/2627/000001',
+  issuedAt: '2026-12-14T04:35:00Z',
+  issuedBy: 'Desk Tester',
+  supplier: { legalName: 'Demo Diagnostics Private Limited' },
+  site: { id: cbcVisit.site.id, code: 'MAIN', name: cbcVisit.site.name },
+  visit: { id: cbcVisit.id, number: cbcVisit.number },
+  patient: { id: patient.id, number: patient.patientNumber, fullName: patient.fullName },
+  lines: [{ line: 1, testCode: 'CBC', testName: 'Complete blood count', amountPaise: 45000 }],
+  totalPaise: 45000,
+  paidPaise: 0,
+  duePaise: 45000,
+  payments: [],
+};
+
+/** [bill] with [amountPaise] taken against it, as the server answers a payment. */
+export function paidBill(bill: Bill, amountPaise: number, method: 'cash' | 'upi', reference?: string): Bill {
+  return {
+    ...bill,
+    paidPaise: bill.paidPaise + amountPaise,
+    duePaise: bill.duePaise - amountPaise,
+    payments: [
+      ...bill.payments,
+      {
+        id: 'c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f',
+        method,
+        amountPaise,
+        ...(reference === undefined ? {} : { reference }),
+        receivedAt: '2026-12-14T04:40:00Z',
+        receivedBy: 'Desk Tester',
+      },
+    ],
+  };
+}

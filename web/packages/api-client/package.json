@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./billing": "./src/generated/billing/billing.ts",
     "./catalog": "./src/generated/catalog/catalog.ts",
     "./consent": "./src/generated/consent/consent.ts",
     "./identity": "./src/generated/identity/identity.ts",

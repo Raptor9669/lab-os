@@ -7,6 +7,7 @@ import org.springframework.modulith.PackageInfo
  * Visits and the tests ordered at them (implementation guide §22.11). So far: the desk makes a
  * visit for a patient at a site with its tests, each at its active version and walk-in price, and a
  * copy of who the patient was then (ADR-039). Each visit counts against the lab's monthly visits.
+ * Other modules read visits through [Visits], as billing does to bill them (ADR-040).
  *
  * Still to come, in Phase 1: adding and cancelling items, moving their status, panels, packages,
  * prescriptions, referring doctors and send-outs.

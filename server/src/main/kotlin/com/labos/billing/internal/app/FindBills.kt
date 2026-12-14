@@ -1,0 +1,82 @@
+package com.labos.billing.internal.app
+
+import com.labos.billing.BillId
+import com.labos.billing.internal.BillingFeatures
+import com.labos.billing.internal.BillingPermissions
+import com.labos.billing.internal.db.BillRepository
+import com.labos.billing.internal.domain.Bill
+import com.labos.billing.internal.domain.Payment
+import com.labos.orders.VisitId
+import com.labos.platform.Entitlements
+import com.labos.platform.LabDetails
+import com.labos.platform.Labs
+import com.labos.platform.Paise
+import com.labos.platform.Policy
+import com.labos.platform.Purpose
+import com.labos.platform.ResourceNotFound
+import com.labos.platform.SiteDetails
+import com.labos.platform.SiteId
+import com.labos.platform.Sites
+import com.labos.platform.StaffNames
+import com.labos.platform.UserId
+import com.labos.platform.total
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+
+/** A bill with what its screen shows besides: its payments, the lab, the site, and who acted. */
+internal data class BillDetails(
+    val bill: Bill,
+    val payments: List<Payment>,
+    val supplier: LabDetails,
+    val site: SiteDetails,
+    val staffNames: Map<UserId, String>,
+) {
+    val paid: Paise get() = payments.map { it.amount }.total()
+
+    val due: Paise get() = bill.total - paid
+}
+
+/** The current lab's bills, at the sites the staff member works at: a bill elsewhere is no bill to them. */
+@Service
+internal class FindBills(
+    private val entitlements: Entitlements,
+    private val policy: Policy,
+    private val bills: BillRepository,
+    private val sites: Sites,
+    private val labs: Labs,
+    private val names: StaffNames,
+) {
+    @Transactional(readOnly = true)
+    fun get(id: BillId): BillDetails {
+        allowed()
+        val bill = bills.find(id)?.takeIf(::visible) ?: throw ResourceNotFound("bill")
+        return details(listOf(bill)).single()
+    }
+
+    /** [visit]'s bills: at most one, until cancelling and re-billing come. */
+    @Transactional(readOnly = true)
+    fun ofVisit(visit: VisitId): List<BillDetails> {
+        allowed()
+        return details(listOfNotNull(bills.ofVisit(visit)?.takeIf(::visible)))
+    }
+
+    /** [bills] as their screen shows them; also for a bill just issued or paid. */
+    @Transactional(readOnly = true)
+    fun details(bills: List<Bill>): List<BillDetails> {
+        if (bills.isEmpty()) return emptyList()
+        val payments = this.bills.payments(bills.map { it.id })
+        val siteDetails: Map<SiteId, SiteDetails> =
+            bills.map { it.siteId }.distinct().associateWith { checkNotNull(sites.find(it)) { "No site $it" } }
+        val staff = (bills.mapNotNull { it.issuedBy } + payments.values.flatten().mapNotNull { it.receivedBy }).toSet()
+        val staffNames = names.of(staff)
+        val supplier = labs.current()
+        return bills.map { BillDetails(it, payments[it.id].orEmpty(), supplier, siteDetails.getValue(it.siteId), staffNames) }
+    }
+
+    private fun allowed() {
+        entitlements.require(BillingFeatures.BILLS)
+        policy.require(BillingPermissions.VIEW_BILLS, Purpose.BILLING)
+    }
+
+    private fun visible(bill: Bill): Boolean = policy.allows(BillingPermissions.VIEW_BILLS, bill.siteId)
+}

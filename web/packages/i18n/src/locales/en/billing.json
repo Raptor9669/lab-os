@@ -1,0 +1,99 @@
+{
+  "nav": {
+    "billNumbering": "Bill numbering"
+  },
+  "visitBill": {
+    "title": "Bill",
+    "none": "Not billed yet.",
+    "make": "Make bill",
+    "making": "Making…",
+    "open": "Bill {{number}}"
+  },
+  "status": {
+    "paid": "Paid in full",
+    "due": "{{amount}} due"
+  },
+  "bill": {
+    "title": "Bill of Supply",
+    "issued": "Bill {{number}} issued.",
+    "number": "Bill number",
+    "issuedAt": "Date",
+    "issuedBy": "{{time}} by {{name}}",
+    "patient": "Patient",
+    "visit": "Visit",
+    "site": "Site",
+    "columns": {
+      "line": "#",
+      "code": "Code",
+      "name": "Test",
+      "amount": "Amount"
+    },
+    "total": "Total",
+    "paid": "Paid",
+    "due": "Due",
+    "print": "Print bill",
+    "payments": "Payments",
+    "noPayments": "No payments yet.",
+    "paymentColumns": {
+      "receivedAt": "Received",
+      "method": "Method",
+      "reference": "Reference",
+      "receivedBy": "By",
+      "amount": "Amount"
+    }
+  },
+  "method": {
+    "cash": "Cash",
+    "upi": "UPI"
+  },
+  "payment": {
+    "title": "Take payment",
+    "method": "Paid by",
+    "amount": "Amount (₹)",
+    "amountHint": "{{due}} is due.",
+    "reference": "UPI reference",
+    "referenceHint": "The 12-digit number the patient's UPI app shows.",
+    "submit": "Record payment",
+    "submitting": "Recording…",
+    "received": {
+      "cash": "{{amount}} received in cash.",
+      "upi": "{{amount}} received by UPI."
+    },
+    "validation": {
+      "amountRequired": "Enter the amount.",
+      "amountInvalid": "Enter an amount in rupees, such as 450 or 150.50.",
+      "amountZero": "Enter an amount more than nothing.",
+      "amountMoreThanDue": "That is more than is due.",
+      "referenceRequired": "Enter the UPI reference.",
+      "referenceFormat": "Enter 6 to 35 letters or digits, as the UPI app shows them.",
+      "referenceUsed": "A payment with this UPI reference is already recorded."
+    }
+  },
+  "prefixes": {
+    "title": "Bill numbering",
+    "intro": "Each site's bills are numbered from its prefix, the financial year and the bill of the year, such as GGN1/2627/000123. A site's prefix is fixed by its first bill.",
+    "columns": {
+      "site": "Site",
+      "prefix": "Prefix",
+      "next": "Next bill",
+      "actions": "Actions"
+    },
+    "none": "Not set: this site can't bill until it has one.",
+    "fixed": "Fixed",
+    "edit": "Change",
+    "change": "Change prefix of {{site}}",
+    "form": {
+      "title": "Prefix of {{site}}",
+      "prefix": "Prefix",
+      "prefixHint": "A letter, then up to three letters or digits.",
+      "submit": "Save prefix",
+      "saving": "Saving…",
+      "cancel": "Cancel"
+    },
+    "saved": "{{site}}'s bills now start {{prefix}}.",
+    "validation": {
+      "prefixFormat": "Enter a letter, then up to three letters or digits, such as GGN1.",
+      "prefixTaken": "Another site uses this, as its prefix or its code."
+    }
+  }
+}

@@ -3,6 +3,7 @@ import { screen, within } from '@testing-library/react';
 import { fakeApi, json, problem, type SentRequest } from '../../test/fake-api';
 import {
   aboRate,
+  BILLS_PATH,
   cbcRate,
   cbcVisit,
   collectionCentre,
@@ -86,6 +87,7 @@ describe('making a visit', () => {
       ...newVisitReplies(),
       [CREATE]: json({ ...cbcVisit, priority: 'urgent', patient: { ...cbcVisit.patient, pregnant: false } }, 201),
       [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
     });
     const { user } = renderApp(NEW_VISIT);
 
@@ -151,7 +153,11 @@ describe('making a visit', () => {
 
 describe('a visit', () => {
   it('shows who the patient was at the visit, where, and each test at its price', async () => {
-    fakeApi({ ...signedIn(deskSession), [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit) });
+    const api = fakeApi({
+      ...signedIn(deskSession),
+      [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+    });
 
     renderApp(`/visits/${cbcVisit.id}`);
 
@@ -164,6 +170,8 @@ describe('a visit', () => {
     expect(screen.getByRole('row', { name: 'CBC Complete blood count Ordered ₹450' })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: 'Total ₹450' })).toBeInTheDocument();
     expect(screen.queryByText('Pregnant')).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Make bill' })).toBeInTheDocument();
+    expect(api.sentTo(`GET ${BILLS_PATH}`)[0]?.query.get('visitId')).toBe(cbcVisit.id);
   });
 });
 

@@ -56,6 +56,33 @@ class TestLabs(
             },
         )
 
+    /** A test [tenant] can order, priced by its admin at [amountPaise]. */
+    fun pricedTest(
+        tenant: TestTenant,
+        code: String,
+        amountPaise: Long,
+    ): UUID {
+        val test = catalog.orderable(tenant, code)
+        price(staff(tenant, StandardRole.LAB_ADMIN), test, amountPaise)
+        return test
+    }
+
+    /** A routine visit [desk] made for [patient] at [site], with [tests]. */
+    fun visit(
+        desk: RequestPostProcessor,
+        patient: UUID,
+        site: SiteId,
+        vararg tests: UUID,
+    ): UUID =
+        id(
+            mvc.post("/api/v1/orders/visits") {
+                sendJson(
+                    desk,
+                    mapOf("siteId" to site.value, "patientId" to patient, "priority" to "routine", "testIds" to tests.toList()),
+                )
+            },
+        )
+
     /** Another open site of [tenant], with [code]. */
     fun addSite(
         tenant: TestTenant,

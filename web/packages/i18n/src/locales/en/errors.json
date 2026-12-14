@@ -1,4 +1,11 @@
 {
+  "BILLING_CASH_LIMIT": "Cash of ₹2 lakh or more can't be taken for one bill, or from one patient in a day. Take the rest by UPI.",
+  "BILLING_PAYMENT_INVALID": "The payment can't be recorded as it is. Check the amount and the UPI reference.",
+  "BILLING_PREFIX_FIXED": "The site has issued a bill, so its prefix can no longer change.",
+  "BILLING_PREFIX_INVALID": "The prefix can't be used. Enter a letter, then up to three letters or digits, that no other site uses.",
+  "BILLING_PREFIX_REQUIRED": "The site has no bill prefix yet. Ask the lab admin to set one under Bill numbering.",
+  "BILLING_SERIES_FULL": "The site has used every bill number for this financial year. Contact support.",
+  "BILLING_VISIT_BILLED": "The visit already has a bill.",
   "CATALOG_BASE_TEST_UNKNOWN": "That test isn't in the base catalogue. Search the base catalogue and pick a test from it.",
   "CATALOG_CURSOR_INVALID": "The list has changed. Open the first page again.",
   "CATALOG_MAPPING_NOT_PROPOSED": "Only a proposed mapping can be approved or rejected. Propose a base test first.",

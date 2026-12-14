@@ -2,6 +2,7 @@ import { Kbd, cn, focusRing } from '@labos/ui';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { BILLS_FEATURE, BillPermissions } from '../features/bills/permissions';
 import { CatalogPermissions, TESTS_FEATURE } from '../features/catalogue/permissions';
 import { ConsentPermissions } from '../features/privacy-notice/permissions';
 import { PatientPermissions } from '../features/patients/permissions';
@@ -16,7 +17,7 @@ import { SignOutButton } from './sign-out';
 
 /** The frame around every screen: the lab, the navigation, the language and the user. */
 export function Shell() {
-  const { t } = useTranslation(['common', 'identity', 'catalog', 'pricing', 'consent', 'platform']);
+  const { t } = useTranslation(['common', 'identity', 'catalog', 'pricing', 'billing', 'consent', 'platform']);
   const session = useSession();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -28,6 +29,8 @@ export function Shell() {
   const canViewTests = useCan(TestPermissions.view) && catalogueIncluded;
   const ratesIncluded = useIncludes(RATES_FEATURE);
   const canViewRates = useCan(RatePermissions.view) && ratesIncluded;
+  const billsIncluded = useIncludes(BILLS_FEATURE);
+  const canManageBillPrefixes = useCan(BillPermissions.managePrefixes) && billsIncluded;
   // The privacy kit is in every plan, so only the permission decides.
   const canViewNotice = useCan(ConsentPermissions.viewNotice);
   const canManageRights = useCan(ConsentPermissions.manageRights);
@@ -78,6 +81,7 @@ export function Shell() {
               {canViewCatalogue ? <NavItem to="/catalogue">{t('catalog:nav.catalogue')}</NavItem> : null}
               {canViewTests ? <NavItem to="/tests">{t('catalog:nav.tests')}</NavItem> : null}
               {canViewRates ? <NavItem to="/rates">{t('pricing:nav.rates')}</NavItem> : null}
+              {canManageBillPrefixes ? <NavItem to="/bill-numbering">{t('billing:nav.billNumbering')}</NavItem> : null}
               {canViewNotice ? <NavItem to="/privacy-notice">{t('consent:nav.notice')}</NavItem> : null}
               {canManageRights ? <NavItem to="/rights-requests">{t('consent:nav.rights')}</NavItem> : null}
               {/* The admin reports from the register; everyone else on staff only reports. */}
@@ -121,6 +125,7 @@ interface NavItemProps {
     | '/catalogue'
     | '/tests'
     | '/rates'
+    | '/bill-numbering'
     | '/privacy-notice'
     | '/rights-requests'
     | '/breaches'

@@ -69,3 +69,14 @@ export function inventedMobile(): string {
 }
 
 const MOBILE_TIME_DIGITS = 9;
+
+/**
+ * A UPI reference no earlier run has recorded, since the lab records each one once: E2E, then the
+ * time in milliseconds and three random digits. No UPI app shows one starting with letters like these.
+ */
+export function inventedUpiReference(): string {
+  const random = Math.floor(Math.random() * 1000)
+    .toString()
+    .padStart(3, '0');
+  return `E2E${String(Date.now())}${random}`;
+}

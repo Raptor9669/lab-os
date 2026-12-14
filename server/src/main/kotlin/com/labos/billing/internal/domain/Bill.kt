@@ -1,0 +1,75 @@
+package com.labos.billing.internal.domain
+
+import com.labos.billing.BillId
+import com.labos.billing.PaymentId
+import com.labos.identity.PatientId
+import com.labos.orders.VisitId
+import com.labos.platform.Paise
+import com.labos.platform.SiteId
+import com.labos.platform.UserId
+import com.labos.platform.total
+import java.time.Instant
+
+/** A visit's Bill of Supply, as it was issued; it never changes (ADR-040). */
+internal data class Bill(
+    val id: BillId,
+    val siteId: SiteId,
+    val number: String,
+    val financialYear: FinancialYear,
+    val visitId: VisitId,
+    val visitNumber: String,
+    /** The patient as the visit recorded them. */
+    val patientId: PatientId,
+    val patientNumber: String,
+    val patientName: String,
+    val lines: List<BillLine>,
+    val issuedAt: Instant,
+    val issuedBy: UserId?,
+) {
+    val total: Paise get() = lines.map { it.amount }.total()
+
+    override fun toString(): String = "Bill($number)"
+}
+
+/** One of the visit's tests at the price it was ordered at. */
+internal data class BillLine(
+    val line: Int,
+    val testCode: String,
+    val testName: String,
+    val amount: Paise,
+)
+
+internal enum class PaymentMethod(
+    val code: String,
+) {
+    /** Cash at the desk, capped by law (plan §4.5). */
+    CASH("cash"),
+
+    /** UPI to the lab's own QR, recorded by hand with its reference (guide §12.5). */
+    UPI("upi"),
+    ;
+
+    companion object {
+        fun fromCode(code: String): PaymentMethod = entries.first { it.code == code }
+    }
+}
+
+/** Money taken against a bill; it never changes. */
+internal data class Payment(
+    val id: PaymentId,
+    val billId: BillId,
+    val patientId: PatientId,
+    val method: PaymentMethod,
+    val amount: Paise,
+    /** The UPI reference, in capitals; null for cash. */
+    val reference: String?,
+    val receivedAt: Instant,
+    val receivedBy: UserId?,
+)
+
+/** A payment as the desk enters it. */
+internal data class PaymentForm(
+    val method: PaymentMethod,
+    val amount: Paise,
+    val reference: String?,
+)
