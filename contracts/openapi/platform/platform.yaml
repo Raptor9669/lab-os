@@ -417,7 +417,7 @@ components:
     StaffRole:
       type: string
       description: A standard role (guide §8.4).
-      enum: [front-desk, phlebotomist, technologist, signatory, quality-manager, accounts, lab-admin]
+      enum: [front_desk, phlebotomist, technologist, signatory, quality_manager, accounts, lab_admin]
     NewStaffMember:
       type: object
       required: [displayName, email, roles]

@@ -3,7 +3,7 @@
     "staff": "Staff"
   },
   "roles": {
-    "front-desk": {
+    "front_desk": {
       "name": "Front desk",
       "description": "Registers patients, takes their consent and records their requests."
     },
@@ -19,7 +19,7 @@
       "name": "Signatory",
       "description": "Signs reports, and approves how the lab's tests map to the base catalogue."
     },
-    "quality-manager": {
+    "quality_manager": {
       "name": "Quality manager",
       "description": "Looks after quality and the test catalogue."
     },
@@ -27,7 +27,7 @@
       "name": "Accounts",
       "description": "Looks after bills and payments."
     },
-    "lab-admin": {
+    "lab_admin": {
       "name": "Lab admin",
       "description": "Manages the lab's staff, its privacy notice, privacy requests and breaches. Always for every site."
     }

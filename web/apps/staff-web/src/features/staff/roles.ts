@@ -2,12 +2,12 @@ import { type RoleGrant, type Site, StaffRole } from '@labos/api-client/platform
 
 /** The standard roles, in the order the lab admin sees them: the one that manages the rest first. */
 export const ROLES: readonly StaffRole[] = [
-  StaffRole['lab-admin'],
-  StaffRole['front-desk'],
+  StaffRole.lab_admin,
+  StaffRole.front_desk,
   StaffRole.phlebotomist,
   StaffRole.technologist,
   StaffRole.signatory,
-  StaffRole['quality-manager'],
+  StaffRole.quality_manager,
   StaffRole.accounts,
 ];
 

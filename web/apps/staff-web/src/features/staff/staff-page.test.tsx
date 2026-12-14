@@ -21,7 +21,7 @@ describe('the staff', () => {
       [`GET ${STAFF_PATH}`]: json({
         items: [
           adminAccount,
-          { ...deskMember, roles: [{ role: 'front-desk', siteId: collectionCentre.id }, { role: 'accounts' }] },
+          { ...deskMember, roles: [{ role: 'front_desk', siteId: collectionCentre.id }, { role: 'accounts' }] },
           {
             ...deskMember,
             id: 'a0b1c2d3-e4f5-4a6b-8c7d-9e0f1a2b3c4d',

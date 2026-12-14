@@ -41,7 +41,7 @@ internal class StaffApiTest
             val lab = tenants.create()
             val email = newEmail()
 
-            add(lab, email, roles = """[{"role": "front-desk"}, {"role": "quality-manager", "siteId": "${lab.siteId}"}]""")
+            add(lab, email, roles = """[{"role": "front_desk"}, {"role": "quality_manager", "siteId": "${lab.siteId}"}]""")
                 .andExpect {
                     status { isCreated() }
                     header { string("Location", startsWith("$STAFF/")) }
@@ -49,9 +49,9 @@ internal class StaffApiTest
                     jsonPath("$.displayName") { value("Meera Menon") }
                     jsonPath("$.email") { value(email) }
                     jsonPath("$.status") { value("active") }
-                    jsonPath("$.roles[0].role") { value("front-desk") }
+                    jsonPath("$.roles[0].role") { value("front_desk") }
                     jsonPath("$.roles[0].siteId") { doesNotExist() }
-                    jsonPath("$.roles[1].role") { value("quality-manager") }
+                    jsonPath("$.roles[1].role") { value("quality_manager") }
                     jsonPath("$.roles[1].siteId") { value(lab.siteId.toString()) }
                 }
 
@@ -130,9 +130,9 @@ internal class StaffApiTest
             val lab = tenants.create()
             val refusals =
                 mapOf(
-                    """[{"role": "lab-admin", "siteId": "${lab.siteId}"}]""" to "PLATFORM_LAB_ADMIN_FOR_ONE_SITE",
-                    """[{"role": "front-desk"}, {"role": "front-desk", "siteId": "${lab.siteId}"}]""" to "PLATFORM_ROLE_GRANTS_OVERLAP",
-                    """[{"role": "front-desk", "siteId": "${UUID.randomUUID()}"}]""" to "PLATFORM_SITE_UNKNOWN",
+                    """[{"role": "lab_admin", "siteId": "${lab.siteId}"}]""" to "PLATFORM_LAB_ADMIN_FOR_ONE_SITE",
+                    """[{"role": "front_desk"}, {"role": "front_desk", "siteId": "${lab.siteId}"}]""" to "PLATFORM_ROLE_GRANTS_OVERLAP",
+                    """[{"role": "front_desk", "siteId": "${UUID.randomUUID()}"}]""" to "PLATFORM_SITE_UNKNOWN",
                 )
 
             refusals.forEach { (roles, code) ->
@@ -196,7 +196,7 @@ internal class StaffApiTest
             lab: TestTenant,
             email: String,
             name: String = "Meera Menon",
-            roles: String = """[{"role": "front-desk"}]""",
+            roles: String = """[{"role": "front_desk"}]""",
             key: UUID = UUID.randomUUID(),
             actor: RequestPostProcessor = signIn.asAdmin(lab),
         ): ResultActionsDsl =

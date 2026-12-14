@@ -514,7 +514,7 @@ export const adminAccount: StaffMember = {
   displayName: 'Admin Tester',
   email: 'admin@demo.example',
   status: 'active',
-  roles: [{ role: 'lab-admin' }],
+  roles: [{ role: 'lab_admin' }],
   addedAt: '2026-12-01T04:30:00Z',
   version: 1,
 };
@@ -524,7 +524,7 @@ export const deskMember: StaffMember = {
   displayName: 'Farah Desk',
   email: 'farah@demo.example',
   status: 'active',
-  roles: [{ role: 'front-desk' }],
+  roles: [{ role: 'front_desk' }],
   addedAt: '2026-12-10T05:30:00Z',
   version: 3,
 };

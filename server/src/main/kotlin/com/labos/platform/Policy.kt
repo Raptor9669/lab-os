@@ -64,13 +64,13 @@ annotation class NoPermissionRequired(
 enum class StandardRole(
     val code: String,
 ) {
-    FRONT_DESK("front-desk"),
+    FRONT_DESK("front_desk"),
     PHLEBOTOMIST("phlebotomist"),
     TECHNOLOGIST("technologist"),
     SIGNATORY("signatory"),
-    QUALITY_MANAGER("quality-manager"),
+    QUALITY_MANAGER("quality_manager"),
     ACCOUNTS("accounts"),
-    LAB_ADMIN("lab-admin"),
+    LAB_ADMIN("lab_admin"),
     ;
 
     companion object {

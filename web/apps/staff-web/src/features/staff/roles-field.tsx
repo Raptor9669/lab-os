@@ -1,4 +1,4 @@
-import type { Site, StaffRole } from '@labos/api-client/platform';
+import { type Site, StaffRole } from '@labos/api-client/platform';
 import { cn } from '@labos/ui';
 import { type Ref, useId } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -127,9 +127,12 @@ export function RolesField({ sites, value, onChange, error, inputRef, disabled =
                       <td key={site.id} className="px-3 py-2 text-center">
                         <input
                           type="checkbox"
-                          className={cn('size-5 accent-primary', (everySite || role === 'lab-admin') && 'opacity-40')}
+                          className={cn(
+                            'size-5 accent-primary',
+                            (everySite || role === StaffRole.lab_admin) && 'opacity-40',
+                          )}
                           checked={everySite || value.has(keyOf(role, site.id))}
-                          disabled={everySite || role === 'lab-admin'}
+                          disabled={everySite || role === StaffRole.lab_admin}
                           aria-label={t('rolesField.atSite', { role: name(role), site: site.name })}
                           onChange={(event) => {
                             setAtSite(role, site, event.target.checked);

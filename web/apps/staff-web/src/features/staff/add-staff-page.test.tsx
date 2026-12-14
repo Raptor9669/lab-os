@@ -65,7 +65,7 @@ describe('adding a staff member', () => {
     expect(first?.body).toEqual({
       displayName: 'Farah Desk',
       email: 'farah@demo.example',
-      roles: [{ role: 'front-desk' }],
+      roles: [{ role: 'front_desk' }],
     });
   });
 
@@ -87,7 +87,7 @@ describe('adding a staff member', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Farah Desk' });
     expect(api.sentTo(`POST ${STAFF_PATH}`)[0]?.body).toMatchObject({
-      roles: [{ role: 'front-desk', siteId: collectionCentre.id }, { role: 'accounts' }],
+      roles: [{ role: 'front_desk', siteId: collectionCentre.id }, { role: 'accounts' }],
     });
   });
 

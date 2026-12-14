@@ -70,8 +70,8 @@ internal class StaffAccessApiTest
                         .where(ROLE_GRANT.USER_ID.eq(member.userId.value))
                         .fetch()
                 }
-            grants.map { it.value1() } shouldContainExactlyInAnyOrder listOf("front-desk", "technologist", "signatory")
-            grants.single { it.value1() == "front-desk" }.let { frontDesk ->
+            grants.map { it.value1() } shouldContainExactlyInAnyOrder listOf("front_desk", "technologist", "signatory")
+            grants.single { it.value1() == "front_desk" }.let { frontDesk ->
                 frontDesk.value2().shouldNotBeNull()
                 frontDesk.value3() shouldBe lab.adminUserId.value
             }
@@ -97,17 +97,17 @@ internal class StaffAccessApiTest
             val lab = tenants.create()
             val admin = TestStaffMember(lab.adminUserId, lab.adminSubject)
 
-            changeRoles(lab, admin, """[{"role": "front-desk"}]""", version = 1).andExpect {
+            changeRoles(lab, admin, """[{"role": "front_desk"}]""", version = 1).andExpect {
                 status { isUnprocessableContent() }
                 jsonPath("$.code") { value("PLATFORM_LAST_LAB_ADMIN") }
             }
-            changeRoles(lab, admin, """[{"role": "lab-admin", "siteId": "${lab.siteId}"}]""", version = 1).andExpect {
+            changeRoles(lab, admin, """[{"role": "lab_admin", "siteId": "${lab.siteId}"}]""", version = 1).andExpect {
                 status { isUnprocessableContent() }
                 jsonPath("$.code") { value("PLATFORM_LAB_ADMIN_FOR_ONE_SITE") }
             }
 
             tenants.addStaff(lab, StandardRole.LAB_ADMIN)
-            changeRoles(lab, admin, """[{"role": "front-desk"}]""", version = 1).andExpect { status { isOk() } }
+            changeRoles(lab, admin, """[{"role": "front_desk"}]""", version = 1).andExpect { status { isOk() } }
         }
 
         @Test
@@ -181,7 +181,7 @@ internal class StaffAccessApiTest
             val member = tenants.addStaff(lab, StandardRole.FRONT_DESK)
             val desk = signIn.asStaff(lab, member)
 
-            changeRoles(lab, member, """[{"role": "lab-admin"}]""", version = 1, actor = desk).andExpect { status { isForbidden() } }
+            changeRoles(lab, member, """[{"role": "lab_admin"}]""", version = 1, actor = desk).andExpect { status { isForbidden() } }
             changeStatus(lab, member, "deactivated", version = 1, actor = desk).andExpect { status { isForbidden() } }
         }
 
