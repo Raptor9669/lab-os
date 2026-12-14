@@ -49,6 +49,8 @@ class SessionApiTest
                             "catalog.mapping.import",
                             "catalog.mapping.propose",
                             "catalog.mapping.view",
+                            "catalog.test.edit",
+                            "catalog.test.view",
                             "consent.breach.manage",
                             "consent.breach.report",
                             "consent.coverage.view",
@@ -106,6 +108,7 @@ class SessionApiTest
                     value(
                         contains(
                             "catalog.mapping.view",
+                            "catalog.test.view",
                             "consent.breach.report",
                             "consent.notice.view",
                             "consent.record.view",
@@ -184,6 +187,7 @@ class SessionApiTest
                             value(
                                 contains(
                                     "catalog.mapping.view",
+                                    "catalog.test.view",
                                     "consent.breach.report",
                                     "consent.notice.view",
                                     "consent.record.view",

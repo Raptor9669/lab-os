@@ -1,0 +1,203 @@
+package com.labos.catalog.internal.db
+
+import com.labos.catalog.internal.db.jooq.Tables.TEST
+import com.labos.catalog.internal.db.jooq.Tables.TEST_VERSION
+import com.labos.catalog.internal.db.jooq.tables.records.TestVersionRecord
+import com.labos.catalog.internal.domain.LabTest
+import com.labos.catalog.internal.domain.TestContent
+import com.labos.catalog.internal.domain.TestListing
+import com.labos.catalog.internal.domain.TestRecord
+import com.labos.catalog.internal.domain.TestVersion
+import com.labos.catalog.internal.domain.TestVersionStatus
+import com.labos.catalog.internal.domain.TestVersionSummary
+import com.labos.catalog.internal.domain.Tube
+import com.labos.platform.TenantContext
+import com.labos.platform.atUtc
+import org.jooq.DSLContext
+import org.jooq.JSONB
+import org.jooq.impl.DSL
+import org.springframework.stereotype.Repository
+import java.time.Instant
+import java.util.UUID
+
+/** The current lab's tests and their versions (ADR-037). */
+@Repository
+internal class TestRepository(
+    private val dsl: DSLContext,
+) {
+    /** Adds [test]; false when the lab has a test with its code already, so nothing was added. */
+    fun insert(
+        test: LabTest,
+        by: UUID?,
+    ): Boolean =
+        dsl
+            .insertInto(TEST)
+            .set(TEST.ID, test.id)
+            .set(TEST.TENANT_ID, TenantContext.current().value)
+            .set(TEST.CODE, test.code)
+            .set(TEST.VERSION, test.version)
+            .set(TEST.CREATED_AT, test.createdAt.atUtc())
+            .set(TEST.CREATED_BY, by)
+            .set(TEST.UPDATED_AT, test.createdAt.atUtc())
+            .set(TEST.UPDATED_BY, by)
+            .onConflictDoNothing()
+            .execute() == 1
+
+    fun find(id: UUID): LabTest? =
+        dsl.selectFrom(TEST).where(TEST.ID.eq(id)).fetchOne { LabTest(it.id, it.code, it.version, it.createdAt.toInstant()) }
+
+    /**
+     * Moves test [id] on from version [expected], before a change to it. It holds the test's row
+     * until the transaction ends, so changes to one test happen one at a time. False when someone
+     * changed the test meanwhile, so nothing was moved.
+     */
+    fun advance(
+        id: UUID,
+        expected: Int,
+        at: Instant,
+        by: UUID?,
+    ): Boolean =
+        dsl
+            .update(TEST)
+            .set(TEST.VERSION, expected + 1)
+            .set(TEST.UPDATED_AT, at.atUtc())
+            .set(TEST.UPDATED_BY, by)
+            .where(TEST.ID.eq(id), TEST.VERSION.eq(expected))
+            .execute() == 1
+
+    fun insertVersion(
+        version: TestVersion,
+        by: UUID?,
+    ) {
+        dsl
+            .insertInto(TEST_VERSION)
+            .set(TEST_VERSION.ID, version.id)
+            .set(TEST_VERSION.TENANT_ID, TenantContext.current().value)
+            .set(TEST_VERSION.TEST_ID, version.testId)
+            .set(TEST_VERSION.NUMBER, version.number)
+            .set(state(version))
+            .set(TEST_VERSION.CREATED_AT, version.updatedAt.atUtc())
+            .set(TEST_VERSION.CREATED_BY, by)
+            .execute()
+    }
+
+    /** Stores [version], an open version changed after its test was [advance]d. */
+    fun updateVersion(version: TestVersion) {
+        dsl.update(TEST_VERSION).set(state(version)).where(TEST_VERSION.ID.eq(version.id)).execute()
+    }
+
+    /** [test]'s open version, a draft or a rejected one, if it has one. */
+    fun openVersion(test: UUID): TestVersion? =
+        dsl
+            .selectFrom(TEST_VERSION)
+            .where(TEST_VERSION.TEST_ID.eq(test), TEST_VERSION.STATUS.ne(TestVersionStatus.APPROVED.code))
+            .fetchOne(::toVersion)
+
+    /** [test]'s active version: the latest approved one. */
+    fun activeVersion(test: UUID): TestVersion? =
+        dsl
+            .selectFrom(TEST_VERSION)
+            .where(TEST_VERSION.TEST_ID.eq(test), TEST_VERSION.STATUS.eq(TestVersionStatus.APPROVED.code))
+            .orderBy(TEST_VERSION.NUMBER.desc())
+            .limit(1)
+            .fetchOne(::toVersion)
+
+    fun version(
+        test: UUID,
+        number: Int,
+    ): TestVersion? =
+        dsl
+            .selectFrom(TEST_VERSION)
+            .where(TEST_VERSION.TEST_ID.eq(test), TEST_VERSION.NUMBER.eq(number))
+            .fetchOne(::toVersion)
+
+    /** The number the next version of [test] takes. */
+    fun nextNumber(test: UUID): Int =
+        (dsl.select(DSL.max(TEST_VERSION.NUMBER)).from(TEST_VERSION).where(TEST_VERSION.TEST_ID.eq(test)).fetchOne()?.value1() ?: 0) + 1
+
+    /** [id] as staff see it, or null when the lab has no such test. */
+    fun record(id: UUID): TestRecord? {
+        val test = find(id) ?: return null
+        val versions =
+            dsl
+                .select(TEST_VERSION.NUMBER, TEST_VERSION.STATUS, TEST_VERSION.REVIEWED_AT)
+                .from(TEST_VERSION)
+                .where(TEST_VERSION.TEST_ID.eq(id))
+                .orderBy(TEST_VERSION.NUMBER.desc())
+                .fetch { (number, status, reviewedAt) ->
+                    val parsed = TestVersionStatus.fromCode(status)
+                    TestVersionSummary(number, parsed, reviewedAt?.toInstant()?.takeIf { parsed == TestVersionStatus.APPROVED })
+                }
+        return TestRecord(test, activeVersion(id), openVersion(id), versions)
+    }
+
+    /** Every test of the lab, by code, named by its active version or else its draft. */
+    fun listing(): List<TestListing> {
+        val active = TEST_VERSION.`as`("active")
+        val open = TEST_VERSION.`as`("open")
+        val latestApproved =
+            DSL
+                .select(DSL.max(TEST_VERSION.NUMBER))
+                .from(TEST_VERSION)
+                .where(TEST_VERSION.TEST_ID.eq(TEST.ID), TEST_VERSION.STATUS.eq(TestVersionStatus.APPROVED.code))
+        return dsl
+            .select(TEST.ID, TEST.CODE, active.NAME, active.NUMBER, open.NAME, open.STATUS)
+            .from(TEST)
+            .leftJoin(active)
+            .on(active.TEST_ID.eq(TEST.ID), active.NUMBER.eq(DSL.field(latestApproved)))
+            .leftJoin(open)
+            .on(open.TEST_ID.eq(TEST.ID), open.STATUS.ne(TestVersionStatus.APPROVED.code))
+            .orderBy(TEST.CODE)
+            .fetch { row ->
+                TestListing(
+                    id = row[TEST.ID],
+                    code = row[TEST.CODE],
+                    name = checkNotNull(row[active.NAME] ?: row[open.NAME]) { "A test has a version" },
+                    activeVersion = row[active.NUMBER],
+                    draftStatus = row[open.STATUS]?.let(TestVersionStatus::fromCode),
+                )
+            }
+    }
+
+    private fun state(version: TestVersion): Map<*, *> {
+        val content = version.content
+        return mapOf(
+            TEST_VERSION.STATUS to version.status.code,
+            TEST_VERSION.NAME to content.name,
+            TEST_VERSION.METHOD to content.method,
+            TEST_VERSION.TUBE to content.tube.code,
+            TEST_VERSION.TAT_ROUTINE_HOURS to content.routineHours,
+            TEST_VERSION.TAT_URGENT_HOURS to content.urgentHours,
+            TEST_VERSION.PREPARATION to content.preparation,
+            TEST_VERSION.PARAMETERS to JSONB.valueOf(TestJson.write(content.parameters)),
+            TEST_VERSION.UPDATED_AT to version.updatedAt.atUtc(),
+            TEST_VERSION.UPDATED_BY to version.updatedBy,
+            TEST_VERSION.REVIEWED_AT to version.reviewedAt?.atUtc(),
+            TEST_VERSION.REVIEWED_BY to version.reviewedBy,
+            TEST_VERSION.REVIEW_NOTE to version.reviewNote,
+        )
+    }
+
+    private fun toVersion(record: TestVersionRecord): TestVersion =
+        TestVersion(
+            id = record.id,
+            testId = record.testId,
+            number = record.number,
+            status = TestVersionStatus.fromCode(record.status),
+            content =
+                TestContent(
+                    name = record.name,
+                    method = record.method,
+                    tube = checkNotNull(Tube.fromCode(record.tube)),
+                    routineHours = record.tatRoutineHours,
+                    urgentHours = record.tatUrgentHours,
+                    preparation = record.preparation,
+                    parameters = TestJson.read(record.parameters.data()),
+                ),
+            updatedAt = record.updatedAt.toInstant(),
+            updatedBy = record.updatedBy,
+            reviewedAt = record.reviewedAt?.toInstant(),
+            reviewedBy = record.reviewedBy,
+            reviewNote = record.reviewNote,
+        )
+}

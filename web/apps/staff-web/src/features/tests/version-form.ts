@@ -1,0 +1,359 @@
+import {
+  type BaseTest,
+  type NewTest,
+  type ParameterForm,
+  RangeSex,
+  type ReferenceRange,
+  type TestVersion,
+  type TestVersionForm,
+  Tube,
+} from '@labos/api-client/catalog';
+import type { resources } from '@labos/i18n';
+import { z } from 'zod';
+
+/**
+ * The rules of a version of a test, as the server has them (catalog contract, TestContentRules,
+ * ADR-037). The server checks again, and alone checks what needs the whole catalogue, such as
+ * overlapping ranges; these let the lab fix the rest before sending.
+ */
+
+export type ValidationKey = keyof (typeof resources)['en']['catalog']['tests']['validation'];
+
+export const limits = {
+  code: 16,
+  name: 100,
+  method: 100,
+  preparation: 500,
+  hours: 720,
+  parameters: 60,
+  ranges: 20,
+  decimals: 4,
+  source: 200,
+  ageDays: 54_750,
+} as const;
+
+export type AgeUnit = 'years' | 'months' | 'days';
+export const AGE_UNITS: readonly AgeUnit[] = ['years', 'months', 'days'];
+
+/** A month and a year in days, as ADR-037 converts them; the server keeps ages in days only. */
+const DAYS_IN: Record<AgeUnit, number> = { years: 365.25, months: 30.4375, days: 1 };
+
+/** [value] [unit]s of age in days, rounded: 18 years is 6575 days. */
+export function toDays(value: number, unit: AgeUnit): number {
+  return Math.round(value * DAYS_IN[unit]);
+}
+
+/** [days] of age in the largest unit that gives them back exactly: 6575 days as 18 years. */
+export function fromDays(days: number): { value: number; unit: AgeUnit } {
+  for (const unit of ['years', 'months'] as const) {
+    const value = Math.round(days / DAYS_IN[unit]);
+    if (toDays(value, unit) === days) return { value, unit };
+  }
+  return { value: days, unit: 'days' };
+}
+
+export interface RangeValues {
+  sex: RangeSex;
+  fromValue: string;
+  fromUnit: AgeUnit;
+  toValue: string;
+  toUnit: AgeUnit;
+  low: string;
+  high: string;
+  source: string;
+}
+
+export interface ParameterValues {
+  code: string;
+  name: string;
+  /** The base test picked, whose unit decides whether the parameter has decimals and ranges. */
+  baseTest: BaseTest | null;
+  decimals: string;
+  ranges: RangeValues[];
+}
+
+export interface VersionValues {
+  /** The test's code: entered for a new test, and fixed for a draft, whose form doesn't show it. */
+  code: string;
+  name: string;
+  method: string;
+  tube: Tube | '';
+  routineHours: string;
+  urgentHours: string;
+  preparation: string;
+  parameters: ParameterValues[];
+}
+
+export const emptyRange = (): RangeValues => ({
+  sex: RangeSex.any,
+  fromValue: '0',
+  fromUnit: 'years',
+  toValue: '',
+  toUnit: 'years',
+  low: '',
+  high: '',
+  source: '',
+});
+
+export const emptyParameter = (): ParameterValues => ({ code: '', name: '', baseTest: null, decimals: '', ranges: [] });
+
+export const emptyVersion = (): VersionValues => ({
+  code: '',
+  name: '',
+  method: '',
+  tube: '',
+  routineHours: '',
+  urgentHours: '',
+  preparation: '',
+  parameters: [emptyParameter()],
+});
+
+/** The form for a change to test [code]'s [version]: its draft, or the active version a draft starts from. */
+export function valuesOf(code: string, version: TestVersion): VersionValues {
+  return {
+    code,
+    name: version.name,
+    method: version.method ?? '',
+    tube: version.tube,
+    routineHours: String(version.turnaroundHours.routine),
+    urgentHours: version.turnaroundHours.urgent === undefined ? '' : String(version.turnaroundHours.urgent),
+    preparation: version.preparation ?? '',
+    parameters: version.parameters.map((parameter) => ({
+      code: parameter.code,
+      name: parameter.name,
+      baseTest: parameter.baseTest,
+      decimals: parameter.decimals === undefined ? '' : String(parameter.decimals),
+      ranges: parameter.ranges.map(rangeValuesOf),
+    })),
+  };
+}
+
+function rangeValuesOf(range: ReferenceRange): RangeValues {
+  const from = fromDays(range.ageFromDays);
+  const to = range.ageToDays === undefined ? undefined : fromDays(range.ageToDays);
+  return {
+    sex: range.sex,
+    fromValue: String(from.value),
+    fromUnit: from.unit,
+    toValue: to === undefined ? '' : String(to.value),
+    toUnit: to?.unit ?? 'years',
+    low: range.low === undefined ? '' : String(range.low),
+    high: range.high === undefined ? '' : String(range.high),
+    source: range.source,
+  };
+}
+
+const TEST_CODE = /^[A-Za-z0-9][A-Za-z0-9-]{0,15}$/;
+const PARAMETER_CODE = /^[A-Za-z][A-Za-z0-9-]{0,15}$/;
+const WHOLE_NUMBER = /^\d{1,6}$/;
+/** A limit as the server takes it: under a billion, with up to four decimals. */
+const LIMIT = /^-?\d{1,9}(?:\.\d{1,4})?$/;
+
+const text = (max: number) => z.string().trim().max(max, 'tooLong');
+const required = (max: number) => text(max).min(1, 'required');
+const whole = (text: string): number | undefined => (WHOLE_NUMBER.test(text.trim()) ? Number(text.trim()) : undefined);
+
+const rangeShape = z
+  .object({
+    sex: z.enum(RangeSex),
+    fromValue: z.string(),
+    fromUnit: z.enum(['years', 'months', 'days']),
+    toValue: z.string(),
+    toUnit: z.enum(['years', 'months', 'days']),
+    low: z.string().trim(),
+    high: z.string().trim(),
+    source: required(limits.source),
+  })
+  .superRefine((range, context) => {
+    const from = whole(range.fromValue);
+    const fromDays = from === undefined ? undefined : toDays(from, range.fromUnit);
+    if (fromDays === undefined || fromDays >= limits.ageDays) {
+      context.addIssue({ code: 'custom', path: ['fromValue'], message: 'age' });
+    }
+    if (range.toValue.trim() !== '') {
+      const to = whole(range.toValue);
+      const toDaysValue = to === undefined ? undefined : toDays(to, range.toUnit);
+      if (toDaysValue === undefined || toDaysValue < 1 || toDaysValue > limits.ageDays) {
+        context.addIssue({ code: 'custom', path: ['toValue'], message: 'age' });
+      } else if (fromDays !== undefined && toDaysValue <= fromDays) {
+        context.addIssue({ code: 'custom', path: ['toValue'], message: 'ageToAfterFrom' });
+      }
+    }
+    const low = limitOf(range.low);
+    const high = limitOf(range.high);
+    if (low === null) context.addIssue({ code: 'custom', path: ['low'], message: 'limit' });
+    if (high === null) context.addIssue({ code: 'custom', path: ['high'], message: 'limit' });
+    if (low === undefined && high === undefined) {
+      context.addIssue({ code: 'custom', path: ['low'], message: 'noLimit' });
+    }
+    if (typeof low === 'number' && typeof high === 'number' && high < low) {
+      context.addIssue({ code: 'custom', path: ['high'], message: 'belowLow' });
+    }
+  });
+
+/** A typed limit: undefined when blank, null when it isn't one. */
+function limitOf(text: string): number | null | undefined {
+  if (text === '') return undefined;
+  return LIMIT.test(text) ? Number(text) : null;
+}
+
+const parameterShape = z
+  .object({
+    code: z.string().trim().regex(PARAMETER_CODE, 'parameterCode'),
+    name: required(limits.name),
+    baseTest: z.custom<BaseTest | null>(),
+    decimals: z.string(),
+    // Checked below, and only for a parameter with a unit: one without has no ranges to check.
+    ranges: z.array(z.custom<RangeValues>()).max(limits.ranges, 'tooManyRanges'),
+  })
+  .superRefine((parameter, context) => {
+    if (parameter.baseTest === null) {
+      context.addIssue({ code: 'custom', path: ['baseTest'], message: 'baseTestRequired' });
+      return;
+    }
+    if (parameter.baseTest.unit === undefined) return;
+    const decimals = whole(parameter.decimals);
+    if (decimals === undefined || decimals > limits.decimals) {
+      context.addIssue({ code: 'custom', path: ['decimals'], message: 'decimals' });
+    }
+    parameter.ranges.forEach((range, index) => {
+      for (const issue of rangeShape.safeParse(range).error?.issues ?? []) {
+        context.addIssue({ code: 'custom', path: ['ranges', index, ...issue.path], message: issue.message });
+      }
+    });
+  });
+
+const versionShape = {
+  name: required(limits.name),
+  method: text(limits.method),
+  tube: z.union([z.enum(Tube), z.literal('')]).refine((tube) => tube !== '', 'required'),
+  routineHours: z.string(),
+  urgentHours: z.string(),
+  preparation: text(limits.preparation),
+  parameters: z.array(parameterShape).min(1, 'parametersRequired').max(limits.parameters, 'tooManyParameters'),
+};
+
+type ParsedVersion = z.output<z.ZodObject<typeof versionShape>>;
+
+function checkVersion(version: ParsedVersion, context: z.RefinementCtx) {
+  const routine = whole(version.routineHours);
+  if (routine === undefined || routine < 1 || routine > limits.hours) {
+    context.addIssue({ code: 'custom', path: ['routineHours'], message: 'hours' });
+  }
+  if (version.urgentHours.trim() !== '') {
+    const urgent = whole(version.urgentHours);
+    if (urgent === undefined || urgent < 1 || urgent > limits.hours) {
+      context.addIssue({ code: 'custom', path: ['urgentHours'], message: 'hours' });
+    } else if (routine !== undefined && urgent > routine) {
+      context.addIssue({ code: 'custom', path: ['urgentHours'], message: 'aboveRoutine' });
+    }
+  }
+  const seen = new Set<string>();
+  version.parameters.forEach((parameter, index) => {
+    const code = parameter.code.toUpperCase();
+    if (code !== '' && seen.has(code)) {
+      context.addIssue({ code: 'custom', path: ['parameters', index, 'code'], message: 'duplicateCode' });
+    }
+    seen.add(code);
+  });
+}
+
+/** The version, as the contract takes it. Only a parameter with a unit has decimals and ranges. */
+function toForm(version: ParsedVersion): TestVersionForm {
+  const urgent = version.urgentHours.trim();
+  return {
+    name: version.name,
+    tube: version.tube,
+    turnaroundHours: {
+      routine: Number(version.routineHours.trim()),
+      ...(urgent === '' ? {} : { urgent: Number(urgent) }),
+    },
+    ...(version.method === '' ? {} : { method: version.method }),
+    ...(version.preparation === '' ? {} : { preparation: version.preparation }),
+    parameters: version.parameters.map(toParameterForm),
+  };
+}
+
+function toParameterForm(parameter: ParsedVersion['parameters'][number]): ParameterForm {
+  const { baseTest } = parameter;
+  if (baseTest === null) throw new Error('A parameter is checked for its base test before it is sent');
+  const measured = baseTest.unit !== undefined;
+  return {
+    code: parameter.code.toUpperCase(),
+    name: parameter.name,
+    baseTest: baseTest.code,
+    ...(measured ? { decimals: Number(parameter.decimals.trim()) } : {}),
+    ranges: measured
+      ? parameter.ranges.map((typed) => {
+          const range = rangeShape.parse(typed);
+          const to = range.toValue.trim();
+          return {
+            sex: range.sex,
+            ageFromDays: toDays(Number(range.fromValue.trim()), range.fromUnit),
+            ...(to === '' ? {} : { ageToDays: toDays(Number(to), range.toUnit) }),
+            ...(range.low === '' ? {} : { low: Number(range.low) }),
+            ...(range.high === '' ? {} : { high: Number(range.high) }),
+            source: range.source,
+          };
+        })
+      : [],
+  };
+}
+
+export const versionSchema = z
+  .object({ code: z.string(), ...versionShape })
+  .superRefine(checkVersion)
+  // The code is the test's own and fixed; a draft sends only the version.
+  .transform(toForm);
+
+export const newTestSchema = z
+  .object({ code: z.string().trim().regex(TEST_CODE, 'testCode'), ...versionShape })
+  .superRefine(checkVersion)
+  .transform(({ code, ...version }): NewTest => ({ code: code.toUpperCase(), version: toForm(version) }));
+
+const validationKeys = new Set<string>([
+  'required',
+  'tooLong',
+  'testCode',
+  'parameterCode',
+  'duplicateCode',
+  'hours',
+  'aboveRoutine',
+  'parametersRequired',
+  'tooManyParameters',
+  'baseTestRequired',
+  'decimals',
+  'tooManyRanges',
+  'age',
+  'ageToAfterFrom',
+  'limit',
+  'noLimit',
+  'belowLow',
+] satisfies ValidationKey[]);
+
+export function isValidationKey(value: string): value is ValidationKey {
+  return validationKeys.has(value);
+}
+
+/** The codes the server names a field with (TestContentRules), each with its own message. */
+export type ServerErrorCode = keyof (typeof resources)['en']['catalog']['tests']['serverErrors'];
+
+const serverErrorCodes = new Set<string>([
+  'Required',
+  'Size',
+  'Unknown',
+  'Range',
+  'AboveRoutine',
+  'Format',
+  'Duplicate',
+  'NotAllowed',
+  'NoLimit',
+  'NotAfterFrom',
+  'BelowLow',
+  'Decimals',
+  'Overlap',
+] satisfies ServerErrorCode[]);
+
+export function isServerErrorCode(value: string): value is ServerErrorCode {
+  return serverErrorCodes.has(value);
+}

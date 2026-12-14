@@ -148,12 +148,11 @@ export function MappingRow({ mapping, onDone }: MappingRowProps) {
                   onCancel={() => {
                     startEditing('none');
                   }}
-                  onPick={(baseTestCode) => {
-                    propose.mutate({
-                      mappingId: mapping.id,
-                      data: baseTestCode === undefined ? {} : { baseTestCode },
-                      headers: ifMatch,
-                    });
+                  onPick={(baseTest) => {
+                    propose.mutate({ mappingId: mapping.id, data: { baseTestCode: baseTest.code }, headers: ifMatch });
+                  }}
+                  onNone={() => {
+                    propose.mutate({ mappingId: mapping.id, data: {}, headers: ifMatch });
                   }}
                 />
               ) : null}

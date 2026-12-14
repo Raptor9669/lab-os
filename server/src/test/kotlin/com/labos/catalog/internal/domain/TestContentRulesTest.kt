@@ -1,0 +1,153 @@
+package com.labos.catalog.internal.domain
+
+import com.labos.testkit.Verifies
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+import java.math.BigDecimal
+
+/** The rules a version of a test meets before it is saved (REQ-CATL-004, REQ-CATL-005, ADR-037). */
+internal class TestContentRulesTest {
+    private val units = mapOf("HB" to "g/dL", "TLC" to "10*3/uL", "ABO" to null)
+
+    @Test
+    @Verifies("REQ-CATL-004", "REQ-CATL-005")
+    fun `a valid version is kept as written, in capitals, trimmed, and with limits as given`() {
+        val content =
+            TestContentRules.check(
+                form(
+                    parameter("hb", "HB", 1, range("female", 0, null, "12.0", "15.5"), range("male", 0, null, "13", "17")),
+                    parameter(" abo ", "abo", decimals = null),
+                ),
+                units,
+            )
+
+        content.name shouldBe "Complete blood count"
+        content.tube shouldBe Tube.EDTA
+        content.parameters.map { it.code } shouldContainExactly listOf("HB", "ABO")
+        content.parameters.map { it.baseTest } shouldContainExactly listOf("HB", "ABO")
+        content.parameters[0].ranges.map { it.low } shouldContainExactly listOf(BigDecimal("12"), BigDecimal("13"))
+        content.parameters[0].ranges.map { it.high } shouldContainExactly listOf(BigDecimal("15.5"), BigDecimal("17"))
+    }
+
+    @Test
+    @Verifies("REQ-CATL-005")
+    fun `no two ranges of a parameter apply to one patient`() {
+        // Female and male meet only through any; age bands meet when they overlap by a day.
+        TestContentRules.check(
+            form(parameter("HB", "HB", 1, range("female", 0, 6575, "11"), range("male", 0, 6575, "12"), range("any", 6575, null, "12"))),
+            units,
+        )
+
+        errors(form(parameter("HB", "HB", 1, range("female", 0, 6575, "11"), range("any", 6574, null, "12")))) shouldContainExactly
+            listOf("parameters[0].ranges[1]" to "Overlap")
+        errors(form(parameter("HB", "HB", 1, range("male", 30, null, "12"), range("male", 0, 31, "10")))) shouldContainExactly
+            listOf("parameters[0].ranges[1]" to "Overlap")
+    }
+
+    @Test
+    @Verifies("REQ-CATL-005")
+    fun `a range has a limit, low not above high, an age band that ends after it begins, and a source`() {
+        val broken =
+            parameter(
+                "HB",
+                "HB",
+                1,
+                range("any", 0, 365, low = null, high = null),
+                range("any", 365, 365, "12", "10"),
+                range("female", 400, null, "12.25", source = " "),
+                range("other", 0, null, "1"),
+            )
+
+        errors(form(broken)) shouldContainExactly
+            listOf(
+                "parameters[0].ranges[0]" to "NoLimit",
+                "parameters[0].ranges[1].ageToDays" to "NotAfterFrom",
+                "parameters[0].ranges[1].high" to "BelowLow",
+                "parameters[0].ranges[2].low" to "Decimals",
+                "parameters[0].ranges[2].source" to "Required",
+                "parameters[0].ranges[3].sex" to "Unknown",
+            )
+    }
+
+    @Test
+    @Verifies("REQ-CATL-004", "REQ-CATL-005")
+    fun `each parameter is a known base test, with decimals and ranges only when it has a unit`() {
+        val form =
+            form(
+                parameter("HB", "HB", decimals = null),
+                parameter("ABO", "ABO", decimals = 1),
+                parameter("RH", "ABO", decimals = null, range("any", 0, null, "1")),
+                parameter("X", "NOPE", 1),
+                parameter("hb", "TLC", 5),
+                parameter("9", "TLC", 1),
+            )
+
+        errors(form) shouldContainExactly
+            listOf(
+                "parameters[0].decimals" to "Required",
+                "parameters[1].decimals" to "NotAllowed",
+                "parameters[2].ranges" to "NotAllowed",
+                "parameters[3].baseTest" to "Unknown",
+                "parameters[4].decimals" to "Range",
+                "parameters[5].code" to "Format",
+                "parameters[4].code" to "Duplicate",
+            )
+    }
+
+    @Test
+    @Verifies("REQ-CATL-004")
+    fun `a version has a name, a known tube, turnaround times and parameters`() {
+        val form = form().copy(name = " ", tube = "bottle", routineHours = 0, urgentHours = 800)
+
+        errors(form) shouldContainExactly
+            listOf(
+                "name" to "Required",
+                "tube" to "Unknown",
+                "turnaroundHours.routine" to "Range",
+                "turnaroundHours.urgent" to "Range",
+                "parameters" to "Size",
+            )
+        errors(form(parameter("HB", "HB", 1)).copy(routineHours = 4, urgentHours = 6)) shouldContainExactly
+            listOf("turnaroundHours.urgent" to "AboveRoutine")
+    }
+
+    @Test
+    @Verifies("REQ-CATL-004")
+    fun `a test code is in capitals, and nothing else is one`() {
+        LabTest.code(" cbc-2 ") shouldBe "CBC-2"
+        shouldThrow<InvalidTest> { LabTest.code("-CBC") }
+        shouldThrow<InvalidTest> { LabTest.code("A".repeat(LabTest.MAX_CODE + 1)) }
+    }
+
+    private fun errors(form: TestContentForm): List<Pair<String, String>> =
+        shouldThrow<InvalidTest> { TestContentRules.check(form, units) }.fieldErrors.map { it.field to it.code }
+
+    private fun form(vararg parameters: ParameterForm) =
+        TestContentForm(
+            name = " Complete blood count ",
+            method = "Automated cell counter",
+            tube = "edta",
+            routineHours = 6,
+            urgentHours = 2,
+            preparation = null,
+            parameters = parameters.toList(),
+        )
+
+    private fun parameter(
+        code: String,
+        baseTest: String,
+        decimals: Int?,
+        vararg ranges: RangeForm,
+    ) = ParameterForm(code, "Parameter $code", baseTest, decimals, ranges.toList())
+
+    private fun range(
+        sex: String,
+        from: Int,
+        to: Int?,
+        low: String? = null,
+        high: String? = null,
+        source: String = "Kit insert",
+    ) = RangeForm(sex, from, to, low?.let(::BigDecimal), high?.let(::BigDecimal), source)
+}

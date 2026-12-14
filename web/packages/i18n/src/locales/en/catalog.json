@@ -1,6 +1,7 @@
 {
   "nav": {
-    "catalogue": "Test catalogue"
+    "catalogue": "Test catalogue",
+    "tests": "Tests and ranges"
   },
   "page": {
     "title": "Test catalogue",
@@ -83,5 +84,190 @@
     "proposed": "{{test}}: proposal sent for approval.",
     "approved": "{{test}}: mapping approved.",
     "rejected": "{{test}}: mapping rejected."
+  },
+  "tests": {
+    "title": "Tests and reference ranges",
+    "intro": "Your lab's tests, each with its parameters and reference ranges. A change takes effect only when the pathologist approves it.",
+    "new": "New test",
+    "empty": "No tests yet. Add your first test.",
+    "columns": {
+      "code": "Code",
+      "name": "Test",
+      "active": "Active version",
+      "draft": "Draft"
+    },
+    "versionNumber": "Version {{number}}",
+    "noActive": "None approved yet",
+    "status": {
+      "draft": "Awaiting approval",
+      "rejected": "Rejected",
+      "approved": "Approved"
+    },
+    "page": {
+      "active": "Active version",
+      "noActive": "No version is approved yet, so the test can't be ordered.",
+      "draft": "Draft: version {{number}}",
+      "versions": "Versions",
+      "approvedOn": "Approved {{date}}",
+      "change": "Change this test",
+      "editDraft": "Edit draft"
+    },
+    "version": {
+      "name": "Name",
+      "method": "Method",
+      "tube": "Tube",
+      "turnaround": "Turnaround",
+      "routineHours_one": "Routine {{count}} hour",
+      "routineHours_other": "Routine {{count}} hours",
+      "urgentHours_one": "urgent {{count}} hour",
+      "urgentHours_other": "urgent {{count}} hours",
+      "preparation": "Patient preparation",
+      "parameters": "Parameters",
+      "parameter": "Parameter",
+      "baseTest": "Base test",
+      "decimals": "Decimals",
+      "ranges": "Reference ranges",
+      "noUnit": "Reported as text",
+      "noRanges": "No ranges",
+      "range": "{{sex}}, {{age}}: {{limits}}",
+      "source": "Source: {{source}}",
+      "approvedBy": "Approved by {{name}} on {{date}}",
+      "rejectedBy": "Rejected by {{name}} on {{date}}",
+      "note": "Pathologist's note: {{note}}",
+      "reason": "Reason: {{reason}}",
+      "updatedAt": "Last saved {{date}}"
+    },
+    "tubes": {
+      "edta": "EDTA (lavender top)",
+      "serum": "Serum (red or yellow top)",
+      "fluoride": "Fluoride (grey top)",
+      "citrate": "Citrate (light blue top)",
+      "heparin": "Heparin (green top)",
+      "urine": "Urine container",
+      "stool": "Stool container",
+      "other": "Other"
+    },
+    "sexes": {
+      "any": "Any sex",
+      "female": "Female",
+      "male": "Male"
+    },
+    "age": {
+      "all": "all ages",
+      "from": "{{from}} and over",
+      "below": "under {{to}}",
+      "band": "{{from}} to under {{to}}",
+      "years_one": "{{count}} year",
+      "years_other": "{{count}} years",
+      "months_one": "{{count}} month",
+      "months_other": "{{count}} months",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days"
+    },
+    "limits": {
+      "between": "{{low}} – {{high}} {{unit}}",
+      "from": "{{low}} {{unit}} and above",
+      "upTo": "up to {{high}} {{unit}}"
+    },
+    "editor": {
+      "newTitle": "New test",
+      "draftTitle": "Edit the draft of {{code}}",
+      "changeTitle": "Change {{code}}",
+      "changeIntro": "This starts version {{number}} from the active version. Version {{active}} stays active until the pathologist approves the change.",
+      "code": "Test code",
+      "codeHint": "Up to 16 letters, digits and hyphens, such as CBC. It never changes.",
+      "name": "Name",
+      "method": "Method (optional)",
+      "tube": "Tube",
+      "chooseTube": "Choose a tube",
+      "routineHours": "Routine turnaround, in hours",
+      "urgentHours": "Urgent turnaround, in hours (optional)",
+      "preparation": "Patient preparation (optional)",
+      "parameters": "Parameters",
+      "parameter": "Parameter {{number}}",
+      "parameterCode": "Code",
+      "parameterName": "Name",
+      "baseTest": "Base test",
+      "chooseBaseTest": "Choose base test",
+      "changeBaseTest": "Change base test",
+      "noBaseTest": "None chosen",
+      "decimals": "Decimals",
+      "decimalsHint": "How many decimals the result is reported to.",
+      "noUnit": "This base test has no unit: its result is reported as text, with no decimals or ranges.",
+      "ranges": "Reference ranges",
+      "noRanges": "No ranges yet.",
+      "range": "Range {{number}}",
+      "sex": "Sex",
+      "ageFrom": "Age from",
+      "ageTo": "Age under (optional)",
+      "ageUnit": "Unit",
+      "ageUnits": {
+        "years": "Years",
+        "months": "Months",
+        "days": "Days"
+      },
+      "low": "Low",
+      "high": "High",
+      "source": "Source",
+      "sourceHint": "Where the range comes from, such as the kit insert or a textbook and its edition.",
+      "addParameter": "Add parameter",
+      "removeParameter": "Remove parameter {{number}}",
+      "addRange": "Add range",
+      "removeRange": "Remove range {{number}}",
+      "save": "Save draft",
+      "saving": "Saving…"
+    },
+    "review": {
+      "approve": "Approve",
+      "reject": "Reject",
+      "confirmApprove": "Approve version {{number}}",
+      "confirmReject": "Reject draft",
+      "note": "Note (optional)",
+      "noteHint": "Kept with the version, for audits.",
+      "reason": "Why reject this draft?",
+      "reasonHint": "Whoever edits the draft sees this.",
+      "reasonRequired": "Give a reason.",
+      "rejectedFirst": "Save the draft again before it can be approved."
+    },
+    "done": {
+      "created": "{{code}} added. Its first version waits for the pathologist's approval.",
+      "saved": "Draft saved. It waits for the pathologist's approval.",
+      "approved": "Version {{number}} approved. It is active from now.",
+      "rejected": "Draft rejected. The reason is shown with it."
+    },
+    "validation": {
+      "required": "Fill this in.",
+      "tooLong": "Shorten this.",
+      "testCode": "Use up to 16 letters, digits and hyphens, starting with a letter or digit.",
+      "parameterCode": "Use up to 16 letters, digits and hyphens, starting with a letter.",
+      "duplicateCode": "Another parameter has this code.",
+      "hours": "Give a whole number of hours, from 1 to 720.",
+      "aboveRoutine": "Urgent can't take longer than routine.",
+      "parametersRequired": "Add at least one parameter.",
+      "tooManyParameters": "A test has at most 60 parameters.",
+      "baseTestRequired": "Choose the base test this parameter is.",
+      "decimals": "Give a whole number from 0 to 4.",
+      "tooManyRanges": "A parameter has at most 20 ranges.",
+      "age": "Give a whole number, under 150 years.",
+      "ageToAfterFrom": "Make this later than the age it starts from.",
+      "limit": "Give a number, with up to 4 decimals.",
+      "noLimit": "Give a low limit, a high one or both.",
+      "belowLow": "Make this at least the low limit."
+    },
+    "serverErrors": {
+      "Required": "Fill this in.",
+      "Size": "This has too few or too many entries.",
+      "Unknown": "This isn't one the catalogue knows.",
+      "Range": "This is outside what's allowed.",
+      "AboveRoutine": "Urgent can't take longer than routine.",
+      "Format": "This isn't in the right format.",
+      "Duplicate": "Another parameter has this code.",
+      "NotAllowed": "A parameter without a unit has no decimals or ranges.",
+      "NoLimit": "Give a low limit, a high one or both.",
+      "NotAfterFrom": "Make this later than the age it starts from.",
+      "BelowLow": "Make this at least the low limit.",
+      "Decimals": "This has more decimals than the parameter is reported to.",
+      "Overlap": "This range overlaps another for the same patients. Make the ages or sexes distinct."
+    }
   }
 }

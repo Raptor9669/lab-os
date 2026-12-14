@@ -12,9 +12,10 @@ import org.springframework.context.annotation.Configuration
 @Configuration(proxyBeanMethods = false)
 internal class CatalogConfiguration {
     /**
-     * Who maps the lab's tests (implementation guide §8.4, §22.9). Only the signatory, the lab's
-     * pathologist, approves, because a mapping is clinical (CLAUDE.md). The catalogue holds no
-     * personal data; keeping it is part of the lab's quality system, hence the purpose.
+     * Who maps the lab's tests, and who writes and approves them (implementation guide §8.4, §22.9,
+     * ADR-037). Only the signatory, the lab's pathologist, approves, because a mapping, a test's
+     * parameters and its reference ranges are clinical (CLAUDE.md). The catalogue holds no personal
+     * data; keeping it is part of the lab's quality system, hence the purpose.
      */
     @Bean
     fun catalogPermissions(): PermissionSet =
@@ -33,6 +34,17 @@ internal class CatalogConfiguration {
                     setOf(StandardRole.LAB_ADMIN, StandardRole.SIGNATORY),
                 ),
                 PermissionDefinition(CatalogPermissions.APPROVE, setOf(Purpose.QUALITY), setOf(StandardRole.SIGNATORY)),
+                PermissionDefinition(
+                    CatalogPermissions.VIEW_TESTS,
+                    setOf(Purpose.QUALITY),
+                    setOf(StandardRole.LAB_ADMIN, StandardRole.SIGNATORY, StandardRole.QUALITY_MANAGER, StandardRole.TECHNOLOGIST),
+                ),
+                PermissionDefinition(
+                    CatalogPermissions.EDIT_TESTS,
+                    setOf(Purpose.QUALITY),
+                    setOf(StandardRole.LAB_ADMIN, StandardRole.SIGNATORY),
+                ),
+                PermissionDefinition(CatalogPermissions.APPROVE_TESTS, setOf(Purpose.QUALITY), setOf(StandardRole.SIGNATORY)),
             ),
         )
 
@@ -41,7 +53,13 @@ internal class CatalogConfiguration {
     fun catalogEntitlements(): EntitlementSet =
         EntitlementSet(
             "catalog",
-            features = listOf(FeatureDefinition(CatalogFeatures.TESTS, "The lab's test catalogue, mapped to the base catalogue")),
+            features =
+                listOf(
+                    FeatureDefinition(
+                        CatalogFeatures.TESTS,
+                        "The lab's tests, their versions and reference ranges, mapped to the base catalogue",
+                    ),
+                ),
         )
 }
 
@@ -55,4 +73,7 @@ internal object CatalogPermissions {
     const val IMPORT = "catalog.mapping.import"
     const val PROPOSE = "catalog.mapping.propose"
     const val APPROVE = "catalog.mapping.approve"
+    const val VIEW_TESTS = "catalog.test.view"
+    const val EDIT_TESTS = "catalog.test.edit"
+    const val APPROVE_TESTS = "catalog.test.approve"
 }

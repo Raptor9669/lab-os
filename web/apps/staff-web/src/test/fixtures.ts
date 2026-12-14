@@ -1,4 +1,4 @@
-import type { BaseTest, TestMapping, TestMappingPage } from '@labos/api-client/catalog';
+import type { BaseTest, Test, TestMapping, TestMappingPage, TestSummary, TestVersion } from '@labos/api-client/catalog';
 import type {
   Breach,
   BreachNotice,
@@ -112,6 +112,8 @@ export const adminSession: StaffSession = {
     'catalog.mapping.import',
     'catalog.mapping.propose',
     'catalog.mapping.view',
+    'catalog.test.edit',
+    'catalog.test.view',
     'consent.breach.manage',
     'consent.breach.report',
     'consent.coverage.view',
@@ -130,7 +132,7 @@ export const adminSession: StaffSession = {
   ],
 };
 
-/** The lab's pathologist, who approves mappings. */
+/** The lab's pathologist, who approves mappings and tests. */
 export const pathologistSession: StaffSession = {
   ...deskSession,
   displayName: 'Pathologist Tester',
@@ -138,6 +140,9 @@ export const pathologistSession: StaffSession = {
     'catalog.mapping.approve',
     'catalog.mapping.propose',
     'catalog.mapping.view',
+    'catalog.test.approve',
+    'catalog.test.edit',
+    'catalog.test.view',
     'consent.notice.view',
     'consent.record.view',
   ],
@@ -183,6 +188,89 @@ export const MAPPINGS_PATH = '/api/v1/catalog/test-mappings';
 /** A page of [items], with the lab's counts in each status. */
 export function mappingPage(items: TestMapping[], counts: Partial<TestMappingPage['counts']> = {}): TestMappingPage {
   return { items, counts: { unmapped: 0, proposed: 0, approved: 0, rejected: 0, ...counts } };
+}
+
+// The lab's tests: an invented CBC whose ranges and sources are placeholders, not reviewed data.
+
+export const TESTS_PATH = '/api/v1/catalog/tests';
+
+export const haemoglobin: BaseTest = {
+  code: 'HB',
+  name: 'Haemoglobin',
+  loinc: '718-7',
+  unit: 'g/dL',
+  specimen: 'Blood specimen',
+};
+
+export const bloodGroup: BaseTest = {
+  code: 'ABO',
+  name: 'ABO blood group',
+  loinc: '883-9',
+  specimen: 'Blood specimen',
+};
+
+/** What both versions of the CBC say, without their number, status or review. */
+const cbcContent = {
+  name: 'Complete blood count',
+  method: 'Automated cell counter',
+  tube: 'edta',
+  turnaroundHours: { routine: 6, urgent: 2 },
+  parameters: [
+    {
+      code: 'HB',
+      name: 'Haemoglobin',
+      baseTest: haemoglobin,
+      decimals: 1,
+      ranges: [
+        { sex: 'female', ageFromDays: 6575, low: 12, high: 15.5, source: 'Placeholder source' },
+        { sex: 'male', ageFromDays: 6575, low: 13, high: 17, source: 'Placeholder source' },
+        { sex: 'any', ageFromDays: 0, ageToDays: 183, low: 9.5, source: 'Placeholder source' },
+      ],
+    },
+    { code: 'ABO', name: 'Blood group', baseTest: bloodGroup, ranges: [] },
+  ],
+} satisfies Partial<TestVersion>;
+
+export const approvedCbc: TestVersion = {
+  ...cbcContent,
+  number: 1,
+  status: 'approved',
+  updatedAt: '2026-12-10T04:30:00Z',
+  approvedAt: '2026-12-10T05:00:00Z',
+  approvedBy: 'Pathologist Tester',
+};
+
+export const draftCbc: TestVersion = {
+  ...cbcContent,
+  number: 2,
+  status: 'draft',
+  name: 'CBC with haemoglobin',
+  updatedAt: '2026-12-12T06:00:00Z',
+};
+
+/** The CBC with version 1 active and, given a [draft], version 2 open. */
+export function cbcTest(draft?: TestVersion): Test {
+  return {
+    id: '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+    code: 'CBC',
+    version: draft === undefined ? 2 : 3,
+    active: approvedCbc,
+    ...(draft === undefined ? {} : { draft }),
+    versions: [
+      ...(draft === undefined ? [] : [{ number: draft.number, status: draft.status }]),
+      { number: 1, status: 'approved', approvedAt: '2026-12-10T05:00:00Z' },
+    ],
+  };
+}
+
+export function testSummaryOf(test: Test): TestSummary {
+  return {
+    id: test.id,
+    code: test.code,
+    name: (test.active ?? test.draft)?.name ?? '',
+    ...(test.active === undefined ? {} : { activeVersion: test.active.number }),
+    ...(test.draft === undefined ? {} : { draftStatus: test.draft.status }),
+  };
 }
 
 // The privacy notice: an invented lab's details, and test text that counsel has not approved.

@@ -50,3 +50,4 @@ Number new records from the next free number.
 | [ADR-034](ADR-034-breach-register-and-records-of-processing.md) | The breach register, breach notices and records of processing | Proposed |
 | [ADR-035](ADR-035-ops-console.md) | The ops console: its own host and realm, operators, and setting up a lab | Proposed |
 | [ADR-036](ADR-036-patients-in-comply-mode.md) | Patients in Comply mode: the lab's own patient IDs, and importing patients | Proposed |
+| [ADR-037](ADR-037-the-labs-tests-versions-and-reference-ranges.md) | The lab's tests: versions, parameters and reference ranges | Proposed |

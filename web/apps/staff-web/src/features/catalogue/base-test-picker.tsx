@@ -12,16 +12,18 @@ const MIN_QUERY_LENGTH = 2;
 const RESULT_LIMIT = 10;
 
 interface BaseTestPickerProps {
-  /** The lab's name for the test being mapped. */
+  /** The lab's name for what the base test is for: a test being mapped, or a parameter. */
   labName: string;
-  /** Called with the chosen base test's code, or with none when the base catalogue has no equivalent. */
-  onPick: (baseTestCode: string | undefined) => void;
+  /** Called with the chosen base test. */
+  onPick: (baseTest: BaseTest) => void;
+  /** Called when the base catalogue has no equivalent; without it, there is no such choice. */
+  onNone?: () => void;
   onCancel: () => void;
   disabled: boolean;
 }
 
-/** Finds a base test by name, synonym, code or LOINC code, for a lab test's proposal. */
-export function BaseTestPicker({ labName, onPick, onCancel, disabled }: BaseTestPickerProps) {
+/** Finds a base test by name, synonym, code or LOINC code, for a lab test's proposal or a parameter. */
+export function BaseTestPicker({ labName, onPick, onNone, onCancel, disabled }: BaseTestPickerProps) {
   const { t } = useTranslation(['catalog', 'common']);
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -78,16 +80,11 @@ export function BaseTestPicker({ labName, onPick, onCancel, disabled }: BaseTest
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={disabled}
-          onClick={() => {
-            onPick(undefined);
-          }}
-        >
-          {t('actions.noEquivalent')}
-        </Button>
+        {onNone === undefined ? null : (
+          <Button variant="secondary" size="sm" disabled={disabled} onClick={onNone}>
+            {t('actions.noEquivalent')}
+          </Button>
+        )}
         <Button variant="ghost" size="sm" onClick={onCancel}>
           {t('common:actions.cancel')}
         </Button>
@@ -99,7 +96,7 @@ export function BaseTestPicker({ labName, onPick, onCancel, disabled }: BaseTest
 interface ResultProps {
   baseTest: BaseTest;
   labName: string;
-  onPick: (baseTestCode: string) => void;
+  onPick: (baseTest: BaseTest) => void;
   disabled: boolean;
 }
 
@@ -113,7 +110,7 @@ function Result({ baseTest, labName, onPick, disabled }: ResultProps) {
         disabled={disabled}
         aria-label={t('actions.useFor', { baseTest: baseTest.name, test: labName })}
         onClick={() => {
-          onPick(baseTest.code);
+          onPick(baseTest);
         }}
       >
         {t('actions.use')}

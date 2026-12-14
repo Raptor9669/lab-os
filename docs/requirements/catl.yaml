@@ -34,3 +34,28 @@
   source: [guide §22.9, CLAUDE.md "Clinical logic needs a source and pathologist approval"]
   risk: high
   verify: automated
+
+- id: REQ-CATL-004
+  title: A lab's test changes only through versions the pathologist approves, and an approved one never changes
+  statement: >
+    A lab test has the lab's own code, which never changes, and numbered versions: its name,
+    method, tube, turnaround times, the patient's preparation and its parameters, each one a base
+    test with its LOINC code and UCUM unit and the decimals it is reported to. The lab admin or the
+    pathologist writes a draft; only the pathologist approves it, or rejects it with a reason. An
+    approved version, its parameters and ranges never change; the latest approved one is active
+    from its approval, and the next change is a new draft. Each step is audited, and a save based
+    on a stale copy is refused.
+  source: [guide §22.9, guide §20.1 iteration 1.1, plan §3.4, ADR-037, CLAUDE.md "Clinical logic needs a source and pathologist approval"]
+  risk: high
+  verify: automated
+
+- id: REQ-CATL-005
+  title: Each reference range has a source, and no two ranges of a parameter apply to one patient
+  statement: >
+    A parameter with a unit has up to 20 reference ranges, each for a sex (any, female or male) and
+    an age band in days, with a low limit, a high limit or both, low not above high, and its source.
+    Where two ranges' sexes meet, their age bands don't overlap. A parameter without a unit has no
+    ranges. A range is approved with its test's version, by the pathologist.
+  source: [guide §22.9, ADR-037, CLAUDE.md "Clinical logic needs a source and pathologist approval"]
+  risk: high
+  verify: automated

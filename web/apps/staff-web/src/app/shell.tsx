@@ -7,6 +7,7 @@ import { ConsentPermissions } from '../features/privacy-notice/permissions';
 import { PatientPermissions } from '../features/patients/permissions';
 import { focusPatientSearch } from '../features/patients/search-input';
 import { StaffPermissions } from '../features/staff/permissions';
+import { TestPermissions } from '../features/tests/permissions';
 import { LanguageSelect } from './language-select';
 import { useCan, useIncludes, useSession } from './session';
 import { type Shortcut, shortcuts, useShortcut } from './shortcuts';
@@ -23,6 +24,7 @@ export function Shell() {
   const canRegister = useCan(PatientPermissions.register);
   const catalogueIncluded = useIncludes(TESTS_FEATURE);
   const canViewCatalogue = useCan(CatalogPermissions.view) && catalogueIncluded;
+  const canViewTests = useCan(TestPermissions.view) && catalogueIncluded;
   // The privacy kit is in every plan, so only the permission decides.
   const canViewNotice = useCan(ConsentPermissions.viewNotice);
   const canManageRights = useCan(ConsentPermissions.manageRights);
@@ -71,6 +73,7 @@ export function Shell() {
                 </NavItem>
               ) : null}
               {canViewCatalogue ? <NavItem to="/catalogue">{t('catalog:nav.catalogue')}</NavItem> : null}
+              {canViewTests ? <NavItem to="/tests">{t('catalog:nav.tests')}</NavItem> : null}
               {canViewNotice ? <NavItem to="/privacy-notice">{t('consent:nav.notice')}</NavItem> : null}
               {canManageRights ? <NavItem to="/rights-requests">{t('consent:nav.rights')}</NavItem> : null}
               {/* The admin reports from the register; everyone else on staff only reports. */}
@@ -112,6 +115,7 @@ interface NavItemProps {
     | '/patients'
     | '/patients/new'
     | '/catalogue'
+    | '/tests'
     | '/privacy-notice'
     | '/rights-requests'
     | '/breaches'

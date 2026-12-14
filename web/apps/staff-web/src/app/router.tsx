@@ -20,6 +20,11 @@ import { PatientSearchPage } from '../features/patients/search-page';
 import { AddStaffPage } from '../features/staff/add-staff-page';
 import { StaffMemberPage } from '../features/staff/staff-member-page';
 import { StaffPage } from '../features/staff/staff-page';
+import { TestDraftPage } from '../features/tests/draft-page';
+import { NewTestPage } from '../features/tests/new-test-page';
+import { TestPage } from '../features/tests/test-page';
+import { TestsPage } from '../features/tests/tests-page';
+import { TestVersionPage } from '../features/tests/version-page';
 import { NotFound } from './not-found';
 import { Shell } from './shell';
 import { takeReturnPath } from './sign-in';
@@ -103,6 +108,36 @@ const catalogueRoute = createRoute({
   component: CataloguePage,
 });
 
+const testsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tests',
+  component: TestsPage,
+});
+
+const newTestRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tests/new',
+  component: NewTestPage,
+});
+
+export const testRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tests/$testId',
+  component: TestPage,
+});
+
+export const testDraftRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tests/$testId/draft',
+  component: TestDraftPage,
+});
+
+export const testVersionRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tests/$testId/versions/$versionNumber',
+  component: TestVersionPage,
+});
+
 const privacyNoticeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/privacy-notice',
@@ -170,6 +205,11 @@ const routeTree = rootRoute.addChildren([
   rightsRequestQueueRoute,
   rightsRequestRoute,
   catalogueRoute,
+  testsRoute,
+  newTestRoute,
+  testRoute,
+  testDraftRoute,
+  testVersionRoute,
   privacyNoticeRoute,
   breachRegisterRoute,
   reportBreachRoute,
@@ -197,5 +237,7 @@ declare module '@tanstack/react-router' {
     labReference?: string;
     /** Whether the staff member was added just now, for their screen to confirm. */
     justAdded?: boolean;
+    /** How a test's draft was just saved, for the test's screen to confirm. */
+    testSaved?: 'created' | 'saved';
   }
 }

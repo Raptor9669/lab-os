@@ -86,6 +86,19 @@ internal class AppUserRepository(
 
     fun findById(id: UserId): AppUserRecord? = dsl.selectFrom(APP_USER).where(APP_USER.ID.eq(id.value)).fetchOne()
 
+    /** The display names of [ids], by ID; an ID of no account of this tenant is left out. */
+    fun displayNames(ids: Collection<UserId>): Map<UserId, String> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .select(APP_USER.ID, APP_USER.DISPLAY_NAME)
+                .from(APP_USER)
+                .where(APP_USER.ID.`in`(ids.map { it.value }))
+                .fetch { (id, name) -> UserId(id) to name }
+                .toMap()
+        }
+
     /** The account added with [email], whatever its case. */
     fun findByEmail(email: String): AppUserRecord? =
         dsl.selectFrom(APP_USER).where(DSL.lower(APP_USER.EMAIL).eq(email.lowercase(Locale.ROOT))).fetchOne()

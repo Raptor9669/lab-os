@@ -1,0 +1,197 @@
+package com.labos.catalog.internal.domain
+
+import com.labos.platform.FieldError
+import java.math.BigDecimal
+import java.util.Locale
+
+/** A version of a test as staff wrote it, before [TestContentRules] checks it. */
+internal data class TestContentForm(
+    val name: String,
+    val method: String?,
+    val tube: String,
+    val routineHours: Int,
+    val urgentHours: Int?,
+    val preparation: String?,
+    val parameters: List<ParameterForm>,
+)
+
+internal data class ParameterForm(
+    val code: String,
+    val name: String,
+    val baseTest: String,
+    val decimals: Int?,
+    val ranges: List<RangeForm>,
+)
+
+internal data class RangeForm(
+    val sex: String,
+    val ageFromDays: Int,
+    val ageToDays: Int?,
+    val low: BigDecimal?,
+    val high: BigDecimal?,
+    val source: String,
+)
+
+/**
+ * Checks a version of a test against the catalogue's rules (REQ-CATL-004, REQ-CATL-005, ADR-037),
+ * and names every field that breaks one, as the contract names it.
+ */
+internal object TestContentRules {
+    const val MAX_NAME = 100
+    const val MAX_METHOD = 100
+    const val MAX_PREPARATION = 500
+    const val MAX_HOURS = 720
+    const val MAX_PARAMETERS = 60
+    const val MAX_RANGES = 20
+    const val MAX_DECIMALS = 4
+    const val MAX_SOURCE = 200
+
+    /** A hundred and fifty years, in days: older than anyone. */
+    const val MAX_AGE_DAYS = 54_750
+
+    /** The largest limit a range may have, in any unit. */
+    private val MAX_LIMIT = BigDecimal("1000000000")
+    private val PARAMETER_CODE = Regex("^[A-Z][A-Z0-9-]{0,15}$")
+
+    /**
+     * [form], checked, with each parameter's base test looked up in [units]: the base test's UCUM
+     * unit, null for one without a unit, and no entry for a code the base catalogue doesn't have.
+     */
+    fun check(
+        form: TestContentForm,
+        units: Map<String, String?>,
+    ): TestContent {
+        val errors = mutableListOf<FieldError>()
+        val name = text(form.name, "name", MAX_NAME, errors)
+        val method = optionalText(form.method, "method", MAX_METHOD, errors)
+        val preparation = optionalText(form.preparation, "preparation", MAX_PREPARATION, errors)
+        val tube = Tube.fromCode(form.tube) ?: null.also { errors += FieldError("tube", "Unknown") }
+        if (form.routineHours !in 1..MAX_HOURS) errors += FieldError("turnaroundHours.routine", "Range")
+        form.urgentHours?.let { urgent ->
+            if (urgent !in 1..MAX_HOURS) {
+                errors += FieldError("turnaroundHours.urgent", "Range")
+            } else if (urgent > form.routineHours) {
+                errors += FieldError("turnaroundHours.urgent", "AboveRoutine")
+            }
+        }
+        if (form.parameters.isEmpty() || form.parameters.size > MAX_PARAMETERS) errors += FieldError("parameters", "Size")
+        val parameters = form.parameters.mapIndexedNotNull { index, parameter -> parameter(parameter, "parameters[$index]", units, errors) }
+        form.parameters
+            .map { it.code.trim().uppercase(Locale.ROOT) }
+            .withIndex()
+            .groupBy({ it.value }, { it.index })
+            .values
+            .filter { it.size > 1 }
+            .forEach { repeats -> repeats.drop(1).forEach { errors += FieldError("parameters[$it].code", "Duplicate") } }
+        if (errors.isNotEmpty()) throw InvalidTest(errors)
+        return TestContent(
+            name = checkNotNull(name),
+            method = method,
+            tube = checkNotNull(tube),
+            routineHours = form.routineHours,
+            urgentHours = form.urgentHours,
+            preparation = preparation,
+            parameters = parameters,
+        )
+    }
+
+    private fun parameter(
+        form: ParameterForm,
+        at: String,
+        units: Map<String, String?>,
+        errors: MutableList<FieldError>,
+    ): TestParameter? {
+        val before = errors.size
+        val code = form.code.trim().uppercase(Locale.ROOT)
+        if (!PARAMETER_CODE.matches(code)) errors += FieldError("$at.code", "Format")
+        val name = text(form.name, "$at.name", MAX_NAME, errors)
+        val baseTest = form.baseTest.trim().uppercase(Locale.ROOT)
+        if (baseTest !in units) {
+            errors += FieldError("$at.baseTest", "Unknown")
+            return null
+        }
+        val unit = units[baseTest]
+        val decimals = form.decimals
+        when {
+            unit == null && decimals != null -> errors += FieldError("$at.decimals", "NotAllowed")
+            unit == null && form.ranges.isNotEmpty() -> errors += FieldError("$at.ranges", "NotAllowed")
+            unit != null && decimals == null -> errors += FieldError("$at.decimals", "Required")
+            decimals != null && decimals !in 0..MAX_DECIMALS -> errors += FieldError("$at.decimals", "Range")
+        }
+        if (form.ranges.size > MAX_RANGES) errors += FieldError("$at.ranges", "Size")
+        val ranges = form.ranges.mapIndexedNotNull { index, range -> range(range, "$at.ranges[$index]", decimals, errors) }
+        ranges.forEachIndexed { index, range ->
+            if (ranges.take(index).any { it.overlaps(range) }) errors += FieldError("$at.ranges[$index]", "Overlap")
+        }
+        if (errors.size > before) return null
+        return TestParameter(code, checkNotNull(name), baseTest, decimals, ranges)
+    }
+
+    private fun range(
+        form: RangeForm,
+        at: String,
+        decimals: Int?,
+        errors: MutableList<FieldError>,
+    ): ReferenceRange? {
+        val before = errors.size
+        val sex = RangeSex.fromCode(form.sex) ?: null.also { errors += FieldError("$at.sex", "Unknown") }
+        if (form.ageFromDays !in 0 until MAX_AGE_DAYS) errors += FieldError("$at.ageFromDays", "Range")
+        form.ageToDays?.let { to ->
+            if (to !in 1..MAX_AGE_DAYS) {
+                errors += FieldError("$at.ageToDays", "Range")
+            } else if (to <= form.ageFromDays) {
+                errors += FieldError("$at.ageToDays", "NotAfterFrom")
+            }
+        }
+        if (form.low == null && form.high == null) errors += FieldError(at, "NoLimit")
+        limit(form.low, "$at.low", decimals, errors)
+        limit(form.high, "$at.high", decimals, errors)
+        if (form.low != null && form.high != null && form.low > form.high) errors += FieldError("$at.high", "BelowLow")
+        val source = text(form.source, "$at.source", MAX_SOURCE, errors)
+        if (errors.size > before) return null
+        return ReferenceRange(
+            sex = checkNotNull(sex),
+            ageFromDays = form.ageFromDays,
+            ageToDays = form.ageToDays,
+            low = form.low?.stripTrailingZeros(),
+            high = form.high?.stripTrailingZeros(),
+            source = checkNotNull(source),
+        )
+    }
+
+    /** A limit is within reach of any unit, and has no more decimals than the parameter is reported to. */
+    private fun limit(
+        value: BigDecimal?,
+        at: String,
+        decimals: Int?,
+        errors: MutableList<FieldError>,
+    ) {
+        if (value == null) return
+        if (value.abs() >= MAX_LIMIT) {
+            errors += FieldError(at, "Range")
+        } else if (decimals != null && value.stripTrailingZeros().scale() > decimals) {
+            errors += FieldError(at, "Decimals")
+        }
+    }
+
+    private fun text(
+        value: String,
+        at: String,
+        max: Int,
+        errors: MutableList<FieldError>,
+    ): String? {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty() || trimmed.length > max) {
+            errors += FieldError(at, if (trimmed.isEmpty()) "Required" else "Size")
+            return null
+        }
+        return trimmed
+    }
+
+    private fun optionalText(
+        value: String?,
+        at: String,
+        max: Int,
+        errors: MutableList<FieldError>,
+    ): String? = value?.takeIf { it.isNotBlank() }?.let { text(it, at, max, errors) }
+}

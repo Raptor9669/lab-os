@@ -1,0 +1,414 @@
+import type { ApiProblem } from '@labos/api-client';
+import { RangeSex, Tube } from '@labos/api-client/catalog';
+import { Button, Field, Input, Select, Textarea } from '@labos/ui';
+import { useId, useState } from 'react';
+import { Controller, type FieldError, useFieldArray, type UseFormReturn, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
+import { BaseTestDetails } from '../catalogue/base-test-details';
+import { BaseTestPicker } from '../catalogue/base-test-picker';
+import {
+  AGE_UNITS,
+  emptyParameter,
+  emptyRange,
+  isServerErrorCode,
+  isValidationKey,
+  limits,
+  type VersionValues,
+} from './version-form';
+
+const PARAMETER_CODE = /^[A-Z][A-Z0-9-]{0,15}$/;
+
+/** The message for a field: the form's own rule it breaks, or else what the server said of it. */
+type Message = (error: FieldError | undefined, serverField: string) => string | undefined;
+
+function useMessage(problem: ApiProblem | null): Message {
+  const { t } = useTranslation(['catalog', 'common']);
+  return (error, serverField) => {
+    const key = error?.message;
+    if (key !== undefined && key !== '')
+      return isValidationKey(key) ? t(`tests.validation.${key}`) : t('common:errors.fallback');
+    const code = problem?.errorFor(serverField);
+    if (code === undefined) return undefined;
+    return isServerErrorCode(code) ? t(`tests.serverErrors.${code}`) : t('common:errors.fallback');
+  };
+}
+
+interface VersionFieldsProps<Output> {
+  form: UseFormReturn<VersionValues, unknown, Output>;
+  /** The last save's problem, whose field errors are shown at their fields. */
+  problem: ApiProblem | null;
+  disabled: boolean;
+}
+
+/**
+ * The fields of a version of a test: what it is, and its parameters, each a base test with its
+ * decimals and reference ranges (ADR-037). Ages are typed in years, months or days and sent in days.
+ */
+export function VersionFields<Output>({ form, problem, disabled }: VersionFieldsProps<Output>) {
+  const { t } = useTranslation('catalog');
+  const id = useId();
+  const message = useMessage(problem);
+  const { errors } = form.formState;
+  const { register } = form;
+  const parameters = useFieldArray({ control: form.control, name: 'parameters' });
+  const parametersError = errors.parameters?.root ?? (errors.parameters as FieldError | undefined);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id={`${id}-name`} label={t('tests.editor.name')} error={message(errors.name, 'name')} required>
+          {(control) => <Input {...control} {...register('name')} maxLength={limits.name} autoComplete="off" />}
+        </Field>
+        <Field id={`${id}-method`} label={t('tests.editor.method')} error={message(errors.method, 'method')}>
+          {(control) => <Input {...control} {...register('method')} maxLength={limits.method} autoComplete="off" />}
+        </Field>
+        <Field id={`${id}-tube`} label={t('tests.editor.tube')} error={message(errors.tube, 'tube')} required>
+          {(control) => (
+            <Select {...control} {...register('tube')}>
+              <option value="">{t('tests.editor.chooseTube')}</option>
+              {Object.values(Tube).map((tube) => (
+                <option key={tube} value={tube}>
+                  {t(`tests.tubes.${tube}`)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <div className="grid grid-cols-2 gap-4">
+          <Field
+            id={`${id}-routine`}
+            label={t('tests.editor.routineHours')}
+            error={message(errors.routineHours, 'turnaroundHours.routine')}
+            required
+          >
+            {(control) => <Input {...control} {...register('routineHours')} inputMode="numeric" maxLength={3} />}
+          </Field>
+          <Field
+            id={`${id}-urgent`}
+            label={t('tests.editor.urgentHours')}
+            error={message(errors.urgentHours, 'turnaroundHours.urgent')}
+          >
+            {(control) => <Input {...control} {...register('urgentHours')} inputMode="numeric" maxLength={3} />}
+          </Field>
+        </div>
+        <Field
+          id={`${id}-preparation`}
+          label={t('tests.editor.preparation')}
+          error={message(errors.preparation, 'preparation')}
+          className="sm:col-span-2"
+        >
+          {(control) => <Textarea {...control} {...register('preparation')} rows={2} maxLength={limits.preparation} />}
+        </Field>
+      </div>
+
+      <fieldset className="flex flex-col gap-4">
+        <legend className="mb-2 text-lg font-semibold">{t('tests.editor.parameters')}</legend>
+        {parameters.fields.map((parameter, index) => (
+          <ParameterFields
+            key={parameter.id}
+            form={form}
+            index={index}
+            message={message}
+            disabled={disabled}
+            onRemove={() => {
+              parameters.remove(index);
+            }}
+          />
+        ))}
+        <FieldMessage text={message(parametersError, 'parameters')} />
+        {parameters.fields.length < limits.parameters ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="w-fit"
+            disabled={disabled}
+            onClick={() => {
+              parameters.append(emptyParameter());
+            }}
+          >
+            {t('tests.editor.addParameter')}
+          </Button>
+        ) : null}
+      </fieldset>
+    </div>
+  );
+}
+
+interface ParameterFieldsProps<Output> {
+  form: UseFormReturn<VersionValues, unknown, Output>;
+  index: number;
+  message: Message;
+  disabled: boolean;
+  onRemove: () => void;
+}
+
+function ParameterFields<Output>({ form, index, message, disabled, onRemove }: ParameterFieldsProps<Output>) {
+  const { t } = useTranslation('catalog');
+  const id = useId();
+  const { register } = form;
+  const errors = form.formState.errors.parameters?.[index];
+  const at = `parameters[${String(index)}]`;
+  const number = index + 1;
+  const [picking, setPicking] = useState(false);
+  const baseTest = useWatch({ control: form.control, name: `parameters.${index}.baseTest` });
+  const name = useWatch({ control: form.control, name: `parameters.${index}.name` });
+  const ranges = useFieldArray({ control: form.control, name: `parameters.${index}.ranges` });
+  const rangesError = errors?.ranges?.root ?? (errors?.ranges as FieldError | undefined);
+  const measured = baseTest?.unit !== undefined;
+
+  return (
+    <fieldset className="flex flex-col gap-4 rounded-md border border-border p-4">
+      <legend className="px-1 font-medium">{t('tests.editor.parameter', { number })}</legend>
+      <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
+        <Field
+          id={`${id}-code`}
+          label={t('tests.editor.parameterCode')}
+          error={message(errors?.code, `${at}.code`)}
+          required
+        >
+          {(control) => (
+            <Input
+              {...control}
+              {...register(`parameters.${index}.code`)}
+              maxLength={limits.code}
+              autoComplete="off"
+              spellCheck={false}
+              className="uppercase"
+            />
+          )}
+        </Field>
+        <Field
+          id={`${id}-name`}
+          label={t('tests.editor.parameterName')}
+          error={message(errors?.name, `${at}.name`)}
+          required
+        >
+          {(control) => (
+            <Input {...control} {...register(`parameters.${index}.name`)} maxLength={limits.name} autoComplete="off" />
+          )}
+        </Field>
+      </div>
+
+      <Controller
+        control={form.control}
+        name={`parameters.${index}.baseTest`}
+        render={({ field, fieldState }) => (
+          <div className="flex flex-col gap-2">
+            <span id={`${id}-base-test`} className="text-sm font-medium">
+              {t('tests.editor.baseTest')}
+            </span>
+            {picking ? (
+              <BaseTestPicker
+                labName={name.trim() === '' ? t('tests.editor.parameter', { number }) : name}
+                disabled={disabled}
+                onCancel={() => {
+                  setPicking(false);
+                }}
+                onPick={(picked) => {
+                  field.onChange(picked);
+                  // A result without a unit is text: it has no decimals and no ranges.
+                  if (picked.unit === undefined) {
+                    form.setValue(`parameters.${index}.decimals`, '');
+                    ranges.replace([]);
+                  }
+                  // A new parameter takes its name and code from the base test it is.
+                  if (form.getValues(`parameters.${index}.name`).trim() === '') {
+                    form.setValue(`parameters.${index}.name`, picked.name);
+                  }
+                  if (form.getValues(`parameters.${index}.code`).trim() === '' && PARAMETER_CODE.test(picked.code)) {
+                    form.setValue(`parameters.${index}.code`, picked.code);
+                  }
+                  setPicking(false);
+                }}
+              />
+            ) : (
+              <div className="flex flex-wrap items-center gap-3" aria-labelledby={`${id}-base-test`} role="group">
+                {field.value === null ? (
+                  <span className="text-sm text-muted-foreground">{t('tests.editor.noBaseTest')}</span>
+                ) : (
+                  <BaseTestDetails baseTest={field.value} />
+                )}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={disabled}
+                  aria-label={`${t(field.value === null ? 'tests.editor.chooseBaseTest' : 'tests.editor.changeBaseTest')}: ${t('tests.editor.parameter', { number })}`}
+                  onClick={() => {
+                    setPicking(true);
+                  }}
+                >
+                  {t(field.value === null ? 'tests.editor.chooseBaseTest' : 'tests.editor.changeBaseTest')}
+                </Button>
+              </div>
+            )}
+            <FieldMessage text={message(fieldState.error, `${at}.baseTest`)} />
+          </div>
+        )}
+      />
+
+      {baseTest === null ? null : measured ? (
+        <>
+          <Field
+            id={`${id}-decimals`}
+            label={t('tests.editor.decimals')}
+            hint={t('tests.editor.decimalsHint')}
+            error={message(errors?.decimals, `${at}.decimals`)}
+            className="max-w-xs"
+            required
+          >
+            {(control) => (
+              <Input {...control} {...register(`parameters.${index}.decimals`)} inputMode="numeric" maxLength={1} />
+            )}
+          </Field>
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-1 text-sm font-medium">{t('tests.editor.ranges')}</legend>
+            {ranges.fields.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t('tests.editor.noRanges')}</p>
+            ) : null}
+            {ranges.fields.map((range, rangeIndex) => (
+              <RangeFields
+                key={range.id}
+                form={form}
+                parameter={index}
+                index={rangeIndex}
+                message={message}
+                disabled={disabled}
+                onRemove={() => {
+                  ranges.remove(rangeIndex);
+                }}
+              />
+            ))}
+            <FieldMessage text={message(rangesError, `${at}.ranges`)} />
+            {ranges.fields.length < limits.ranges ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="w-fit"
+                disabled={disabled}
+                onClick={() => {
+                  ranges.append(emptyRange());
+                }}
+              >
+                {t('tests.editor.addRange')}
+              </Button>
+            ) : null}
+          </fieldset>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t('tests.editor.noUnit')}</p>
+      )}
+
+      <Button variant="ghost" size="sm" className="w-fit" disabled={disabled} onClick={onRemove}>
+        {t('tests.editor.removeParameter', { number })}
+      </Button>
+    </fieldset>
+  );
+}
+
+interface RangeFieldsProps<Output> {
+  form: UseFormReturn<VersionValues, unknown, Output>;
+  parameter: number;
+  index: number;
+  message: Message;
+  disabled: boolean;
+  onRemove: () => void;
+}
+
+function RangeFields<Output>({ form, parameter, index, message, disabled, onRemove }: RangeFieldsProps<Output>) {
+  const { t } = useTranslation('catalog');
+  const id = useId();
+  const { register } = form;
+  const errors = form.formState.errors.parameters?.[parameter]?.ranges?.[index];
+  const at = `parameters[${String(parameter)}].ranges[${String(index)}]`;
+  const name = `parameters.${parameter}.ranges.${index}` as const;
+  const number = index + 1;
+  const unitOptions = AGE_UNITS.map((unit) => (
+    <option key={unit} value={unit}>
+      {t(`tests.editor.ageUnits.${unit}`)}
+    </option>
+  ));
+
+  return (
+    <fieldset className="flex flex-col gap-3 rounded-md bg-muted/40 p-3">
+      <legend className="sr-only">{t('tests.editor.range', { number })}</legend>
+      <div className="grid gap-3 sm:grid-cols-[8rem_1fr_1fr_6rem_6rem]">
+        <Field id={`${id}-sex`} label={t('tests.editor.sex')} error={message(errors?.sex, `${at}.sex`)}>
+          {(control) => (
+            <Select {...control} {...register(`${name}.sex`)}>
+              {Object.values(RangeSex).map((sex) => (
+                <option key={sex} value={sex}>
+                  {t(`tests.sexes.${sex}`)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <div className="grid grid-cols-[1fr_7rem] gap-2">
+          <Field
+            id={`${id}-from`}
+            label={t('tests.editor.ageFrom')}
+            error={message(errors?.fromValue, `${at}.ageFromDays`)}
+          >
+            {(control) => <Input {...control} {...register(`${name}.fromValue`)} inputMode="numeric" maxLength={5} />}
+          </Field>
+          <Field id={`${id}-from-unit`} label={<UnitLabel of={t('tests.editor.ageFrom')} />}>
+            {(control) => (
+              <Select {...control} {...register(`${name}.fromUnit`)}>
+                {unitOptions}
+              </Select>
+            )}
+          </Field>
+        </div>
+        <div className="grid grid-cols-[1fr_7rem] gap-2">
+          <Field id={`${id}-to`} label={t('tests.editor.ageTo')} error={message(errors?.toValue, `${at}.ageToDays`)}>
+            {(control) => <Input {...control} {...register(`${name}.toValue`)} inputMode="numeric" maxLength={5} />}
+          </Field>
+          <Field id={`${id}-to-unit`} label={<UnitLabel of={t('tests.editor.ageTo')} />}>
+            {(control) => (
+              <Select {...control} {...register(`${name}.toUnit`)}>
+                {unitOptions}
+              </Select>
+            )}
+          </Field>
+        </div>
+        <Field id={`${id}-low`} label={t('tests.editor.low')} error={message(errors?.low, `${at}.low`)}>
+          {(control) => <Input {...control} {...register(`${name}.low`)} inputMode="decimal" maxLength={15} />}
+        </Field>
+        <Field id={`${id}-high`} label={t('tests.editor.high')} error={message(errors?.high, `${at}.high`)}>
+          {(control) => <Input {...control} {...register(`${name}.high`)} inputMode="decimal" maxLength={15} />}
+        </Field>
+      </div>
+      <Field
+        id={`${id}-source`}
+        label={t('tests.editor.source')}
+        hint={t('tests.editor.sourceHint')}
+        error={message(errors?.source, `${at}.source`)}
+        required
+      >
+        {(control) => (
+          <Input {...control} {...register(`${name}.source`)} maxLength={limits.source} autoComplete="off" />
+        )}
+      </Field>
+      <FieldMessage text={message(undefined, at)} />
+      <Button variant="ghost" size="sm" className="w-fit" disabled={disabled} onClick={onRemove}>
+        {t('tests.editor.removeRange', { number })}
+      </Button>
+    </fieldset>
+  );
+}
+
+/** "Unit", named for screen readers by the age it belongs to, since a range has two. */
+function UnitLabel({ of }: { of: string }) {
+  const { t } = useTranslation('catalog');
+  return (
+    <>
+      {t('tests.editor.ageUnit')}
+      <span className="sr-only"> ({of})</span>
+    </>
+  );
+}
+
+function FieldMessage({ text }: { text: string | undefined }) {
+  if (text === undefined) return null;
+  return <p className="text-sm font-medium text-danger">{text}</p>;
+}

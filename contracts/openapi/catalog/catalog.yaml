@@ -5,7 +5,8 @@ info:
   description: >
     The India base catalogue, and the mapping tool (implementation guide §22.9): a lab imports its
     own test list, each test is mapped to a base test, and the lab's pathologist approves each
-    mapping. Test names and codes are not personal data.
+    mapping. The lab's own tests: versions of each, with its parameters and reference ranges, which
+    the pathologist approves (ADR-037). Test names and codes are not personal data.
 servers:
   - url: /
 security:
@@ -15,6 +16,8 @@ tags:
     description: The India base catalogue, shared by every lab.
   - name: test-mappings
     description: The lab's own tests and the base test each maps to.
+  - name: tests
+    description: The tests the lab offers, version by version, with their parameters and reference ranges.
 paths:
   /api/v1/catalog/base-tests:
     get:
@@ -215,6 +218,208 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '412':
           $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/catalog/tests:
+    get:
+      tags: [tests]
+      operationId: listTests
+      summary: List the lab's tests
+      description: Every test the lab has, by code, with its active version and whether a draft is open.
+      x-permission: catalog.test.view
+      responses:
+        '200':
+          description: The tests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [tests]
+      operationId: createTest
+      summary: Add a test, with its first version as a draft
+      description: >
+        Adds a test with the lab's code for it, which never changes, and its first version, a draft
+        for the pathologist to approve. CATALOG_TEST_CODE_TAKEN when the lab has a test with the code.
+      x-permission: catalog.test.edit
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewTest'
+      responses:
+        '201':
+          description: The test, with its draft.
+          headers:
+            Location:
+              description: The test.
+              schema:
+                type: string
+            ETag:
+              description: The test's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Test'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/catalog/tests/{testId}:
+    get:
+      tags: [tests]
+      operationId: getTest
+      summary: Get a test
+      description: The test's active version, its draft if one is open, and every version by number.
+      x-permission: catalog.test.view
+      parameters:
+        - $ref: '#/components/parameters/TestId'
+      responses:
+        '200':
+          description: The test.
+          headers:
+            ETag:
+              description: The test's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Test'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/catalog/tests/{testId}/draft:
+    put:
+      tags: [tests]
+      operationId: saveTestDraft
+      summary: Save the test's draft
+      description: >
+        Replaces the draft with this version of the test or, with no draft open, starts one,
+        numbered after the last version. A rejected draft becomes a draft again, for the
+        pathologist to review.
+      x-permission: catalog.test.edit
+      parameters:
+        - $ref: '#/components/parameters/TestId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestVersionForm'
+      responses:
+        '200':
+          description: The test, with its draft saved.
+          headers:
+            ETag:
+              description: The test's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Test'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/catalog/tests/{testId}/draft/review:
+    put:
+      tags: [tests]
+      operationId: reviewTestDraft
+      summary: Approve or reject the test's draft
+      description: >
+        The pathologist's decision. An approved version is active from now and never changes; a
+        rejection needs a reason, and leaves the draft open to change. CATALOG_TEST_DRAFT_REJECTED
+        when the draft was rejected and hasn't been saved since.
+      x-permission: catalog.test.approve
+      parameters:
+        - $ref: '#/components/parameters/TestId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestReview'
+      responses:
+        '200':
+          description: The test, with the version approved or the draft rejected.
+          headers:
+            ETag:
+              description: The test's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Test'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/catalog/tests/{testId}/versions/{versionNumber}:
+    get:
+      tags: [tests]
+      operationId: getTestVersion
+      summary: Get one version of a test
+      description: Any version, approved, draft or rejected, as it is.
+      x-permission: catalog.test.view
+      parameters:
+        - $ref: '#/components/parameters/TestId'
+        - name: versionNumber
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestVersion'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
 components:
   securitySchemes:
     session:
@@ -222,6 +427,13 @@ components:
       in: cookie
       name: LABOS_SESSION
   parameters:
+    TestId:
+      name: testId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     MappingId:
       name: mappingId
       in: path
@@ -230,6 +442,278 @@ components:
         type: string
         format: uuid
   schemas:
+    TestCode:
+      type: string
+      pattern: '^[A-Za-z0-9][A-Za-z0-9-]*$'
+      minLength: 1
+      maxLength: 16
+      description: The lab's code for the test, kept in capitals. It never changes.
+      example: CBC
+    Tube:
+      type: string
+      enum: [edta, serum, fluoride, citrate, heparin, urine, stool, other]
+      description: What the specimen is collected in.
+    RangeSex:
+      type: string
+      enum: [any, female, male]
+      description: Whom a range applies to. A patient whose sex is recorded as other gets ranges for `any` only.
+    ReferenceRange:
+      type: object
+      required: [sex, ageFromDays, source]
+      properties:
+        sex:
+          $ref: '#/components/schemas/RangeSex'
+        ageFromDays:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 54750
+          description: The first day of age the range applies on.
+        ageToDays:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 54750
+          description: The day of age it no longer applies from; absent for no end.
+        low:
+          type: number
+          description: The low limit, in the parameter's unit. A range has a low limit, a high one or both.
+        high:
+          type: number
+          description: The high limit, in the parameter's unit.
+        source:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Where the range comes from, such as a textbook, a kit insert or the lab's own study.
+          example: Kit insert, lot 2027-114
+    Parameter:
+      type: object
+      required: [code, name, baseTest, ranges]
+      properties:
+        code:
+          type: string
+          example: HB
+        name:
+          type: string
+          example: Haemoglobin
+        baseTest:
+          $ref: '#/components/schemas/BaseTest'
+        decimals:
+          type: integer
+          format: int32
+          description: The decimals the result is reported to; absent for a parameter without a unit.
+        ranges:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReferenceRange'
+    ParameterForm:
+      type: object
+      required: [code, name, baseTest, ranges]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Za-z][A-Za-z0-9-]*$'
+          minLength: 1
+          maxLength: 16
+          description: The lab's code for the parameter, unique in the test, kept in capitals.
+          example: HB
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Haemoglobin
+        baseTest:
+          type: string
+          description: The code of the base test the parameter is.
+          example: HB
+        decimals:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 4
+          description: Required when the base test has a unit, and absent when it has none.
+        ranges:
+          type: array
+          maxItems: 20
+          description: Only for a base test with a unit.
+          items:
+            $ref: '#/components/schemas/ReferenceRange'
+    TurnaroundTime:
+      type: object
+      required: [routine]
+      properties:
+        routine:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 720
+          description: Hours from receipt to the report, for a routine sample.
+        urgent:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 720
+          description: Hours for an urgent sample, at most the routine time.
+    TestVersionForm:
+      type: object
+      required: [name, tube, turnaroundHours, parameters]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Complete blood count
+        method:
+          type: string
+          maxLength: 100
+          example: Automated cell counter
+        tube:
+          $ref: '#/components/schemas/Tube'
+        turnaroundHours:
+          $ref: '#/components/schemas/TurnaroundTime'
+        preparation:
+          type: string
+          maxLength: 500
+          description: What the patient does before the sample is taken.
+        parameters:
+          type: array
+          minItems: 1
+          maxItems: 60
+          description: In the order the report shows them.
+          items:
+            $ref: '#/components/schemas/ParameterForm'
+    NewTest:
+      type: object
+      required: [code, version]
+      properties:
+        code:
+          $ref: '#/components/schemas/TestCode'
+        version:
+          $ref: '#/components/schemas/TestVersionForm'
+    TestVersionStatus:
+      type: string
+      enum: [draft, rejected, approved]
+      description: >
+        `draft`: open, waiting for the pathologist. `rejected`: open, rejected with a reason, until
+        it is saved again. `approved`: never changes.
+    TestVersion:
+      type: object
+      required: [number, status, name, tube, turnaroundHours, parameters, updatedAt]
+      properties:
+        number:
+          type: integer
+          format: int32
+        status:
+          $ref: '#/components/schemas/TestVersionStatus'
+        name:
+          type: string
+        method:
+          type: string
+        tube:
+          $ref: '#/components/schemas/Tube'
+        turnaroundHours:
+          $ref: '#/components/schemas/TurnaroundTime'
+        preparation:
+          type: string
+        parameters:
+          type: array
+          items:
+            $ref: '#/components/schemas/Parameter'
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the version was last saved.
+        approvedAt:
+          type: string
+          format: date-time
+          description: When the pathologist approved it, and it became active.
+        approvedBy:
+          type: string
+          description: The pathologist who approved it.
+        reviewNote:
+          type: string
+          description: The pathologist's note on approving, or their reason for rejecting.
+        rejectedAt:
+          type: string
+          format: date-time
+        rejectedBy:
+          type: string
+    TestVersionSummary:
+      type: object
+      required: [number, status]
+      properties:
+        number:
+          type: integer
+          format: int32
+        status:
+          $ref: '#/components/schemas/TestVersionStatus'
+        approvedAt:
+          type: string
+          format: date-time
+    Test:
+      type: object
+      required: [id, code, versions, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: CBC
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          description: >
+            The test's version, to send back in If-Match as `"<version>"`. Every change to the test
+            or its draft moves it on.
+        active:
+          $ref: '#/components/schemas/TestVersion'
+        draft:
+          $ref: '#/components/schemas/TestVersion'
+        versions:
+          type: array
+          description: Every version, newest first.
+          items:
+            $ref: '#/components/schemas/TestVersionSummary'
+    TestSummary:
+      type: object
+      required: [id, code, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+          description: The active version's name, or the draft's for a test never approved.
+        activeVersion:
+          type: integer
+          format: int32
+          description: The active version's number; absent until one is approved.
+        draftStatus:
+          $ref: '#/components/schemas/TestVersionStatus'
+    TestList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestSummary'
+    TestReview:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject]
+        note:
+          type: string
+          maxLength: 500
+          description: Required to reject.
     BaseTest:
       type: object
       required: [code, name, loinc, specimen]
