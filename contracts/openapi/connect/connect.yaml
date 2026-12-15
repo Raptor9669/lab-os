@@ -1,0 +1,434 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, connect module
+  version: v1
+  description: >
+    The lab's Lab Connect devices, their printers and print jobs (implementation guide §11, §22.6,
+    ADR-042). The lab admin makes a one-time code that a Lab Connect agent enrols with, sees each
+    device's status, revokes devices, and sets up the printers each device reaches. Staff who print
+    see the printers of a site and how each print job went. Devices themselves use the protocol in
+    contracts/lab-connect, not this API.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: devices
+    description: The lab's Lab Connect devices, and the codes they enrol with.
+  - name: printers
+    description: The printers each device reaches, and the jobs sent to them.
+paths:
+  /api/v1/connect/devices:
+    get:
+      tags: [devices]
+      operationId: listDevices
+      summary: List the lab's devices
+      description: >
+        Every device the lab has enrolled, at every site, with its status and printers, in site and
+        name order. A device is online while its heartbeats keep coming, and offline 90 seconds
+        after the last one.
+      x-permission: connect.device.view
+      responses:
+        '200':
+          description: The lab's devices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/connect/enrolment-codes:
+    post:
+      tags: [devices]
+      operationId: createEnrolmentCode
+      summary: Make a one-time code to enrol a device with
+      description: >
+        A code for enrolling one device at the site, valid for 30 minutes. The installer asks for
+        the lab's ID and the code. Only this response shows the code: a retry with the same
+        idempotency key gives the code's details without it. CONNECT_SITE_CLOSED when the site is
+        closed; 404 when the lab has no such site.
+      x-permission: connect.device.enrol
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewEnrolmentCode'
+      responses:
+        '201':
+          description: The code, and the lab's ID to enter with it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrolmentCode'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/connect/devices/{deviceId}/revocation:
+    put:
+      tags: [devices]
+      operationId: revokeDevice
+      summary: Revoke a device
+      description: >
+        Disconnects the device and refuses its certificates from then on; it must be enrolled
+        again to reconnect. Its printers stop taking jobs, and jobs still waiting for it expire. A
+        device already revoked stays as it is.
+      x-permission: connect.device.revoke
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '200':
+          description: The device, revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/connect/devices/{deviceId}/printers:
+    post:
+      tags: [printers]
+      operationId: addPrinter
+      summary: Add a printer the device reaches
+      description: >
+        A label printer on the lab's network that takes raw printer commands, usually on port 9100.
+        CONNECT_DEVICE_REVOKED when the device is revoked; CONNECT_PRINTER_NAME_TAKEN when another
+        of the device's printers has the name.
+      x-permission: connect.printer.manage
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPrinter'
+      responses:
+        '201':
+          description: The printer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Printer'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/connect/printers:
+    get:
+      tags: [printers]
+      operationId: listPrinters
+      summary: List a site's printers
+      description: >
+        The printers of the site's devices that aren't revoked, in name order, for choosing where
+        to print. A printer whose device is offline takes jobs, which wait for the device.
+      x-permission: connect.printer.view
+      parameters:
+        - name: siteId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The site's printers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrinterList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/connect/printers/{printerId}/removal:
+    put:
+      tags: [printers]
+      operationId: removePrinter
+      summary: Remove a printer
+      description: The printer takes no more jobs. A printer already removed stays as it is.
+      x-permission: connect.printer.manage
+      parameters:
+        - $ref: '#/components/parameters/PrinterId'
+      responses:
+        '200':
+          description: The printer, removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Printer'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/connect/print-jobs/{printJobId}:
+    get:
+      tags: [printers]
+      operationId: getPrintJob
+      summary: See how a print job went
+      x-permission: connect.printer.view
+      parameters:
+        - name: printJobId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The print job.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrintJob'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  parameters:
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PrinterId:
+      name: printerId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    DeviceStatus:
+      type: string
+      enum: [online, offline, revoked]
+    PrinterLanguage:
+      type: string
+      enum: [zpl, tspl]
+      description: The commands the printer takes, ZPL (Zebra and compatibles) or TSPL (TSC and compatibles).
+    PrinterStatus:
+      type: string
+      enum: [active, removed]
+    PrintJobStatus:
+      type: string
+      enum: [waiting, printed, failed, expired]
+      description: >
+        Waiting until the device acknowledges the job; failed with the printer's reason; expired
+        when the device didn't take it within 10 minutes.
+    Site:
+      type: object
+      required: [id, code, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: GGN1
+        name:
+          type: string
+    NewEnrolmentCode:
+      type: object
+      required: [siteId, deviceName]
+      properties:
+        siteId:
+          type: string
+          format: uuid
+        deviceName:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: What staff call the PC, such as "Collection room PC".
+          example: Collection room PC
+    EnrolmentCode:
+      type: object
+      required: [id, lab, deviceName, site, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        lab:
+          type: string
+          description: The lab's ID, which the installer asks for with the code.
+          example: demo-diagnostics
+        code:
+          type: string
+          description: Twelve characters in three groups of four. Only in the response that made it.
+          example: 7KQM-3XPD-W9TA
+        deviceName:
+          type: string
+        site:
+          $ref: '#/components/schemas/Site'
+        expiresAt:
+          type: string
+          format: date-time
+    Device:
+      type: object
+      required: [id, name, site, status, enrolledAt, printers]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        site:
+          $ref: '#/components/schemas/Site'
+        status:
+          $ref: '#/components/schemas/DeviceStatus'
+        agentVersion:
+          type: string
+          description: The version the agent last connected with.
+          example: 2027.05.1
+        lastSeenAt:
+          type: string
+          format: date-time
+        clockOffsetSeconds:
+          type: integer
+          description: >
+            How far the PC's clock was from the server's when the agent last connected, when it was
+            more than 30 seconds out; positive when the PC's clock is behind.
+        certificateExpiresAt:
+          type: string
+          format: date-time
+          description: When the device's current certificate expires; the agent renews it 30 days before.
+        enrolledAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time
+        printers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Printer'
+    DeviceList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Device'
+    NewPrinter:
+      type: object
+      required: [name, language, host, port]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          example: Collection room labels
+        language:
+          $ref: '#/components/schemas/PrinterLanguage'
+        host:
+          type: string
+          minLength: 1
+          maxLength: 253
+          description: The printer's address on the lab's network, as the device reaches it.
+          example: 192.168.1.50
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+          example: 9100
+    Printer:
+      type: object
+      required: [id, deviceId, name, language, host, port, status, online]
+      properties:
+        id:
+          type: string
+          format: uuid
+        deviceId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        language:
+          $ref: '#/components/schemas/PrinterLanguage'
+        host:
+          type: string
+        port:
+          type: integer
+        status:
+          $ref: '#/components/schemas/PrinterStatus'
+        online:
+          type: boolean
+          description: Whether the printer's device is online now.
+    PrinterList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Printer'
+    PrintJob:
+      type: object
+      required: [id, printer, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        printer:
+          $ref: '#/components/schemas/PrintJobPrinter'
+        status:
+          $ref: '#/components/schemas/PrintJobStatus'
+        reason:
+          type: string
+          description: Why it failed, in the device's words, such as the printer's error.
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          description: When it printed, failed or expired.
+    PrintJobPrinter:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string

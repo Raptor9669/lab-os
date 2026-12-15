@@ -2,9 +2,15 @@ import { screen, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
 import {
   BILLS_PATH,
+  cbcLabelPrint,
+  cbcPrintJob,
   cbcSample,
   cbcVisit,
+  deskPrinter,
   deskSession,
+  LABEL_PRINTS_PATH,
+  PRINT_JOBS_PATH,
+  PRINTERS_PATH,
   sampleAt,
   signedIn,
   SPECIMENS_PATH,
@@ -15,14 +21,18 @@ import { renderApp } from '../../test/render-app';
 
 const VISIT = `/visits/${cbcVisit.id}`;
 const SAMPLE = `${SPECIMENS_PATH}/${cbcSample.id}`;
+const JOB = `${PRINT_JOBS_PATH}/${cbcLabelPrint.printJobId}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+/** Long enough for the screen to ask again how a print job went. */
+const POLLED = { timeout: 3_000 };
 
-/** The visit screen's replies, with [samples] as the visit's samples. */
-function visitReplies(samples: unknown[]) {
+/** The visit screen's replies, with [samples] as the visit's samples and [printers] at its site. */
+function visitReplies(samples: unknown[], printers: unknown[] = [deskPrinter]) {
   return {
     [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
     [`GET ${BILLS_PATH}`]: json({ items: [] }),
     [`GET ${SPECIMENS_PATH}`]: json({ items: samples }),
+    [`GET ${PRINTERS_PATH}`]: json({ items: printers }),
   };
 }
 
@@ -84,6 +94,79 @@ describe("a visit's samples", () => {
 
     expect(await screen.findByRole('row', { name: /0000000013 CBC Labelled/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /is collected/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("a visit's labels", () => {
+  it("print on a printer at the visit's site, and say when the printer has them", async () => {
+    const api = fakeApi({
+      ...signedIn(deskSession),
+      ...visitReplies([cbcSample]),
+      [`POST ${LABEL_PRINTS_PATH}`]: json(cbcLabelPrint, 201),
+      [`GET ${JOB}`]: [json(cbcPrintJob('waiting')), json(cbcPrintJob('printed'))],
+    });
+    const { user } = renderApp(VISIT);
+
+    const card = within(await screen.findByRole('region', { name: 'Samples' }));
+    expect(await card.findByRole('combobox', { name: 'Label printer' })).toHaveValue(deskPrinter.id);
+    await user.click(card.getByRole('button', { name: 'Print all labels' }));
+
+    expect(await card.findByText('Sending 1 label to Desk label printer…')).toBeInTheDocument();
+    expect(await card.findByText('1 label printed on Desk label printer.', {}, POLLED)).toBeInTheDocument();
+    expect(api.sentTo(`GET ${PRINTERS_PATH}`)[0]?.query.get('siteId')).toBe(cbcVisit.site.id);
+    const sent = api.sentTo(`POST ${LABEL_PRINTS_PATH}`);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.body).toEqual({ visitId: cbcVisit.id, printerId: deskPrinter.id });
+    expect(sent[0]?.headers.get('Idempotency-Key')).toMatch(UUID);
+    expect(api.sentTo(`GET ${JOB}`)).toHaveLength(2);
+  });
+
+  it("reprint one sample's label, and say why the printer couldn't", async () => {
+    const api = fakeApi({
+      ...signedIn(deskSession),
+      ...visitReplies([cbcSample]),
+      [`POST ${LABEL_PRINTS_PATH}`]: json(cbcLabelPrint, 201),
+      [`GET ${JOB}`]: json(cbcPrintJob('failed', 'Paper out')),
+    });
+    const { user } = renderApp(VISIT);
+
+    await user.click(await screen.findByRole('button', { name: 'Reprint the label of sample 0000000013' }));
+
+    expect(await screen.findByText("Desk label printer couldn't print: Paper out")).toBeInTheDocument();
+    expect(api.sentTo(`POST ${LABEL_PRINTS_PATH}`)[0]?.body).toEqual({
+      visitId: cbcVisit.id,
+      printerId: deskPrinter.id,
+      specimenIds: [cbcSample.id],
+    });
+  });
+
+  it("say when the Lab Connect PC didn't take them in time", async () => {
+    fakeApi({
+      ...signedIn(deskSession),
+      ...visitReplies([cbcSample], [{ ...deskPrinter, online: false }]),
+      [`POST ${LABEL_PRINTS_PATH}`]: json(cbcLabelPrint, 201),
+      [`GET ${JOB}`]: json(cbcPrintJob('expired')),
+    });
+    const { user } = renderApp(VISIT);
+
+    const printer = await screen.findByRole('combobox', { name: 'Label printer' });
+    expect(within(printer).getByRole('option', { name: 'Desk label printer (offline)' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Print all labels' }));
+
+    expect(
+      await screen.findByText(/^Nothing printed: the Lab Connect PC didn't take the job in time\./),
+    ).toBeInTheDocument();
+  });
+
+  it('point to the lab admin when the site has no printer', async () => {
+    fakeApi({ ...signedIn(deskSession), ...visitReplies([cbcSample], []) });
+
+    renderApp(VISIT);
+
+    expect(
+      await screen.findByText('No label printer at this site yet. The lab admin adds one under Lab Connect.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Print all labels|Reprint/ })).not.toBeInTheDocument();
   });
 });
 

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "print",
+  "description": "A print job: data goes to the printer unchanged (guide §11.7).",
+  "type": "object",
+  "required": [
+    "printer",
+    "data"
+  ],
+  "properties": {
+    "printer": {
+      "description": "Where the printer takes raw printer commands",
+      "type": "object",
+      "required": [
+        "host",
+        "port"
+      ],
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "additionalProperties": false
+    },
+    "data": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "minLength": 1,
+      "description": "The printer commands, such as ZPL or TSPL"
+    }
+  },
+  "additionalProperties": false
+}

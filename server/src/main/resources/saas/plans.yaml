@@ -70,6 +70,13 @@ plans:
         limits:
           platform.users: 3
           orders.monthly-visits: 3000
+      # Adds Lab Connect devices: enrolment, label printers and printing labels.
+      - version: 7
+        published: 2026-12-15
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices]
+        limits:
+          platform.users: 3
+          orders.monthly-visits: 3000
 
   - code: lab
     tier: 3
@@ -109,6 +116,13 @@ plans:
       - version: 6
         published: 2026-12-15
         features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples]
+        limits:
+          platform.users: 10
+          orders.monthly-visits: 15000
+      # Adds Lab Connect devices: enrolment, label printers and printing labels.
+      - version: 7
+        published: 2026-12-15
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices]
         limits:
           platform.users: 10
           orders.monthly-visits: 15000
@@ -154,6 +168,13 @@ plans:
         limits:
           platform.users: 30
           orders.monthly-visits: 60000
+      # Adds Lab Connect devices: enrolment, label printers and printing labels.
+      - version: 7
+        published: 2026-12-15
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices]
+        limits:
+          platform.users: 30
+          orders.monthly-visits: 60000
 
   # Limits are set by contract, as overrides on each lab's subscription.
   - code: enterprise
@@ -194,6 +215,13 @@ plans:
       - version: 6
         published: 2026-12-15
         features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples]
+        limits:
+          platform.users: unlimited
+          orders.monthly-visits: unlimited
+      # Adds Lab Connect devices: enrolment, label printers and printing labels.
+      - version: 7
+        published: 2026-12-15
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices]
         limits:
           platform.users: unlimited
           orders.monthly-visits: unlimited

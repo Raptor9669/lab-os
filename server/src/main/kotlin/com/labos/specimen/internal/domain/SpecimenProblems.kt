@@ -20,3 +20,12 @@ internal class SampleIdsUsedUp : BusinessRuleViolation("SPECIMEN_IDS_USED_UP", "
 internal class InvalidSpecimenQuery(
     errors: List<FieldError> = emptyList(),
 ) : InvalidInput("SPECIMEN_QUERY_INVALID", "Give a visit or a sample ID", errors)
+
+/** Labels print once the visit's labels are made, and so its samples drawn. */
+internal class VisitNotLabelled : BusinessRuleViolation("SPECIMEN_VISIT_NOT_LABELLED", "The visit's labels aren't made yet")
+
+/** A visit's labels print at its own site, where its samples are collected. */
+internal class PrinterElsewhere : BusinessRuleViolation("SPECIMEN_PRINTER_ELSEWHERE", "The printer isn't at the visit's site")
+
+/** A reprint names samples of the visit it prints for. */
+internal class NotOfVisit : BusinessRuleViolation("SPECIMEN_NOT_OF_VISIT", "A sample named isn't one of the visit's")

@@ -44,3 +44,13 @@ labos:
   integration:
     messaging:
       provider: fake
+  # A device CA made for the tests, and the channel on a free port with the server's own TLS, so
+  # tests connect as agents do.
+  connect:
+    certificates:
+      authority:
+        type: local
+        directory: build/test-device-ca
+    channel:
+      port: 0
+      client-certificate: tls

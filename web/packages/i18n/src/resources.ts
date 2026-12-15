@@ -1,6 +1,7 @@
 import enBilling from './locales/en/billing.json';
 import enCatalog from './locales/en/catalog.json';
 import enCommon from './locales/en/common.json';
+import enConnect from './locales/en/connect.json';
 import enConsent from './locales/en/consent.json';
 import enErrors from './locales/en/errors.json';
 import enIdentity from './locales/en/identity.json';
@@ -12,6 +13,7 @@ import enSpecimen from './locales/en/specimen.json';
 import hiBilling from './locales/hi/billing.json';
 import hiCatalog from './locales/hi/catalog.json';
 import hiCommon from './locales/hi/common.json';
+import hiConnect from './locales/hi/connect.json';
 import hiConsent from './locales/hi/consent.json';
 import hiErrors from './locales/hi/errors.json';
 import hiIdentity from './locales/hi/identity.json';
@@ -39,6 +41,7 @@ const en = {
   common: { ...enCommon, errors: enErrors },
   billing: enBilling,
   catalog: enCatalog,
+  connect: enConnect,
   consent: enConsent,
   identity: enIdentity,
   ops: enOps,
@@ -52,6 +55,7 @@ const hi: typeof en = {
   common: { ...hiCommon, errors: hiErrors },
   billing: hiBilling,
   catalog: hiCatalog,
+  connect: hiConnect,
   consent: hiConsent,
   identity: hiIdentity,
   ops: hiOps,

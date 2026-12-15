@@ -1,0 +1,85 @@
+{
+  "nav": {
+    "devices": "Lab Connect"
+  },
+  "devices": {
+    "title": "Lab Connect",
+    "intro": "The PCs at your sites that run Lab Connect, and the label printers each one reaches. Add a PC with a one-time code; revoke one that is lost or replaced.",
+    "add": "Add a PC",
+    "empty": "No PCs yet. Add one at a site to print its labels there.",
+    "status": {
+      "online": "Online",
+      "offline": "Offline",
+      "revoked": "Revoked"
+    },
+    "details": {
+      "site": "Site",
+      "version": "Lab Connect version",
+      "lastSeen": "Last seen",
+      "neverSeen": "Not connected yet",
+      "certificate": "Certificate valid until",
+      "enrolled": "Added"
+    },
+    "clockSlow": "This PC's clock is {{seconds}} seconds slow. Set it right in the PC's date and time settings.",
+    "clockFast": "This PC's clock is {{seconds}} seconds fast. Set it right in the PC's date and time settings.",
+    "revoke": "Revoke",
+    "revokeLabel": "Revoke {{name}}",
+    "revokeQuestion": "Revoke {{name}}? It disconnects at once, its waiting print jobs are cancelled, and it can connect again only with a new code.",
+    "revokeConfirm": "Revoke the PC",
+    "revoking": "Revoking…",
+    "revoked": "{{name}} is revoked."
+  },
+  "enrol": {
+    "title": "Add a PC",
+    "intro": "Make a one-time code here, then enrol Lab Connect on the PC with it within 30 minutes.",
+    "site": "Site",
+    "name": "The PC's name",
+    "nameHint": "Where it is, so staff know it, such as Front desk PC.",
+    "submit": "Make a code",
+    "submitting": "Making the code…",
+    "codeTitle": "Enrol {{name}}",
+    "lab": "Lab ID",
+    "code": "One-time code",
+    "expires": "Use it by {{time}}. It works once.",
+    "command": "On the PC, run:",
+    "done": "Done"
+  },
+  "printers": {
+    "title": "Label printers",
+    "none": "No printers yet.",
+    "columns": {
+      "name": "Printer",
+      "language": "Language",
+      "address": "Address",
+      "actions": "Actions"
+    },
+    "languages": {
+      "zpl": "ZPL",
+      "tspl": "TSPL"
+    },
+    "add": "Add a printer",
+    "addLabel": "Add a printer to {{name}}",
+    "form": {
+      "title": "Add a printer to {{device}}",
+      "name": "The printer's name",
+      "nameHint": "As staff will pick it, such as Desk label printer.",
+      "language": "Language",
+      "languageHint": "In the printer's manual: Zebra printers speak ZPL, TSC printers TSPL.",
+      "host": "Address on the lab's network",
+      "hostHint": "Its IP address, such as 192.168.1.50, or its name.",
+      "port": "Port",
+      "portHint": "Usually 9100.",
+      "submit": "Add the printer",
+      "submitting": "Adding…"
+    },
+    "added": "{{name}} added.",
+    "remove": "Remove",
+    "removeLabel": "Remove {{name}}",
+    "removed": "{{name}} removed."
+  },
+  "validation": {
+    "nameRequired": "Enter a name.",
+    "hostFormat": "Enter an IP address or a host name.",
+    "portRange": "Enter a port from 1 to 65535."
+  }
+}

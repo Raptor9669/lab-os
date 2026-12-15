@@ -1,0 +1,175 @@
+package com.labos.connect.protocol
+
+import com.fasterxml.jackson.annotation.JsonInclude
+import com.fasterxml.jackson.annotation.JsonProperty
+import java.time.Instant
+import java.util.Base64
+import java.util.UUID
+
+/**
+ * One message on the channel between a Lab Connect agent and the cloud (implementation guide
+ * §11.3, ADR-042): the envelope, around one [payload]. [id] is a UUIDv7, and a receiver drops a
+ * second message with the same one.
+ */
+data class Message(
+    val id: UUID,
+    /** The protocol version the message is written in. */
+    val v: Int,
+    val sentAt: Instant,
+    val payload: Payload,
+) : Decoded {
+    val type: MessageType get() = MessageType.of(payload)
+}
+
+/** What a message carries. Each type has a JSON Schema in `contracts/lab-connect/v<version>/`. */
+sealed interface Payload
+
+/** Who sends a type of message. */
+enum class Sender {
+    AGENT,
+    CLOUD,
+
+    /** Either side: acknowledgements. */
+    EITHER,
+}
+
+/** Every type of message in protocol version 1, by the name the envelope's `type` gives it. */
+enum class MessageType(
+    val code: String,
+    val sender: Sender,
+) {
+    HELLO("hello", Sender.AGENT),
+    WELCOME("welcome", Sender.CLOUD),
+    HEARTBEAT("heartbeat", Sender.AGENT),
+    ACK("ack", Sender.EITHER),
+    PRINT("print", Sender.CLOUD),
+    CERTIFICATE_REQUEST("certificate.request", Sender.AGENT),
+    CERTIFICATE_ISSUED("certificate.issued", Sender.CLOUD),
+    ;
+
+    companion object {
+        fun fromCode(code: String): MessageType? = entries.firstOrNull { it.code == code }
+
+        fun of(payload: Payload): MessageType =
+            when (payload) {
+                is Hello -> HELLO
+                is Welcome -> WELCOME
+                Heartbeat -> HEARTBEAT
+                is Ack -> ACK
+                is Print -> PRINT
+                is CertificateRequest -> CERTIFICATE_REQUEST
+                is CertificateIssued -> CERTIFICATE_ISSUED
+            }
+    }
+}
+
+/** The agent's first message on a new connection. */
+data class Hello(
+    /** The agent's own version, such as `2027.05.1`. */
+    val agentVersion: String,
+    /** Every protocol version the agent speaks. */
+    val protocolVersions: List<Int>,
+) : Payload
+
+/** The cloud's answer to [Hello]: the version chosen, and how the agent is to keep in touch. */
+data class Welcome(
+    val protocolVersion: Int,
+    val deviceId: UUID,
+    /** The cloud's clock, for the agent to compare its own with (guide §6.5). */
+    val serverTime: Instant,
+    /** How often the agent sends a [Heartbeat]. */
+    val heartbeatSeconds: Int,
+) : Payload
+
+/** The agent is still there. It carries nothing and is never acknowledged. */
+data object Heartbeat : Payload
+
+/** The outcome of handling a message. */
+enum class Outcome {
+    @JsonProperty("done")
+    DONE,
+
+    @JsonProperty("failed")
+    FAILED,
+}
+
+/**
+ * The receiver has handled the message [messageId], with this [outcome]. The sender sends a
+ * message again until it is acknowledged; the receiver acknowledges a repeat without handling it
+ * again.
+ */
+data class Ack(
+    val messageId: UUID,
+    val outcome: Outcome,
+    /** Why it failed, in the receiver's words, such as a printer's error. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val reason: String? = null,
+) : Payload {
+    init {
+        require(outcome == Outcome.FAILED || reason == null) { "Only a failure has a reason" }
+        require(reason == null || reason.length <= MAX_REASON_LENGTH) { "A reason is at most $MAX_REASON_LENGTH characters" }
+    }
+
+    companion object {
+        const val MAX_REASON_LENGTH = 500
+
+        fun done(messageId: UUID): Ack = Ack(messageId, Outcome.DONE)
+
+        /** A failure, with [reason] cut to [MAX_REASON_LENGTH] characters. */
+        fun failed(
+            messageId: UUID,
+            reason: String,
+        ): Ack = Ack(messageId, Outcome.FAILED, reason.take(MAX_REASON_LENGTH))
+    }
+}
+
+/** Where a printer on the lab's network takes raw printer commands (guide §11.7). */
+data class PrinterAddress(
+    val host: String,
+    val port: Int,
+) {
+    init {
+        require(host.isNotBlank()) { "A printer needs a host" }
+        require(port in 1..MAX_PORT) { "A port is between 1 and $MAX_PORT" }
+    }
+
+    override fun toString(): String = "$host:$port"
+
+    private companion object {
+        const val MAX_PORT = 65_535
+    }
+}
+
+/** A print job: [data] goes to the printer unchanged. */
+data class Print(
+    val printer: PrinterAddress,
+    /** The printer commands, such as ZPL, in base64. */
+    val data: String,
+) : Payload {
+    init {
+        require(data.isNotEmpty()) { "A print job prints something" }
+    }
+
+    fun bytes(): ByteArray = Base64.getDecoder().decode(data)
+
+    companion object {
+        fun of(
+            printer: PrinterAddress,
+            commands: ByteArray,
+        ): Print = Print(printer, Base64.getEncoder().encodeToString(commands))
+    }
+}
+
+/** The agent asks for a new certificate, for a new key pair, before its own expires. */
+data class CertificateRequest(
+    /** A PKCS #10 certificate request, in PEM. */
+    val csr: String,
+) : Payload
+
+/** The cloud's answer to a [CertificateRequest]. */
+data class CertificateIssued(
+    /** The message that asked for it. */
+    val requestId: UUID,
+    /** The new certificate, then the device CA's, in PEM. */
+    val certificate: String,
+) : Payload

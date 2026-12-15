@@ -35,6 +35,8 @@ ktlint = "1.8.0"
 # lint tool only. Move to 2.0.0 final when it is released.
 detekt = "2.0.0-alpha.8"
 cyclonedx = "3.6.1"
+bouncycastle = "1.87"
+json-schema-validator = "3.0.9"
 
 [libraries]
 # Bills of materials
@@ -52,6 +54,7 @@ spring-boot-starter-oauth2-client = { module = "org.springframework.boot:spring-
 spring-boot-starter-session-jdbc = { module = "org.springframework.boot:spring-boot-starter-session-jdbc" }
 spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
 spring-boot-starter-thymeleaf = { module = "org.springframework.boot:spring-boot-starter-thymeleaf" }
+spring-boot-starter-websocket = { module = "org.springframework.boot:spring-boot-starter-websocket" }
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 spring-boot-starter-webmvc-test = { module = "org.springframework.boot:spring-boot-starter-webmvc-test" }
 spring-boot-starter-security-test = { module = "org.springframework.boot:spring-boot-starter-security-test" }
@@ -84,6 +87,8 @@ qrcodegen = { module = "io.nayuki:qrcodegen", version.ref = "qrcodegen" }
 icu4j = { module = "com.ibm.icu:icu4j", version.ref = "icu4j" }
 json-canonicalization = { module = "io.github.erdtman:java-json-canonicalization", version.ref = "json-canonicalization" }
 logstash-logback-encoder = { module = "net.logstash.logback:logstash-logback-encoder", version.ref = "logstash-logback-encoder" }
+# Its version comes from the Spring Boot BOM, as for the server.
+logback-classic = { module = "ch.qos.logback:logback-classic" }
 awssdk-s3 = { module = "software.amazon.awssdk:s3" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
 testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
@@ -93,6 +98,9 @@ kotest-property = { module = "io.kotest:kotest-property", version.ref = "kotest"
 mockk = { module = "io.mockk:mockk-jvm", version.ref = "mockk" }
 springmockk = { module = "com.ninja-squad:springmockk", version.ref = "springmockk" }
 archunit = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
+# Device certificates and certificate requests for Lab Connect (implementation guide §11.2).
+bouncycastle-pkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
+json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "json-schema-validator" }
 
 # Gradle plugins, used by build-logic
 gradle-kotlin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }

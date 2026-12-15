@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "certificate.request",
+  "description": "The agent asks for a certificate for a new key pair, before its own expires.",
+  "type": "object",
+  "required": [
+    "csr"
+  ],
+  "properties": {
+    "csr": {
+      "type": "string",
+      "pattern": "^-----BEGIN CERTIFICATE REQUEST-----",
+      "maxLength": 16384,
+      "description": "A PKCS #10 certificate request, in PEM"
+    }
+  },
+  "additionalProperties": false
+}

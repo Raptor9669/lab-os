@@ -2,8 +2,11 @@ package com.labos.specimen.internal.web
 
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
+import com.labos.specimen.internal.app.LabelsPrinted
 import com.labos.specimen.internal.app.SpecimenDetails
 import com.labos.specimen.internal.domain.Step
+import com.labos.specimen.internal.web.api.model.LabelPrint
+import com.labos.specimen.internal.web.api.model.LabelPrinter
 import com.labos.specimen.internal.web.api.model.Sex
 import com.labos.specimen.internal.web.api.model.SpecimenPatient
 import com.labos.specimen.internal.web.api.model.SpecimenStatus
@@ -37,3 +40,10 @@ internal fun SpecimenDetails.toView(): SpecimenView =
     )
 
 private fun Step.toView(staffNames: Map<UserId, String>): SpecimenStep = SpecimenStep(at = at.atUtc(), by = by?.let(staffNames::get))
+
+internal fun LabelsPrinted.toView(): LabelPrint =
+    LabelPrint(
+        printJobId = printJob.value,
+        printer = LabelPrinter(printer.id.value, printer.name),
+        sampleIds = sampleIds.map { it.value },
+    )

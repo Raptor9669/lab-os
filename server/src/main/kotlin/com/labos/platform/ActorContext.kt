@@ -66,6 +66,12 @@ data class Actor(
         fun patient(patientId: UUID): Actor = Actor(ActorType.PATIENT, patientId)
 
         fun operator(operatorId: UUID): Actor = Actor(ActorType.OPERATOR, operatorId)
+
+        /** An enrolled device acting for itself, such as a Lab Connect agent on its channel (ADR-042). */
+        fun device(
+            deviceId: DeviceId,
+            siteId: SiteId? = null,
+        ): Actor = Actor(ActorType.DEVICE, deviceId.value, siteId, deviceId)
     }
 }
 

@@ -1,4 +1,5 @@
 import type { BaseTest, Test, TestMapping, TestMappingPage, TestSummary, TestVersion } from '@labos/api-client/catalog';
+import type { Device, EnrolmentCode, Printer, PrintJob } from '@labos/api-client/connect';
 import type {
   Breach,
   BreachNotice,
@@ -24,7 +25,7 @@ import type { Visit } from '@labos/api-client/orders';
 import type { Site, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { RateItem } from '@labos/api-client/pricing';
 import type { PlanEntitlements } from '@labos/api-client/saas';
-import type { Specimen, SpecimenStatus } from '@labos/api-client/specimen';
+import type { LabelPrint, Specimen, SpecimenStatus } from '@labos/api-client/specimen';
 import { json } from './fake-api';
 
 // Invented people and labs only: never real patient data (guide §23).
@@ -43,6 +44,7 @@ export const deskSession: StaffSession = {
     'billing.bill.create',
     'billing.bill.view',
     'billing.payment.create',
+    'connect.printer.view',
     'consent.breach.report',
     'consent.notice.view',
     'consent.record.capture',
@@ -68,6 +70,7 @@ export const lisEntitlements: PlanEntitlements = {
   features: [
     'billing.bills',
     'catalog.tests',
+    'connect.devices',
     'identity.patients',
     'orders.visits',
     'pricing.rates',
@@ -139,6 +142,11 @@ export const adminSession: StaffSession = {
     'catalog.mapping.view',
     'catalog.test.edit',
     'catalog.test.view',
+    'connect.device.enrol',
+    'connect.device.revoke',
+    'connect.device.view',
+    'connect.printer.manage',
+    'connect.printer.view',
     'consent.breach.manage',
     'consent.breach.report',
     'consent.coverage.view',
@@ -770,6 +778,7 @@ export const technologistSession: StaffSession = {
   displayName: 'Bench Tester',
   permissions: [
     'catalog.test.view',
+    'connect.printer.view',
     'consent.notice.view',
     'consent.record.view',
     'identity.patient.view',
@@ -803,5 +812,67 @@ export function sampleAt(sample: Specimen, status: SpecimenStatus): Specimen {
     ...Object.fromEntries(
       reached.map((step, index) => [step, { at: `2026-12-14T04:${37 + index}:00Z`, by: 'Bench Tester' }]),
     ),
+  };
+}
+
+// Lab Connect: an invented PC at the main site and its label printer, on a private network.
+
+export const DEVICES_PATH = '/api/v1/connect/devices';
+export const ENROLMENT_CODES_PATH = '/api/v1/connect/enrolment-codes';
+export const PRINTERS_PATH = '/api/v1/connect/printers';
+export const PRINT_JOBS_PATH = '/api/v1/connect/print-jobs';
+export const LABEL_PRINTS_PATH = '/api/v1/specimen/label-prints';
+
+/** The front desk's label printer, on the desk PC. */
+export const deskPrinter: Printer = {
+  id: 'e4f5a6b7-c8d9-4e0f-9a1b-2c3d4e5f6071',
+  deviceId: 'f5a6b7c8-d9e0-4f1a-8b2c-3d4e5f607182',
+  name: 'Desk label printer',
+  language: 'zpl',
+  host: '192.168.1.50',
+  port: 9100,
+  status: 'active',
+  online: true,
+};
+
+/** The PC at the main site's front desk, online with Lab Connect 0.1.0, its clock right. */
+export const deskPc: Device = {
+  id: deskPrinter.deviceId,
+  name: 'Front desk PC',
+  site: { id: mainSite.id, code: mainSite.code, name: mainSite.name },
+  status: 'online',
+  agentVersion: '0.1.0',
+  lastSeenAt: '2026-12-15T04:30:00Z',
+  certificateExpiresAt: '2027-03-15T04:00:00Z',
+  enrolledAt: '2026-12-14T04:00:00Z',
+  printers: [deskPrinter],
+};
+
+/** A code for a PC in the collection room, made at 10:00 AM on 15 December 2026. */
+export const enrolmentCode: EnrolmentCode = {
+  id: '06a7b8c9-d0e1-4f2a-9b3c-4d5e6f708193',
+  lab: 'demo',
+  code: 'K7QM-2XPA-9F4D',
+  deviceName: 'Collection room PC',
+  site: deskPc.site,
+  expiresAt: '2026-12-15T05:00:00Z',
+};
+
+/** Printing the CBC visit's labels on the desk printer. */
+export const cbcLabelPrint: LabelPrint = {
+  printJobId: '17b8c9d0-e1f2-4a3b-8c4d-5e6f708192a4',
+  printer: { id: deskPrinter.id, name: deskPrinter.name },
+  sampleIds: ['0000000013'],
+};
+
+/** The print job of [cbcLabelPrint], at [status]. */
+export function cbcPrintJob(status: PrintJob['status'], reason?: string): PrintJob {
+  return {
+    id: cbcLabelPrint.printJobId,
+    printer: cbcLabelPrint.printer,
+    status,
+    ...(reason === undefined ? {} : { reason }),
+    createdAt: '2026-12-15T04:40:00Z',
+    ...(status === 'waiting' ? {} : { completedAt: '2026-12-15T04:40:02Z' }),
   };
 }

@@ -1,4 +1,4 @@
-# Sample requirements (implementation guide §22.13, ADR-041).
+# Sample requirements (implementation guide §22.13, ADR-041, ADR-042).
 
 - id: REQ-SPEC-001
   title: A sample ID is 10 digits from its site's block, unique in the lab and never reused
@@ -40,4 +40,15 @@
     mistyped, and staff find samples only of the sites they work at.
   source: [guide §6.4, guide §22.13, ADR-041]
   risk: medium
+  verify: automated
+
+- id: REQ-SPEC-005
+  title: A visit's labels print on its site's label printer, with two patient identifiers
+  statement: >
+    Staff who may make labels at the visit's site print or reprint its labels on a label printer of
+    that site: one label for each sample, showing the patient's name and number, their sex and age,
+    the sample ID as a Code 128 barcode and as text, the tube type, the tests and the visit number.
+    Each sample's print is audited.
+  source: [guide §10.7, guide §22.13, plan §3.3, ADR-042]
+  risk: high
   verify: automated

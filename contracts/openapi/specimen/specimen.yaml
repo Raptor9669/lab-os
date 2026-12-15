@@ -4,8 +4,9 @@ info:
   version: v1
   description: >
     Samples, from their labels to their acceptance at the bench (implementation guide §22.13,
-    ADR-041). Making a visit's labels draws a sample for each tube, each with a 10-digit sample ID
-    from its site's block. Staff then record each sample's collection, receipt and acceptance, in
+    ADR-041, ADR-042). Making a visit's labels draws a sample for each tube, each with a 10-digit
+    sample ID from its site's block, and prints them on a label printer of the visit's site. Staff
+    then record each sample's collection, receipt and acceptance, in
     that order. Samples name their patients: staff see them at the sites they work at.
 servers:
   - url: /
@@ -75,6 +76,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SpecimenList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/label-prints:
+    post:
+      tags: [specimens]
+      operationId: printLabels
+      summary: Print a visit's labels
+      description: >
+        Sends a label for each of the visit's samples, or for the samples named, to a printer of the
+        visit's site, as one print job: the connect module's print job shows how it went. Printing
+        again reprints them. 404 when the lab has no such visit at a site the staff member makes
+        labels at, or no such printer. SPECIMEN_VISIT_NOT_LABELLED when the visit's labels aren't
+        made yet; SPECIMEN_PRINTER_ELSEWHERE when the printer isn't at the visit's site; and
+        SPECIMEN_NOT_OF_VISIT when a sample named isn't the visit's.
+      x-permission: specimen.label.create
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewLabelPrint'
+      responses:
+        '201':
+          description: The print job, and the samples whose labels it prints.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabelPrint'
         '400':
           $ref: '../common/responses.yaml#/BadRequest'
         '401':
@@ -305,6 +346,48 @@ components:
           $ref: '#/components/schemas/SpecimenStep'
         accepted:
           $ref: '#/components/schemas/SpecimenStep'
+    NewLabelPrint:
+      type: object
+      required: [visitId, printerId]
+      properties:
+        visitId:
+          type: string
+          format: uuid
+        printerId:
+          type: string
+          format: uuid
+        specimenIds:
+          type: array
+          description: The samples to print labels for; all the visit's samples when absent.
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+    LabelPrint:
+      type: object
+      required: [printJobId, printer, sampleIds]
+      properties:
+        printJobId:
+          type: string
+          format: uuid
+        printer:
+          $ref: '#/components/schemas/LabelPrinter'
+        sampleIds:
+          type: array
+          description: The samples whose labels the job prints, in the order of draw.
+          items:
+            type: string
+    LabelPrinter:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
     SpecimenList:
       type: object
       required: [items]

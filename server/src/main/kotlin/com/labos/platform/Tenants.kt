@@ -65,7 +65,9 @@ data class TenantSummary(
 
 /**
  * The tenant registry (implementation guide §22.3), for our own team's use cases: setting labs up
- * and finding them. Labs never reach it.
+ * and finding them. Labs never reach it; the one other caller is a request that names its lab
+ * before any lab is set, such as a device enrolling with the lab's ID (ADR-042), which finds the
+ * lab by [findBySlug] and nothing else.
  *
  * A lab is set up in two steps, so no transaction is held open while Keycloak is called:
  * [prepare] readies the staff directory, then [create] records the lab inside a transaction whose

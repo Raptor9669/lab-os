@@ -66,6 +66,18 @@ class NameNormaliserTest {
     }
 
     @Test
+    @Verifies("REQ-SPEC-005")
+    fun `a label prints a name in capital Latin letters, as typed or as said`() {
+        NameNormaliser.inCapitalLatin("Rahul  Sharma ") shouldBe "RAHUL SHARMA"
+        NameNormaliser.inCapitalLatin("Chaudhary") shouldBe "CHAUDHARY"
+        NameNormaliser.inCapitalLatin("Mary D'Souza-Rao") shouldBe "MARY D'SOUZA-RAO"
+        NameNormaliser.inCapitalLatin("Zoë Müller") shouldBe "ZOE MULLER"
+        NameNormaliser.inCapitalLatin("राहुल शर्मा") shouldBe "RAHUL SARMA"
+        NameNormaliser.inCapitalLatin("कमला Devi") shouldBe "KAMLA DEVI"
+        NameNormaliser.inCapitalLatin("A^B \"C\"") shouldBe "AB C"
+    }
+
+    @Test
     fun `each word keeps every way it may be read, so search finds it however it is typed`() {
         NameNormaliser.normalise("गुरप्रीत").wordForms.single() shouldContain "gurprit"
         NameNormaliser.normalise("सपना").wordForms.single() shouldContain "sapan"

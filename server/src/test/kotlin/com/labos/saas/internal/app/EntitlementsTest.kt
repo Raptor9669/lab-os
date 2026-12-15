@@ -31,7 +31,13 @@ internal class EntitlementsTest
                 entitlements.includes(PATIENTS) shouldBe true
                 entitlements.limitOf(USERS) shouldBe 3L
                 entitlements.current() shouldBe
-                    TenantEntitlements(setOf(PATIENTS, TESTS, RATES, VISITS, BILLS, SAMPLES), mapOf(USERS to 3L, MONTHLY_VISITS to 3_000L))
+                    TenantEntitlements(
+                        setOf(PATIENTS, TESTS, RATES, VISITS, BILLS, SAMPLES, DEVICES),
+                        mapOf(
+                            USERS to 3L,
+                            MONTHLY_VISITS to 3_000L,
+                        ),
+                    )
             }
             tenants.create(plan = "comply").asAdmin {
                 entitlements.includes(PATIENTS) shouldBe false
@@ -126,6 +132,7 @@ internal class EntitlementsTest
             const val VISITS = "orders.visits"
             const val BILLS = "billing.bills"
             const val SAMPLES = "specimen.samples"
+            const val DEVICES = "connect.devices"
             const val MONTHLY_VISITS = "orders.monthly-visits"
             const val USERS = "platform.users"
         }

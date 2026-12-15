@@ -18,6 +18,9 @@ test.describe('Setting up a lab', () => {
     browser,
     request,
   }) => {
+    // Five steps across the ops console, Keycloak's forms and three people's browsers, with an email
+    // between them: under a full parallel run it needs most of a journey's usual 30 seconds.
+    test.slow();
     const suffix = Date.now().toString(36);
     const lab = { slug: `e2e-${suffix}`, name: `Invented Diagnostics ${suffix}` };
     const admin = {

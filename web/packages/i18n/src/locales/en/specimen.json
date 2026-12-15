@@ -34,7 +34,22 @@
     },
     "collect": "Collected",
     "collectLabel": "Record that sample {{sampleId}} is collected",
-    "collected": "Sample {{sampleId}} collected."
+    "collected": "Sample {{sampleId}} collected.",
+    "print": {
+      "printer": "Label printer",
+      "offline": "{{name}} (offline)",
+      "noPrinter": "No label printer at this site yet. The lab admin adds one under Lab Connect.",
+      "all": "Print all labels",
+      "sending": "Sending…",
+      "reprint": "Reprint",
+      "reprintLabel": "Reprint the label of sample {{sampleId}}",
+      "waiting_one": "Sending {{count}} label to {{printer}}…",
+      "waiting_other": "Sending {{count}} labels to {{printer}}…",
+      "printed_one": "{{count}} label printed on {{printer}}.",
+      "printed_other": "{{count}} labels printed on {{printer}}.",
+      "failed": "{{printer}} couldn't print: {{reason}}",
+      "expired": "Nothing printed: the Lab Connect PC didn't take the job in time. Check that it is on and connected, then print again."
+    }
   },
   "receipt": {
     "title": "Sample receipt",

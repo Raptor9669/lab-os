@@ -43,48 +43,7 @@ class SessionApiTest
                 jsonPath("$.current.tenantId") { value(tenant.tenantId.toString()) }
                 jsonPath("$.current.tenantName") { value("Solo Lab") }
                 jsonPath("$.current.userId") { value(tenant.adminUserId.toString()) }
-                jsonPath("$.permissions") {
-                    value(
-                        contains(
-                            "billing.bill.create",
-                            "billing.bill.view",
-                            "billing.payment.create",
-                            "billing.prefix.manage",
-                            "catalog.mapping.import",
-                            "catalog.mapping.propose",
-                            "catalog.mapping.view",
-                            "catalog.test.edit",
-                            "catalog.test.view",
-                            "consent.breach.manage",
-                            "consent.breach.report",
-                            "consent.coverage.view",
-                            "consent.notice.publish",
-                            "consent.notice.view",
-                            "consent.processing.manage",
-                            "consent.record.capture",
-                            "consent.record.view",
-                            "consent.rights.manage",
-                            "consent.rights.open",
-                            "identity.patient.import",
-                            "identity.patient.register",
-                            "identity.patient.view",
-                            "orders.visit.create",
-                            "orders.visit.view",
-                            "platform.site.view",
-                            "platform.staff.manage",
-                            "platform.staff.view",
-                            "pricing.quote.view",
-                            "pricing.rate.manage",
-                            "pricing.rate.view",
-                            "probe.record.export",
-                            "specimen.label.create",
-                            "specimen.sample.accept",
-                            "specimen.sample.collect",
-                            "specimen.sample.receive",
-                            "specimen.sample.view",
-                        ),
-                    )
-                }
+                jsonPath("$.permissions") { value(contains(*ADMIN_PERMISSIONS)) }
             }
             tenant.asSystem {
                 transactions.execute { dsl.fetchCount(AUDIT_EVENT, AUDIT_EVENT.ACTION.eq("platform.session.started")) }
@@ -106,6 +65,7 @@ class SessionApiTest
                             "billing.bill.create",
                             "billing.bill.view",
                             "billing.payment.create",
+                            "connect.printer.view",
                             "consent.breach.report",
                             "consent.notice.view",
                             "consent.record.capture",
@@ -257,11 +217,58 @@ class SessionApiTest
         }
 
         private companion object {
+            /** What the lab admin who provisioned the lab holds. */
+            val ADMIN_PERMISSIONS =
+                arrayOf(
+                    "billing.bill.create",
+                    "billing.bill.view",
+                    "billing.payment.create",
+                    "billing.prefix.manage",
+                    "catalog.mapping.import",
+                    "catalog.mapping.propose",
+                    "catalog.mapping.view",
+                    "catalog.test.edit",
+                    "catalog.test.view",
+                    "connect.device.enrol",
+                    "connect.device.revoke",
+                    "connect.device.view",
+                    "connect.printer.manage",
+                    "connect.printer.view",
+                    "consent.breach.manage",
+                    "consent.breach.report",
+                    "consent.coverage.view",
+                    "consent.notice.publish",
+                    "consent.notice.view",
+                    "consent.processing.manage",
+                    "consent.record.capture",
+                    "consent.record.view",
+                    "consent.rights.manage",
+                    "consent.rights.open",
+                    "identity.patient.import",
+                    "identity.patient.register",
+                    "identity.patient.view",
+                    "orders.visit.create",
+                    "orders.visit.view",
+                    "platform.site.view",
+                    "platform.staff.manage",
+                    "platform.staff.view",
+                    "pricing.quote.view",
+                    "pricing.rate.manage",
+                    "pricing.rate.view",
+                    "probe.record.export",
+                    "specimen.label.create",
+                    "specimen.sample.accept",
+                    "specimen.sample.collect",
+                    "specimen.sample.receive",
+                    "specimen.sample.view",
+                )
+
             /** What a technologist holds: they see much, and validate and receive samples, but register no one. */
             val TECHNOLOGIST_PERMISSIONS =
                 arrayOf(
                     "catalog.mapping.view",
                     "catalog.test.view",
+                    "connect.printer.view",
                     "consent.breach.report",
                     "consent.notice.view",
                     "consent.record.view",

@@ -25,19 +25,21 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProblemAlert } from '../../app/problem-alert';
 import { useCan } from '../../app/session';
+import { LabelPrinter, useCanPrintLabels, useLabelPrinting } from './label-printing';
 import { SamplePermissions } from './permissions';
 import { SampleStatus } from './sample-status';
 
 /**
- * The visit's samples, one per tube, or the way to make their labels. One idempotency key covers
- * the card, so a retry never makes them twice.
+ * The visit's samples, one per tube, or the way to make their labels, and then to print them at the
+ * visit's site. One idempotency key covers making them, so a retry never makes them twice.
  */
-export function VisitSamples({ visitId }: { visitId: string }) {
+export function VisitSamples({ visitId, siteId }: { visitId: string; siteId: string }) {
   const { t } = useTranslation(['specimen', 'common']);
   const titleId = useId();
   const queryClient = useQueryClient();
   const canMake = useCan(SamplePermissions.makeLabels);
   const canCollect = useCan(SamplePermissions.collect);
+  const canPrint = useCanPrintLabels();
   const [idempotencyKey] = useState(newIdempotencyKey);
   const [done, setDone] = useState<string>();
   const listKey = getListSpecimensQueryKey({ visitId });
@@ -63,6 +65,8 @@ export function VisitSamples({ visitId }: { visitId: string }) {
     },
   });
   const items = samples.data?.items ?? [];
+  const printing = useLabelPrinting(visitId, siteId, canPrint && items.length > 0);
+  const reprint = canPrint && printing.chosen !== undefined;
 
   return (
     <Card aria-labelledby={titleId} className="max-w-4xl print:hidden">
@@ -79,18 +83,29 @@ export function VisitSamples({ visitId }: { visitId: string }) {
         ) : samples.isPending ? (
           <p className="text-muted-foreground">{t('common:status.loading')}</p>
         ) : items.length > 0 ? (
-          <SampleTable
-            samples={items}
-            onCollect={
-              canCollect
-                ? (sample) => {
-                    setDone(undefined);
-                    collect.mutate({ specimenId: sample.id });
-                  }
-                : undefined
-            }
-            collecting={collect.isPending ? collect.variables.specimenId : undefined}
-          />
+          <>
+            {canPrint ? <LabelPrinter printing={printing} /> : null}
+            <SampleTable
+              samples={items}
+              onCollect={
+                canCollect
+                  ? (sample) => {
+                      setDone(undefined);
+                      collect.mutate({ specimenId: sample.id });
+                    }
+                  : undefined
+              }
+              collecting={collect.isPending ? collect.variables.specimenId : undefined}
+              onReprint={
+                reprint
+                  ? (sample) => {
+                      printing.print([sample.id]);
+                    }
+                  : undefined
+              }
+              printing={printing.sending}
+            />
+          </>
         ) : (
           <>
             {make.error === null ? null : <ProblemAlert problem={make.error} />}
@@ -120,10 +135,15 @@ interface SampleTableProps {
   onCollect: ((sample: Specimen) => void) | undefined;
   /** The sample whose collection is being recorded. */
   collecting: string | undefined;
+  /** Prints a sample's label again, such as when it jammed; absent for staff who can't print here. */
+  onReprint: ((sample: Specimen) => void) | undefined;
+  /** Whether a print is being sent. */
+  printing: boolean;
 }
 
-function SampleTable({ samples, onCollect, collecting }: SampleTableProps) {
+function SampleTable({ samples, onCollect, collecting, onReprint, printing }: SampleTableProps) {
   const { t } = useTranslation('specimen');
+  const actions = onCollect !== undefined || onReprint !== undefined;
   return (
     <Table>
       <TableHead>
@@ -132,7 +152,7 @@ function SampleTable({ samples, onCollect, collecting }: SampleTableProps) {
           <TableHeader>{t('visitSamples.columns.sampleId')}</TableHeader>
           <TableHeader>{t('visitSamples.columns.tests')}</TableHeader>
           <TableHeader>{t('visitSamples.columns.status')}</TableHeader>
-          {onCollect === undefined ? null : (
+          {!actions ? null : (
             <TableHeader>
               <span className="sr-only">{t('visitSamples.columns.actions')}</span>
             </TableHeader>
@@ -148,21 +168,36 @@ function SampleTable({ samples, onCollect, collecting }: SampleTableProps) {
             <TableCell>
               <SampleStatus status={sample.status} />
             </TableCell>
-            {onCollect === undefined ? null : (
-              <TableCell className="text-right">
-                {sample.status === 'labelled' ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={collecting !== undefined}
-                    aria-label={t('visitSamples.collectLabel', { sampleId: sample.sampleId })}
-                    onClick={() => {
-                      onCollect(sample);
-                    }}
-                  >
-                    {t('visitSamples.collect')}
-                  </Button>
-                ) : null}
+            {!actions ? null : (
+              <TableCell>
+                <div className="flex justify-end gap-2">
+                  {onReprint === undefined ? null : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={printing}
+                      aria-label={t('visitSamples.print.reprintLabel', { sampleId: sample.sampleId })}
+                      onClick={() => {
+                        onReprint(sample);
+                      }}
+                    >
+                      {t('visitSamples.print.reprint')}
+                    </Button>
+                  )}
+                  {onCollect !== undefined && sample.status === 'labelled' ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={collecting !== undefined}
+                      aria-label={t('visitSamples.collectLabel', { sampleId: sample.sampleId })}
+                      onClick={() => {
+                        onCollect(sample);
+                      }}
+                    >
+                      {t('visitSamples.collect')}
+                    </Button>
+                  ) : null}
+                </div>
               </TableCell>
             )}
           </TableRow>

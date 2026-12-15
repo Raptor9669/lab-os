@@ -9,6 +9,8 @@ description = "Lab OS server: the modular monolith (plan §6, implementation gui
 
 dependencies {
     implementation(project(":contracts"))
+    // The Lab Connect protocol, shared with the agent (ADR-042).
+    implementation(project(":libs:connect-protocol"))
 
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.validation)
@@ -19,6 +21,9 @@ dependencies {
     implementation(libs.spring.boot.starter.actuator)
     // Public patient pages are rendered on the server (guide §9.1, ADR-013).
     implementation(libs.spring.boot.starter.thymeleaf)
+    // The Lab Connect channel (implementation guide §11.2), and the device CA's certificates.
+    implementation(libs.spring.boot.starter.websocket)
+    implementation(libs.bouncycastle.pkix)
     implementation(libs.spring.modulith.starter.core)
     implementation(libs.spring.modulith.starter.jdbc)
     implementation(libs.jackson.module.kotlin)

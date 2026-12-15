@@ -34,7 +34,22 @@
     },
     "collect": "ले लिया",
     "collectLabel": "दर्ज करें कि सैंपल {{sampleId}} ले लिया गया",
-    "collected": "सैंपल {{sampleId}} ले लिया गया।"
+    "collected": "सैंपल {{sampleId}} ले लिया गया।",
+    "print": {
+      "printer": "लेबल प्रिंटर",
+      "offline": "{{name}} (ऑफ़लाइन)",
+      "noPrinter": "इस साइट पर अभी कोई लेबल प्रिंटर नहीं। लैब एडमिन इसे लैब कनेक्ट में जोड़ते हैं।",
+      "all": "सारे लेबल प्रिंट करें",
+      "sending": "भेज रहे हैं…",
+      "reprint": "फिर प्रिंट करें",
+      "reprintLabel": "सैंपल {{sampleId}} का लेबल फिर प्रिंट करें",
+      "waiting_one": "{{count}} लेबल {{printer}} को भेज रहे हैं…",
+      "waiting_other": "{{count}} लेबल {{printer}} को भेज रहे हैं…",
+      "printed_one": "{{printer}} पर {{count}} लेबल प्रिंट हुआ।",
+      "printed_other": "{{printer}} पर {{count}} लेबल प्रिंट हुए।",
+      "failed": "{{printer}} प्रिंट नहीं कर पाया: {{reason}}",
+      "expired": "कुछ प्रिंट नहीं हुआ: लैब कनेक्ट PC ने समय पर जॉब नहीं लिया। देखें कि वह चालू और जुड़ा है, फिर दोबारा प्रिंट करें।"
+    }
   },
   "receipt": {
     "title": "सैंपल प्राप्ति",

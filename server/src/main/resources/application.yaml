@@ -186,3 +186,15 @@ labos:
     # How many serials a site's sample-ID block holds (ADR-041): a site takes its next block from
     # the lab's next free serial once its block is used up.
     block-size: 10000
+
+  # Lab Connect devices (implementation guide §11, ADR-042). The device CA is named by each
+  # environment, and production's is the KMS-backed one that comes with the AWS infrastructure, so
+  # a server that names none doesn't start.
+  connect:
+    channel:
+      # Served only on its own port, behind the mutual-TLS load balancer, which passes each
+      # device's certificate in a header. Where agents connect, such as
+      # wss://connect.example.in/connect/v1/channel, is required there.
+      port: ${LABOS_CONNECT_PORT:8443}
+      client-certificate: header
+      public-url: ${LABOS_CONNECT_PUBLIC_URL:}

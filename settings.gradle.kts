@@ -24,5 +24,7 @@ include(
     ":contracts",
     ":server",
     ":libs:testkit",
+    ":libs:connect-protocol",
+    ":lab-connect:agent",
     ":tools:validation-report",
 )

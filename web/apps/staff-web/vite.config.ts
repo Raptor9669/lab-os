@@ -2,9 +2,12 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-/** The server from `./gradlew :server:bootRun`, which answers everything but the app itself. */
+/**
+ * The server from `./gradlew :server:bootRun`, which answers everything but the app itself; `/connect`
+ * is where a Lab Connect PC enrols with the address the Lab Connect screen shows.
+ */
 const server = 'http://localhost:8080';
-const serverPaths = ['/api', '/oauth2', '/login', '/logout'];
+const serverPaths = ['/api', '/connect', '/oauth2', '/login', '/logout'];
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],

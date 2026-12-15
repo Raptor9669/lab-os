@@ -8,6 +8,7 @@ import { ConsentCapturePage } from '../features/consent/capture-page';
 import { ConsentInvitationPage } from '../features/consent/invitation-page';
 import { ConsentWithdrawalPage } from '../features/consent/withdrawal-page';
 import { ConsentCoveragePage } from '../features/consent-coverage/coverage-page';
+import { DevicesPage } from '../features/lab-connect/devices-page';
 import { RecordRightsRequestPage } from '../features/rights-requests/record-request-page';
 import { RightsRequestPage } from '../features/rights-requests/request-page';
 import { RightsRequestQueuePage } from '../features/rights-requests/request-queue-page';
@@ -223,6 +224,12 @@ const consentCoverageRoute = createRoute({
   component: ConsentCoveragePage,
 });
 
+const devicesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/lab-connect',
+  component: DevicesPage,
+});
+
 const staffRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/staff',
@@ -272,6 +279,7 @@ const routeTree = rootRoute.addChildren([
   breachRoute,
   processingRecordRoute,
   consentCoverageRoute,
+  devicesRoute,
   staffRoute,
   addStaffRoute,
   staffMemberRoute,

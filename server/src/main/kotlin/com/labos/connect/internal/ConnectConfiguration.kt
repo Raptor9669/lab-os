@@ -1,0 +1,65 @@
+package com.labos.connect.internal
+
+import com.labos.platform.EntitlementSet
+import com.labos.platform.FeatureDefinition
+import com.labos.platform.PermissionDefinition
+import com.labos.platform.PermissionSet
+import com.labos.platform.Purpose
+import com.labos.platform.StandardRole
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(ConnectProperties::class)
+internal class ConnectConfiguration {
+    /**
+     * Who works with devices (implementation guide §8.4, ADR-042). The lab admin enrols and revokes
+     * devices and sets up their printers. Everyone who makes labels, works at the bench or
+     * administers the lab sees printers and their jobs.
+     */
+    @Bean
+    fun connectPermissions(): PermissionSet {
+        val admin = setOf(StandardRole.LAB_ADMIN)
+        val printers =
+            setOf(
+                StandardRole.FRONT_DESK,
+                StandardRole.PHLEBOTOMIST,
+                StandardRole.TECHNOLOGIST,
+                StandardRole.SIGNATORY,
+                StandardRole.LAB_ADMIN,
+            )
+        val care = setOf(Purpose.CARE)
+        return PermissionSet(
+            "connect",
+            listOf(
+                PermissionDefinition(ConnectPermissions.VIEW_DEVICES, care, admin),
+                PermissionDefinition(ConnectPermissions.ENROL_DEVICES, care, admin),
+                PermissionDefinition(ConnectPermissions.REVOKE_DEVICES, care, admin),
+                PermissionDefinition(ConnectPermissions.MANAGE_PRINTERS, care, admin),
+                PermissionDefinition(ConnectPermissions.VIEW_PRINTERS, care, printers),
+            ),
+        )
+    }
+
+    /** What plans include of the connect module (plan §5.3): Lab Connect is part of the LIS. */
+    @Bean
+    fun connectEntitlements(): EntitlementSet =
+        EntitlementSet(
+            "connect",
+            features = listOf(FeatureDefinition(ConnectFeatures.DEVICES, "Lab Connect devices and the printers they reach")),
+        )
+}
+
+/** The connect module's features. Every LIS plan includes [DEVICES]; Comply doesn't (plan §5.3). */
+internal object ConnectFeatures {
+    const val DEVICES = "connect.devices"
+}
+
+internal object ConnectPermissions {
+    const val VIEW_DEVICES = "connect.device.view"
+    const val ENROL_DEVICES = "connect.device.enrol"
+    const val REVOKE_DEVICES = "connect.device.revoke"
+    const val MANAGE_PRINTERS = "connect.printer.manage"
+    const val VIEW_PRINTERS = "connect.printer.view"
+}

@@ -1,0 +1,187 @@
+package com.labos.connect.internal.app
+
+import com.labos.connect.PrintJobId
+import com.labos.connect.internal.ConnectProperties
+import com.labos.connect.internal.ca.CertificateRequests
+import com.labos.connect.internal.ca.DeviceCertificateAuthority
+import com.labos.connect.internal.ca.DeviceSubject
+import com.labos.connect.internal.ca.Pem
+import com.labos.connect.internal.ca.serial
+import com.labos.connect.internal.db.DeviceInboxRepository
+import com.labos.connect.internal.db.DeviceRepository
+import com.labos.connect.internal.db.PrintJobRepository
+import com.labos.connect.internal.domain.DeviceStatus
+import com.labos.connect.internal.domain.DueJob
+import com.labos.connect.internal.domain.PrintJobStatus
+import com.labos.connect.protocol.Ack
+import com.labos.connect.protocol.CertificateIssued
+import com.labos.connect.protocol.CertificateRequest
+import com.labos.connect.protocol.Hello
+import com.labos.connect.protocol.Outcome
+import com.labos.connect.protocol.ProtocolVersions
+import com.labos.connect.protocol.Welcome
+import com.labos.platform.Actor
+import com.labos.platform.ActorContext
+import com.labos.platform.AuditEntry
+import com.labos.platform.AuditLog
+import com.labos.platform.DeviceId
+import com.labos.platform.Purpose
+import com.labos.platform.SiteId
+import com.labos.platform.TenantContext
+import com.labos.platform.TenantId
+import com.labos.platform.nowMicros
+import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+
+/** A device whose certificate the channel accepted: who it is, for every message it sends. */
+data class ConnectedDevice(
+    val tenantId: TenantId,
+    val deviceId: DeviceId,
+    val siteId: SiteId,
+)
+
+/**
+ * What the channel does for each device (REQ-CONN-002 to REQ-CONN-005, ADR-042). The device's
+ * certificate is its credential, checked by [admit] when it connects, so there are no staff
+ * permissions to check; each call runs in the device's tenant, as the device, in a transaction of
+ * its own.
+ */
+@Service
+internal class ChannelService(
+    private val devices: DeviceRepository,
+    private val printJobs: PrintJobRepository,
+    private val inbox: DeviceInboxRepository,
+    private val authority: DeviceCertificateAuthority,
+    private val properties: ConnectProperties,
+    private val auditLog: AuditLog,
+    private val clock: Clock,
+    transactionManager: PlatformTransactionManager,
+) {
+    private val transactions = TransactionTemplate(transactionManager)
+
+    /**
+     * The device [subject] names, when it may connect with the certificate [serial]: the device
+     * isn't revoked, the CA issued it that certificate, and no newer one of its has been used.
+     * Using a newer certificate supersedes the older ones.
+     */
+    fun admit(
+        subject: DeviceSubject,
+        serial: String,
+    ): ConnectedDevice? =
+        TenantContext.runAs(subject.tenantId) {
+            ActorContext.runAs(Actor.device(subject.deviceId)) {
+                transactions.execute {
+                    val device = devices.find(subject.deviceId)?.takeIf { it.status == DeviceStatus.ACTIVE }
+                    val certificate = device?.let { devices.certificate(it.id, serial) }?.takeUnless { it.superseded }
+                    if (device == null || certificate == null) {
+                        null
+                    } else {
+                        devices.supersedeOlder(device.id, certificate, clock.nowMicros())
+                        ConnectedDevice(subject.tenantId, device.id, device.siteId)
+                    }
+                }
+            }
+        }
+
+    /**
+     * Agrees the protocol version for the agent's [hello], sent at [sentAt] by its clock, and
+     * records its version and clock. Null when the agent speaks no version the server speaks.
+     */
+    fun greet(
+        device: ConnectedDevice,
+        hello: Hello,
+        sentAt: Instant,
+    ): Welcome? {
+        val version = ProtocolVersions.agree(hello.protocolVersions) ?: return null
+        return inside(device) {
+            val now = clock.nowMicros()
+            devices.greeted(device.deviceId, hello.agentVersion.take(MAX_VERSION_LENGTH), version, Duration.between(sentAt, now), now)
+            Welcome(version, device.deviceId.value, now, properties.channel.heartbeat.toSeconds().toInt())
+        }
+    }
+
+    /** Records the device's heartbeat; says whether it may stay connected. */
+    fun heartbeat(device: ConnectedDevice): Boolean =
+        inside(device) {
+            devices.seen(device.deviceId, clock.nowMicros()) ==
+                DeviceStatus.ACTIVE
+        }
+
+    /** Records how the job [ack] acknowledges went; an acknowledgement of anything else, or a repeat, changes nothing. */
+    fun acknowledged(
+        device: ConnectedDevice,
+        ack: Ack,
+    ) {
+        inside(device) {
+            val status = if (ack.outcome == Outcome.DONE) PrintJobStatus.PRINTED else PrintJobStatus.FAILED
+            printJobs.complete(PrintJobId(ack.messageId), device.deviceId, status, ack.reason, clock.nowMicros())
+        }
+    }
+
+    /**
+     * Issues a certificate for the key in [request], the device's message [messageId], once: a
+     * repeat of a message already processed gives null, and the device is only acknowledged.
+     * Throws [com.labos.connect.internal.domain.CertificateRequestInvalid] for a request the CA
+     * doesn't sign.
+     */
+    fun certificateRequested(
+        device: ConnectedDevice,
+        messageId: UUID,
+        request: CertificateRequest,
+    ): CertificateIssued? {
+        val publicKey = CertificateRequests.publicKeyOf(request.csr)
+        return inside(device) {
+            val now = clock.nowMicros()
+            if (!inbox.receive(device.deviceId, messageId, now)) return@inside null
+            val expiresAt = now + properties.certificates.lifetime
+            val certificate = authority.issue(publicKey, DeviceSubject(device.tenantId, device.deviceId), now, expiresAt)
+            devices.insertCertificate(device.deviceId, certificate.serial(), now, expiresAt)
+            auditLog.record(
+                AuditEntry(
+                    "connect.device.certificate-issued",
+                    EnrolDevice.ENTITY,
+                    device.deviceId.value,
+                    Purpose.CARE,
+                    detail = mapOf("certificate" to certificate.serial(), "expiresAt" to expiresAt.toString()),
+                ),
+            )
+            CertificateIssued(messageId, Pem.write(certificate, authority.certificate))
+        }
+    }
+
+    /** The device's jobs to send now, oldest first. */
+    fun dueJobs(device: ConnectedDevice): List<DueJob> =
+        inside(device) {
+            val now = clock.nowMicros()
+            printJobs.due(device.deviceId, now, now - properties.printJobs.resendAfter, MAX_JOBS_AT_ONCE)
+        }
+
+    /** Records that [jobs] went to the device. */
+    fun sent(
+        device: ConnectedDevice,
+        jobs: Collection<PrintJobId>,
+    ) {
+        if (jobs.isEmpty()) return
+        inside(device) { printJobs.sent(jobs, clock.nowMicros()) }
+    }
+
+    private fun <T> inside(
+        device: ConnectedDevice,
+        work: () -> T,
+    ): T =
+        TenantContext.runAs(device.tenantId) {
+            ActorContext.runAs(Actor.device(device.deviceId, device.siteId)) {
+                transactions.execute { work() }
+            }
+        }
+
+    private companion object {
+        const val MAX_VERSION_LENGTH = 64
+        const val MAX_JOBS_AT_ONCE = 20
+    }
+}

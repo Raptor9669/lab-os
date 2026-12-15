@@ -30,6 +30,8 @@ dependencies {
     // Every project whose tests verify requirements.
     "requirementResults"(project(":server"))
     "requirementResults"(project(":libs:testkit"))
+    "requirementResults"(project(":libs:connect-protocol"))
+    "requirementResults"(project(":lab-connect:agent"))
 }
 
 val validationReport by tasks.registering(JavaExec::class) {

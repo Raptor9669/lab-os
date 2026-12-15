@@ -58,7 +58,7 @@ function VisitRecord({ visitId }: { visitId: string }) {
     <div className="flex flex-col gap-4">
       {made === true ? <Alert tone="success">{t('visit.made', { number: visit.data.number })}</Alert> : null}
       <VisitDetails visit={visit.data} />
-      {canViewSamples ? <VisitSamples visitId={visit.data.id} /> : null}
+      {canViewSamples ? <VisitSamples visitId={visit.data.id} siteId={visit.data.site.id} /> : null}
       {canViewBills ? <VisitBill visitId={visit.data.id} /> : null}
     </div>
   );

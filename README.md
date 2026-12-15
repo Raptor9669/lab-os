@@ -88,7 +88,7 @@ http://localhost:5173.
 
 | Command | Does |
 |---|---|
-| `./gradlew check` | Builds the server, lints it, runs its tests and writes the traceability matrix |
+| `./gradlew check` | Builds the server and Lab Connect, lints them, runs their tests and writes the traceability matrix |
 | `pnpm check:web` | Lints, typechecks, tests and builds the web workspace |
 | `pnpm lint:contracts` | Lints the API contracts |
 | `./dev e2e` | Runs the end-to-end journeys in a browser, against the server and Keycloak |
@@ -104,12 +104,29 @@ dependency, secret, code and image scans (implementation guide §14.1).
 | Service | Address | Notes |
 |---|---|---|
 | Server and staff web | http://localhost:8080 | `./dev server`, with the `dev` profile |
+| Lab Connect channel | wss://localhost:8443/connect/v1/channel | The server's port for Lab Connect PCs, with mutual TLS |
 | Staff web, hot reload | http://localhost:5173 | `./dev web`; calls go through to the server |
 | Keycloak | http://localhost:8081 | Admin console: `admin` / `admin` |
 | Mailpit | http://localhost:8025 | Catches all email, and every SMS and WhatsApp message |
 | PostgreSQL | `localhost:15432`, database `labos` | Set `LABOS_DB_PORT` to move it; `./dev psql` opens a shell |
 
 Every credential above works only against these local containers.
+
+## Lab Connect in development
+
+Lab Connect is the agent on a lab's PC that prints its labels (ADR-042). To run one against the
+local server, build it, then make a code under **Lab Connect** in the staff web, signed in as the
+lab admin, and enrol with the command the screen shows:
+
+```sh
+./gradlew :lab-connect:agent:installDist
+lab-connect/agent/build/install/lab-connect/bin/lab-connect enrol --server http://localhost:8080 --lab demo-diagnostics --code <code>
+lab-connect/agent/build/install/lab-connect/bin/lab-connect run
+```
+
+It keeps its key and certificate in `~/.lab-connect`, or in the folder `LAB_CONNECT_HOME` or
+`--home` names. The local device CA lives in `tools/dev/.state/device-ca`. A printer added to the
+PC is reached at its address on the lab's network, usually on port 9100.
 
 ## Container image
 
@@ -132,6 +149,8 @@ The [`Dockerfile`](Dockerfile) explains how to configure it and how to run the m
 | `catalog/` | Reviewed reference data the server ships with: the India base catalogue |
 | `web/` | The pnpm workspace: the staff web, its packages and the end-to-end tests |
 | `libs/testkit/` | Synthetic Indian test data. Real patient data never leaves production |
+| `libs/connect-protocol/` | The messages the server and Lab Connect exchange, and how they are encoded |
+| `lab-connect/agent/` | Lab Connect, the agent on a lab's PC that the server sends print jobs to |
 | `infra/` | Keycloak realms and the report renderer's image; later, the OpenTofu infrastructure |
 | `tools/` | The local environment, CI scripts and the validation report |
 | `build-logic/` | Gradle conventions shared by every project |

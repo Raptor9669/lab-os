@@ -1,0 +1,15 @@
+[# th:each="label : ${labels}"]
+^XA
+^CI28
+^PW400
+^LL200
+^LH0,0
+^FO16,8^A0N,26,24^FH^FD[(${label.name})]^FS
+^FO16,36^A0N,20,18^FH^FD[(${label.patient})]^FS
+^FO40,60^BY2,3,60^BCN,60,N,N,N,A^FD[(${label.sampleId})]^FS
+^FO40,126^A0N,26,24^FH^FD[(${label.sampleId})]^FS
+^FO240,130^A0N,20,18^FH^FD[(${label.tube})]^FS
+^FO16,156^A0N,20,18^FH^FD[(${label.tests})]^FS
+^FO16,178^A0N,20,18^FH^FD[(${label.visit})]^FS
+^XZ
+[/]

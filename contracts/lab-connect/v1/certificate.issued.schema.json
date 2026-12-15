@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "certificate.issued",
+  "description": "The cloud's answer to certificate.request.",
+  "type": "object",
+  "required": [
+    "requestId",
+    "certificate"
+  ],
+  "properties": {
+    "requestId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The certificate.request message"
+    },
+    "certificate": {
+      "type": "string",
+      "pattern": "^-----BEGIN CERTIFICATE-----",
+      "maxLength": 65536,
+      "description": "The new certificate, then the device CA's, in PEM"
+    }
+  },
+  "additionalProperties": false
+}

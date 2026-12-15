@@ -1,5 +1,6 @@
 package com.labos.specimen.internal.web
 
+import com.labos.connect.PrinterId
 import com.labos.orders.VisitId
 import com.labos.platform.Idempotency
 import com.labos.platform.IdempotentResponse
@@ -10,10 +11,13 @@ import com.labos.specimen.SpecimenId
 import com.labos.specimen.internal.SpecimenPermissions
 import com.labos.specimen.internal.app.FindSpecimens
 import com.labos.specimen.internal.app.MakeLabels
+import com.labos.specimen.internal.app.PrintLabels
 import com.labos.specimen.internal.app.RecordStep
 import com.labos.specimen.internal.app.SpecimenDetails
 import com.labos.specimen.internal.domain.SpecimenStep
 import com.labos.specimen.internal.web.api.SpecimensApi
+import com.labos.specimen.internal.web.api.model.LabelPrint
+import com.labos.specimen.internal.web.api.model.NewLabelPrint
 import com.labos.specimen.internal.web.api.model.NewSpecimens
 import com.labos.specimen.internal.web.api.model.Specimen
 import com.labos.specimen.internal.web.api.model.SpecimenList
@@ -26,6 +30,7 @@ import java.util.UUID
 internal class SpecimenController(
     private val makeLabels: MakeLabels,
     private val recordStep: RecordStep,
+    private val printLabels: PrintLabels,
     private val findSpecimens: FindSpecimens,
     private val idempotency: Idempotency,
 ) : SpecimensApi {
@@ -37,6 +42,22 @@ internal class SpecimenController(
         idempotency
             .execute(idempotencyKey, CREATE_SPECIMENS, newSpecimens) {
                 IdempotentResponse.created(findSpecimens.details(makeLabels.make(VisitId(newSpecimens.visitId))).toListView())
+            }.toResponseEntity()
+
+    @Requires(SpecimenPermissions.MAKE_LABELS)
+    override fun printLabels(
+        idempotencyKey: UUID,
+        newLabelPrint: NewLabelPrint,
+    ): ResponseEntity<LabelPrint> =
+        idempotency
+            .execute(idempotencyKey, PRINT_LABELS, newLabelPrint) {
+                val printed =
+                    printLabels.print(
+                        VisitId(newLabelPrint.visitId),
+                        PrinterId(newLabelPrint.printerId),
+                        newLabelPrint.specimenIds?.mapTo(LinkedHashSet(), ::SpecimenId),
+                    )
+                IdempotentResponse.created(printed.toView())
             }.toResponseEntity()
 
     @Requires(SpecimenPermissions.VIEW_SAMPLES)
@@ -71,5 +92,6 @@ internal class SpecimenController(
 
     private companion object {
         const val CREATE_SPECIMENS = "specimen.specimens.create"
+        const val PRINT_LABELS = "specimen.label-prints.create"
     }
 }

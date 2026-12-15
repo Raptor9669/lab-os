@@ -7,6 +7,8 @@ apis:
     root: openapi/billing/billing.yaml
   catalog:
     root: openapi/catalog/catalog.yaml
+  connect:
+    root: openapi/connect/connect.yaml
   consent:
     root: openapi/consent/consent.yaml
   identity:

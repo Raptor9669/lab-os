@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BILLS_FEATURE, BillPermissions } from '../features/bills/permissions';
 import { CatalogPermissions, TESTS_FEATURE } from '../features/catalogue/permissions';
+import { ConnectPermissions, DEVICES_FEATURE } from '../features/lab-connect/permissions';
 import { ConsentPermissions } from '../features/privacy-notice/permissions';
 import { PatientPermissions } from '../features/patients/permissions';
 import { focusPatientSearch } from '../features/patients/search-input';
@@ -26,6 +27,7 @@ export function Shell() {
     'billing',
     'specimen',
     'consent',
+    'connect',
     'platform',
   ]);
   const session = useSession();
@@ -48,6 +50,8 @@ export function Shell() {
   const canManageRights = useCan(ConsentPermissions.manageRights);
   const canReportBreach = useCan(ConsentPermissions.reportBreach);
   const canManageBreaches = useCan(ConsentPermissions.manageBreaches);
+  const devicesIncluded = useIncludes(DEVICES_FEATURE);
+  const canViewDevices = useCan(ConnectPermissions.viewDevices) && devicesIncluded;
   // Every plan has staff to manage, so only the permission decides.
   const canViewStaff = useCan(StaffPermissions.view);
 
@@ -103,6 +107,7 @@ export function Shell() {
               ) : canReportBreach ? (
                 <NavItem to="/breaches/new">{t('consent:nav.reportBreach')}</NavItem>
               ) : null}
+              {canViewDevices ? <NavItem to="/lab-connect">{t('connect:nav.devices')}</NavItem> : null}
               {canViewStaff ? <NavItem to="/staff">{t('platform:nav.staff')}</NavItem> : null}
             </ul>
           </nav>
@@ -144,6 +149,7 @@ interface NavItemProps {
     | '/rights-requests'
     | '/breaches'
     | '/breaches/new'
+    | '/lab-connect'
     | '/staff';
   shortcut?: Shortcut;
   children: ReactNode;

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lab Connect message",
+  "description": "Every message on the channel (implementation guide §11.3, ADR-042). Receivers drop a second message with the same id.",
+  "type": "object",
+  "required": [
+    "id",
+    "type",
+    "v",
+    "sentAt",
+    "payload"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A UUIDv7"
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^[a-z]+(\\.[a-z]+)*$",
+      "description": "The payload's type: a schema of the same name in this folder"
+    },
+    "v": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The protocol version the message is written in"
+    },
+    "sentAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The sender's clock"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

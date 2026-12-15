@@ -2,6 +2,7 @@ package com.labos.identity.internal.domain
 
 import com.ibm.icu.lang.UScript
 import com.ibm.icu.text.Transliterator
+import java.util.Locale
 
 /** A name in the forms search and matching use. */
 data class NormalisedName(
@@ -47,6 +48,7 @@ data class NormalisedName(
 internal object NameNormaliser {
     private val toLatin = Transliterator.getInstance("Any-Latin")
     private val toAscii = Transliterator.getInstance("Latin-ASCII; Lower")
+    private val toPlainLatin = Transliterator.getInstance("Latin-ASCII")
 
     /** The anusvara and candrabindu, as ICU writes them. Before most consonants they sound n. */
     private val NASALS = Regex("ṁ|ṃ|m̐")
@@ -54,6 +56,7 @@ internal object NameNormaliser {
     private val NOT_ASCII_LETTERS = Regex("[^a-z]+")
     private val NOT_LETTERS = Regex("[^\\p{L}\\p{M}]+")
     private val SPACES = Regex("\\s+")
+    private val NOT_PRINTABLE_LATIN = Regex("[^A-Za-z0-9.'-]+")
 
     /** Latin spellings write a final ī as y and a final e as ey: "Chaudhary", "Pandey". */
     private val LATIN_FINAL_VOWELS = listOf(Regex("ey$") to "e", Regex("(?<=[^aeiou])y$") to "i")
@@ -85,6 +88,25 @@ internal object NameNormaliser {
         )
     }
 
+    /**
+     * [name] in capital ASCII letters, for what can't print other scripts, such as label printers'
+     * built-in fonts: a word typed in Latin letters as it was typed, with its accents dropped, and
+     * a word in another script as it is said, "राहुल शर्मा" as "RAHUL SARMA".
+     */
+    fun inCapitalLatin(name: String): String =
+        name
+            .trim()
+            .split(SPACES)
+            .filter { it.isNotEmpty() }
+            .joinToString(" ") { part ->
+                if (isIndic(part)) {
+                    wordsOf(part).joinToString(" ") { it.said }
+                } else {
+                    synchronized(toPlainLatin) { toPlainLatin.transliterate(part) }.replace(NOT_PRINTABLE_LATIN, "")
+                }
+            }.uppercase(Locale.ROOT)
+            .trim()
+
     /** The script most of the name's letters are in, as an ISO 15924 code: Latn, Deva, Guru and so on. */
     fun scriptOf(name: String): String {
         val scripts =
@@ -105,14 +127,19 @@ internal object NameNormaliser {
 
     /** The words in one space-separated part of a name: "D'Souza-Rao" has two. */
     private fun wordsOf(part: String): List<Word> {
-        val indic = part.codePoints().anyMatch { Character.isLetter(it) && UScript.getScript(it) != UScript.LATIN }
-        return if (indic) {
+        return if (isIndic(part)) {
             val iso = synchronized(toLatin) { toLatin.transliterate(part) }.replace(APOSTROPHES, "")
             iso.split(NOT_LETTERS).filter { it.isNotEmpty() }.map { indicWord(it) }
         } else {
             ascii(part).split(NOT_ASCII_LETTERS).filter { it.isNotEmpty() }.map { latinWord(it) }
         }
     }
+
+    private fun isIndic(part: String): Boolean =
+        part.codePoints().anyMatch {
+            Character.isLetter(it) &&
+                UScript.getScript(it) != UScript.LATIN
+        }
 
     /** A word ICU transliterated from an Indic script: said without the vowels Hindi drops. */
     private fun indicWord(iso: String): Word {

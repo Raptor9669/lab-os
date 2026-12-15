@@ -1,0 +1,65 @@
+# Lab Connect requirements: devices, the channel and print jobs (implementation guide §11, §22.6,
+# ADR-042).
+
+- id: REQ-CONN-001
+  title: A device enrols once with a one-time code the lab admin made, and gets a certificate
+  statement: >
+    The lab admin makes a one-time code for a site, valid for 30 minutes. A device that sends the
+    lab's ID, the code and a certificate request gets a device ID and a 90-day certificate from the
+    device CA, for that lab and site; the code then can't be used again. An unknown, used or expired
+    code, or a lab that isn't active, is refused the same way, and attempts are rate-limited.
+    Making a code and enrolling are audited.
+  source: [guide §11.2, guide §22.6, plan §6.5, ADR-042]
+  risk: high
+  verify: automated
+
+- id: REQ-CONN-002
+  title: Only an enrolled device that isn't revoked connects, with a certificate of its own
+  statement: >
+    The channel accepts a device only with a certificate the device CA signed, within its dates and
+    recorded for that device, and only while the device isn't revoked. Once a device has used a
+    newer certificate, its older ones are refused. Revoking a device disconnects it and refuses its
+    certificates from then on, and is audited. The channel is served only on its own port, and the
+    certificate header is read only there.
+  source: [guide §11.2, guide §22.6, plan §6.5, ADR-042]
+  risk: high
+  verify: automated
+
+- id: REQ-CONN-003
+  title: A print job is sent after its transaction commits and resent until acknowledged
+  statement: >
+    A print job is queued inside the use case's transaction and sent to its device only once that
+    commits. It is resent until the device acknowledges it, and a job not delivered in time
+    expires. Its status shows whether it is waiting, printed, failed with the reason, or expired.
+  source: [guide §11.3, guide §22.6, ADR-042]
+  risk: medium
+  verify: automated
+
+- id: REQ-CONN-004
+  title: Each message from a device is processed once, in a protocol version both sides speak
+  statement: >
+    A message the device sends twice is processed once and acknowledged each time. The server
+    agrees the newest protocol version both sides speak, supports the current and the previous
+    one, and refuses a device that speaks neither.
+  source: [guide §11.3, guide §22.6, plan §12.2, ADR-042]
+  risk: medium
+  verify: automated
+
+- id: REQ-CONN-005
+  title: The lab sees each device's status, and its certificate renews itself
+  statement: >
+    A device is online while its heartbeats keep coming and offline 90 seconds after the last one,
+    and a clock more than 30 seconds out is shown. A device renews its certificate over the channel
+    once less than 30 days are left.
+  source: [guide §11.2, guide §6.5, ADR-042]
+  risk: medium
+  verify: automated
+
+- id: REQ-CONN-006
+  title: The agent prints each job once, even when the cloud sends it again
+  statement: >
+    The agent sends a job's printer commands to the printer unchanged, acknowledges the job with
+    its outcome, and acknowledges a job it has already handled without printing it again.
+  source: [guide §11.3, guide §11.7, ADR-042]
+  risk: medium
+  verify: automated

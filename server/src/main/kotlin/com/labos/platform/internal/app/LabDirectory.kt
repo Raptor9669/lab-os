@@ -16,6 +16,6 @@ internal class LabDirectory(
     override fun current(): LabDetails {
         val tenant = TenantContext.current()
         val record = checkNotNull(tenants.findById(tenant)) { "No tenant $tenant" }
-        return LabDetails(record.legalName, record.displayName)
+        return LabDetails(record.slug, record.legalName, record.displayName)
     }
 }

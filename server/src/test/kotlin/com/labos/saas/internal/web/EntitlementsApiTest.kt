@@ -32,6 +32,7 @@ internal class EntitlementsApiTest
                         contains(
                             "billing.bills",
                             "catalog.tests",
+                            "connect.devices",
                             "identity.patients",
                             "orders.visits",
                             "pricing.rates",

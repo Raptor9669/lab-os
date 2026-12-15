@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ack",
+  "description": "The receiver has handled the message messageId, with this outcome.",
+  "type": "object",
+  "required": [
+    "messageId",
+    "outcome"
+  ],
+  "properties": {
+    "messageId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "outcome": {
+      "enum": [
+        "done",
+        "failed"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Why it failed; only with outcome failed"
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "welcome",
+  "description": "The cloud's answer to hello: the protocol version chosen, and how often to send heartbeats.",
+  "type": "object",
+  "required": [
+    "protocolVersion",
+    "deviceId",
+    "serverTime",
+    "heartbeatSeconds"
+  ],
+  "properties": {
+    "protocolVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "deviceId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "serverTime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "heartbeatSeconds": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "additionalProperties": false
+}

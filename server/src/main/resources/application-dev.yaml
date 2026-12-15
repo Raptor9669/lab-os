@@ -55,6 +55,17 @@ labos:
     notice-templates: file:tools/dev/demo-notices/*/*.yaml
     breach-notice-templates: file:tools/dev/demo-breach-notices/*/*.yaml
 
+  # A device CA in a local file, made on first start, and the channel on https://localhost:8443
+  # with the server's own TLS: an agent enrolled here trusts that CA for the channel.
+  connect:
+    certificates:
+      authority:
+        type: local
+        directory: tools/dev/.state/device-ca
+    channel:
+      client-certificate: tls
+      public-url: ${LABOS_CONNECT_PUBLIC_URL:wss://localhost:8443/connect/v1/channel}
+
 logging:
   level:
     com.labos: debug

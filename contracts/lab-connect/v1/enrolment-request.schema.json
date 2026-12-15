@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Enrolment request",
+  "description": "POST /connect/v1/enrolments: the lab's ID, the lab admin's one-time code, and a certificate request (guide §11.2).",
+  "type": "object",
+  "required": [
+    "lab",
+    "code",
+    "csr"
+  ],
+  "properties": {
+    "lab": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "description": "The slug the lab's staff sign in with"
+    },
+    "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "description": "As typed: case, spaces and dashes don't matter"
+    },
+    "csr": {
+      "type": "string",
+      "pattern": "^-----BEGIN CERTIFICATE REQUEST-----",
+      "maxLength": 16384,
+      "description": "A PKCS #10 certificate request for the key pair the agent made, in PEM"
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,8 +1,9 @@
 # Runbook: setting up a lab
 
 Status: draft for the pilot (guide §16.3, §19 iteration 1a.5 and §24.2). It covers a lab in
-Comply mode, which uses Lab OS for its privacy duties only. Steps for labs on higher plans, and
-tenant exit, come with the iterations that build them.
+Comply mode, which uses Lab OS for its privacy duties only, and, for a lab on an LIS plan, its
+label printing through Lab Connect (step 8). The other steps for labs on higher plans, and tenant
+exit, come with the iterations that build them.
 
 The goal of iteration 1a.5 is that a second lab can be set up in a day: from a signed contract to
 the lab admin signed in and the privacy notice published.
@@ -121,6 +122,34 @@ Patients imported from the LIS are not registrations, so they don't count: the r
 from the day the desk starts registering in Lab OS. Aim for 100% (plan §9.3); in the first days,
 check it daily with the desk.
 
+## 8. A lab on an LIS plan sets up Lab Connect and its label printers
+
+Lab Connect is the program on a PC at each site that prints the site's labels (ADR-042). It
+connects out to Lab OS; nothing on the lab's network needs to accept connections.
+
+Before installing it, check with the lab that:
+
+- the PC and the label printer are on the lab's own wired network, not guest Wi-Fi. Labels carry
+  the patient's name, number, sex and age, and label printers take them unencrypted;
+- the printer has a fixed IP address, and takes raw jobs on port 9100, in ZPL (Zebra) or TSPL
+  (TSC);
+- the PC reaches the internet on port 443, and its clock is set automatically.
+
+Then:
+
+1. The lab admin opens **Lab Connect** and chooses **Add a PC**, picks the site and names the PC,
+   such as *Front desk PC*. The screen shows the lab ID, a one-time code and the command to run.
+   The code works once, for 30 minutes.
+2. On the PC, run the command shown. Lab Connect enrols and keeps its certificate, which it renews
+   itself. Then start it with `lab-connect run`.
+3. Within a minute the PC shows as **Online**. The lab admin chooses **Add a printer**, and enters
+   its name, language and IP address.
+4. The desk makes a visit's labels and chooses **Print all labels**; the screen says when the
+   printer has them. Scan the barcode to check it reads as the sample ID under it.
+
+A lost or replaced PC is revoked under **Lab Connect**: it disconnects at once, its waiting labels
+are cancelled, and it can connect again only with a new code.
+
 ## Changing a lab's plan
 
 Open the lab in **Labs**, choose the plan under **Move to** and choose **Change the plan**. A move
@@ -143,3 +172,8 @@ lab is on that plan's latest version.
 | "Another patient has this ID in your LIS." | Choose **Open the patient with this ID**: they are in Lab OS already. |
 | Consent coverage shows fewer registrations than the desk made | A registration shows within a few seconds. If it still doesn't, check that the desk registered the patient in Lab OS, not only in the LIS. |
 | "Choose a period of a year or less." | Look at a year at a time. |
+| "The code is mistyped, used or expired. Make a new one." | Make a new code under **Lab Connect**, and enrol within 30 minutes. |
+| The PC stays **Offline** | Check that Lab Connect is running and that the PC reaches the internet on port 443. A PC that was revoked needs a new code. |
+| "This PC's clock is … seconds slow" or "fast" | Turn on the PC's automatic date and time. |
+| "Nothing printed: the Lab Connect PC didn't take the job in time." | The PC is off or offline. Start it, then print again. |
+| "… couldn't print: …" | Check that the printer is on, has labels, and has the IP address entered for it. |

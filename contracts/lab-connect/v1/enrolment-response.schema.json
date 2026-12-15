@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Enrolment response",
+  "description": "The cloud accepted an enrolment request.",
+  "type": "object",
+  "required": [
+    "deviceId",
+    "certificate",
+    "channelUrl"
+  ],
+  "properties": {
+    "deviceId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "certificate": {
+      "type": "string",
+      "pattern": "^-----BEGIN CERTIFICATE-----",
+      "maxLength": 65536,
+      "description": "The device's certificate, then the device CA's, in PEM"
+    },
+    "channelUrl": {
+      "type": "string",
+      "pattern": "^wss?://",
+      "description": "Where the agent opens the channel"
+    },
+    "channelTrust": {
+      "type": "string",
+      "pattern": "^-----BEGIN CERTIFICATE-----",
+      "maxLength": 65536,
+      "description": "Only when the server ends the channel's TLS with a certificate of its own CA, as in development"
+    }
+  },
+  "additionalProperties": false
+}

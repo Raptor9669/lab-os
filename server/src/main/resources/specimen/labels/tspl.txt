@@ -1,0 +1,15 @@
+SIZE 50 mm,25 mm
+GAP 2 mm,0 mm
+DIRECTION 1
+REFERENCE 0,0
+[# th:each="label : ${labels}"]
+CLS
+TEXT 16,8,"3",0,1,1,"[(${label.name})]"
+TEXT 16,36,"2",0,1,1,"[(${label.patient})]"
+BARCODE 40,60,"128",60,0,0,2,2,"[(${label.sampleId})]"
+TEXT 40,126,"3",0,1,1,"[(${label.sampleId})]"
+TEXT 240,130,"2",0,1,1,"[(${label.tube})]"
+TEXT 16,156,"2",0,1,1,"[(${label.tests})]"
+TEXT 16,178,"2",0,1,1,"[(${label.visit})]"
+PRINT 1,1
+[/]
