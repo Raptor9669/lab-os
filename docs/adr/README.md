@@ -54,3 +54,4 @@ Number new records from the next free number.
 | [ADR-038](ADR-038-the-walk-in-rate-card.md) | The walk-in rate card, quotes and the printed rate list | Proposed |
 | [ADR-039](ADR-039-visits.md) | Visits: the site, the visit number, the copy of the patient, and metering | Proposed |
 | [ADR-040](ADR-040-bills-of-supply-and-payments.md) | Bills of Supply from visits, bill numbers, and cash and manual UPI payments | Proposed |
+| [ADR-041](ADR-041-samples-ids-tubes-and-their-steps.md) | Samples: sample IDs from site blocks, a visit's tubes, and collection to acceptance | Proposed |

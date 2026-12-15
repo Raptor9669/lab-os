@@ -3,6 +3,7 @@ package com.labos.catalog.internal.db
 import com.labos.catalog.OrderableTest
 import com.labos.catalog.TestId
 import com.labos.catalog.TestVersionId
+import com.labos.catalog.Tube
 import com.labos.catalog.internal.db.jooq.Tables.TEST
 import com.labos.catalog.internal.db.jooq.Tables.TEST_VERSION
 import com.labos.catalog.internal.db.jooq.tables.records.TestVersionRecord
@@ -13,7 +14,6 @@ import com.labos.catalog.internal.domain.TestRecord
 import com.labos.catalog.internal.domain.TestVersion
 import com.labos.catalog.internal.domain.TestVersionStatus
 import com.labos.catalog.internal.domain.TestVersionSummary
-import com.labos.catalog.internal.domain.Tube
 import com.labos.platform.TenantContext
 import com.labos.platform.atUtc
 import org.jooq.DSLContext
@@ -153,6 +153,15 @@ internal class TestRepository(
                     versionNumber = row[TEST_VERSION.NUMBER],
                 )
             }.sortedBy { it.code }
+
+    /** The tube of each of [versions] the lab has. */
+    fun tubes(versions: Collection<UUID>): Map<TestVersionId, Tube> =
+        dsl
+            .select(TEST_VERSION.ID, TEST_VERSION.TUBE)
+            .from(TEST_VERSION)
+            .where(TEST_VERSION.ID.`in`(versions))
+            .fetch { (id, tube) -> TestVersionId(id) to checkNotNull(Tube.fromCode(tube)) }
+            .toMap()
 
     /** Every test of the lab, by code, named by its active version or else its draft. */
     fun listing(): List<TestListing> {

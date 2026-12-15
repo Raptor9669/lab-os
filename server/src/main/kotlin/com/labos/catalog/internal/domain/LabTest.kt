@@ -1,5 +1,6 @@
 package com.labos.catalog.internal.domain
 
+import com.labos.catalog.Tube
 import com.labos.platform.FieldError
 import java.math.BigDecimal
 import java.time.Instant
@@ -26,25 +27,6 @@ internal data class LabTest(
             if (!CODE.matches(code)) throw InvalidTest(listOf(FieldError("code", "Format")))
             return code
         }
-    }
-}
-
-/** What a specimen is collected in. */
-internal enum class Tube(
-    val code: String,
-) {
-    EDTA("edta"),
-    SERUM("serum"),
-    FLUORIDE("fluoride"),
-    CITRATE("citrate"),
-    HEPARIN("heparin"),
-    URINE("urine"),
-    STOOL("stool"),
-    OTHER("other"),
-    ;
-
-    companion object {
-        fun fromCode(code: String): Tube? = entries.firstOrNull { it.code == code }
     }
 }
 

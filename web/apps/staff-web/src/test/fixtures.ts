@@ -24,6 +24,7 @@ import type { Visit } from '@labos/api-client/orders';
 import type { Site, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { RateItem } from '@labos/api-client/pricing';
 import type { PlanEntitlements } from '@labos/api-client/saas';
+import type { Specimen, SpecimenStatus } from '@labos/api-client/specimen';
 import { json } from './fake-api';
 
 // Invented people and labs only: never real patient data (guide §23).
@@ -54,6 +55,9 @@ export const deskSession: StaffSession = {
     'platform.site.view',
     'pricing.quote.view',
     'pricing.rate.view',
+    'specimen.label.create',
+    'specimen.sample.collect',
+    'specimen.sample.view',
   ],
 };
 
@@ -61,7 +65,14 @@ export const ENTITLEMENTS_PATH = '/api/v1/saas/entitlements';
 
 /** What a lab on an LIS plan may use. */
 export const lisEntitlements: PlanEntitlements = {
-  features: ['billing.bills', 'catalog.tests', 'identity.patients', 'orders.visits', 'pricing.rates'],
+  features: [
+    'billing.bills',
+    'catalog.tests',
+    'identity.patients',
+    'orders.visits',
+    'pricing.rates',
+    'specimen.samples',
+  ],
   limits: [{ key: 'platform.users', value: 10 }],
 };
 
@@ -148,6 +159,11 @@ export const adminSession: StaffSession = {
     'pricing.quote.view',
     'pricing.rate.manage',
     'pricing.rate.view',
+    'specimen.label.create',
+    'specimen.sample.accept',
+    'specimen.sample.collect',
+    'specimen.sample.receive',
+    'specimen.sample.view',
   ],
 };
 
@@ -741,5 +757,51 @@ export function paidBill(bill: Bill, amountPaise: number, method: 'cash' | 'upi'
         receivedBy: 'Desk Tester',
       },
     ],
+  };
+}
+
+// Samples: invented tubes of the invented visit.
+
+export const SPECIMENS_PATH = '/api/v1/specimen/specimens';
+
+/** A technologist at the bench, who receives and accepts samples. */
+export const technologistSession: StaffSession = {
+  ...deskSession,
+  displayName: 'Bench Tester',
+  permissions: [
+    'catalog.test.view',
+    'consent.notice.view',
+    'consent.record.view',
+    'identity.patient.view',
+    'orders.visit.view',
+    'platform.site.view',
+    'specimen.sample.accept',
+    'specimen.sample.receive',
+    'specimen.sample.view',
+  ],
+};
+
+/** The CBC visit's EDTA tube, labelled at 10:06 AM on 14 December 2026. */
+export const cbcSample: Specimen = {
+  id: 'd3e4f5a6-b7c8-4d9e-8f0a-1b2c3d4e5f60',
+  sampleId: '0000000013',
+  tube: 'edta',
+  status: 'labelled',
+  visit: { id: cbcVisit.id, number: cbcVisit.number },
+  patient: cbcVisit.patient,
+  tests: [{ orderItemId: cbcVisit.items[0]?.id ?? '', code: 'CBC', name: 'Complete blood count' }],
+  labelled: { at: '2026-12-14T04:36:00Z', by: 'Desk Tester' },
+};
+
+/** [sample] once it has reached [status], each step a minute after the one before, as the server answers. */
+export function sampleAt(sample: Specimen, status: SpecimenStatus): Specimen {
+  const steps = ['collected', 'received', 'accepted'] as const;
+  const reached = steps.slice(0, steps.indexOf(status as (typeof steps)[number]) + 1);
+  return {
+    ...sample,
+    status,
+    ...Object.fromEntries(
+      reached.map((step, index) => [step, { at: `2026-12-14T04:${37 + index}:00Z`, by: 'Bench Tester' }]),
+    ),
   };
 }

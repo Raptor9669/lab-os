@@ -1,5 +1,6 @@
 package com.labos.catalog.internal.domain
 
+import com.labos.catalog.Tube
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly

@@ -1,0 +1,68 @@
+{
+  "nav": {
+    "samples": "Sample receipt"
+  },
+  "tubes": {
+    "citrate": "Citrate (light blue top)",
+    "serum": "Serum (red or yellow top)",
+    "heparin": "Heparin (green top)",
+    "edta": "EDTA (lavender top)",
+    "fluoride": "Fluoride (grey top)",
+    "urine": "Urine container",
+    "stool": "Stool container",
+    "other": "Other container"
+  },
+  "status": {
+    "labelled": "Labelled",
+    "collected": "Collected",
+    "received": "Received",
+    "accepted": "Accepted"
+  },
+  "visitSamples": {
+    "title": "Samples",
+    "make": "Make labels",
+    "making": "Making labels…",
+    "none": "No labels yet.",
+    "made_one": "Labels made: {{count}} tube.",
+    "made_other": "Labels made: {{count}} tubes.",
+    "columns": {
+      "tube": "Tube",
+      "sampleId": "Sample ID",
+      "tests": "Tests",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "collect": "Collected",
+    "collectLabel": "Record that sample {{sampleId}} is collected",
+    "collected": "Sample {{sampleId}} collected."
+  },
+  "receipt": {
+    "title": "Sample receipt",
+    "intro": "Scan or type each sample's ID. A collected sample is received as you scan it; then accept it for testing.",
+    "sampleId": "Sample ID",
+    "sampleIdHint": "The 10 digits under the barcode.",
+    "submit": "Receive",
+    "submitting": "Receiving…",
+    "notFound": "No sample {{sampleId}} at your sites.",
+    "notCollected": "Sample {{sampleId}} isn't recorded as collected yet. Ask the collection room to record it.",
+    "received": "Sample {{sampleId}} received.",
+    "alreadyReceived": "Sample {{sampleId}} was already received.",
+    "accepted": "Sample {{sampleId}} accepted.",
+    "listTitle": "Scanned here",
+    "empty": "Samples you scan appear here.",
+    "columns": {
+      "sampleId": "Sample ID",
+      "patient": "Patient",
+      "tube": "Tube",
+      "tests": "Tests",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "accept": "Accept",
+    "acceptLabel": "Accept sample {{sampleId}}"
+  },
+  "validation": {
+    "sampleIdFormat": "Enter the 10 digits of the sample ID.",
+    "sampleIdCheckDigit": "This isn't a sample ID: a digit may be mistyped."
+  }
+}

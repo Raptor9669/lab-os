@@ -11,8 +11,8 @@ data class OrderableTest(
 )
 
 /**
- * The current lab's tests that can be ordered, for the modules that price and order them. It
- * checks no permission: the use case calling it has checked its own.
+ * The current lab's tests, for the modules that price, order and collect them. It checks no
+ * permission: the use case calling it has checked its own.
  */
 interface Tests {
     /** Every test with an active version, by code. */
@@ -20,4 +20,7 @@ interface Tests {
 
     /** Of [ids], those with an active version, by ID. */
     fun orderable(ids: Collection<TestId>): Map<TestId, OrderableTest>
+
+    /** The tube of each of [versions], which orders point at; any version, active or not. */
+    fun tubes(versions: Collection<TestVersionId>): Map<TestVersionId, Tube>
 }

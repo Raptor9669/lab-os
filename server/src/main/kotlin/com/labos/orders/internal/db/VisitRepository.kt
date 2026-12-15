@@ -90,6 +90,19 @@ internal class VisitRepository(
             ).execute()
     }
 
+    /** Moves those of [items] that are [from] to [to]. */
+    fun moveItems(
+        items: Collection<OrderItemId>,
+        from: OrderItemStatus,
+        to: OrderItemStatus,
+    ) {
+        dsl
+            .update(ORDER_ITEM)
+            .set(ORDER_ITEM.STATUS, to.code)
+            .where(ORDER_ITEM.ID.`in`(items.map { it.value }), ORDER_ITEM.STATUS.eq(from.code))
+            .execute()
+    }
+
     fun find(id: VisitId): Visit? = dsl.selectFrom(VISIT).where(VISIT.ID.eq(id.value)).fetchOne()?.let { withItems(listOf(it)).single() }
 
     /** [patient]'s latest [limit] visits, newest first. */

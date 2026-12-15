@@ -1,0 +1,43 @@
+# Sample requirements (implementation guide §22.13, ADR-041).
+
+- id: REQ-SPEC-001
+  title: A sample ID is 10 digits from its site's block, unique in the lab and never reused
+  statement: >
+    A sample ID is a serial number of 9 digits from a block of its site, then a Damm check digit.
+    A site draws its serials in order, and takes its next block from the lab's next free serial
+    once its block is used up. Blocks never overlap, and the database refuses a second sample with
+    the same ID in a lab.
+  source: [guide §6.4, guide §22.13, plan §3.9, ADR-010, ADR-041]
+  risk: high
+  verify: automated
+
+- id: REQ-SPEC-002
+  title: A visit's labels give one sample per tube type, in the order of draw
+  statement: >
+    Staff who may make labels at the visit's site make the visit's samples once: one for each tube
+    type of its tests, in the order citrate, serum, heparin, EDTA, fluoride, urine, stool, and one
+    for each test whose tube is other. Each sample carries its tests, and a retried request makes
+    them once. Making labels is audited.
+  source: [guide §22.13, plan §3.3, CLSI GP41, ADR-041]
+  risk: high
+  verify: automated
+
+- id: REQ-SPEC-003
+  title: Collection, receipt and acceptance are recorded in order, once, by whom and when
+  statement: >
+    Staff who may at the sample's site record its collection, its receipt and its acceptance, in
+    that order. Each records who and when, which the database never lets change; recording a step
+    again leaves the sample as it is. Accepting a sample moves its tests from Ordered to In process.
+    Each step is audited and published.
+  source: [guide §22.13, guide §22.11, plan §3.2, ADR-041]
+  risk: high
+  verify: automated
+
+- id: REQ-SPEC-004
+  title: A sample is found by its ID, which is checked
+  statement: >
+    Staff find a sample by its typed or scanned ID. An ID whose check digit is wrong is refused as
+    mistyped, and staff find samples only of the sites they work at.
+  source: [guide §6.4, guide §22.13, ADR-041]
+  risk: medium
+  verify: automated

@@ -12,7 +12,8 @@
     "./orders": "./src/generated/orders/orders.ts",
     "./platform": "./src/generated/platform/platform.ts",
     "./pricing": "./src/generated/pricing/pricing.ts",
-    "./saas": "./src/generated/saas/saas.ts"
+    "./saas": "./src/generated/saas/saas.ts",
+    "./specimen": "./src/generated/specimen/specimen.ts"
   },
   "scripts": {
     "generate": "orval --config orval.config.ts",

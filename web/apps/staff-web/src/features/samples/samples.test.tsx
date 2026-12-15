@@ -1,0 +1,175 @@
+import { screen, within } from '@testing-library/react';
+import { fakeApi, json, problem } from '../../test/fake-api';
+import {
+  BILLS_PATH,
+  cbcSample,
+  cbcVisit,
+  deskSession,
+  sampleAt,
+  signedIn,
+  SPECIMENS_PATH,
+  technologistSession,
+  VISITS_PATH,
+} from '../../test/fixtures';
+import { renderApp } from '../../test/render-app';
+
+const VISIT = `/visits/${cbcVisit.id}`;
+const SAMPLE = `${SPECIMENS_PATH}/${cbcSample.id}`;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** The visit screen's replies, with [samples] as the visit's samples. */
+function visitReplies(samples: unknown[]) {
+  return {
+    [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
+    [`GET ${BILLS_PATH}`]: json({ items: [] }),
+    [`GET ${SPECIMENS_PATH}`]: json({ items: samples }),
+  };
+}
+
+describe("a visit's samples", () => {
+  it('are labelled once from the visit, a tube at a time', async () => {
+    const api = fakeApi({
+      ...signedIn(deskSession),
+      ...visitReplies([]),
+      [`POST ${SPECIMENS_PATH}`]: json({ items: [cbcSample] }, 201),
+    });
+    const { user } = renderApp(VISIT);
+
+    const card = within(await screen.findByRole('region', { name: 'Samples' }));
+    await user.click(await card.findByRole('button', { name: 'Make labels' }));
+
+    expect(await card.findByText('Labels made: 1 tube.')).toBeInTheDocument();
+    expect(card.getByRole('row', { name: /^EDTA \(lavender top\) 0000000013 CBC Labelled/ })).toBeInTheDocument();
+    expect(card.queryByRole('button', { name: 'Make labels' })).not.toBeInTheDocument();
+    const sent = api.sentTo(`POST ${SPECIMENS_PATH}`);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.body).toEqual({ visitId: cbcVisit.id });
+    expect(sent[0]?.headers.get('Idempotency-Key')).toMatch(UUID);
+    expect(api.sentTo(`GET ${SPECIMENS_PATH}`)[0]?.query.get('visitId')).toBe(cbcVisit.id);
+  });
+
+  it('record their collection', async () => {
+    const api = fakeApi({
+      ...signedIn(deskSession),
+      ...visitReplies([cbcSample]),
+      [`PUT ${SAMPLE}/collection`]: json(sampleAt(cbcSample, 'collected')),
+    });
+    const { user } = renderApp(VISIT);
+
+    await user.click(await screen.findByRole('button', { name: 'Record that sample 0000000013 is collected' }));
+
+    expect(await screen.findByText('Sample 0000000013 collected.')).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /0000000013 CBC Collected/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /is collected/ })).not.toBeInTheDocument();
+    expect(api.sentTo(`PUT ${SAMPLE}/collection`)).toHaveLength(1);
+  });
+
+  it("says why labels can't be made", async () => {
+    fakeApi({
+      ...signedIn(deskSession),
+      ...visitReplies([]),
+      [`POST ${SPECIMENS_PATH}`]: problem(422, 'SPECIMEN_VISIT_LABELLED'),
+    });
+    const { user } = renderApp(VISIT);
+
+    await user.click(await screen.findByRole('button', { name: 'Make labels' }));
+
+    expect(await screen.findByText("This visit's labels are already made.")).toBeInTheDocument();
+  });
+
+  it('are only shown to the bench, which neither labels nor collects them', async () => {
+    fakeApi({ ...signedIn(technologistSession), ...visitReplies([cbcSample]) });
+
+    renderApp(VISIT);
+
+    expect(await screen.findByRole('row', { name: /0000000013 CBC Labelled/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /is collected/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('sample receipt', () => {
+  it('receives each collected sample as it is scanned, then accepts it', async () => {
+    const received = sampleAt(cbcSample, 'received');
+    const api = fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [sampleAt(cbcSample, 'collected')] }),
+      [`PUT ${SAMPLE}/receipt`]: json(received),
+      [`PUT ${SAMPLE}/acceptance`]: json(sampleAt(cbcSample, 'accepted')),
+    });
+    const { user } = renderApp('/');
+
+    await user.click(await screen.findByRole('link', { name: 'Sample receipt' }));
+    const field = await screen.findByRole('textbox', { name: 'Sample ID' });
+    expect(field).toHaveFocus();
+    await user.type(field, ' 0000000013{Enter}');
+
+    expect(await screen.findByText('Sample 0000000013 received.')).toBeInTheDocument();
+    expect(field).toHaveValue('');
+    expect(field).toHaveFocus();
+    expect(api.sentTo(`GET ${SPECIMENS_PATH}`)[0]?.query.get('sampleId')).toBe('0000000013');
+    const row = within(screen.getByRole('row', { name: /^0000000013 Asha Verma/ }));
+    expect(row.getByText('P00000043')).toBeInTheDocument();
+    expect(row.getByText('EDTA (lavender top)')).toBeInTheDocument();
+    expect(row.getByText('Received')).toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: 'Accept sample 0000000013' }));
+
+    expect(await screen.findByText('Sample 0000000013 accepted.')).toBeInTheDocument();
+    expect(row.getByText('Accepted')).toBeInTheDocument();
+    expect(row.queryByRole('button', { name: 'Accept sample 0000000013' })).not.toBeInTheDocument();
+  });
+
+  it('says when a sample is not collected yet, already received or unknown, without receiving it', async () => {
+    const api = fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${SPECIMENS_PATH}`]: [
+        json({ items: [cbcSample] }),
+        json({ items: [sampleAt(cbcSample, 'received')] }),
+        json({ items: [] }),
+      ],
+    });
+    const { user } = renderApp('/samples');
+
+    const field = await screen.findByRole('textbox', { name: 'Sample ID' });
+    await user.type(field, '0000000013{Enter}');
+    expect(
+      await screen.findByText(
+        "Sample 0000000013 isn't recorded as collected yet. Ask the collection room to record it.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /0000000013 Asha Verma/ })).toHaveTextContent('Labelled');
+    await user.type(field, '0000000013{Enter}');
+    expect(await screen.findByText('Sample 0000000013 was already received.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Accept sample 0000000013' })).toBeInTheDocument();
+    await user.type(field, '0000000021{Enter}');
+    expect(await screen.findByText('No sample 0000000021 at your sites.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${SAMPLE}/receipt`)).toHaveLength(0);
+  });
+
+  it('refuses a sample ID that is not 10 digits, or whose last digit does not check', async () => {
+    const api = fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${SPECIMENS_PATH}`]: problem(400, 'SPECIMEN_QUERY_INVALID', [{ field: 'sampleId', code: 'CheckDigit' }]),
+    });
+    const { user } = renderApp('/samples');
+
+    const field = await screen.findByRole('textbox', { name: 'Sample ID' });
+    await user.type(field, '12345{Enter}');
+    expect(screen.getByText('Enter the 10 digits of the sample ID.')).toBeInTheDocument();
+    expect(api.sentTo(`GET ${SPECIMENS_PATH}`)).toHaveLength(0);
+    await user.clear(field);
+    await user.type(field, '0000000014{Enter}');
+
+    expect(await screen.findByText("This isn't a sample ID: a digit may be mistyped.")).toBeInTheDocument();
+    expect(field).toHaveFocus();
+    expect(screen.queryByText('Enter a sample ID: the 10 digits under its barcode.')).not.toBeInTheDocument();
+  });
+
+  it("isn't offered to the desk", async () => {
+    fakeApi(signedIn(deskSession));
+
+    renderApp('/');
+
+    expect(await screen.findByRole('link', { name: /Patients/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Sample receipt' })).not.toBeInTheDocument();
+  });
+});

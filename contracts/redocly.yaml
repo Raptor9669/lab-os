@@ -19,6 +19,8 @@ apis:
     root: openapi/pricing/pricing.yaml
   saas:
     root: openapi/saas/saas.yaml
+  specimen:
+    root: openapi/specimen/specimen.yaml
 
 extends:
   - recommended

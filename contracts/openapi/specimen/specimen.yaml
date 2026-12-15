@@ -1,0 +1,315 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, specimen module
+  version: v1
+  description: >
+    Samples, from their labels to their acceptance at the bench (implementation guide §22.13,
+    ADR-041). Making a visit's labels draws a sample for each tube, each with a 10-digit sample ID
+    from its site's block. Staff then record each sample's collection, receipt and acceptance, in
+    that order. Samples name their patients: staff see them at the sites they work at.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: specimens
+    description: A visit's samples, and the steps each one goes through.
+paths:
+  /api/v1/specimen/specimens:
+    get:
+      tags: [specimens]
+      operationId: listSpecimens
+      summary: List a visit's samples, or find one by its sample ID
+      description: >
+        Given `visitId`, the visit's samples in the order of draw; given `sampleId`, the sample
+        with that ID, if any. Either way, only at the sites the staff member works at.
+        SPECIMEN_QUERY_INVALID when the query gives neither or both, or names `sampleId` when it
+        isn't 10 digits (Format) or its last digit doesn't check (CheckDigit).
+      x-permission: specimen.sample.view
+      parameters:
+        - name: visitId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: sampleId
+          in: query
+          schema:
+            type: string
+            example: '0000012345'
+      responses:
+        '200':
+          description: The samples found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecimenList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [specimens]
+      operationId: createSpecimens
+      summary: Make a visit's labels
+      description: >
+        Draws the visit's samples: one for each tube type of its tests, in the order of draw, and
+        one for each test whose tube is other, each with the next sample ID of the visit's site.
+        404 when the lab has no such visit at a site the staff member makes labels at.
+        SPECIMEN_VISIT_LABELLED when the visit's labels are already made.
+      x-permission: specimen.label.create
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewSpecimens'
+      responses:
+        '201':
+          description: The visit's samples, in the order of draw.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecimenList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/specimens/{specimenId}:
+    get:
+      tags: [specimens]
+      operationId: getSpecimen
+      summary: Get a sample
+      x-permission: specimen.sample.view
+      parameters:
+        - $ref: '#/components/parameters/SpecimenId'
+      responses:
+        '200':
+          description: The sample.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Specimen'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/specimen/specimens/{specimenId}/collection:
+    put:
+      tags: [specimens]
+      operationId: recordCollection
+      summary: Record that the sample is collected
+      description: >
+        Records the sample's collection now, by the staff member. A sample already collected stays
+        as it is.
+      x-permission: specimen.sample.collect
+      parameters:
+        - $ref: '#/components/parameters/SpecimenId'
+      responses:
+        '200':
+          description: The sample, collected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Specimen'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/specimen/specimens/{specimenId}/receipt:
+    put:
+      tags: [specimens]
+      operationId: recordReceipt
+      summary: Record that the lab has received the sample
+      description: >
+        Records the sample's receipt now, by the staff member. A sample already received stays as
+        it is. SPECIMEN_NOT_COLLECTED when its collection isn't recorded yet.
+      x-permission: specimen.sample.receive
+      parameters:
+        - $ref: '#/components/parameters/SpecimenId'
+      responses:
+        '200':
+          description: The sample, received.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Specimen'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/specimens/{specimenId}/acceptance:
+    put:
+      tags: [specimens]
+      operationId: recordAcceptance
+      summary: Accept the sample for testing
+      description: >
+        Records the sample's acceptance now, by the staff member, and moves its tests from ordered
+        to in process. A sample already accepted stays as it is. SPECIMEN_NOT_RECEIVED when its
+        receipt isn't recorded yet.
+      x-permission: specimen.sample.accept
+      parameters:
+        - $ref: '#/components/parameters/SpecimenId'
+      responses:
+        '200':
+          description: The sample, accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Specimen'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  parameters:
+    SpecimenId:
+      name: specimenId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Tube:
+      type: string
+      enum: [citrate, serum, heparin, edta, fluoride, urine, stool, other]
+      description: What the sample is collected in, in the order of draw.
+    SpecimenStatus:
+      type: string
+      enum: [labelled, collected, received, accepted]
+      description: The last step recorded for the sample.
+    Sex:
+      type: string
+      enum: [female, male, other]
+    NewSpecimens:
+      type: object
+      required: [visitId]
+      properties:
+        visitId:
+          type: string
+          format: uuid
+    SpecimenVisit:
+      type: object
+      required: [id, number]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+          example: GGN1-271015-0042
+    SpecimenPatient:
+      type: object
+      description: The patient as the visit recorded them, for checking the tube's label.
+      required: [id, number, fullName, sex, birthDate, birthDateApproximate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+          example: P00012345
+        fullName:
+          type: string
+        sex:
+          $ref: '#/components/schemas/Sex'
+        birthDate:
+          type: string
+          format: date
+        birthDateApproximate:
+          type: boolean
+          description: Whether the birth date was worked out from a year or an age the patient gave.
+    SpecimenTest:
+      type: object
+      description: A test the sample carries, as ordered at the visit.
+      required: [orderItemId, code, name]
+      properties:
+        orderItemId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: CBC
+        name:
+          type: string
+          example: Complete blood count
+    SpecimenStep:
+      type: object
+      description: When a step was recorded, and by whom.
+      required: [at]
+      properties:
+        at:
+          type: string
+          format: date-time
+        by:
+          type: string
+          description: The staff member's name; absent for a step recorded by no one now on the staff list.
+    Specimen:
+      type: object
+      required: [id, sampleId, tube, status, visit, patient, tests, labelled]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sampleId:
+          type: string
+          description: Ten digits, the last a check digit; what the label's barcode holds.
+          example: '0000012345'
+        tube:
+          $ref: '#/components/schemas/Tube'
+        status:
+          $ref: '#/components/schemas/SpecimenStatus'
+        visit:
+          $ref: '#/components/schemas/SpecimenVisit'
+        patient:
+          $ref: '#/components/schemas/SpecimenPatient'
+        tests:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpecimenTest'
+        labelled:
+          $ref: '#/components/schemas/SpecimenStep'
+        collected:
+          $ref: '#/components/schemas/SpecimenStep'
+        received:
+          $ref: '#/components/schemas/SpecimenStep'
+        accepted:
+          $ref: '#/components/schemas/SpecimenStep'
+    SpecimenList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Specimen'

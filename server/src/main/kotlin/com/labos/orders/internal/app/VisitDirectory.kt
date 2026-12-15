@@ -22,7 +22,13 @@ internal class VisitDirectory(
                 patientId = it.patientId,
                 patientNumber = it.patient.number,
                 patientName = it.patient.fullName,
-                items = it.items.map { item -> VisitSummary.Item(item.id, item.line, item.testCode, item.testName, item.amount) },
+                patientSex = it.patient.sex,
+                patientBirthDate = it.patient.birthDate,
+                patientBirthDateApproximate = it.patient.birthDateApproximate,
+                items =
+                    it.items.map { item ->
+                        VisitSummary.Item(item.id, item.line, item.testVersionId, item.testCode, item.testName, item.amount)
+                    },
             )
         }
 }

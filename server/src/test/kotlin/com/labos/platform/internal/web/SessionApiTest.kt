@@ -77,6 +77,11 @@ class SessionApiTest
                             "pricing.rate.manage",
                             "pricing.rate.view",
                             "probe.record.export",
+                            "specimen.label.create",
+                            "specimen.sample.accept",
+                            "specimen.sample.collect",
+                            "specimen.sample.receive",
+                            "specimen.sample.view",
                         ),
                     )
                 }
@@ -115,6 +120,9 @@ class SessionApiTest
                             "pricing.rate.view",
                             "probe.record.create",
                             "probe.record.view",
+                            "specimen.label.create",
+                            "specimen.sample.collect",
+                            "specimen.sample.view",
                         ),
                     )
                 }
@@ -122,19 +130,7 @@ class SessionApiTest
             mvc.get("/api/v1/platform/session") { with(signIn.asStaff(tenant, technologist)) }.andExpect {
                 jsonPath("$.permissions") {
                     value(
-                        contains(
-                            "catalog.mapping.view",
-                            "catalog.test.view",
-                            "consent.breach.report",
-                            "consent.notice.view",
-                            "consent.record.view",
-                            "identity.patient.view",
-                            "orders.visit.view",
-                            "platform.site.view",
-                            "pricing.rate.view",
-                            "probe.record.validate",
-                            "probe.record.view",
-                        ),
+                        contains(*TECHNOLOGIST_PERMISSIONS),
                     )
                 }
             }
@@ -203,19 +199,7 @@ class SessionApiTest
                         jsonPath("$.current.tenantName") { value("Lab B") }
                         jsonPath("$.permissions") {
                             value(
-                                contains(
-                                    "catalog.mapping.view",
-                                    "catalog.test.view",
-                                    "consent.breach.report",
-                                    "consent.notice.view",
-                                    "consent.record.view",
-                                    "identity.patient.view",
-                                    "orders.visit.view",
-                                    "platform.site.view",
-                                    "pricing.rate.view",
-                                    "probe.record.validate",
-                                    "probe.record.view",
-                                ),
+                                contains(*TECHNOLOGIST_PERMISSIONS),
                             )
                         }
                     }.andReturn()
@@ -270,5 +254,26 @@ class SessionApiTest
             val identity = signIn.identity(person.subject, active.slug, suspended.slug, leftLab.slug, "no-such-lab")
             identity.memberships.map { it.tenantId } shouldBe listOf(active.tenantId)
             identity.current?.tenantId shouldBe active.tenantId
+        }
+
+        private companion object {
+            /** What a technologist holds: they see much, and validate and receive samples, but register no one. */
+            val TECHNOLOGIST_PERMISSIONS =
+                arrayOf(
+                    "catalog.mapping.view",
+                    "catalog.test.view",
+                    "consent.breach.report",
+                    "consent.notice.view",
+                    "consent.record.view",
+                    "identity.patient.view",
+                    "orders.visit.view",
+                    "platform.site.view",
+                    "pricing.rate.view",
+                    "probe.record.validate",
+                    "probe.record.view",
+                    "specimen.sample.accept",
+                    "specimen.sample.receive",
+                    "specimen.sample.view",
+                )
         }
     }

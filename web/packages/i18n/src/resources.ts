@@ -8,6 +8,7 @@ import enOps from './locales/en/ops.json';
 import enOrders from './locales/en/orders.json';
 import enPlatform from './locales/en/platform.json';
 import enPricing from './locales/en/pricing.json';
+import enSpecimen from './locales/en/specimen.json';
 import hiBilling from './locales/hi/billing.json';
 import hiCatalog from './locales/hi/catalog.json';
 import hiCommon from './locales/hi/common.json';
@@ -18,6 +19,7 @@ import hiOps from './locales/hi/ops.json';
 import hiOrders from './locales/hi/orders.json';
 import hiPlatform from './locales/hi/platform.json';
 import hiPricing from './locales/hi/pricing.json';
+import hiSpecimen from './locales/hi/specimen.json';
 
 /** The languages staff screens come in (plan §11). English is the fallback for anything missing. */
 export const languages = ['en', 'hi'] as const;
@@ -43,6 +45,7 @@ const en = {
   orders: enOrders,
   platform: enPlatform,
   pricing: enPricing,
+  specimen: enSpecimen,
 };
 
 const hi: typeof en = {
@@ -55,6 +58,7 @@ const hi: typeof en = {
   orders: hiOrders,
   platform: hiPlatform,
   pricing: hiPricing,
+  specimen: hiSpecimen,
 };
 
 export const resources: Record<Language, typeof en> = { en, hi };

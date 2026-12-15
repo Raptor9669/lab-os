@@ -181,3 +181,8 @@ labos:
       name-similarity-threshold: 0.45
       max-candidates: 200
       max-matches: 10
+
+  specimen:
+    # How many serials a site's sample-ID block holds (ADR-041): a site takes its next block from
+    # the lab's next free serial once its block is used up.
+    block-size: 10000

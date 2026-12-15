@@ -22,13 +22,14 @@ class TestCatalog(
     private val signIn: TestSignIn,
     private val json: JsonMapper,
 ) {
-    /** A test with [code] that the lab can order: its first version, approved by the pathologist. */
+    /** A test with [code] that the lab can order, collected in [tube]: its first version, approved by the pathologist. */
     fun orderable(
         lab: TestTenant,
         code: String,
         name: String = "Test $code",
+        tube: String = "edta",
     ): UUID {
-        val test = draft(lab, code, name)
+        val test = draft(lab, code, name, tube)
         approve(lab, test, testVersion = 1)
         return test
     }
@@ -59,6 +60,7 @@ class TestCatalog(
         lab: TestTenant,
         code: String,
         name: String = "Test $code",
+        tube: String = "edta",
     ): UUID {
         val body =
             mvc
@@ -67,7 +69,7 @@ class TestCatalog(
                     with(csrfToken())
                     header("Idempotency-Key", UUID.randomUUID())
                     contentType = MediaType.APPLICATION_JSON
-                    content = json.writeValueAsString(mapOf("code" to code, "version" to version(name)))
+                    content = json.writeValueAsString(mapOf("code" to code, "version" to version(name, tube)))
                 }.andExpect { status { isCreated() } }
                 .andReturn()
                 .response.contentAsString
@@ -89,10 +91,13 @@ class TestCatalog(
             }.andExpect { status { isOk() } }
     }
 
-    private fun version(name: String): Map<String, Any> =
+    private fun version(
+        name: String,
+        tube: String = "edta",
+    ): Map<String, Any> =
         mapOf(
             "name" to name,
-            "tube" to "edta",
+            "tube" to tube,
             "turnaroundHours" to mapOf("routine" to 6),
             "parameters" to
                 listOf(
