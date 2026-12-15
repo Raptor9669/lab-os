@@ -1,6 +1,7 @@
 package com.labos.specimen.internal.app
 
 import com.labos.orders.OrderItems
+import com.labos.orders.Visits
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -39,6 +40,7 @@ internal class RecordStep(
     private val policy: Policy,
     private val specimens: SpecimenRepository,
     private val orderItems: OrderItems,
+    private val visits: Visits,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -101,6 +103,11 @@ internal class RecordStep(
             }
 
             SpecimenStep.ACCEPTANCE -> {
+                val versions =
+                    checkNotNull(visits.find(specimen.visitId)) { "A sample's visit stays" }.items.associate {
+                        it.id to
+                            it.testVersionId
+                    }
                 SpecimenAccepted(
                     eventId,
                     tenant,
@@ -109,7 +116,7 @@ internal class RecordStep(
                     specimen.siteId,
                     specimen.visitId,
                     specimen.sampleId.value,
-                    specimen.items,
+                    specimen.items.map { SpecimenAccepted.Item(it, checkNotNull(versions[it]) { "A sample's tests are its visit's" }) },
                 )
             }
         }

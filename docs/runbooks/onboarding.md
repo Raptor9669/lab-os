@@ -2,8 +2,9 @@
 
 Status: draft for the pilot (guide §16.3, §19 iteration 1a.5 and §24.2). It covers a lab in
 Comply mode, which uses Lab OS for its privacy duties only, and, for a lab on an LIS plan, its
-label printing through Lab Connect (step 8). The other steps for labs on higher plans, and tenant
-exit, come with the iterations that build them.
+label printing through Lab Connect (step 8) and the checks before connecting its analyzers (step 9).
+The other steps for labs on higher plans, and tenant exit, come with the iterations that build
+them.
 
 The goal of iteration 1a.5 is that a second lab can be set up in a day: from a signed contract to
 the lab admin signed in and the privacy notice published.
@@ -149,6 +150,26 @@ Then:
 
 A lost or replaced PC is revoked under **Lab Connect**: it disconnects at once, its waiting labels
 are cancelled, and it can connect again only with a new code.
+
+## 9. A lab connects its analyzers
+
+Lab Connect also talks to the lab's analyzers over ASTM (ADR-043): it answers their host queries
+from the orders it was sent, and keeps every message they send until Lab OS has it. The staff
+web's screens for adding analyzers, mapping their codes and approving the interface validation
+come with the rest of iteration 1.3; until then, do only the checks below.
+
+Before an analyzer is connected, check with the lab that:
+
+- the Lab Connect PC uses full-disk encryption (BitLocker on Windows), and only Lab Connect's own
+  user can read its folder. Until the Windows installer, the messages it keeps for an analyzer
+  are files there, and they can hold what the analyzer sends, such as a name typed on it;
+- the analyzer is on the lab's own wired network with the PC, not guest Wi-Fi, and has a fixed IP
+  address. ASTM over TCP is unencrypted, as analyzers speak it;
+- the analyzer speaks ASTM (CLSI LIS01-A2 and LIS02-A2) over TCP, and its manual says which side
+  connects and on which port. An analyzer that speaks HL7, or only RS-232, can't be connected yet;
+- the lab has its interface validation plan: samples to run, and who compares the values the
+  analyzer shows with those Lab OS received (plan §4.3). Results reach patients only once a
+  signatory approves it.
 
 ## Changing a lab's plan
 

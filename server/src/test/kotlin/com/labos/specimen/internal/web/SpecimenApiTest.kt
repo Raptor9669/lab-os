@@ -1,6 +1,8 @@
 package com.labos.specimen.internal.web
 
 import com.jayway.jsonpath.JsonPath
+import com.labos.catalog.TestId
+import com.labos.catalog.Tests
 import com.labos.platform.SiteId
 import com.labos.platform.StandardRole
 import com.labos.specimen.events.SpecimenAccepted
@@ -11,6 +13,7 @@ import com.labos.test.IntegrationTest
 import com.labos.test.PricedLab
 import com.labos.test.TestDatabase
 import com.labos.test.TestLabs
+import com.labos.test.asSystem
 import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
@@ -40,6 +43,7 @@ internal class SpecimenApiTest
     constructor(
         private val mvc: MockMvc,
         private val labs: TestLabs,
+        private val tests: Tests,
         private val json: JsonMapper,
     ) {
         @Autowired
@@ -177,7 +181,8 @@ internal class SpecimenApiTest
             events.stream(SpecimenReceived::class.java).filter(ofLab).map { it.specimenId.value }.toList() shouldContainExactly listOf(edta)
             val accepted = events.stream(SpecimenAccepted::class.java).filter(ofLab).toList().single()
             accepted.sampleId shouldBe SampleId.of(1).value
-            accepted.orderItems.size shouldBe 1
+            val cbcVersion = lab.tenant.asSystem { tests.orderable(listOf(TestId(lab.cbc))) }.getValue(TestId(lab.cbc)).versionId
+            accepted.items.single().testVersionId shouldBe cbcVersion
         }
 
         @Test

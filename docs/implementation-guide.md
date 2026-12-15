@@ -1000,7 +1000,7 @@ Each module may depend only on the modules listed for it, and all of those sit a
 | `orders` | platform, identity, catalog, pricing | 1 |
 | `billing` | platform, integration, identity, pricing, orders | 1 |
 | `specimen` | platform, connect, catalog, orders | 1 |
-| `instruments` | platform, connect, catalog, specimen | 1 |
+| `instruments` | platform, connect, catalog, orders, specimen | 1 |
 | `quality` | platform, catalog, instruments | 1 |
 | `results` | platform, catalog, orders, specimen, instruments, quality | 1 |
 | `reporting` | platform, integration, connect, identity, catalog, orders, billing, specimen, results | 1 |
@@ -1063,14 +1063,14 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** The cloud side of Lab Connect: devices, enrolment, the channel, commands and updates (§11).
 
-- **Owns:** `device` (tenant, site, agent or helper, certificate serial, status, version, last seen), `enrolment_code`, `device_inbox`, `command` (print, sign request or cache update, with its status), `release_cohort`
+- **Owns:** `device` (tenant, site, agent or helper, certificate serial, status, version, last seen), `enrolment_code`, `device_inbox`, `print_job`, `device_message` (what other modules queue for a device, such as its analyzers and order-cache entries, with its status; ADR-043), `release_cohort`
 - **Must always hold:**
   - a revoked device can't connect
   - every command is acknowledged or retried
   - each message from a device is processed at most once
   - the current and previous protocol versions both work
 - **Publishes:** `DeviceEnrolled`, `DeviceOffline`, `DeviceRevoked`, `DeviceMessageReceived`
-- **API:** enrol and revoke devices; `Connect.send(deviceId, command)`; device status for the staff web and the ops console
+- **API:** enrol and revoke devices; `Printing.print(printer, commands)`; `DeviceMessages.queue(device, payload)`, and the `AnalyzerMessageReceiver` that `instruments` provides (ADR-043); device status for the staff web and the ops console
 
 ### 22.7 `identity` (IDEN)
 
@@ -1193,7 +1193,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** Analyzers, their configuration, host query and result import.
 
-- **Owns:** `analyzer` (site, make and model, dialect, connection settings, device), `test_mapping` (analyzer code to test, unit and decimals), `instrument_message` (a reference to the raw frame, plus the parsed payload), `order_cache_entry`, `unmatched_result`, `interface_validation` (the ISO 15189 evidence for each analyzer)
+- **Owns:** `analyzer` (site, make and model, dialect, connection settings, device), `test_mapping` (an analyzer's code to a parameter of a test), `accepted_sample` and `accepted_test` (the samples order caches and results are matched with), `instrument_message` (the raw frames, plus the host queries read from them), `instrument_result` (each result's exact text and outcome; the unmatched queue is those whose sample ID is unknown), `interface_validation` (the ISO 15189 evidence for each analyzer). ADR-043 has the design.
 - **Must always hold:**
   - every imported value keeps its raw frame and the exact text received
   - a value maps to a test only through an approved mapping

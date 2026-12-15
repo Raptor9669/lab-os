@@ -1,0 +1,103 @@
+package com.labos.instruments.internal.db
+
+import com.labos.catalog.TestId
+import com.labos.catalog.TestVersionId
+import com.labos.instruments.internal.db.jooq.Tables.ACCEPTED_SAMPLE
+import com.labos.instruments.internal.db.jooq.Tables.ACCEPTED_TEST
+import com.labos.instruments.internal.domain.AcceptedSample
+import com.labos.instruments.internal.domain.AcceptedTest
+import com.labos.orders.OrderItemId
+import com.labos.platform.SiteId
+import com.labos.platform.TenantContext
+import com.labos.platform.atUtc
+import com.labos.specimen.SpecimenId
+import org.jooq.Condition
+import org.jooq.DSLContext
+import org.springframework.stereotype.Repository
+import java.time.Instant
+import java.util.UUID
+
+/** The samples the lab accepted, with their tests: what order caches and results are matched with. */
+@Repository
+internal class AcceptedSampleRepository(
+    private val dsl: DSLContext,
+) {
+    /** Records [sample], once: false when it was already recorded. */
+    fun insert(
+        sample: AcceptedSample,
+        visitId: UUID,
+    ): Boolean {
+        val inserted =
+            dsl
+                .insertInto(ACCEPTED_SAMPLE)
+                .set(ACCEPTED_SAMPLE.SPECIMEN_ID, sample.specimenId.value)
+                .set(ACCEPTED_SAMPLE.TENANT_ID, TenantContext.current().value)
+                .set(ACCEPTED_SAMPLE.SAMPLE_ID, sample.sampleId)
+                .set(ACCEPTED_SAMPLE.SITE_ID, sample.siteId.value)
+                .set(ACCEPTED_SAMPLE.VISIT_ID, visitId)
+                .set(ACCEPTED_SAMPLE.ACCEPTED_AT, sample.acceptedAt.atUtc())
+                .onConflictDoNothing()
+                .execute() == 1
+        if (!inserted) return false
+        val rows =
+            sample.tests.map { test ->
+                dsl.newRecord(ACCEPTED_TEST).apply {
+                    tenantId = TenantContext.current().value
+                    specimenId = sample.specimenId.value
+                    orderItemId = test.orderItemId.value
+                    testVersionId = test.testVersionId.value
+                    testId = test.testId.value
+                    parameters = test.parameters.toTypedArray()
+                }
+            }
+        dsl.batchInsert(rows).execute()
+        return true
+    }
+
+    /** The accepted samples with [sampleIds], by sample ID: those the lab doesn't know are missing. */
+    fun find(sampleIds: Collection<String>): Map<String, AcceptedSample> =
+        if (sampleIds.isEmpty()) emptyMap() else where(ACCEPTED_SAMPLE.SAMPLE_ID.`in`(sampleIds)).associateBy { it.sampleId }
+
+    /** The samples accepted at [site] since [since], oldest first. */
+    fun acceptedSince(
+        site: SiteId,
+        since: Instant,
+    ): List<AcceptedSample> = where(ACCEPTED_SAMPLE.SITE_ID.eq(site.value), ACCEPTED_SAMPLE.ACCEPTED_AT.gt(since.atUtc()))
+
+    private fun where(vararg conditions: Condition): List<AcceptedSample> {
+        val samples =
+            dsl
+                .selectFrom(ACCEPTED_SAMPLE)
+                .where(*conditions)
+                .orderBy(ACCEPTED_SAMPLE.ACCEPTED_AT, ACCEPTED_SAMPLE.SPECIMEN_ID)
+                .fetch()
+        if (samples.isEmpty()) return emptyList()
+        // Joined on the same conditions, not listed by ID: a site may have accepted thousands.
+        val tests =
+            dsl
+                .select(ACCEPTED_TEST.asterisk())
+                .from(ACCEPTED_TEST)
+                .join(ACCEPTED_SAMPLE)
+                .on(ACCEPTED_SAMPLE.TENANT_ID.eq(ACCEPTED_TEST.TENANT_ID), ACCEPTED_SAMPLE.SPECIMEN_ID.eq(ACCEPTED_TEST.SPECIMEN_ID))
+                .where(*conditions)
+                .orderBy(ACCEPTED_TEST.ORDER_ITEM_ID)
+                .fetchInto(ACCEPTED_TEST)
+                .groupBy({ it.specimenId }) { test ->
+                    AcceptedTest(
+                        orderItemId = OrderItemId(test.orderItemId),
+                        testVersionId = TestVersionId(test.testVersionId),
+                        testId = TestId(test.testId),
+                        parameters = test.parameters.filterNotNull(),
+                    )
+                }
+        return samples.map { sample ->
+            AcceptedSample(
+                specimenId = SpecimenId(sample.specimenId),
+                sampleId = sample.sampleId,
+                siteId = SiteId(sample.siteId),
+                acceptedAt = sample.acceptedAt.toInstant(),
+                tests = tests[sample.specimenId].orEmpty(),
+            )
+        }
+    }
+}

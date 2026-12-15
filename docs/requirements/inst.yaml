@@ -1,0 +1,111 @@
+# Analyzer interfacing requirements: the ASTM library, the agent's analyzer links, and the
+# instruments module (implementation guide §11.4–§11.6, §22.14, ADR-043).
+
+- id: REQ-INST-001
+  title: Messages to and from an analyzer are framed and checked as CLSI LIS01-A2 requires
+  statement: >
+    Lab Connect answers an analyzer's ENQ, checks each frame's number and checksum, ACKs a good
+    frame and NAKs a bad one, keeps a frame sent again only once, and gives up a message after 30 s
+    of silence, keeping what had come. It sends with ENQ, sends each frame at most six times, waits
+    15 s for each reply, ends with EOT, and yields when the analyzer wants the line at the same time.
+  source: [guide §11.5, ADR-043]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-002
+  title: Records are read and written as CLSI LIS02-A2 defines, each model's positions as a dialect
+  statement: >
+    A message's delimiters come from its header record. Fields, repeats and components are split
+    and escape sequences undone, and every value keeps its exact text. Where a model puts the
+    sample ID, the test code and each part of a result is data in a dialect, not code. The host
+    answers a query with a patient and an order record for each sample it knows, or with a
+    terminator saying it has no information.
+  source: [guide §11.5, guide §22.14, ADR-043]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-003
+  title: The agent answers an analyzer's host query from its order cache, even with the internet down
+  statement: >
+    The agent keeps the order-cache entries the cloud sends on disk, drops each at its expiry, and
+    answers a host query for a sample with the analyzer's codes for its tests, or with no
+    information for a sample it doesn't know. It reaches each analyzer over TCP, connecting to it
+    or accepting a connection only from the analyzer's own address.
+  source: [guide §11.4, plan §6.4, ADR-043]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-004
+  title: The agent keeps every analyzer message until the cloud acknowledges it
+  statement: >
+    Every message an analyzer sends is written to the agent's folder, with its frames as received,
+    before anything else happens to it. It is sent to the cloud, sent again until acknowledged, and
+    deleted only once the cloud says it is stored; a message the cloud refuses is moved aside, never
+    deleted. A restart or an outage loses nothing.
+  source: [guide §11.4, plan §6.4, plan §6.6, ADR-043]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-005
+  title: The lab admin sets up analyzers on a device, within the plan's limit, and the device gets them
+  statement: >
+    The lab admin adds an analyzer on an active device of the lab: its name, make and model, its
+    link and its dialect. Analyzers that aren't retired count against the plan's analyzer limit.
+    Each change sends the device its analyzers, the latest only. Adding, changing and retiring an
+    analyzer are audited.
+  source: [guide §22.14, plan §5.3, ADR-043]
+  risk: medium
+  verify: automated
+
+- id: REQ-INST-006
+  title: A value maps to a test only through a mapping a signatory approved
+  statement: >
+    The lab admin maps an analyzer's code to a parameter of one of the lab's tests. A signatory
+    approves it, after which it never changes; it is retired to change it. Results and the order
+    cache use approved mappings only. Making, approving and retiring a mapping are audited.
+  source: [guide §22.14, ADR-043]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-007
+  title: An accepted sample's tests reach the order cache of each analyzer at its site
+  statement: >
+    When a sample is accepted, each analyzer at its site that has approved mappings for any of its
+    tests is sent an order-cache entry with its codes for them, expiring 72 hours after acceptance.
+    An analyzer that is added, moved or given a newly approved mapping is sent the entries of the
+    samples accepted in the last 72 hours.
+  source: [guide §11.4, guide §22.14, ADR-043]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-008
+  title: Every analyzer message is kept with its raw frames, and an unknown sample is queued, never dropped
+  statement: >
+    Each message a device sends from one of its analyzers is stored once, with its frames as
+    received and what was read from it. Each result in it is received, unmatched, unmapped, not
+    ordered, quality control or held, and only a received result is announced to the modules that
+    record results. A result whose sample ID the lab doesn't know goes into the unmatched queue. A
+    message from an analyzer that isn't the device's is refused.
+  source: [guide §22.14, ADR-043]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-009
+  title: Results reach patients only once the analyzer's interface validation is approved
+  statement: >
+    A new analyzer's results are held while its interface is being validated. A signatory approves
+    the validation with its evidence, which is audited, and only results received after that are
+    announced. Held results are never announced.
+  source: [guide §22.14, plan §4.3, ADR-043]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-010
+  title: Every recording in the replay corpus gives its golden output
+  statement: >
+    Each analyzer session in tools/replay/corpus is replayed through the agent's analyzer link: the
+    agent's answers match the recording byte for byte, and what it reads matches the golden output.
+    Recordings not captured from a real analyzer are marked synthetic.
+  source: [guide §11.6, plan §12.2, ADR-043]
+  risk: medium
+  verify: automated

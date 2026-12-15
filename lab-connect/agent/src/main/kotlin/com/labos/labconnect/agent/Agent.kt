@@ -1,6 +1,7 @@
 package com.labos.labconnect.agent
 
 import com.labos.connect.protocol.Channel
+import com.labos.labconnect.agent.analyzers.AnalyzerHub
 import org.slf4j.LoggerFactory
 import java.net.http.HttpClient
 import java.net.http.WebSocketHandshakeException
@@ -16,7 +17,8 @@ import java.util.random.RandomGenerator
  * Keeps the channel open (guide §11.2, ADR-042): it connects with the device's certificate,
  * reconnects with backoff when the connection drops, and connects again at once with a renewed
  * certificate. When the cloud says trying again soon won't help, because the device is revoked,
- * replaced or speaks no version the cloud does, it waits long between tries.
+ * replaced or speaks no version the cloud does, it waits long between tries. Its analyzers
+ * (ADR-043) keep running throughout, whether or not the channel is open.
  */
 internal class Agent(
     private val home: AgentHome,
@@ -33,11 +35,15 @@ internal class Agent(
     /** Runs until [stop]. */
     fun run() {
         val handled = HandledJobs(home.handledJobsFile, clock)
-        while (stopped.count > 0) {
-            val ending = connectOnce(handled)
-            val wait = backoff.after(ending)
-            describe(ending, wait)
-            if (stopped.await(wait.toMillis(), TimeUnit.MILLISECONDS)) break
+        AnalyzerHub(home.analyzerFiles, clock).use { analyzers ->
+            analyzers.journal.listener = { current?.journaled() }
+            analyzers.start()
+            while (stopped.count > 0) {
+                val ending = connectOnce(handled, analyzers)
+                val wait = backoff.after(ending)
+                describe(ending, wait)
+                if (stopped.await(wait.toMillis(), TimeUnit.MILLISECONDS)) break
+            }
         }
     }
 
@@ -46,12 +52,16 @@ internal class Agent(
         current?.close()
     }
 
-    private fun connectOnce(handled: HandledJobs): Ending {
+    private fun connectOnce(
+        handled: HandledJobs,
+        analyzers: AnalyzerHub,
+    ): Ending {
         val settings = home.settings()
         val credentials = home.credentials()
         val http = HttpClient.newBuilder().sslContext(credentials.sslContext()).connectTimeout(CONNECT_TIMEOUT).build()
         return http.use {
-            val connection = Connection({ outbox -> AgentSession(outbox, home, credentials, printers, handled, clock, version) }, clock)
+            val connection =
+                Connection({ outbox -> AgentSession(outbox, home, credentials, printers, handled, analyzers, clock, version) }, clock)
             try {
                 val socket =
                     http

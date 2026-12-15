@@ -28,6 +28,14 @@ plans:
         limits:
           platform.users: unlimited
           orders.monthly-visits: 0
+      # Sets the analyzers, which Comply has none of.
+      - version: 3
+        published: 2026-12-15
+        features: []
+        limits:
+          platform.users: unlimited
+          orders.monthly-visits: 0
+          instruments.analyzer-interfaces: 0
 
   - code: solo
     tier: 2
@@ -77,6 +85,14 @@ plans:
         limits:
           platform.users: 3
           orders.monthly-visits: 3000
+      # Adds analyzer interfaces: host query and result import, and the analyzers the plan includes.
+      - version: 8
+        published: 2026-12-15
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers]
+        limits:
+          platform.users: 3
+          orders.monthly-visits: 3000
+          instruments.analyzer-interfaces: 1
 
   - code: lab
     tier: 3
@@ -126,6 +142,14 @@ plans:
         limits:
           platform.users: 10
           orders.monthly-visits: 15000
+      # Adds analyzer interfaces: host query and result import, and the analyzers the plan includes.
+      - version: 8
+        published: 2026-12-15
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers]
+        limits:
+          platform.users: 10
+          orders.monthly-visits: 15000
+          instruments.analyzer-interfaces: 5
 
   - code: chain
     tier: 4
@@ -175,6 +199,14 @@ plans:
         limits:
           platform.users: 30
           orders.monthly-visits: 60000
+      # Adds analyzer interfaces: host query and result import, and the analyzers the plan includes.
+      - version: 8
+        published: 2026-12-15
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers]
+        limits:
+          platform.users: 30
+          orders.monthly-visits: 60000
+          instruments.analyzer-interfaces: 15
 
   # Limits are set by contract, as overrides on each lab's subscription.
   - code: enterprise
@@ -225,3 +257,11 @@ plans:
         limits:
           platform.users: unlimited
           orders.monthly-visits: unlimited
+      # Adds analyzer interfaces: host query and result import, and the analyzers the plan includes.
+      - version: 8
+        published: 2026-12-15
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers]
+        limits:
+          platform.users: unlimited
+          orders.monthly-visits: unlimited
+          instruments.analyzer-interfaces: unlimited

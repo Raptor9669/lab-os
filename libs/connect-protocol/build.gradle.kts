@@ -5,6 +5,7 @@ plugins {
 description = "The Lab Connect protocol that the server and the agent share (implementation guide §11.3, ADR-042)"
 
 dependencies {
+    api(project(":libs:astm"))
     api(libs.jackson.module.kotlin)
 
     testImplementation(project(":libs:testkit"))

@@ -2,6 +2,7 @@ package com.labos.connect.internal.app
 
 import com.labos.connect.events.DeviceRevoked
 import com.labos.connect.internal.ConnectPermissions
+import com.labos.connect.internal.db.DeviceMessageRepository
 import com.labos.connect.internal.db.DeviceRepository
 import com.labos.connect.internal.db.PrintJobRepository
 import com.labos.connect.internal.domain.Device
@@ -35,6 +36,7 @@ internal class RevokeDevice(
     private val policy: Policy,
     private val devices: DeviceRepository,
     private val printJobs: PrintJobRepository,
+    private val deviceMessages: DeviceMessageRepository,
     private val channels: DeviceChannels,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
@@ -51,6 +53,7 @@ internal class RevokeDevice(
         val by = ActorContext.current().userId
         devices.revoke(device.id, now, by)
         val expired = printJobs.expireAll(device.id, "The device was revoked", now)
+        deviceMessages.expireAll(device.id, "The device was revoked", now)
         auditLog.record(
             AuditEntry(
                 "connect.device.revoked",

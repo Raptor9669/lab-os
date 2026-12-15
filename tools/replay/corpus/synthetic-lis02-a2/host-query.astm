@@ -1,0 +1,42 @@
+# Synthetic: written from CLSI LIS01-A2 and LIS02-A2 for Lab OS tests. Not captured from any analyzer, and not any model's traffic.
+# A: what the analyzer sends. H: what Lab Connect, the host, must send back.
+# The analyzer asks for the tests of a sample the order cache has
+A <ENQ>
+H <ACK>
+A <STX>1H|\^&|||SYNTHETIC^1.0|||||||P|LIS2-A2|20261215092955<CR><ETX>38<CR><LF>
+H <ACK>
+A <STX>2Q|1|^2612150001||ALL||||||||O<CR><ETX>0C<CR><LF>
+H <ACK>
+A <STX>3L|1|N<CR><ETX>06<CR><LF>
+H <ACK>
+A <EOT>
+# The host answers with the analyzer's codes for its tests
+H <ENQ>
+A <ACK>
+H <STX>1H|\^&|||Lab Connect|||||||P|LIS2-A2|20261215093000<CR><ETX>77<CR><LF>
+A <ACK>
+H <STX>2P|1<CR><ETX>3F<CR><LF>
+A <ACK>
+H <STX>3O|1|2612150001||^^^WBC\^^^RBC\^^^HGB\^^^HCT\^^^PLT|R||||||N||||||||||||||O<CR><ETX>05<CR><LF>
+A <ACK>
+H <STX>4L|1|N<CR><ETX>07<CR><LF>
+A <ACK>
+H <EOT>
+# It asks for a sample the order cache doesn't have
+A <ENQ>
+H <ACK>
+A <STX>1H|\^&|||SYNTHETIC^1.0|||||||P|LIS2-A2|20261215093010<CR><ETX>27<CR><LF>
+H <ACK>
+A <STX>2Q|1|^2612159999||ALL||||||||O<CR><ETX>2F<CR><LF>
+H <ACK>
+A <STX>3L|1|N<CR><ETX>06<CR><LF>
+H <ACK>
+A <EOT>
+# The host says it has no information
+H <ENQ>
+A <ACK>
+H <STX>1H|\^&|||Lab Connect|||||||P|LIS2-A2|20261215093000<CR><ETX>77<CR><LF>
+A <ACK>
+H <STX>2L|1|I<CR><ETX>00<CR><LF>
+A <ACK>
+H <EOT>

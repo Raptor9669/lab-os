@@ -1,0 +1,19 @@
+[
+  {
+    "code": "lis02-a2",
+    "name": "CLSI LIS02-A2, as the standard places each field",
+    "sampleId": { "field": 3, "component": 1 },
+    "actionCode": 12,
+    "qcActionCodes": ["Q"],
+    "querySampleId": { "field": 3, "component": 2 },
+    "testCode": { "field": 3, "component": 4 },
+    "orderTests": 5,
+    "value": 4,
+    "units": 5,
+    "referenceRange": 6,
+    "flags": 7,
+    "status": 9,
+    "completedAt": 13,
+    "instrument": 14
+  }
+]

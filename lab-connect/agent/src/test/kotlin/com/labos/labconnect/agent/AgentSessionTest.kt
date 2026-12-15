@@ -1,10 +1,18 @@
 package com.labos.labconnect.agent
 
+import com.labos.astm.Dialects
 import com.labos.connect.protocol.Ack
+import com.labos.connect.protocol.AnalyzerLink
+import com.labos.connect.protocol.AnalyzerMessage
+import com.labos.connect.protocol.AnalyzerSetup
+import com.labos.connect.protocol.Analyzers
 import com.labos.connect.protocol.CertificateIssued
 import com.labos.connect.protocol.CertificateRequest
 import com.labos.connect.protocol.Hello
+import com.labos.connect.protocol.LinkMode
 import com.labos.connect.protocol.Message
+import com.labos.connect.protocol.OrderCache
+import com.labos.connect.protocol.OrderEntry
 import com.labos.connect.protocol.Outcome
 import com.labos.connect.protocol.Payload
 import com.labos.connect.protocol.Print
@@ -12,15 +20,18 @@ import com.labos.connect.protocol.PrinterAddress
 import com.labos.connect.protocol.ProtocolVersions
 import com.labos.connect.protocol.UnknownMessage
 import com.labos.connect.protocol.Welcome
+import com.labos.labconnect.agent.analyzers.AnalyzerHub
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.net.ConnectException
+import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Duration
@@ -34,6 +45,10 @@ internal class AgentSessionTest {
 
     private val clock = Clock.systemUTC()
     private val ca = TestCa()
+    private val hubs = mutableListOf<AnalyzerHub>()
+
+    @AfterEach
+    fun closeAnalyzers() = hubs.forEach(AnalyzerHub::close)
 
     @Test
     fun `the agent says hello first, in every version it speaks`() {
@@ -133,6 +148,62 @@ internal class AgentSessionTest {
         home.credentials().certificate shouldBe before
     }
 
+    @Test
+    @Verifies("REQ-INST-005", "REQ-INST-003")
+    fun `the analyzers and order-cache entries the cloud sends are kept and acknowledged, and only after the welcome`() {
+        val home = home()
+        val analyzers = hub(home)
+        val (session, outbox) = session(TcpPrinters(), home, analyzers)
+        val analyzer =
+            AnalyzerSetup(
+                UUID.randomUUID(),
+                "Haematology 1",
+                AnalyzerLink(LinkMode.LISTEN, "127.0.0.1", 0),
+                checkNotNull(Dialects.find("lis02-a2")),
+            )
+        val setup = message(Analyzers(listOf(analyzer)))
+        val entries = message(OrderCache(listOf(OrderEntry(analyzer.id, "2612150001", listOf("WBC"), Instant.now().plusSeconds(60)))))
+
+        session.received(setup)
+        outbox.sent.shouldBeEmpty()
+
+        session.received(welcome())
+        session.received(setup)
+        session.received(entries)
+        outbox.payloads() shouldContainExactly listOf(Ack.done(setup.id), Ack.done(entries.id))
+        Files.readString(home.analyzerFiles.analyzers) shouldContain analyzer.id.toString()
+        analyzers.cache.tests(analyzer.id, "2612150001") shouldBe listOf("WBC")
+    }
+
+    @Test
+    @Verifies("REQ-INST-004")
+    fun `analyzer messages go once the cloud welcomes the agent, again until acknowledged, and are deleted only once stored`() {
+        val home = home()
+        val analyzers = hub(home)
+        val first = analyzers.journal.append(AnalyzerMessage.of(UUID.randomUUID(), Instant.now(), byteArrayOf(2), emptyList(), emptyList()))
+        val second =
+            analyzers.journal.append(
+                AnalyzerMessage.of(UUID.randomUUID(), Instant.now(), byteArrayOf(2), emptyList(), emptyList()),
+            )
+        val (patient, quiet) = session(TcpPrinters(), home, analyzers)
+        patient.sendJournal()
+        quiet.sent.shouldBeEmpty()
+
+        patient.received(welcome())
+        patient.beat()
+        quiet.sent.filter { it.second is AnalyzerMessage }.map { it.first } shouldContainExactly listOf(first, second)
+
+        val (eager, outbox) = session(TcpPrinters(), home, analyzers, resendAfter = Duration.ZERO)
+        eager.received(welcome())
+        eager.beat()
+        outbox.sent.filter { it.second is AnalyzerMessage }.map { it.first } shouldContainExactly listOf(first, second, first, second)
+
+        eager.received(message(Ack.done(first)))
+        eager.received(message(Ack.failed(second, "Not this device's analyzer")))
+        analyzers.journal.pending().shouldBeEmpty()
+        Files.exists(home.analyzerFiles.rejected.resolve("$second.json")) shouldBe true
+    }
+
     private fun home(lifetime: Duration = Duration.ofDays(90)): AgentHome {
         val keys = DeviceKeys.newKeyPair()
         return AgentHome(directory.resolve("home")).also {
@@ -140,13 +211,18 @@ internal class AgentSessionTest {
         }
     }
 
+    private fun hub(home: AgentHome): AnalyzerHub = AnalyzerHub(home.analyzerFiles, clock).also { hubs += it }
+
     private fun session(
         printers: PrinterPort,
         home: AgentHome = home(),
+        analyzers: AnalyzerHub = hub(home),
+        resendAfter: Duration = Duration.ofMinutes(1),
     ): Pair<AgentSession, RecordingOutbox> {
         val outbox = RecordingOutbox()
         val handled = HandledJobs(directory.resolve("handled-jobs.jsonl"), clock)
-        return AgentSession(outbox, home, home.credentials(), printers, handled, clock, "test") to outbox
+        val session = AgentSession(outbox, home, home.credentials(), printers, handled, analyzers, clock, "test", resendAfter = resendAfter)
+        return session to outbox
     }
 
     private fun welcome() = message(Welcome(ProtocolVersions.CURRENT, UUID.randomUUID(), Instant.now(), HEARTBEAT.toInt()))

@@ -45,6 +45,9 @@ enum class MessageType(
     PRINT("print", Sender.CLOUD),
     CERTIFICATE_REQUEST("certificate.request", Sender.AGENT),
     CERTIFICATE_ISSUED("certificate.issued", Sender.CLOUD),
+    ANALYZERS("analyzers", Sender.CLOUD),
+    ORDER_CACHE("order.cache", Sender.CLOUD),
+    ANALYZER_MESSAGE("analyzer.message", Sender.AGENT),
     ;
 
     companion object {
@@ -59,6 +62,9 @@ enum class MessageType(
                 is Print -> PRINT
                 is CertificateRequest -> CERTIFICATE_REQUEST
                 is CertificateIssued -> CERTIFICATE_ISSUED
+                is Analyzers -> ANALYZERS
+                is OrderCache -> ORDER_CACHE
+                is AnalyzerMessage -> ANALYZER_MESSAGE
             }
     }
 }

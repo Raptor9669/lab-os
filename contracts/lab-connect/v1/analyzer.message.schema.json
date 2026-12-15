@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "analyzer.message",
+  "description": "One message an analyzer sent: its frames as received, and what the dialect read from them, each value as its exact text (ADR-043). The agent keeps it until the cloud acknowledges it.",
+  "type": "object",
+  "required": [
+    "analyzer",
+    "receivedAt",
+    "frames",
+    "results",
+    "queries"
+  ],
+  "properties": {
+    "analyzer": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "receivedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the agent had the whole message, by its clock"
+    },
+    "frames": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "description": "The LIS01-A2 frames the agent accepted, STX to LF, as received"
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "record",
+          "sampleId",
+          "test",
+          "value",
+          "units",
+          "referenceRange",
+          "flags",
+          "status",
+          "completedAt",
+          "instrument",
+          "qc"
+        ],
+        "properties": {
+          "record": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The result record's place in the message"
+          },
+          "sampleId": {
+            "type": "string",
+            "description": "Empty when no order record came before the result"
+          },
+          "test": {
+            "type": "string",
+            "description": "The analyzer's code for the test"
+          },
+          "value": {
+            "type": "string"
+          },
+          "units": {
+            "type": "string"
+          },
+          "referenceRange": {
+            "type": "string"
+          },
+          "flags": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": "string",
+            "description": "As the analyzer wrote it, in its own clock's time"
+          },
+          "instrument": {
+            "type": "string"
+          },
+          "qc": {
+            "type": "boolean",
+            "description": "Whether the order record marks the sample as quality control"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "queries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "record",
+          "sampleId",
+          "tests"
+        ],
+        "properties": {
+          "record": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sampleId": {
+            "type": "string"
+          },
+          "tests": {
+            "description": "The codes the agent answered with; empty when it didn't know the sample",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "problem": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Why the message is incomplete or couldn't be read"
+    }
+  },
+  "additionalProperties": false
+}

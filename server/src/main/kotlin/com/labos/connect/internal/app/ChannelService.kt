@@ -1,5 +1,7 @@
 package com.labos.connect.internal.app
 
+import com.labos.connect.AnalyzerMessageReceiver
+import com.labos.connect.DeviceMessageRefused
 import com.labos.connect.PrintJobId
 import com.labos.connect.internal.ConnectProperties
 import com.labos.connect.internal.ca.CertificateRequests
@@ -8,17 +10,23 @@ import com.labos.connect.internal.ca.DeviceSubject
 import com.labos.connect.internal.ca.Pem
 import com.labos.connect.internal.ca.serial
 import com.labos.connect.internal.db.DeviceInboxRepository
+import com.labos.connect.internal.db.DeviceMessageRepository
 import com.labos.connect.internal.db.DeviceRepository
 import com.labos.connect.internal.db.PrintJobRepository
 import com.labos.connect.internal.domain.DeviceStatus
 import com.labos.connect.internal.domain.DueJob
 import com.labos.connect.internal.domain.PrintJobStatus
 import com.labos.connect.protocol.Ack
+import com.labos.connect.protocol.AnalyzerMessage
 import com.labos.connect.protocol.CertificateIssued
 import com.labos.connect.protocol.CertificateRequest
 import com.labos.connect.protocol.Hello
+import com.labos.connect.protocol.MessageType
 import com.labos.connect.protocol.Outcome
+import com.labos.connect.protocol.Payload
+import com.labos.connect.protocol.ProtocolCodec
 import com.labos.connect.protocol.ProtocolVersions
+import com.labos.connect.protocol.ProtocolViolation
 import com.labos.connect.protocol.Welcome
 import com.labos.platform.Actor
 import com.labos.platform.ActorContext
@@ -30,6 +38,8 @@ import com.labos.platform.SiteId
 import com.labos.platform.TenantContext
 import com.labos.platform.TenantId
 import com.labos.platform.nowMicros
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -45,17 +55,25 @@ data class ConnectedDevice(
     val siteId: SiteId,
 )
 
+/** A message other modules queued for a device, to send now. */
+internal data class QueuedMessage(
+    val id: UUID,
+    val payload: Payload,
+)
+
 /**
- * What the channel does for each device (REQ-CONN-002 to REQ-CONN-005, ADR-042). The device's
- * certificate is its credential, checked by [admit] when it connects, so there are no staff
- * permissions to check; each call runs in the device's tenant, as the device, in a transaction of
- * its own.
+ * What the channel does for each device (REQ-CONN-002 to REQ-CONN-005, ADR-042, ADR-043). The
+ * device's certificate is its credential, checked by [admit] when it connects, so there are no
+ * staff permissions to check; each call runs in the device's tenant, as the device, in a
+ * transaction of its own.
  */
 @Service
 internal class ChannelService(
     private val devices: DeviceRepository,
     private val printJobs: PrintJobRepository,
+    private val deviceMessages: DeviceMessageRepository,
     private val inbox: DeviceInboxRepository,
+    private val analyzerMessages: ObjectProvider<AnalyzerMessageReceiver>,
     private val authority: DeviceCertificateAuthority,
     private val properties: ConnectProperties,
     private val auditLog: AuditLog,
@@ -63,6 +81,7 @@ internal class ChannelService(
     transactionManager: PlatformTransactionManager,
 ) {
     private val transactions = TransactionTemplate(transactionManager)
+    private val codec = ProtocolCodec()
 
     /**
      * The device [subject] names, when it may connect with the certificate [serial]: the device
@@ -112,14 +131,46 @@ internal class ChannelService(
                 DeviceStatus.ACTIVE
         }
 
-    /** Records how the job [ack] acknowledges went; an acknowledgement of anything else, or a repeat, changes nothing. */
+    /**
+     * Records how the print job or queued message [ack] acknowledges went; an acknowledgement of
+     * anything else, or a repeat, changes nothing.
+     */
     fun acknowledged(
         device: ConnectedDevice,
         ack: Ack,
     ) {
         inside(device) {
-            val status = if (ack.outcome == Outcome.DONE) PrintJobStatus.PRINTED else PrintJobStatus.FAILED
-            printJobs.complete(PrintJobId(ack.messageId), device.deviceId, status, ack.reason, clock.nowMicros())
+            val now = clock.nowMicros()
+            val done = ack.outcome == Outcome.DONE
+            val status = if (done) PrintJobStatus.PRINTED else PrintJobStatus.FAILED
+            if (!printJobs.complete(PrintJobId(ack.messageId), device.deviceId, status, ack.reason, now)) {
+                val completed = deviceMessages.complete(ack.messageId, device.deviceId, done, ack.reason, now)
+                if (completed && !done) log.warn("Device {} couldn't take message {}: {}", device.deviceId, ack.messageId, ack.reason)
+            }
+        }
+    }
+
+    /**
+     * Hands the analyzer [message], which the device sent as [messageId], to the instruments
+     * module, once: a repeat is only acknowledged. The acknowledgement says whether it is stored,
+     * or why it was refused.
+     */
+    fun analyzerMessage(
+        device: ConnectedDevice,
+        messageId: UUID,
+        message: AnalyzerMessage,
+    ): Ack {
+        val receiver = analyzerMessages.ifAvailable ?: return Ack.failed(messageId, "This server doesn't take analyzer messages")
+        return try {
+            inside(device) {
+                if (inbox.receive(device.deviceId, messageId, clock.nowMicros())) {
+                    receiver.received(device.deviceId, messageId, message)
+                }
+            }
+            Ack.done(messageId)
+        } catch (refused: DeviceMessageRefused) {
+            log.warn("Refused analyzer message {} from device {}: {}", messageId, device.deviceId, refused.message)
+            Ack.failed(messageId, refused.message.orEmpty())
         }
     }
 
@@ -161,6 +212,32 @@ internal class ChannelService(
             printJobs.due(device.deviceId, now, now - properties.printJobs.resendAfter, MAX_JOBS_AT_ONCE)
         }
 
+    /**
+     * The messages queued for the device to send now, oldest first. One whose payload can't be read
+     * again is failed rather than sent.
+     */
+    fun dueMessages(device: ConnectedDevice): List<QueuedMessage> =
+        inside(device) {
+            val now = clock.nowMicros()
+            deviceMessages.due(device.deviceId, now, now - properties.printJobs.resendAfter, MAX_JOBS_AT_ONCE).mapNotNull { due ->
+                try {
+                    QueuedMessage(due.id, codec.payload(checkNotNull(MessageType.fromCode(due.type)) { "Type ${due.type}" }, due.payload))
+                } catch (unreadable: ProtocolViolation) {
+                    deviceMessages.complete(due.id, device.deviceId, done = false, reason = unreadable.message, at = now)
+                    null
+                }
+            }
+        }
+
+    /** Records that [messages] went to the device. */
+    fun messagesSent(
+        device: ConnectedDevice,
+        messages: Collection<UUID>,
+    ) {
+        if (messages.isEmpty()) return
+        inside(device) { deviceMessages.sent(messages, clock.nowMicros()) }
+    }
+
     /** Records that [jobs] went to the device. */
     fun sent(
         device: ConnectedDevice,
@@ -183,5 +260,6 @@ internal class ChannelService(
     private companion object {
         const val MAX_VERSION_LENGTH = 64
         const val MAX_JOBS_AT_ONCE = 20
+        val log = LoggerFactory.getLogger(ChannelService::class.java)
     }
 }

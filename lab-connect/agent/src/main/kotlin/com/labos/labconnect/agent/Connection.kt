@@ -145,6 +145,9 @@ internal class Connection(
         end(Ending.Renewed)
     }
 
+    /** An analyzer message was kept: it goes to the cloud now, if the cloud has welcomed the agent. */
+    fun journaled() = submit(session::sendJournal)
+
     /** Closes the channel, as when the agent stops. */
     fun close() {
         socket?.sendClose(WebSocket.NORMAL_CLOSURE, "The agent is stopping")

@@ -56,3 +56,4 @@ Number new records from the next free number.
 | [ADR-040](ADR-040-bills-of-supply-and-payments.md) | Bills of Supply from visits, bill numbers, and cash and manual UPI payments | Proposed |
 | [ADR-041](ADR-041-samples-ids-tubes-and-their-steps.md) | Samples: sample IDs from site blocks, a visit's tubes, and collection to acceptance | Proposed |
 | [ADR-042](ADR-042-lab-connect-devices-channel-and-label-printing.md) | Lab Connect: devices, the channel, and printing a visit's labels | Proposed |
+| [ADR-043](ADR-043-analyzer-interfacing.md) | Analyzer interfacing: ASTM, the order cache, results kept until acknowledged, and approved mappings | Proposed |

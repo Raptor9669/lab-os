@@ -34,14 +34,17 @@ internal class EntitlementsApiTest
                             "catalog.tests",
                             "connect.devices",
                             "identity.patients",
+                            "instruments.analyzers",
                             "orders.visits",
                             "pricing.rates",
                             "specimen.samples",
                         ),
                     )
                 }
-                jsonPath("$.limits[*].key") { value(contains("orders.monthly-visits", "platform.users")) }
-                jsonPath("$.limits[*].value") { value(contains(3_000, 3)) }
+                jsonPath("$.limits[*].key") {
+                    value(contains("instruments.analyzer-interfaces", "orders.monthly-visits", "platform.users"))
+                }
+                jsonPath("$.limits[*].value") { value(contains(1, 3_000, 3)) }
             }
         }
 
@@ -50,8 +53,8 @@ internal class EntitlementsApiTest
             mvc.get(ENTITLEMENTS) { with(signIn.asAdmin(tenants.create(plan = "comply"))) }.andExpect {
                 status { isOk() }
                 jsonPath("$.features.length()") { value(0) }
-                jsonPath("$.limits[1].key") { value("platform.users") }
-                jsonPath("$.limits[1].value") { doesNotExist() }
+                jsonPath("$.limits[2].key") { value("platform.users") }
+                jsonPath("$.limits[2].value") { doesNotExist() }
             }
         }
 

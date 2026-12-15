@@ -30,6 +30,7 @@ dependencies {
     // Every project whose tests verify requirements.
     "requirementResults"(project(":server"))
     "requirementResults"(project(":libs:testkit"))
+    "requirementResults"(project(":libs:astm"))
     "requirementResults"(project(":libs:connect-protocol"))
     "requirementResults"(project(":lab-connect:agent"))
 }

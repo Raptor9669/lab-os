@@ -1,0 +1,29 @@
+{
+  "synthetic": true,
+  "dialect": "lis02-a2",
+  "clock": "2026-12-15T04:00:00Z",
+  "zone": "Asia/Kolkata",
+  "sessions": [
+    {
+      "recording": "cbc-results.astm",
+      "golden": "cbc-results.golden.json",
+      "orderCache": []
+    },
+    {
+      "recording": "host-query.astm",
+      "golden": "host-query.golden.json",
+      "orderCache": [
+        {
+          "sampleId": "2612150001",
+          "tests": [
+            "WBC",
+            "RBC",
+            "HGB",
+            "HCT",
+            "PLT"
+          ]
+        }
+      ]
+    }
+  ]
+}

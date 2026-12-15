@@ -1,6 +1,7 @@
 package com.labos.labconnect.agent
 
 import com.labos.connect.protocol.ProtocolCodec
+import com.labos.labconnect.agent.analyzers.AnalyzerFiles
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.nio.file.Files
@@ -24,8 +25,8 @@ internal data class AgentSettings(
 
 /**
  * What the agent keeps between runs, in a folder only its user can read (guide §11.2): its
- * settings, its key and certificate, the channel's trust when the server gave one, and the jobs
- * it has handled.
+ * settings, its key and certificate, the channel's trust when the server gave one, the jobs it
+ * has handled, and its analyzers, their order cache and the messages still to go to the cloud.
  */
 internal class AgentHome(
     val directory: Path,
@@ -37,6 +38,8 @@ internal class AgentHome(
 
     /** The jobs the agent has handled, so a job sent again isn't printed again. */
     val handledJobsFile: Path = directory.resolve("handled-jobs.jsonl")
+
+    val analyzerFiles = AnalyzerFiles(directory)
 
     val enrolled: Boolean get() = Files.exists(settingsFile) && Files.exists(keyStoreFile)
 
@@ -53,7 +56,11 @@ internal class AgentHome(
         return DeviceCredentials(KeyPair(chain.first().publicKey, key), chain, trust)
     }
 
-    /** Keeps what enrolment gave, replacing an earlier enrolment. */
+    /**
+     * Keeps what enrolment gave, replacing an earlier enrolment. The earlier device's analyzers and
+     * order cache go with it; analyzer messages still to go to the cloud stay, and go once the lab
+     * moves their analyzers to this device.
+     */
     fun enrolled(
         settings: AgentSettings,
         credentials: DeviceCredentials,
@@ -63,6 +70,8 @@ internal class AgentHome(
         val trust = credentials.channelTrust
         if (trust == null) Files.deleteIfExists(trustFile) else OwnerOnly.write(trustFile, DeviceKeys.pem(trust).toByteArray())
         Files.deleteIfExists(handledJobsFile)
+        Files.deleteIfExists(analyzerFiles.analyzers)
+        Files.deleteIfExists(analyzerFiles.orderCache)
         OwnerOnly.write(settingsFile, codec.write(settings).toByteArray())
     }
 

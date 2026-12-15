@@ -63,3 +63,15 @@
   source: [guide §11.3, guide §11.7, ADR-042]
   risk: medium
   verify: automated
+
+- id: REQ-CONN-007
+  title: A message another module queues for a device is sent after commit, resent until acknowledged, and superseded by a newer one
+  statement: >
+    A module queues a message for a device inside its use case's transaction, and it is sent only
+    once that commits. It is resent until the device acknowledges it, and no longer after it
+    expires. A message with a key supersedes the device's waiting one with the same key, so only
+    the latest is sent. Nothing is queued for a revoked device, and revoking one expires what
+    waits for it.
+  source: [guide §22.6, ADR-043]
+  risk: medium
+  verify: automated

@@ -114,7 +114,8 @@ Every credential above works only against these local containers.
 
 ## Lab Connect in development
 
-Lab Connect is the agent on a lab's PC that prints its labels (ADR-042). To run one against the
+Lab Connect is the agent on a lab's PC that prints its labels (ADR-042) and talks to its analyzers
+(ADR-043). To run one against the
 local server, build it, then make a code under **Lab Connect** in the staff web, signed in as the
 lab admin, and enrol with the command the screen shows:
 
@@ -126,7 +127,10 @@ lab-connect/agent/build/install/lab-connect/bin/lab-connect run
 
 It keeps its key and certificate in `~/.lab-connect`, or in the folder `LAB_CONNECT_HOME` or
 `--home` names. The local device CA lives in `tools/dev/.state/device-ca`. A printer added to the
-PC is reached at its address on the lab's network, usually on port 9100.
+PC is reached at its address on the lab's network, usually on port 9100. An analyzer added to it
+is reached over TCP, at its address or on a port the agent listens on; with no analyzer at hand,
+`./gradlew :lab-connect:agent:test` replays the recordings in `tools/replay/corpus/` through a
+real link.
 
 ## Container image
 
@@ -149,8 +153,9 @@ The [`Dockerfile`](Dockerfile) explains how to configure it and how to run the m
 | `catalog/` | Reviewed reference data the server ships with: the India base catalogue |
 | `web/` | The pnpm workspace: the staff web, its packages and the end-to-end tests |
 | `libs/testkit/` | Synthetic Indian test data. Real patient data never leaves production |
+| `libs/astm/` | ASTM for analyzers: LIS01-A2 framing, LIS02-A2 records, and each model's dialect as data |
 | `libs/connect-protocol/` | The messages the server and Lab Connect exchange, and how they are encoded |
-| `lab-connect/agent/` | Lab Connect, the agent on a lab's PC that the server sends print jobs to |
+| `lab-connect/agent/` | Lab Connect, the agent on a lab's PC that prints labels and talks to analyzers |
 | `infra/` | Keycloak realms and the report renderer's image; later, the OpenTofu infrastructure |
-| `tools/` | The local environment, CI scripts and the validation report |
+| `tools/` | The local environment, CI scripts, the validation report, and the analyzer replay corpus |
 | `build-logic/` | Gradle conventions shared by every project |

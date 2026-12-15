@@ -1,0 +1,45 @@
+# Synthetic: written from CLSI LIS01-A2 and LIS02-A2 for Lab OS tests. Not captured from any analyzer, and not any model's traffic.
+# A: what the analyzer sends. H: what Lab Connect, the host, must send back.
+# A blood count for one sample, with a comment longer than a frame
+A <ENQ>
+H <ACK>
+A <STX>1H|\^&|||SYNTHETIC^1.0|||||||P|LIS2-A2|20261215092900<CR><ETX>2E<CR><LF>
+H <ACK>
+A <STX>2P|1<CR><ETX>3F<CR><LF>
+H <ACK>
+A <STX>3O|1|2612150001||^^^WBC\^^^RBC\^^^HGB\^^^HCT\^^^PLT|R||||||N||||||||||||||F<CR><ETX>FC<CR><LF>
+H <ACK>
+# A frame whose checksum is wrong: the host refuses it, and the analyzer sends it again
+A <STX>4R|1|^^^WBC|7.50|10*3/uL|4.00-11.00|N||F||||20261215092812|SYN-1<CR><ETX>16<CR><LF>
+H <NAK>
+A <STX>4R|1|^^^WBC|7.50|10*3/uL|4.00-11.00|N||F||||20261215092812|SYN-1<CR><ETX>15<CR><LF>
+H <ACK>
+A <STX>5R|2|^^^RBC|4.62|10*6/uL|4.50-5.50|N||F||||20261215092812|SYN-1<CR><ETX>F2<CR><LF>
+H <ACK>
+A <STX>6R|3|^^^HGB|9.8|g/dL|12.0-16.0|L||F||||20261215092812|SYN-1<CR><ETX>4D<CR><LF>
+H <ACK>
+A <STX>7C|1|I|Synthetic comment long enough to need an intermediate frame. Synthetic comment long enough to need an intermediate frame. Synthetic comment long enough to need an intermediate frame. Synthetic comment long enough to need an intermedia<ETB>45<CR><LF>
+H <ACK>
+A <STX>0te frame. Synthetic comment long enough to need an intermediate frame.|G<CR><ETX>BB<CR><LF>
+H <ACK>
+A <STX>1R|4|^^^HCT|31.2|%|36.0-46.0|L||F||||20261215092812|SYN-1<CR><ETX>64<CR><LF>
+H <ACK>
+A <STX>2R|5|^^^PLT|265|10*3/uL|150-410|N||F||||20261215092812|SYN-1<CR><ETX>77<CR><LF>
+H <ACK>
+A <STX>3L|1|N<CR><ETX>06<CR><LF>
+H <ACK>
+A <EOT>
+# A quality-control sample, marked Q in the order record's action code
+A <ENQ>
+H <ACK>
+A <STX>1H|\^&|||SYNTHETIC^1.0|||||||P|LIS2-A2|20261215093500<CR><ETX>2B<CR><LF>
+H <ACK>
+A <STX>2P|1<CR><ETX>3F<CR><LF>
+H <ACK>
+A <STX>3O|1|QC-LEVEL-1||^^^WBC|R||||||Q||||||||||||||F<CR><ETX>55<CR><LF>
+H <ACK>
+A <STX>4R|1|^^^WBC|4.10|10*3/uL||||F||||20261215093455|SYN-1<CR><ETX>E5<CR><LF>
+H <ACK>
+A <STX>5L|1|N<CR><ETX>08<CR><LF>
+H <ACK>
+A <EOT>

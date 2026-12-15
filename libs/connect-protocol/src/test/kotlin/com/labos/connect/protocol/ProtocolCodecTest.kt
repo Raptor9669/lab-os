@@ -20,6 +20,14 @@ class ProtocolCodecTest {
     }
 
     @Test
+    fun `a payload kept as JSON reads back as the payload it was`() {
+        Examples.payloads.filter { it != Heartbeat }.forEach { payload ->
+            codec.payload(MessageType.of(payload), codec.write(payload)) shouldBe payload
+        }
+        shouldThrow<ProtocolViolation> { codec.payload(MessageType.ORDER_CACHE, "[]") }
+    }
+
+    @Test
     fun `the envelope carries the type, the version and the sender's time, and a print job its commands in base64`() {
         val print = Examples.messages.single { it.payload is Print }
 

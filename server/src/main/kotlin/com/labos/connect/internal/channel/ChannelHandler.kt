@@ -3,12 +3,15 @@ package com.labos.connect.internal.channel
 import com.labos.connect.internal.app.ChannelService
 import com.labos.connect.internal.domain.CertificateRequestInvalid
 import com.labos.connect.protocol.Ack
+import com.labos.connect.protocol.AnalyzerMessage
+import com.labos.connect.protocol.Analyzers
 import com.labos.connect.protocol.CertificateIssued
 import com.labos.connect.protocol.CertificateRequest
 import com.labos.connect.protocol.Channel
 import com.labos.connect.protocol.Heartbeat
 import com.labos.connect.protocol.Hello
 import com.labos.connect.protocol.Message
+import com.labos.connect.protocol.OrderCache
 import com.labos.connect.protocol.Print
 import com.labos.connect.protocol.ProtocolCodec
 import com.labos.connect.protocol.ProtocolViolation
@@ -22,10 +25,10 @@ import org.springframework.web.socket.WebSocketSession
 import org.springframework.web.socket.handler.TextWebSocketHandler
 
 /**
- * The cloud's end of the channel (guide §11.3, ADR-042). The agent says hello first; after that
- * it sends heartbeats, acknowledgements of the jobs it was sent, and certificate requests. A
- * message the protocol doesn't allow closes the channel; a type this server doesn't know is
- * acknowledged as failed, so a newer agent stops sending it.
+ * The cloud's end of the channel (guide §11.3, ADR-042, ADR-043). The agent says hello first;
+ * after that it sends heartbeats, acknowledgements of what it was sent, certificate requests and
+ * analyzer messages. A message the protocol doesn't allow closes the channel; a type this server
+ * doesn't know is acknowledged as failed, so a newer agent stops sending it.
  */
 internal class ChannelHandler(
     private val sessions: DeviceSessions,
@@ -64,10 +67,18 @@ internal class ChannelHandler(
         if (!live.ready && payload !is Hello) throw ProtocolViolation("${message.type.code} before hello")
         when (payload) {
             is Hello -> greet(live, payload, message)
+
             Heartbeat -> if (!channel.heartbeat(live.device)) live.close(Channel.CLOSE_REVOKED, "The lab revoked this device")
+
             is Ack -> channel.acknowledged(live.device, payload)
+
             is CertificateRequest -> renew(live, payload, message)
-            is Welcome, is Print, is CertificateIssued -> throw ProtocolViolation("${message.type.code} is the cloud's to send")
+
+            is AnalyzerMessage -> sessions.send(live, channel.analyzerMessage(live.device, message.id, payload))
+
+            is Welcome, is Print, is CertificateIssued, is Analyzers, is OrderCache -> throw ProtocolViolation(
+                "${message.type.code} is the cloud's to send",
+            )
         }
     }
 

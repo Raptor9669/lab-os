@@ -1,0 +1,715 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, instruments module
+  version: v1
+  description: >
+    The lab's analyzers (implementation guide §11.4, §22.14, ADR-043). The lab admin sets up each
+    analyzer on the Lab Connect device that reaches it, and maps the analyzer's codes to
+    parameters of the lab's tests; a signatory approves each mapping, and the analyzer's interface
+    validation, which takes it live. Staff at the bench see what each analyzer sent, frames and
+    all, and the results waiting in the unmatched queue. Devices send analyzer messages through
+    the protocol in contracts/lab-connect, not this API.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: analyzers
+    description: The lab's analyzers and their interface validation.
+  - name: test-mappings
+    description: Analyzers' codes, mapped to parameters of the lab's tests.
+  - name: messages
+    description: What analyzers sent, and the unmatched queue.
+paths:
+  /api/v1/instruments/analyzers:
+    get:
+      tags: [analyzers]
+      operationId: listAnalyzers
+      summary: List the lab's analyzers
+      description: >
+        The analyzers at the sites the staff member works at, retired ones last, by name.
+      x-permission: instruments.analyzer.view
+      responses:
+        '200':
+          description: The analyzers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyzerList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [analyzers]
+      operationId: addAnalyzer
+      summary: Add an analyzer
+      description: >
+        An analyzer on the lab's network that an active device of the lab reaches over TCP, at the
+        device's site. It starts in validation: what it sends is kept and its results held until a
+        signatory approves its interface validation. The device gets its analyzers once this
+        commits. PLATFORM_PLAN_LIMIT_REACHED when the plan's analyzers are all in use;
+        INSTRUMENTS_DEVICE_UNAVAILABLE when the device isn't an active device of a site the staff
+        member works at; INSTRUMENTS_ANALYZER_NAME_TAKEN when another analyzer has the name;
+        INSTRUMENTS_LISTEN_PORT_TAKEN when another analyzer listens on the port of the device.
+      x-permission: instruments.analyzer.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnalyzerSettings'
+      responses:
+        '201':
+          description: The analyzer, in validation.
+          headers:
+            ETag:
+              description: The analyzer's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Analyzer'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/instruments/analyzers/{analyzerId}:
+    get:
+      tags: [analyzers]
+      operationId: getAnalyzer
+      summary: Get an analyzer and its mappings
+      description: The analyzer, and each of its mappings, retired ones last, by code.
+      x-permission: instruments.analyzer.view
+      parameters:
+        - $ref: '#/components/parameters/AnalyzerId'
+      responses:
+        '200':
+          description: The analyzer.
+          headers:
+            ETag:
+              description: The analyzer's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyzerDetails'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+    put:
+      tags: [analyzers]
+      operationId: changeAnalyzer
+      summary: Change an analyzer's settings
+      description: >
+        Another device moves the analyzer to that device's site, with its order cache. Another
+        dialect sends a live analyzer back to validation. The devices concerned get their analyzers
+        once this commits. INSTRUMENTS_ANALYZER_RETIRED when the analyzer is retired; otherwise
+        the problems of adding one.
+      x-permission: instruments.analyzer.manage
+      parameters:
+        - $ref: '#/components/parameters/AnalyzerId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnalyzerSettings'
+      responses:
+        '200':
+          description: The analyzer.
+          headers:
+            ETag:
+              description: The analyzer's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Analyzer'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/instruments/analyzers/{analyzerId}/retirement:
+    put:
+      tags: [analyzers]
+      operationId: retireAnalyzer
+      summary: Retire an analyzer
+      description: >
+        Its device no longer reaches it, and it no longer counts against the plan. What it sent is
+        kept. Retiring a retired analyzer changes nothing.
+      x-permission: instruments.analyzer.manage
+      parameters:
+        - $ref: '#/components/parameters/AnalyzerId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      responses:
+        '200':
+          description: The analyzer, retired.
+          headers:
+            ETag:
+              description: The analyzer's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Analyzer'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/instruments/analyzers/{analyzerId}/interface-validation:
+    put:
+      tags: [analyzers]
+      operationId: approveInterfaceValidation
+      summary: Approve an analyzer's interface validation
+      description: >
+        The signatory's approval of the analyzer's interface validation (plan §4.3), with its
+        evidence: the analyzer goes live, and results it sends from now on reach patients. Approving
+        a live analyzer changes nothing. INSTRUMENTS_ANALYZER_UNMAPPED when the analyzer has no
+        approved mapping; INSTRUMENTS_ANALYZER_RETIRED when it is retired.
+      x-permission: instruments.interface.approve
+      parameters:
+        - $ref: '#/components/parameters/AnalyzerId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterfaceValidation'
+      responses:
+        '200':
+          description: The analyzer, live.
+          headers:
+            ETag:
+              description: The analyzer's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Analyzer'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/instruments/analyzers/{analyzerId}/test-mappings:
+    post:
+      tags: [test-mappings]
+      operationId: draftTestMapping
+      summary: Draft a mapping of the analyzer's code
+      description: >
+        Maps the analyzer's code to a parameter of a test the lab can order, waiting for a
+        signatory's approval. INSTRUMENTS_MAPPING_INVALID when the test can't be ordered or doesn't
+        measure the parameter; INSTRUMENTS_MAPPING_CODE_TAKEN when another of the analyzer's
+        mappings has the code; INSTRUMENTS_ANALYZER_RETIRED when the analyzer is retired.
+      x-permission: instruments.analyzer.manage
+      parameters:
+        - $ref: '#/components/parameters/AnalyzerId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewTestMapping'
+      responses:
+        '201':
+          description: The mapping, a draft.
+          headers:
+            ETag:
+              description: The mapping's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestMapping'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/instruments/test-mappings/{mappingId}/approval:
+    put:
+      tags: [test-mappings]
+      operationId: approveTestMapping
+      summary: Approve a mapping
+      description: >
+        The signatory's approval: from now on the mapping maps the analyzer's results, and the
+        analyzer's order cache gets the samples it now covers. An approved mapping never changes;
+        approving it again changes nothing. INSTRUMENTS_MAPPING_RETIRED when it is retired.
+      x-permission: instruments.mapping.approve
+      parameters:
+        - $ref: '#/components/parameters/MappingId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      responses:
+        '200':
+          description: The mapping, approved.
+          headers:
+            ETag:
+              description: The mapping's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestMapping'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/instruments/test-mappings/{mappingId}/retirement:
+    put:
+      tags: [test-mappings]
+      operationId: retireTestMapping
+      summary: Retire a mapping
+      description: >
+        The analyzer's code no longer maps to the parameter, and a new mapping may take the code.
+        Retiring a retired mapping changes nothing.
+      x-permission: instruments.analyzer.manage
+      parameters:
+        - $ref: '#/components/parameters/MappingId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      responses:
+        '200':
+          description: The mapping, retired.
+          headers:
+            ETag:
+              description: The mapping's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestMapping'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/instruments/analyzers/{analyzerId}/messages:
+    get:
+      tags: [messages]
+      operationId: listAnalyzerMessages
+      summary: List what an analyzer sent
+      description: >
+        The analyzer's latest 50 messages, newest first, each with its frames as received and what
+        became of each result in it.
+      x-permission: instruments.message.view
+      parameters:
+        - $ref: '#/components/parameters/AnalyzerId'
+      responses:
+        '200':
+          description: The messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyzerMessageList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/instruments/unmatched-results:
+    get:
+      tags: [messages]
+      operationId: listUnmatchedResults
+      summary: List the unmatched queue
+      description: >
+        Results the analyzers at the sites the staff member works at sent for sample IDs the lab
+        doesn't know, oldest first, up to 500. They are never dropped.
+      x-permission: instruments.message.view
+      responses:
+        '200':
+          description: The unmatched results.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnmatchedResultList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  parameters:
+    AnalyzerId:
+      name: analyzerId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MappingId:
+      name: mappingId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    AnalyzerStatus:
+      type: string
+      enum: [validating, live, retired]
+      description: >
+        Validating until a signatory approves its interface validation, when its results start to
+        reach patients; retired when no longer used.
+    LinkMode:
+      type: string
+      enum: [connect, listen]
+      description: >
+        Connect when the device connects to the analyzer's address; listen when the analyzer
+        connects to the device's port, accepted from the analyzer's address only.
+    Dialect:
+      type: string
+      enum: [lis02-a2]
+      description: The ASTM dialect the analyzer speaks; lis02-a2 is CLSI LIS02-A2 as the standard has it.
+    MappingStatus:
+      type: string
+      enum: [draft, approved, retired]
+    ResultOutcome:
+      type: string
+      enum: [received, held, unmatched, unmapped, not-ordered, quality-control]
+      description: >
+        Received when it matched a test the sample was accepted for and the analyzer was live;
+        held when it matched while the analyzer was in validation; unmatched when the lab doesn't
+        know the sample ID; unmapped when the analyzer's code has no approved mapping; not-ordered
+        when the sample wasn't accepted for the test; quality-control for a QC sample.
+    AnalyzerLink:
+      type: object
+      required: [mode, host, port]
+      properties:
+        mode:
+          $ref: '#/components/schemas/LinkMode'
+        host:
+          type: string
+          minLength: 1
+          maxLength: 253
+          description: The analyzer's host name or IPv4 address on the lab's network.
+          example: 192.168.1.60
+        port:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 65535
+          example: 5000
+    AnalyzerSettings:
+      type: object
+      required: [name, make, model, deviceId, link, dialect]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: What staff call the analyzer, unique in the lab.
+          example: Haematology 1
+        make:
+          type: string
+          minLength: 1
+          maxLength: 80
+        model:
+          type: string
+          minLength: 1
+          maxLength: 80
+        deviceId:
+          type: string
+          format: uuid
+          description: The Lab Connect device that reaches the analyzer; the analyzer is at its site.
+        link:
+          $ref: '#/components/schemas/AnalyzerLink'
+        dialect:
+          $ref: '#/components/schemas/Dialect'
+    Analyzer:
+      type: object
+      required: [id, siteId, name, make, model, deviceId, link, dialect, status, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        siteId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        make:
+          type: string
+        model:
+          type: string
+        deviceId:
+          type: string
+          format: uuid
+        link:
+          $ref: '#/components/schemas/AnalyzerLink'
+        dialect:
+          $ref: '#/components/schemas/Dialect'
+        status:
+          $ref: '#/components/schemas/AnalyzerStatus'
+        liveSince:
+          type: string
+          format: date-time
+          description: When its interface validation was approved; absent while it is validated.
+        version:
+          type: integer
+          format: int32
+          description: The version to send back in If-Match, as `"<version>"`.
+    AnalyzerList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Analyzer'
+    AnalyzerDetails:
+      type: object
+      required: [analyzer, mappings]
+      properties:
+        analyzer:
+          $ref: '#/components/schemas/Analyzer'
+        mappings:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestMapping'
+    InterfaceValidation:
+      type: object
+      required: [evidence]
+      properties:
+        evidence:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: >
+            What the validation found, or where its record is kept: the samples run, and that the
+            values the analyzer showed are those received.
+    NewTestMapping:
+      type: object
+      required: [code, testId, parameterCode]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: The analyzer's code for the parameter, as it sends it.
+          example: WBC
+        testId:
+          type: string
+          format: uuid
+          description: A test the lab can order.
+        parameterCode:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: The parameter's code within the test.
+          example: WBC
+    TestMapping:
+      type: object
+      required: [id, analyzerId, code, testId, parameterCode, status, createdAt, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        analyzerId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        testId:
+          type: string
+          format: uuid
+        parameterCode:
+          type: string
+        status:
+          $ref: '#/components/schemas/MappingStatus'
+        createdAt:
+          type: string
+          format: date-time
+        approvedAt:
+          type: string
+          format: date-time
+        retiredAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int32
+          description: The version to send back in If-Match, as `"<version>"`.
+    HostQuery:
+      type: object
+      required: [record, sampleId, tests]
+      properties:
+        record:
+          type: integer
+          format: int32
+        sampleId:
+          type: string
+        tests:
+          type: array
+          description: The codes the device answered with; none when it didn't know the sample.
+          items:
+            type: string
+    InstrumentResult:
+      type: object
+      required: [id, record, sampleId, code, value, units, referenceRange, flags, status, completedAt, instrument, qc, outcome]
+      description: A result as the analyzer sent it, each field its exact text, and what became of it.
+      properties:
+        id:
+          type: string
+          format: uuid
+        record:
+          type: integer
+          format: int32
+          description: The record's place in the message, counted from 1.
+        sampleId:
+          type: string
+        code:
+          type: string
+        value:
+          type: string
+        units:
+          type: string
+        referenceRange:
+          type: string
+        flags:
+          type: string
+        status:
+          type: string
+          description: The analyzer's result status, such as F for final.
+        completedAt:
+          type: string
+        instrument:
+          type: string
+        qc:
+          type: boolean
+        outcome:
+          $ref: '#/components/schemas/ResultOutcome'
+        specimenId:
+          type: string
+          format: uuid
+          description: The sample it matched, when the lab knows its sample ID.
+        parameterCode:
+          type: string
+          description: The parameter it matched, when received or held.
+    AnalyzerMessage:
+      type: object
+      required: [id, receivedAt, storedAt, frames, queries, results]
+      properties:
+        id:
+          type: string
+          format: uuid
+        receivedAt:
+          type: string
+          format: date-time
+          description: When the device received it, by the device's clock.
+        storedAt:
+          type: string
+          format: date-time
+        frames:
+          type: string
+          description: >
+            The LIS01-A2 frames as received, each control character written as a token such as
+            <STX>, <ETX>, <CR> or <LF>.
+        queries:
+          type: array
+          items:
+            $ref: '#/components/schemas/HostQuery'
+        problem:
+          type: string
+          description: Why the message is incomplete or couldn't be read, when it is or couldn't.
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/InstrumentResult'
+    AnalyzerMessageList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyzerMessage'
+    UnmatchedResult:
+      type: object
+      required: [result, analyzerId, analyzerName, receivedAt]
+      properties:
+        result:
+          $ref: '#/components/schemas/InstrumentResult'
+        analyzerId:
+          type: string
+          format: uuid
+        analyzerName:
+          type: string
+        receivedAt:
+          type: string
+          format: date-time
+    UnmatchedResultList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnmatchedResult'

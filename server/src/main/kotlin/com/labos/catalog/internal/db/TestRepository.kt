@@ -154,6 +154,16 @@ internal class TestRepository(
                 )
             }.sortedBy { it.code }
 
+    /** Each of [versions] the lab has, active or not, with its test's code. */
+    fun versions(versions: Collection<UUID>): List<Pair<String, TestVersion>> =
+        dsl
+            .select(TEST.CODE, TEST_VERSION.asterisk())
+            .from(TEST_VERSION)
+            .join(TEST)
+            .on(TEST.ID.eq(TEST_VERSION.TEST_ID))
+            .where(TEST_VERSION.ID.`in`(versions))
+            .fetch { row -> row[TEST.CODE] to toVersion(row.into(TEST_VERSION)) }
+
     /** The tube of each of [versions] the lab has. */
     fun tubes(versions: Collection<UUID>): Map<TestVersionId, Tube> =
         dsl

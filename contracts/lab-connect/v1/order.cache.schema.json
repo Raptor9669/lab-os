@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "order.cache",
+  "description": "Order-cache entries, for host query (guide §11.4, ADR-043). Each replaces the agent's entry for the same analyzer and sample; the agent drops an entry at its expiry.",
+  "type": "object",
+  "required": [
+    "entries"
+  ],
+  "properties": {
+    "entries": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "required": [
+          "analyzer",
+          "sampleId",
+          "tests",
+          "expiresAt"
+        ],
+        "properties": {
+          "analyzer": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sampleId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "tests": {
+            "description": "The analyzer's codes for the sample's tests",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

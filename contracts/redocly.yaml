@@ -13,6 +13,8 @@ apis:
     root: openapi/consent/consent.yaml
   identity:
     root: openapi/identity/identity.yaml
+  instruments:
+    root: openapi/instruments/instruments.yaml
   orders:
     root: openapi/orders/orders.yaml
   platform:

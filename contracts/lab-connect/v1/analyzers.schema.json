@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "analyzers",
+  "description": "Every analyzer the device reaches; it replaces the last the agent had (ADR-043).",
+  "type": "object",
+  "required": [
+    "analyzers"
+  ],
+  "properties": {
+    "analyzers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "link",
+          "dialect"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "link": {
+            "description": "connect: the agent connects to the analyzer. listen: the agent listens on the port, and accepts the analyzer's address only",
+            "type": "object",
+            "required": [
+              "mode",
+              "host",
+              "port"
+            ],
+            "properties": {
+              "mode": {
+                "enum": [
+                  "connect",
+                  "listen"
+                ]
+              },
+              "host": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 253
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              }
+            },
+            "additionalProperties": false
+          },
+          "dialect": {
+            "$ref": "#/$defs/dialect"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "position": {
+      "description": "A field, counted from 1 as LIS02-A2 does, and a component of it",
+      "type": "object",
+      "required": [
+        "field",
+        "component"
+      ],
+      "properties": {
+        "field": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "component": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "field": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "dialect": {
+      "description": "Where the analyzer's model puts each thing in its LIS02-A2 records",
+      "type": "object",
+      "required": [
+        "code",
+        "name",
+        "sampleId",
+        "actionCode",
+        "qcActionCodes",
+        "querySampleId",
+        "testCode",
+        "orderTests",
+        "value",
+        "units",
+        "referenceRange",
+        "flags",
+        "status",
+        "completedAt",
+        "instrument"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "sampleId": {
+          "$ref": "#/$defs/position"
+        },
+        "actionCode": {
+          "$ref": "#/$defs/field"
+        },
+        "qcActionCodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "querySampleId": {
+          "$ref": "#/$defs/position"
+        },
+        "testCode": {
+          "$ref": "#/$defs/position"
+        },
+        "orderTests": {
+          "$ref": "#/$defs/field"
+        },
+        "value": {
+          "$ref": "#/$defs/field"
+        },
+        "units": {
+          "$ref": "#/$defs/field"
+        },
+        "referenceRange": {
+          "$ref": "#/$defs/field"
+        },
+        "flags": {
+          "$ref": "#/$defs/field"
+        },
+        "status": {
+          "$ref": "#/$defs/field"
+        },
+        "completedAt": {
+          "$ref": "#/$defs/field"
+        },
+        "instrument": {
+          "$ref": "#/$defs/field"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

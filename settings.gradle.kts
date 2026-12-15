@@ -24,6 +24,7 @@ include(
     ":contracts",
     ":server",
     ":libs:testkit",
+    ":libs:astm",
     ":libs:connect-protocol",
     ":lab-connect:agent",
     ":tools:validation-report",

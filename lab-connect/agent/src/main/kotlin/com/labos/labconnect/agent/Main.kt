@@ -12,12 +12,12 @@ import kotlin.system.exitProcess
 
 private val log = LoggerFactory.getLogger("com.labos.labconnect.agent")
 
-private const val USAGE = """Lab Connect, the agent that prints the labels Lab OS sends.
+private const val USAGE = """Lab Connect, the agent that links a lab's analyzers and label printers to Lab OS.
 
   lab-connect enrol --server <url> --lab <lab ID> --code <code> [--home <folder>]
       Enrols this PC with the one-time code the lab admin made in Lab OS.
   lab-connect run [--home <folder>]
-      Keeps the connection to Lab OS open, and prints the jobs it sends.
+      Keeps the connection to Lab OS open, prints the jobs it sends, and talks to the lab's analyzers.
 
 The folder defaults to LAB_CONNECT_HOME, or .lab-connect in the user's home folder."""
 

@@ -72,10 +72,10 @@ internal class LiveSession(
 }
 
 /**
- * Every device channel open on this server (ADR-042), and the sending of each device's print
- * jobs: when a job's transaction commits, when the device says hello, and on a sweep every few
- * seconds that also resends what wasn't acknowledged and closes channels that never said hello. A
- * second channel from the same device replaces the first.
+ * Every device channel open on this server (ADR-042), and the sending of each device's print jobs
+ * and queued messages (ADR-043): when the transaction that queued them commits, when the device
+ * says hello, and on a sweep every few seconds that also resends what wasn't acknowledged and
+ * closes channels that never said hello. A second channel from the same device replaces the first.
  *
  * Stopping closes every channel and pauses the sweep, and starting resumes it, as often as the
  * context asks; the threads end only when the context closes.
@@ -161,6 +161,9 @@ internal class DeviceSessions(
                 val jobs = channel.dueJobs(live.device)
                 jobs.forEach { job -> send(live, Print.of(PrinterAddress(job.host, job.port), job.commands), job.id.value) }
                 channel.sent(live.device, jobs.map { it.id })
+                val messages = channel.dueMessages(live.device)
+                messages.forEach { message -> send(live, message.payload, message.id) }
+                channel.messagesSent(live.device, messages.map { it.id })
             } catch (exception: IOException) {
                 log.info("Couldn't send device {} its jobs; they wait for its next connection", live.device.deviceId, exception)
                 live.close(CloseStatus.SESSION_NOT_RELIABLE.code, "Send failed")

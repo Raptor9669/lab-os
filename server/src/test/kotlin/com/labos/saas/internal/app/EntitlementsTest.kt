@@ -32,10 +32,11 @@ internal class EntitlementsTest
                 entitlements.limitOf(USERS) shouldBe 3L
                 entitlements.current() shouldBe
                     TenantEntitlements(
-                        setOf(PATIENTS, TESTS, RATES, VISITS, BILLS, SAMPLES, DEVICES),
+                        setOf(PATIENTS, TESTS, RATES, VISITS, BILLS, SAMPLES, DEVICES, ANALYZERS),
                         mapOf(
                             USERS to 3L,
                             MONTHLY_VISITS to 3_000L,
+                            ANALYZER_INTERFACES to 1L,
                         ),
                     )
             }
@@ -48,7 +49,8 @@ internal class EntitlementsTest
         @Test
         fun `a lab on no plan has no feature, and every limit is zero`() {
             tenants.create(plan = null).asAdmin {
-                entitlements.current() shouldBe TenantEntitlements(emptySet(), mapOf(USERS to 0L, MONTHLY_VISITS to 0L))
+                entitlements.current() shouldBe
+                    TenantEntitlements(emptySet(), mapOf(USERS to 0L, MONTHLY_VISITS to 0L, ANALYZER_INTERFACES to 0L))
                 shouldThrow<PlanLimitReached> { entitlements.requireRoom(USERS, inUse = 0) }
             }
         }
@@ -72,11 +74,17 @@ internal class EntitlementsTest
             subscriptions.overrideFeature(tenant.tenantId, PATIENTS, included = true, reason = "Trying the LIS")
             subscriptions.overrideLimit(tenant.tenantId, USERS, 5, reason = "Contract")
             subscriptions.overrideLimit(tenant.tenantId, USERS, 8, reason = "Contract, amended")
-            tenant.asAdmin { entitlements.current() shouldBe TenantEntitlements(setOf(PATIENTS), mapOf(USERS to 8L, MONTHLY_VISITS to 0L)) }
+            tenant.asAdmin {
+                entitlements.current() shouldBe
+                    TenantEntitlements(setOf(PATIENTS), mapOf(USERS to 8L, MONTHLY_VISITS to 0L, ANALYZER_INTERFACES to 0L))
+            }
 
             subscriptions.overrideFeature(tenant.tenantId, PATIENTS, included = false, reason = "Trial over")
             subscriptions.overrideLimit(tenant.tenantId, USERS, null, reason = "Contract, no user limit")
-            tenant.asAdmin { entitlements.current() shouldBe TenantEntitlements(emptySet(), mapOf(USERS to null, MONTHLY_VISITS to 0L)) }
+            tenant.asAdmin {
+                entitlements.current() shouldBe
+                    TenantEntitlements(emptySet(), mapOf(USERS to null, MONTHLY_VISITS to 0L, ANALYZER_INTERFACES to 0L))
+            }
 
             val other = tenants.create(plan = "comply")
             other.asAdmin { entitlements.includes(PATIENTS) shouldBe false }
@@ -133,6 +141,8 @@ internal class EntitlementsTest
             const val BILLS = "billing.bills"
             const val SAMPLES = "specimen.samples"
             const val DEVICES = "connect.devices"
+            const val ANALYZERS = "instruments.analyzers"
+            const val ANALYZER_INTERFACES = "instruments.analyzer-interfaces"
             const val MONTHLY_VISITS = "orders.monthly-visits"
             const val USERS = "platform.users"
         }

@@ -39,10 +39,19 @@ class ProtocolCodec {
         return Message(id, version, sentAt, read(type, payload))
     }
 
-    /** Writes the body of an enrolment request or response. */
+    /** Writes [value] as JSON: the body of an enrolment request or response, or a payload to keep. */
     fun write(value: Any): String = mapper.writeValueAsString(value)
 
-    /** Reads the body of an enrolment request or response. Throws [ProtocolViolation] when it isn't one. */
+    /** Reads a [type] message's payload that [write] wrote. Throws [ProtocolViolation] when it isn't one. */
+    fun payload(
+        type: MessageType,
+        json: String,
+    ): Payload = read(type, parse(json))
+
+    /**
+     * Reads [text] as a [type]: the body of an enrolment request or response, or a kept value.
+     * Throws [ProtocolViolation] when it isn't one.
+     */
     fun <T : Any> read(
         text: String,
         type: Class<T>,
@@ -68,6 +77,9 @@ class ProtocolCodec {
                 MessageType.PRINT -> Print::class.java
                 MessageType.CERTIFICATE_REQUEST -> CertificateRequest::class.java
                 MessageType.CERTIFICATE_ISSUED -> CertificateIssued::class.java
+                MessageType.ANALYZERS -> Analyzers::class.java
+                MessageType.ORDER_CACHE -> OrderCache::class.java
+                MessageType.ANALYZER_MESSAGE -> AnalyzerMessage::class.java
             }
         return try {
             mapper.treeToValue(payload, payloadClass)
