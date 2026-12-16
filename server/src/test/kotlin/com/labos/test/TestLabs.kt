@@ -57,7 +57,15 @@ class TestLabs(
         site: SiteId? = null,
         subject: String = "pathology",
         validUntil: String? = "2030-03-31",
-    ): RequestPostProcessor {
+    ): RequestPostProcessor = signIn.asStaff(tenant, registeredSignatoryMember(tenant, site, subject, validUntil))
+
+    /** A signatory as [registeredSignatory] makes one, for tests that act as them outside a request. */
+    fun registeredSignatoryMember(
+        tenant: TestTenant,
+        site: SiteId? = null,
+        subject: String = "pathology",
+        validUntil: String? = "2030-03-31",
+    ): TestStaffMember {
         val member = tenants.addStaff(tenant, StandardRole.SIGNATORY, site = site)
         val admin = staff(tenant, StandardRole.LAB_ADMIN)
         val staffMember = "/api/v1/platform/staff/${member.userId.value}"
@@ -78,7 +86,7 @@ class TestLabs(
                         ),
                     )
             }.andExpect { status { isOk() } }
-        return signIn.asStaff(tenant, member)
+        return member
     }
 
     /** A patient registered by [desk]: a woman born in [BIRTH_YEAR], who gave the year only. */

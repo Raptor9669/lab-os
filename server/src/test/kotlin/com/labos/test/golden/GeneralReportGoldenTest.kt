@@ -1,5 +1,6 @@
 package com.labos.test.golden
 
+import com.labos.platform.QrCodes
 import com.labos.reporting.internal.domain.ReportModel
 import com.labos.reporting.internal.domain.ReportTemplate
 import com.labos.reporting.internal.render.GotenbergClient
@@ -11,9 +12,11 @@ import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import org.apache.pdfbox.Loader
 import org.junit.jupiter.api.Test
 import java.net.URI
+import java.util.Base64
 
 /**
  * The general template (ADR-046), rendered by the server's own renderer through our Gotenberg
@@ -25,6 +28,17 @@ class GeneralReportGoldenTest {
     @Test
     fun `a preview of a report with two tests renders as approved`() {
         GoldenPdf.assertMatchesBaseline("general-preview", preview)
+    }
+
+    @Test
+    @Verifies("REQ-REPT-008")
+    fun `a version being signed carries its signatory, the time authorised and the verification QR code, as approved`() {
+        GoldenPdf.assertMatchesBaseline("general-signed", signed)
+        RenderedPdf.of(signed).pageTexts.single().let {
+            it shouldContain "Authorised by\nDr Fixture Signatory\nMD (Pathology)"
+            it shouldContain "To verify this report, scan the code or open $VERIFICATION_URL"
+            it shouldNotContain "Preview"
+        }
     }
 
     @Test
@@ -97,5 +111,28 @@ class GeneralReportGoldenTest {
             )
 
         val preview: ByteArray by lazy { renderer.pdf(model) }
+
+        /** A made-up lab's reference, fixed so the QR code is the same each time. */
+        const val VERIFICATION_URL = "https://verify.example.in/r/AZQ5BFGwcHWmzv9LxNZr3QGUOQRRsHB1ps7_S8TWa90"
+
+        val signed: ByteArray by lazy {
+            renderer.pdf(
+                model.copy(
+                    pending = emptyList(),
+                    preview = false,
+                    signature =
+                        ReportModel.Signature(
+                            signatory = "Dr Fixture Signatory",
+                            qualifications = "MD (Pathology)",
+                            registration = "Fixture Medical Council, Reg. No. FMC/0001",
+                            authorisedAt = "16-12-2026 14:05",
+                            verificationUrl = VERIFICATION_URL,
+                            qrCode =
+                                "data:image/svg+xml;base64," +
+                                    Base64.getEncoder().encodeToString(QrCodes.svg(VERIFICATION_URL).toByteArray()),
+                        ),
+                ),
+            )
+        }
     }
 }

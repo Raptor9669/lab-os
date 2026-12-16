@@ -6,14 +6,16 @@ info:
     Reporting (implementation guide §22.17, ADR-046). Each visit has a report, drafted as its tests
     are validated and ready for a signatory once every one is. Until it is signed, a report's
     content is read afresh from the visit, its results and the site each time it is shown, and its
-    preview is a PDF marked on every page as no report. Signing, verification and delivery follow.
+    preview is a PDF marked on every page as no report. A signatory's signature makes a version of
+    it (ADR-048): a PAdES-B-LTA PDF kept unchanged, whose QR code leads to a public verification
+    page. Signing itself goes through the signing helper; delivery follows.
 servers:
   - url: /
 security:
   - session: []
 tags:
   - name: reports
-    description: Each visit's report, from draft to ready.
+    description: Each visit's report, from draft to authorised.
 paths:
   /api/v1/reporting/reports:
     get:
@@ -101,6 +103,42 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '503':
           $ref: '../common/responses.yaml#/ServiceUnavailable'
+  /api/v1/reporting/reports/{reportId}/versions/{versionId}/pdf:
+    get:
+      tags: [reports]
+      operationId: getReportVersionPdf
+      summary: Download a signed version's PDF
+      description: >
+        The PDF of a version a signatory signed, exactly as signed and kept. Opened in the browser,
+        not through the API client.
+      x-permission: reporting.report.view
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The signed PDF.
+          headers:
+            Cache-Control:
+              description: Always `private, no-store`; it holds patient data.
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
 components:
   securitySchemes:
     session:
@@ -118,8 +156,10 @@ components:
   schemas:
     ReportStatus:
       type: string
-      enum: [draft, ready]
-      description: A draft until every test of the visit is validated; then ready for a signatory.
+      enum: [draft, ready, authorised]
+      description: >
+        A draft until every test of the visit is validated; then ready for a signatory; authorised
+        once a signatory has signed it.
     PatientSex:
       type: string
       enum: [female, male, other]
@@ -185,6 +225,10 @@ components:
           type: string
           format: date-time
           description: When the last of its tests was validated.
+        authorisedAt:
+          type: string
+          format: date-time
+          description: When a signatory signed it.
     ReportDetails:
       allOf:
         - $ref: '#/components/schemas/ReportSummary'
@@ -206,6 +250,40 @@ components:
                 $ref: '#/components/schemas/MissingDetail'
             signing:
               $ref: '#/components/schemas/ReportSigning'
+            versions:
+              type: array
+              description: The versions signatories have signed, the first first. Empty until it is authorised.
+              items:
+                $ref: '#/components/schemas/ReportVersion'
+    ReportVersion:
+      type: object
+      required: [id, number, status, signedBy, signedAt, sha256, verificationUrl]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          format: int32
+        status:
+          $ref: '#/components/schemas/ReportVersionStatus'
+        signedBy:
+          type: string
+          description: The signatory's name, as their council registers it.
+        signedAt:
+          type: string
+          format: date-time
+        sha256:
+          type: string
+          description: The signed PDF's SHA-256, in hex.
+          example: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+        verificationUrl:
+          type: string
+          description: The public verification page its QR code opens.
+    ReportVersionStatus:
+      type: string
+      enum: [authorised, superseded]
+      description: Authorised while it is the report's current version; superseded once an amendment replaces it.
     ReportSigning:
       type: object
       description: >

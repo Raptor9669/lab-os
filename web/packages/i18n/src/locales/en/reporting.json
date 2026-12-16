@@ -4,19 +4,22 @@
   },
   "status": {
     "draft": "Draft",
-    "ready": "Ready"
+    "ready": "Ready",
+    "authorised": "Authorised"
   },
   "queue": {
     "title": "Reports",
-    "intro": "Each visit's report at your sites. A report is a draft from its first validated test, and ready once every test of the visit is validated.",
+    "intro": "Each visit's report at your sites. A report is a draft from its first validated test, ready once every test of the visit is validated, and authorised once a signatory signs it.",
     "show": "Show",
     "views": {
       "ready": "Ready",
-      "draft": "Drafts"
+      "draft": "Drafts",
+      "authorised": "Authorised"
     },
     "empty": {
       "ready": "No reports are ready.",
-      "draft": "No draft reports."
+      "draft": "No draft reports.",
+      "authorised": "No authorised reports yet."
     },
     "columns": {
       "patient": "Patient",
@@ -37,7 +40,8 @@
       "sexAndAge": "Sex, age",
       "visit": "Visit",
       "site": "Site",
-      "readyAt": "Ready"
+      "readyAt": "Ready",
+      "authorisedAt": "Authorised"
     },
     "preview": "Preview the PDF",
     "previewHint": "Opens in a new tab. Every page is marked as a preview, not a signed report: never give it to anyone.",
@@ -74,6 +78,17 @@
       "flag": "Flag",
       "unit": "Unit",
       "range": "Reference interval"
+    },
+    "versions": {
+      "title": "Signed report",
+      "signed": "Version {{number}}, signed by {{signatory}} on {{at}}",
+      "status": {
+        "authorised": "Current",
+        "superseded": "Superseded"
+      },
+      "download": "Open the signed PDF",
+      "verify": "Open its verification page",
+      "hash": "SHA-256 of the signed PDF:"
     }
   }
 }

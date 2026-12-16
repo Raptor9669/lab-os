@@ -5,6 +5,7 @@ import com.labos.platform.RegistrationDocument
 import com.labos.platform.atUtc
 import com.labos.reporting.internal.app.ReportRow
 import com.labos.reporting.internal.app.ReportView
+import com.labos.reporting.internal.app.SignedVersion
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
 import com.labos.reporting.internal.domain.ReportFormat
@@ -27,8 +28,11 @@ import com.labos.reporting.internal.web.api.model.SigningBlockReason
 import com.labos.reporting.internal.web.api.model.Tube
 import org.springframework.core.convert.converter.Converter
 import org.springframework.stereotype.Component
+import java.util.HexFormat
 import com.labos.reporting.internal.web.api.model.ReportStatus as ReportStatusView
 import com.labos.reporting.internal.web.api.model.ReportTest as ReportTestView
+import com.labos.reporting.internal.web.api.model.ReportVersion as ReportVersionView
+import com.labos.reporting.internal.web.api.model.ReportVersionStatus as ReportVersionStatusView
 import com.labos.reporting.internal.web.api.model.SigningBlock as SigningBlockView
 
 internal fun ReportRow.toSummary(): ReportSummary = report.toSummary(visit)
@@ -47,11 +51,15 @@ private fun Report.toSummary(visit: VisitSummary): ReportSummary =
         flaggedCount = progress.flagged,
         updatedAt = updatedAt.atUtc(),
         readyAt = readyAt?.atUtc(),
+        authorisedAt = authorisedAt?.atUtc(),
     )
 
-internal fun ReportView.toDetails(): ReportDetails = content.toDetails(signing)
+internal fun ReportView.toDetails(): ReportDetails = content.toDetails(signing, versions)
 
-private fun ReportContent.toDetails(signing: SigningEligibility?): ReportDetails {
+private fun ReportContent.toDetails(
+    signing: SigningEligibility?,
+    versions: List<SignedVersion>,
+): ReportDetails {
     val summary = report.toSummary(visit)
     val registration = rules.establishmentRegistration?.takeIf { rules.showsRegistrationOn(RegistrationDocument.REPORT) }
     return ReportDetails(
@@ -67,6 +75,7 @@ private fun ReportContent.toDetails(signing: SigningEligibility?): ReportDetails
         flaggedCount = summary.flaggedCount,
         updatedAt = summary.updatedAt,
         readyAt = summary.readyAt,
+        authorisedAt = summary.authorisedAt,
         patient =
             ReportPatient(
                 name = visit.patientName,
@@ -86,8 +95,20 @@ private fun ReportContent.toDetails(signing: SigningEligibility?): ReportDetails
         tests = tests.map { it.toView() },
         missing = missing.map { MissingDetail.forValue(it.code) },
         signing = signing?.toView(),
+        versions = versions.map { it.toView() },
     )
 }
+
+private fun SignedVersion.toView(): ReportVersionView =
+    ReportVersionView(
+        id = version.id.value,
+        number = version.number,
+        status = ReportVersionStatusView.forValue(version.status.code),
+        signedBy = version.summary.signatoryName,
+        signedAt = version.signedAt.atUtc(),
+        sha256 = HexFormat.of().formatHex(version.sha256),
+        verificationUrl = verificationUrl,
+    )
 
 private fun SigningEligibility.toView(): ReportSigning =
     ReportSigning(

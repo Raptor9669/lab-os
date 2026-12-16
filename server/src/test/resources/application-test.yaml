@@ -33,6 +33,10 @@ labos:
       anchor-store:
         type: filesystem
         directory: build/test-audit-anchors
+    files:
+      store:
+        type: filesystem
+        directory: build/test-files
   # Base tests only for the tests; not reviewed, and never the product's catalogue.
   catalog:
     base-catalogue: classpath:catalog/test-base-catalogue.csv
@@ -44,6 +48,12 @@ labos:
   reporting:
     renderer:
       url: http://127.0.0.1:9
+    # A root and a time-stamping authority made for the tests.
+    signing:
+      pki:
+        type: local
+        directory: build/test-signing-pki
+      verification-url: https://verify.example.invalid
   # Sends no messages: FakeMessageSender keeps them for the tests to read.
   integration:
     messaging:

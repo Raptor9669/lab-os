@@ -1,6 +1,7 @@
 package com.labos.platform.internal.security
 
 import com.labos.platform.PatientLinkKind
+import com.labos.platform.PublicPageKind
 import com.labos.platform.internal.patientpages.PatientPagesConfiguration
 import com.labos.platform.internal.web.ProblemResponseWriter
 import org.springframework.context.annotation.Bean
@@ -35,6 +36,7 @@ internal class OpsConsoleSecurity {
         clientRegistrations: ClientRegistrationRepository,
         securityContexts: SecurityContextRepository,
         patientLinks: List<PatientLinkKind>,
+        publicPages: List<PublicPageKind>,
         problems: ProblemResponseWriter,
         mapper: JsonMapper,
         clock: Clock,
@@ -42,7 +44,8 @@ internal class OpsConsoleSecurity {
         val paths = PathPatternRequestMatcher.withDefaults()
         val api = paths.matcher(API_PATTERN)
         val staffApi = paths.matcher("/api/**")
-        val refused = listOf("/actuator/**", "${PatientPagesConfiguration.ASSETS_PATH}/**") + patientLinks.map { "/${it.prefix}/**" }
+        val pages = (patientLinks.map { it.prefix } + publicPages.map { it.prefix }).map { "/$it/**" }
+        val refused = listOf("/actuator/**", "${PatientPagesConfiguration.ASSETS_PATH}/**") + pages
         http
             .securityMatcher(onHost(properties.host))
             .authorizeHttpRequests { requests ->

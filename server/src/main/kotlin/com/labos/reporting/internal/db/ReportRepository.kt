@@ -78,6 +78,27 @@ internal class ReportRepository(
         check(updated == 1) { "Report $id changed while it was locked" }
     }
 
+    /** [id], locked until the transaction ends, as signing it moves it on. */
+    fun lock(id: ReportId): Report? = dsl.selectFrom(REPORT).where(REPORT.ID.eq(id.value)).forUpdate().fetchOne()?.let(::toReport)
+
+    /** Marks [id] authorised at [at], if it is still at [expectedVersion]. */
+    fun authorise(
+        id: ReportId,
+        at: Instant,
+        expectedVersion: Int,
+    ) {
+        val updated =
+            dsl
+                .update(REPORT)
+                .set(REPORT.STATUS, ReportStatus.AUTHORISED.code)
+                .set(REPORT.AUTHORISED_AT, at.atUtc())
+                .set(REPORT.UPDATED_AT, at.atUtc())
+                .set(REPORT.VERSION, expectedVersion + 1)
+                .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
+                .execute()
+        check(updated == 1) { "Report $id changed while it was locked" }
+    }
+
     /** The reports in [statuses] at [sites], longest waiting first, at most [limit]. */
     fun withStatus(
         statuses: Collection<ReportStatus>,
@@ -100,6 +121,7 @@ internal class ReportRepository(
             status = ReportStatus.fromCode(record.status),
             progress = ReportProgress(record.tests, record.validated, record.flagged),
             readyAt = record.readyAt?.toInstant(),
+            authorisedAt = record.authorisedAt?.toInstant(),
             createdAt = record.createdAt.toInstant(),
             updatedAt = record.updatedAt.toInstant(),
             version = record.version,

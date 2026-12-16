@@ -1,0 +1,363 @@
+package com.labos.reporting.internal.app
+
+import com.github.kagkarlsson.scheduler.task.FailureHandler
+import com.github.kagkarlsson.scheduler.task.helper.OneTimeTask
+import com.github.kagkarlsson.scheduler.task.helper.Tasks
+import com.labos.platform.Actor
+import com.labos.platform.ActorContext
+import com.labos.platform.AuditEntry
+import com.labos.platform.AuditLog
+import com.labos.platform.Entitlements
+import com.labos.platform.FieldError
+import com.labos.platform.FileKind
+import com.labos.platform.FileStore
+import com.labos.platform.Ids
+import com.labos.platform.Policy
+import com.labos.platform.Purpose
+import com.labos.platform.ResourceNotFound
+import com.labos.platform.RetentionSchedule
+import com.labos.platform.StaffRegistry
+import com.labos.platform.TenantContext
+import com.labos.platform.TenantId
+import com.labos.platform.UserId
+import com.labos.platform.nowMicros
+import com.labos.reporting.ReportId
+import com.labos.reporting.ReportVersionId
+import com.labos.reporting.events.ReportAuthorised
+import com.labos.reporting.internal.ReportingFeatures
+import com.labos.reporting.internal.ReportingPermissions
+import com.labos.reporting.internal.db.ReportRepository
+import com.labos.reporting.internal.db.ReportVersionRepository
+import com.labos.reporting.internal.db.SignBatchRepository
+import com.labos.reporting.internal.db.SigningCertificateRepository
+import com.labos.reporting.internal.domain.InvalidSignBatch
+import com.labos.reporting.internal.domain.ReportContent
+import com.labos.reporting.internal.domain.ReportFormat
+import com.labos.reporting.internal.domain.ReportModel
+import com.labos.reporting.internal.domain.ReportStatus
+import com.labos.reporting.internal.domain.ReportTemplate
+import com.labos.reporting.internal.domain.ReportVersion
+import com.labos.reporting.internal.domain.ReportVersionStatus
+import com.labos.reporting.internal.domain.SignBatch
+import com.labos.reporting.internal.domain.SignBatchClosed
+import com.labos.reporting.internal.domain.SignBatchItem
+import com.labos.reporting.internal.domain.SignBatchStatus
+import com.labos.reporting.internal.domain.SignatoryNotRegistered
+import com.labos.reporting.internal.domain.SignatureInvalid
+import com.labos.reporting.internal.domain.SigningCertificate
+import com.labos.reporting.internal.domain.SigningCertificateChanged
+import com.labos.reporting.internal.domain.VerificationSummary
+import com.labos.reporting.internal.domain.sha256
+import com.labos.reporting.internal.signing.PadesSigner
+import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.security.cert.X509Certificate
+import java.time.Clock
+import java.time.Duration
+import java.time.ZoneOffset
+import java.util.HexFormat
+import java.util.UUID
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
+
+/** The token's signature of one report in a batch. */
+data class ReportSignature(
+    val reportId: ReportId,
+    val signature: ByteArray,
+) {
+    override fun toString(): String = "ReportSignature($reportId)"
+}
+
+/** What a completed batch did: the reports it authorised, and those that changed after it was made, to choose again. */
+data class CompletedSignBatch(
+    val authorised: List<AuthorisedReport>,
+    val changed: List<ReportId>,
+) {
+    data class AuthorisedReport(
+        val reportId: ReportId,
+        val versionId: ReportVersionId,
+    )
+}
+
+/**
+ * Takes the token's signatures for a batch (implementation guide §10.4, ADR-048). The batch must be
+ * open, the signatory's, and signed with its certificate, and every signature must be that
+ * certificate's signature of what the batch asked for: otherwise nothing is signed. A report whose
+ * content changed after the batch was made isn't signed, as the signatory didn't see it; the rest
+ * are. Each is then made a PAdES-B-LTA document, with a timestamp and every certificate's revocation
+ * data, kept in write-once storage until its retention ends, and the report authorised.
+ */
+@Service
+internal class CompleteSignBatch(
+    private val entitlements: Entitlements,
+    private val policy: Policy,
+    private val batches: SignBatchRepository,
+    private val certificates: SigningCertificateRepository,
+    private val reports: ReportRepository,
+    private val versions: ReportVersionRepository,
+    private val contents: ReportContents,
+    private val signer: PadesSigner,
+    private val files: FileStore,
+    private val retention: RetentionSchedule,
+    private val registry: StaffRegistry,
+    private val events: ApplicationEventPublisher,
+    private val auditLog: AuditLog,
+    private val clock: Clock,
+    transactionManager: PlatformTransactionManager,
+) {
+    private val transactions = TransactionTemplate(transactionManager)
+    private val readOnly = TransactionTemplate(transactionManager).apply { isReadOnly = true }
+
+    fun complete(
+        batchId: UUID,
+        certificate: X509Certificate,
+        signatures: List<ReportSignature>,
+    ): CompletedSignBatch {
+        entitlements.require(ReportingFeatures.REPORTS)
+        policy.require(ReportingPermissions.AUTHORISE, Purpose.CARE)
+        val signatory = checkNotNull(ActorContext.current().userId) { "Only a person signs reports" }
+        val (batch, registered) = openBatch(batchId, signatory, certificate)
+        val byReport = matched(batch, signatures)
+        val valid = batch.items.all { signer.isSignatureOf(it.toBeSigned, byReport.getValue(it.reportId), certificate) }
+        if (!valid) throw SignatureInvalid()
+
+        val (name, unchanged) =
+            checkNotNull(
+                readOnly.execute {
+                    val profile = registry.profile(signatory) ?: throw SignatoryNotRegistered()
+                    profile.registeredName to batch.items.associateWith(::unchangedContent)
+                },
+            )
+        val by = Signer(registered, name)
+        val signed =
+            inParallel(unchanged.entries.filter { it.value != null }) { (item, content) ->
+                signedVersion(batch, by, item, checkNotNull(content), byReport.getValue(item.reportId))
+            }
+        val authorised = checkNotNull(transactions.execute { authorise(batch, signed) })
+        return CompletedSignBatch(
+            authorised = authorised.map { CompletedSignBatch.AuthorisedReport(it.reportId, it.id) },
+            changed = batch.items.map { it.reportId } - authorised.map { it.reportId }.toSet(),
+        )
+    }
+
+    /** [batchId], if it is [signatory]'s, still open, and for [certificate] as the one they have in use; with that certificate. */
+    private fun openBatch(
+        batchId: UUID,
+        signatory: UserId,
+        certificate: X509Certificate,
+    ): Pair<SignBatch, SigningCertificate> {
+        val (batch, registered, inUse) =
+            checkNotNull(
+                readOnly.execute {
+                    val found = batches.find(batchId)?.takeIf { it.signatoryId == signatory } ?: throw ResourceNotFound("sign batch")
+                    val registered = checkNotNull(certificates.find(found.certificateId)) { "A batch's certificate is the lab's" }
+                    Triple(found, registered, certificates.active(signatory)?.id == registered.id)
+                },
+            )
+        val expired = !clock.instant().isBefore(batch.expiresAt)
+        if (expired) lapse(batch.id)
+        if (batch.status != SignBatchStatus.OPEN || expired) throw SignBatchClosed()
+        if (registered.certificate != certificate || !inUse) throw SigningCertificateChanged()
+        return batch to registered
+    }
+
+    /** Closes [batchId] as lapsed if it is still open, clearing its PDFs: its signatures didn't come in time. */
+    fun lapse(batchId: UUID) {
+        transactions.executeWithoutResult {
+            val open = batches.lock(batchId)?.takeIf { it.status == SignBatchStatus.OPEN } ?: return@executeWithoutResult
+            batches.close(open.id, SignBatchStatus.LAPSED, clock.nowMicros(), open.version)
+            auditLog.record(AuditEntry("reporting.sign-batch.lapsed", PrepareSignBatch.ENTITY, open.id, Purpose.CARE))
+        }
+    }
+
+    /** Each of [batch]'s reports' signature, when [signatures] gives exactly one for each. */
+    private fun matched(
+        batch: SignBatch,
+        signatures: List<ReportSignature>,
+    ): Map<ReportId, ByteArray> {
+        val byReport = signatures.associate { it.reportId to it.signature }
+        if (byReport.size != signatures.size || byReport.keys != batch.items.map { it.reportId }.toSet()) {
+            throw InvalidSignBatch(listOf(FieldError("signatures", "Mismatch")))
+        }
+        return byReport
+    }
+
+    /** [item]'s report's content, if it still prints what the signatory signed and is still to sign. */
+    private fun unchangedContent(item: SignBatchItem): ReportContent? {
+        val report = checkNotNull(reports.find(item.reportId)) { "A batch's report is the lab's" }
+        if (report.status != ReportStatus.READY || report.version != item.reportVersion) return null
+        val content = contents.of(report)
+        return content.takeIf { contents.hash(it).contentEquals(item.contentHash) }
+    }
+
+    /**
+     * [work] on each of [entries], a few at a time (guide §10.4: timestamps are requested in
+     * parallel), each for the current tenant, in [entries]' order. The first failure fails them all.
+     */
+    private fun <T, R> inParallel(
+        entries: List<T>,
+        work: (T) -> R,
+    ): List<R> {
+        val tenant = TenantContext.current()
+        val permits = Semaphore(PARALLEL_EMBEDDING)
+        return Executors.newVirtualThreadPerTaskExecutor().use { executor ->
+            entries
+                .map { entry ->
+                    executor.submit<R> {
+                        permits.acquire()
+                        try {
+                            TenantContext.runAs(tenant) { work(entry) }
+                        } finally {
+                            permits.release()
+                        }
+                    }
+                }.map { future ->
+                    try {
+                        future.get()
+                    } catch (failure: ExecutionException) {
+                        throw failure.cause ?: failure
+                    }
+                }
+        }
+    }
+
+    /** Who signs: their certificate, and the name the staff registry records for them, which the report prints. */
+    private data class Signer(
+        val certificate: SigningCertificate,
+        val registeredName: String,
+    )
+
+    private fun signedVersion(
+        batch: SignBatch,
+        by: Signer,
+        item: SignBatchItem,
+        content: ReportContent,
+        signature: ByteArray,
+    ): ReportVersion {
+        val document = checkNotNull(item.document) { "An open batch keeps its documents" }
+        val certificate = by.certificate
+        val pdf = signer.embed(document, certificate.chain, batch.signingTime, signature)
+        val hash = sha256(pdf)
+        val retainUntil = batch.signingTime.atOffset(ZoneOffset.UTC).plus(retention.keptFor(RETENTION_KEY)).toInstant()
+        // The timestamp makes each signed PDF unique, so a retry stores its own file beside an earlier attempt's.
+        val name = "${item.versionId}-${HexFormat.of().formatHex(hash)}.pdf"
+        val file = files.store(REPORTS, name, pdf, retainUntil)
+        val model = ReportModel.of(content, preview = false)
+        return ReportVersion(
+            id = item.versionId,
+            reportId = item.reportId,
+            number = 1,
+            status = ReportVersionStatus.AUTHORISED,
+            contentHash = item.contentHash,
+            templateId = ReportTemplate.GENERAL.id,
+            templateVersion = ReportTemplate.GENERAL.version,
+            file = file,
+            sha256 = hash,
+            sizeBytes = pdf.size,
+            signedBy = batch.signatoryId,
+            certificateId = certificate.id,
+            signedAt = batch.signingTime,
+            retainUntil = retainUntil,
+            summary =
+                VerificationSummary(
+                    labName = model.lab.name,
+                    siteName = model.lab.site,
+                    patientInitials = ReportFormat.initials(content.visit.patientName),
+                    patientAge = model.patient.age,
+                    patientSex = model.patient.sex,
+                    testNames = model.tests.map { it.name },
+                    signatoryName = by.registeredName,
+                ),
+        )
+    }
+
+    /** Records [signed] and authorises their reports, each only if it hasn't moved since; then closes [batch]. */
+    private fun authorise(
+        batch: SignBatch,
+        signed: List<ReportVersion>,
+    ): List<ReportVersion> {
+        val open =
+            batches.lock(batch.id)?.takeIf { it.status == SignBatchStatus.OPEN && it.version == batch.version } ?: throw SignBatchClosed()
+        val now = clock.nowMicros()
+        val items = open.items.associateBy { it.reportId }
+        val authorised =
+            signed.filter { version ->
+                val report = checkNotNull(reports.lock(version.reportId)) { "A batch's report is the lab's" }
+                val unmoved = report.status == ReportStatus.READY && report.version == items.getValue(version.reportId).reportVersion
+                if (unmoved) {
+                    versions.insert(version, now)
+                    reports.authorise(report.id, version.signedAt, report.version)
+                    auditLog.record(
+                        AuditEntry(
+                            "reporting.report.authorised",
+                            TrackReports.ENTITY,
+                            report.id.value,
+                            Purpose.CARE,
+                            mapOf("version" to version.id.value, "batch" to batch.id, "certificate" to version.certificateId),
+                        ),
+                    )
+                    events.publishEvent(ReportAuthorised(Ids.new(), TenantContext.current(), now, report.id, version.id, report.visitId))
+                }
+                unmoved
+            }
+        batches.close(open.id, SignBatchStatus.COMPLETED, now, open.version)
+        auditLog.record(
+            AuditEntry(
+                "reporting.sign-batch.completed",
+                PrepareSignBatch.ENTITY,
+                open.id,
+                Purpose.CARE,
+                mapOf("authorised" to authorised.size, "changed" to open.items.size - authorised.size),
+            ),
+        )
+        if (authorised.size <
+            open.items.size
+        ) {
+            log.info("Sign batch {}: {} reports changed after it was made", open.id, open.items.size - authorised.size)
+        }
+        return authorised
+    }
+
+    private companion object {
+        const val RETENTION_KEY = "reports"
+
+        /** How many reports are embedded at once: each waits mostly on the time-stamping service. */
+        const val PARALLEL_EMBEDDING = 8
+        val REPORTS = FileKind("reports")
+        val log = LoggerFactory.getLogger(CompleteSignBatch::class.java)
+    }
+}
+
+/** Lapses a batch its signatures didn't come for in time, clearing its PDFs, as the system in its tenant. */
+@Service
+internal class LapseSignBatch(
+    private val complete: CompleteSignBatch,
+) {
+    fun lapse(
+        tenant: TenantId,
+        batchId: UUID,
+    ) = TenantContext.runAs(tenant) { ActorContext.runAs(Actor.SYSTEM) { complete.lapse(batchId) } }
+}
+
+@Configuration(proxyBeanMethods = false)
+internal class SignBatchLapseConfiguration {
+    @Bean(SignBatchLapse.TASK_BEAN)
+    fun signBatchLapseTask(lapse: LapseSignBatch): OneTimeTask<Void> =
+        Tasks
+            .oneTime(SignBatchLapse.TASK_NAME)
+            .onFailure(FailureHandler.OnFailureRetryLater<Void>(RETRY_DELAY))
+            .execute { instance, _ ->
+                val (tenant, batch) = SignBatchLapse.parse(instance.id)
+                lapse.lapse(tenant, batch)
+            }
+
+    private companion object {
+        val RETRY_DELAY: Duration = Duration.ofMinutes(1)
+    }
+}

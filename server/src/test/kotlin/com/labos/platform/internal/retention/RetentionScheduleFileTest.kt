@@ -1,5 +1,6 @@
 package com.labos.platform.internal.retention
 
+import com.labos.platform.RetentionSchedule
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainAll
@@ -9,6 +10,7 @@ import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
 import org.springframework.core.io.ByteArrayResource
 import org.springframework.core.io.ClassPathResource
+import java.time.Period
 
 /** The retention schedule an erasure names its kept records from (plan §4.7, ADR-033). */
 @Verifies("REQ-CONS-006")
@@ -23,6 +25,28 @@ internal class RetentionScheduleFileTest {
         val bilingual = setOf("en", "hi")
         entries.all { listOf(it.record, it.period, it.basis).all { texts -> texts.keys == bilingual } } shouldBe true
         entries.first { it.key == "reports" }.recordIn("mr") shouldBe "Signed reports and result data"
+    }
+
+    @Test
+    @Verifies("REQ-PLAT-025")
+    fun `signed reports are kept for a fixed period, and only a positive period is one`() {
+        val schedule =
+            object : RetentionSchedule {
+                override val entries = RetentionScheduleFile.read(ClassPathResource("platform/retention-schedule.yaml"))
+            }
+        schedule.keptFor("reports") shouldBe Period.ofYears(10)
+        shouldThrow<IllegalStateException> { schedule.keptFor("requisitions") }
+
+        val problem =
+            shouldThrow<IllegalStateException> {
+                read(
+                    """
+                    entries:
+                      - { key: x, aboutPatients: true, confirmed: false, keptFor: P0D, record: { en: a }, period: { en: b }, basis: { en: c } }
+                    """.trimIndent(),
+                )
+            }.message.orEmpty()
+        problem shouldContain "x: keptFor must be a positive period"
     }
 
     @Test

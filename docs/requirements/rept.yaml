@@ -74,3 +74,47 @@
   source: [plan §4.3, plan §11, guide §10.4, guide §22.17, ADR-047]
   risk: high
   verify: automated
+
+- id: REQ-REPT-007
+  title: A signatory signs only with a Class 3 certificate in their registered name, from a trusted, unrevoked chain
+  statement: >
+    A signatory's certificate is registered only if, at that moment, it is within its validity,
+    chains to a trusted root (the CCA's roots in production), is not revoked by its CA's CRL, holds
+    an accepted certificate policy through the whole chain (Class 3, 2.16.356.100.2.3, by default),
+    is a person's certificate for digital signatures and not a CA's or a document signer's, and its
+    common name is the name the staff registry records for the signatory, ignoring case, word
+    order, punctuation and a leading "Dr". A refusal names the one reason. The same certificate
+    again changes nothing; a new one replaces the old. The certificate is checked again for each
+    batch. Registration and refusals are audited with the certificate's SHA-256 fingerprint only.
+  source: [guide §10.4, CCA-IOG v4.1 Annexure IV, CCA X.509 Certificate Policy for India PKI v1.10 §1.2, ADR-048]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-008
+  title: Reports are signed in batches as PAdES-B-LTA versions, kept unchanged with their hash
+  statement: >
+    A signatory chooses up to a batch's worth of reports, each one the signatory engine lets them
+    sign; a report with flagged values is signed only on its own, after review. Each is rendered once with their block, the time authorised and the verification QR code,
+    and their token signs what PAdES signs of it. The signatures are taken only for an open batch,
+    before it lapses, from the registered certificate, and only if every one is that certificate's
+    signature of its report; otherwise nothing is signed. A report whose content changed after the
+    batch was made is not signed. Each signed PDF carries a timestamp and every certificate's
+    revocation data, is kept in write-once storage until its retention ends, and its SHA-256 is
+    recorded with the version; the report becomes authorised, and ReportAuthorised is published.
+    Staff who see the report can open the signed PDF exactly as kept.
+  source: [plan §3.5, plan §6.6, guide §10.4, guide §10.6, ADR-048]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-009
+  title: Anyone holding a signed report can verify it on a public page, and check their file there
+  statement: >
+    The QR code on a signed report opens a page, with no sign-in, showing the lab and site, when it
+    was authorised, the patient's initials with age and sex, the test names, the signatory, and
+    whether the version is valid, amended or superseded, never the patient's name or results. A
+    PDF chosen on the page is hashed in the browser and compared with the version's SHA-256; it is
+    never uploaded. The page reads only the lab its reference names, is rate-limited by address,
+    sets no cookie, and comes in English and Hindi.
+  source: [guide §10.6, ADR-048]
+  risk: high
+  verify: automated

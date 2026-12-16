@@ -40,6 +40,14 @@ dependencies {
     implementation(libs.caffeine)
     // QR codes for patient links (ADR-031), and later for report verification (guide §10.6).
     implementation(libs.qrcodegen)
+    // Signing reports (implementation guide §10.4, ADR-007): EU DSS prepares, embeds and timestamps
+    // PAdES signatures through PDFBox; the signatory's key never leaves their token.
+    implementation(platform(libs.dss.bom))
+    implementation(libs.dss.pades.pdfbox)
+    implementation(libs.dss.service)
+    implementation(libs.dss.utils.apache.commons)
+    implementation(libs.dss.crl.parser.x509crl)
+    implementation(libs.dss.cms.`object`)
     // Flyway runs only in the one-off migration task (Migrations.kt), never inside the application.
     implementation(libs.flyway.core)
     implementation(libs.flyway.postgresql)
@@ -59,6 +67,9 @@ dependencies {
     testImplementation(libs.springmockk)
     // Golden tests read rendered reports' text and page images (com.labos.test.golden).
     testImplementation(libs.pdfbox)
+    // Signing tests validate signed reports as a relying party would (PAdES-B-LTA, ADR-048).
+    testImplementation(libs.dss.validation)
+    testImplementation(libs.dss.policy.jaxb)
     testImplementation(libs.archunit)
 }
 

@@ -13,7 +13,7 @@ import com.labos.reporting.ReportId
 import com.labos.results.VisitTestResult
 import java.time.Instant
 
-/** How far a visit's report is (ADR-046). Signing, release and delivery follow in later iterations. */
+/** How far a visit's report is (ADR-046, ADR-048). Release and delivery follow in later iterations. */
 enum class ReportStatus(
     val code: String,
 ) {
@@ -22,6 +22,9 @@ enum class ReportStatus(
 
     /** Every test is validated: it waits for a signatory. */
     READY("ready"),
+
+    /** A signatory has signed it: its signed version is the report. */
+    AUTHORISED("authorised"),
     ;
 
     companion object {
@@ -38,6 +41,7 @@ data class Report(
     /** The visit's tests, those validated, and the validated values outside their ranges. */
     val progress: ReportProgress,
     val readyAt: Instant?,
+    val authorisedAt: Instant?,
     val createdAt: Instant,
     val updatedAt: Instant,
     val version: Int,

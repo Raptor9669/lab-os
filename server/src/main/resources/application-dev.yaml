@@ -38,6 +38,11 @@ labos:
       anchor-store:
         type: filesystem
         directory: tools/dev/.state/audit-anchors
+    # Signed reports in a local folder, never overwritten (ADR-048).
+    files:
+      store:
+        type: filesystem
+        directory: tools/dev/.state/files
 
   # A small catalogue that is not reviewed, only for trying the mapping tool locally.
   catalog:
@@ -47,6 +52,13 @@ labos:
   reporting:
     renderer:
       url: ${LABOS_RENDERER_URL:http://127.0.0.1:3000}
+    # A root and a time-stamping authority in a local file, made on first start: what it signs is
+    # trusted nowhere else.
+    signing:
+      pki:
+        type: local
+        directory: tools/dev/.state/signing-pki
+      verification-url: ${LABOS_VERIFICATION_URL:http://localhost:8080}
 
   # Sends no messages: shows each one in the local mailbox, http://localhost:8025.
   integration:

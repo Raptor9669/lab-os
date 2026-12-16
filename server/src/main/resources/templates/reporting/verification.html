@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<!--/*
+  A signed report version's verification page (REQ-REPT-009, implementation guide §10.6, ADR-048):
+  what a report's QR code opens. Its model, `page`, is VerificationPageView, with every value
+  formatted already; this template only branches and loops (ADR-013). It reads without JavaScript;
+  the script only adds the check of a dropped file, which never leaves the browser.
+*/-->
+<html lang="en" th:lang="${page.language}" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title th:text="#{reporting.verification.page-title}">Check a lab report</title>
+    <link rel="stylesheet" href="/patient-pages/patient-pages.css" th:href="@{/patient-pages/patient-pages.css}">
+    <script th:if="${page.found}" src="/r/verify.js" th:src="@{/r/verify.js}" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main" th:text="#{patient-pages.skip-to-content}">Skip to the page</a>
+    <main id="main" tabindex="-1" class="page">
+      <header class="stack">
+        <p class="lab" th:if="${page.found}" th:text="${page.labName}">Demo Diagnostics</p>
+        <h1 th:text="#{reporting.verification.title}">Check a lab report</h1>
+        <ul class="languages">
+          <li><a th:href="@{|/r/${page.reference}|(lang=${page.otherLanguage})}" th:lang="${page.otherLanguage}"
+                 th:text="#{|reporting.verification.language.${page.otherLanguage}|}">हिन्दी</a></li>
+        </ul>
+      </header>
+
+      <div th:unless="${page.found}" class="alert error stack" role="alert">
+        <h2 th:text="#{reporting.verification.not-found.title}">No report matches this code</h2>
+        <p th:text="#{reporting.verification.not-found.text}">Check that you scanned the code on the report, or ask the lab.</p>
+      </div>
+
+      <th:block th:if="${page.found}">
+        <div class="alert stack" th:classappend="${page.status == 'superseded'} ? 'error' : 'success'" role="status">
+          <h2 th:text="#{|reporting.verification.status.${page.status}.title|}">Valid</h2>
+          <p th:text="#{|reporting.verification.status.${page.status}.text|}">This is the report the lab signed, and its current version.</p>
+          <p th:if="${page.current != null}"><a th:href="${page.current}" th:text="#{reporting.verification.current}">See the current version</a></p>
+        </div>
+
+        <dl class="stack">
+          <div><dt th:text="#{reporting.verification.lab}">Lab</dt><dd th:text="|${page.labName}, ${page.siteName}|">Demo Diagnostics, Main</dd></div>
+          <div><dt th:text="#{reporting.verification.authorised}">Authorised</dt><dd th:text="|${page.authorisedAt} IST|">16 Dec 2026, 14:05</dd></div>
+          <div><dt th:text="#{reporting.verification.patient}">Patient</dt><dd th:text="${page.patient}">A. V., 34 years, Female</dd></div>
+          <div>
+            <dt th:text="#{reporting.verification.tests}">Tests</dt>
+            <dd><ul><li th:each="test : ${page.tests}" th:text="${test}">Complete blood count</li></ul></dd>
+          </div>
+          <div><dt th:text="#{reporting.verification.signatory}">Signed by</dt><dd th:text="${page.signatory}">Signatory</dd></div>
+        </dl>
+
+        <section class="card stack" aria-labelledby="check-title">
+          <h2 id="check-title" th:text="#{reporting.verification.check.title}">Check your copy</h2>
+          <p th:text="#{reporting.verification.check.text}">Choose the PDF the lab sent you. Your browser checks it here: the file isn't uploaded.</p>
+          <p class="muted" th:text="#{reporting.verification.check.original}">Only the original file matches. A copy an app has saved again, or a printout, won't, even if it looks the same.</p>
+          <div class="field">
+            <label for="report-file" th:text="#{reporting.verification.check.choose}">The report's PDF</label>
+            <input id="report-file" type="file" accept="application/pdf,.pdf"
+                   data-verify-file
+                   th:data-sha256="${page.sha256}"
+                   th:data-match="#{reporting.verification.check.match}"
+                   th:data-mismatch="#{reporting.verification.check.mismatch}"
+                   th:data-unavailable="#{reporting.verification.check.unavailable}">
+          </div>
+          <p id="check-result" role="status" aria-live="polite"></p>
+          <p class="muted">
+            <span th:text="#{reporting.verification.check.fingerprint}">The original's SHA-256:</span>
+            <code th:text="${page.sha256}">…</code>
+          </p>
+        </section>
+      </th:block>
+    </main>
+  </body>
+</html>

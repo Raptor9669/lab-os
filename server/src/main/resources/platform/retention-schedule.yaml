@@ -8,11 +8,14 @@
 # - aboutPatients: whether the records hold a patient's personal data.
 # - record, period, basis: texts by language; English is required. On the privacy page they read
 #   "<record>: kept <period>. Basis: <basis>." Hindi texts need a Hindi reader's review before go-live.
+# - keptFor: the period as an ISO 8601 duration from the record's making, such as P10Y, where it is
+#   a fixed one: write-once storage keeps the record that long (ADR-048).
 
 entries:
   - key: reports
     aboutPatients: true
     confirmed: false
+    keptFor: P10Y
     record: { en: "Signed reports and result data", hi: "हस्ताक्षरित रिपोर्ट और जाँच के नतीजे" }
     period: { en: "for 10 years", hi: "10 साल तक" }
     basis: { en: "NABL 112A, and the lab's defence in a medico-legal case", hi: "NABL 112A, और किसी चिकित्सा-कानूनी मामले में लैब का बचाव" }

@@ -59,7 +59,19 @@ internal object ReportContentFixture {
         val visit = visit(item)
         val now = Instant.parse("2026-12-16T05:00:00Z")
         return ReportContent(
-            report = Report(ReportId(UUID.randomUUID()), visit.id, SITE, ReportStatus.READY, ReportProgress(1, 1, 1), now, now, now, 2),
+            report =
+                Report(
+                    ReportId(UUID.randomUUID()),
+                    visit.id,
+                    SITE,
+                    ReportStatus.READY,
+                    ReportProgress(1, 1, 1),
+                    now,
+                    null,
+                    now,
+                    now,
+                    2,
+                ),
             lab = LabDetails("fixture-diagnostics", "Fixture Diagnostics Private Limited", "Fixture Diagnostics"),
             site =
                 SiteDetails(

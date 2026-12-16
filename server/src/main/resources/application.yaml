@@ -43,7 +43,7 @@ spring:
       add-mappings: false
   # The words of the patient pages, in each language they come in (implementation guide §9.1).
   messages:
-    basename: patient-pages/messages,consent/patient-pages/messages
+    basename: patient-pages/messages,consent/patient-pages/messages,reporting/patient-pages/messages
     fallback-to-system-locale: false
   thymeleaf:
     # A page that fails part-way shows the error page, never half a page.
@@ -139,6 +139,11 @@ labos:
     renderer:
       url: ${LABOS_RENDERER_URL}
       timeout: 30s
+    # Signing (ADR-048). No PKI here: production names the CCA's roots and a licensed CA's
+    # time-stamping service, and starts only once it does.
+    signing:
+      # Where a report's QR code leads, such as https://verify.example.in: no path.
+      verification-url: ${LABOS_VERIFICATION_URL}
 
   integration:
     messaging:

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!--/* The general report template, version 1 (ADR-046, implementation guide §10.2). It holds no logic:
+<!--/* The general report template, version 2 (ADR-046, ADR-048, implementation guide §10.2). It holds no logic:
      the render model has every value formatted, and the template only loops and branches over it.
      A change to what it prints is a new version, through the golden tests (ADR-029). */-->
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
@@ -35,6 +35,14 @@
     .pending h2 { font-size: 10pt; margin: 0 0 1mm; }
     .pending ul { margin: 0; padding-left: 5mm; }
     .signature { margin-top: 8mm; padding-top: 2mm; border-top: 0.3mm solid #999; color: #555; font-size: 8.5pt; }
+    section.signed { margin-top: 8mm; padding-top: 3mm; border-top: 0.3mm solid #999; break-inside: avoid; }
+    section.signed .columns { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; }
+    section.signed p { margin: 0 0 0.8mm; }
+    section.signed .label { color: #555; font-size: 8.5pt; }
+    section.signed .name { font-weight: 700; font-size: 10pt; }
+    section.signed .time { color: #444; font-size: 8.5pt; margin-top: 1.5mm; }
+    section.signed .qr { width: 26mm; height: 26mm; display: block; }
+    section.signed .verify { font-size: 7.5pt; color: #444; margin-top: 1.5mm; white-space: nowrap; }
     .end { text-align: center; margin-top: 6mm; font-weight: 600; }
   </style>
 </head>
@@ -71,6 +79,19 @@
     <ul><li th:each="name : ${report.pending}" th:text="${name}">Test</li></ul>
   </section>
   <p class="signature" th:if="${report.preview}">The signatory's name, qualification and council registration number, with their electronic signature, appear here once the report is signed.</p>
+  <section class="signed" th:if="${report.signature != null}" th:with="signed=${report.signature}">
+    <div class="columns">
+      <div>
+        <p class="label">Authorised by</p>
+        <p class="name" th:text="${signed.signatory}">Signatory</p>
+        <p th:text="${signed.qualifications}">MD (Pathology)</p>
+        <p th:text="${signed.registration}">Council, Reg. No.</p>
+        <p class="time" th:text="${'Authorised ' + signed.authorisedAt + ' IST. Digitally signed.'}">Authorised</p>
+      </div>
+      <img class="qr" th:src="${signed.qrCode}" alt="QR code to verify this report">
+    </div>
+    <p class="verify" th:text="${'To verify this report, scan the code or open ' + signed.verificationUrl}">To verify this report, scan the code or open https://verify.example.in/r/…</p>
+  </section>
   <p class="end">End of report</p>
 </body>
 </html>

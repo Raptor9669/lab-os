@@ -3,6 +3,7 @@ package com.labos.reporting.internal.web
 import com.labos.platform.Purpose
 import com.labos.platform.Requires
 import com.labos.reporting.ReportId
+import com.labos.reporting.ReportVersionId
 import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.app.FindReports
 import com.labos.reporting.internal.domain.ReportStatus
@@ -40,6 +41,20 @@ internal class ReportsController(
             .contentType(MediaType.APPLICATION_PDF)
             .cacheControl(CacheControl.noStore())
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename("report-preview.pdf").build().toString())
+            .body(ByteArrayResource(pdf))
+    }
+
+    @Requires(ReportingPermissions.VIEW, Purpose.CARE)
+    override fun getReportVersionPdf(
+        reportId: UUID,
+        versionId: UUID,
+    ): ResponseEntity<Resource> {
+        val pdf = find.versionPdf(ReportId(reportId), ReportVersionId(versionId))
+        return ResponseEntity
+            .ok()
+            .contentType(MediaType.APPLICATION_PDF)
+            .cacheControl(CacheControl.noStore().cachePrivate())
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename("report-$versionId.pdf").build().toString())
             .body(ByteArrayResource(pdf))
     }
 }

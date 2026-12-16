@@ -51,6 +51,7 @@ internal object RetentionScheduleFile {
             entries.forEach { entry ->
                 val key = entry.key
                 if (!KEY_FORMAT.matches(key)) add("$key: the key must be lower-case letters, digits and hyphens")
+                entry.keptFor?.let { if (it.isNegative || it.isZero) add("$key: keptFor must be a positive period") }
                 listOf("record" to entry.record, "period" to entry.period, "basis" to entry.basis).forEach { (field, texts) ->
                     if (RetentionEntry.DEFAULT_LANGUAGE !in texts) add("$key: $field.en is missing")
                     texts.forEach { (language, text) ->

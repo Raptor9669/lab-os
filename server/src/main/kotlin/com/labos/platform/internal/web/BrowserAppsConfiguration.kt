@@ -1,6 +1,7 @@
 package com.labos.platform.internal.web
 
 import com.labos.platform.PatientLinkKind
+import com.labos.platform.PublicPageKind
 import com.labos.platform.internal.patientpages.PatientPagesConfiguration
 import com.labos.platform.internal.security.OpsConsoleProperties
 import jakarta.servlet.http.HttpServletRequest
@@ -43,13 +44,15 @@ internal class BrowserAppsConfiguration(
     staffWeb: StaffWebProperties,
     opsConsole: OpsConsoleProperties,
     patientLinks: List<PatientLinkKind>,
+    publicPages: List<PublicPageKind>,
     resources: ResourceLoader,
 ) : WebMvcConfigurer {
     private val locations = listOf(staffWeb.location, opsConsole.location)
     private val apps = BrowserApps(resources.getResource(staffWeb.location), resources.getResource(opsConsole.location), opsConsole.host)
 
     /** First path segments the server answers itself, which must never fall back to an app. */
-    private val serverPaths: Set<String> = SERVER_PATHS + patientLinks.map { it.prefix } + PATIENT_PAGE_ASSETS
+    private val serverPaths: Set<String> =
+        SERVER_PATHS + patientLinks.map { it.prefix } + publicPages.map { it.prefix } + PATIENT_PAGE_ASSETS
 
     /** The resource handler never resolves an empty path, so the root forwards to the page. */
     override fun addViewControllers(registry: ViewControllerRegistry) {

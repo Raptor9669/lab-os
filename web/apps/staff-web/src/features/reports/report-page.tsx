@@ -1,8 +1,10 @@
 import {
   getGetReportPreviewUrl,
+  getGetReportVersionPdfUrl,
   type ReportDetails,
   type ReportSigning,
   type ReportTest,
+  type ReportVersion,
   type SigningBlock,
   useGetReport,
 } from '@labos/api-client/reporting';
@@ -68,7 +70,8 @@ function ReportScreen() {
 
 /**
  * A visit's report as it stands (ADR-046): its patient, each validated test with its values, the tests
- * still at the bench, what the site has yet to give for it, and a watermarked preview of the PDF.
+ * still at the bench, what the site has yet to give for it, and a watermarked preview of the PDF; once
+ * authorised, the signed version instead (ADR-048).
  */
 function ReportCard({ report }: { report: ReportDetails }) {
   const { t } = useTranslation('reporting');
@@ -113,24 +116,87 @@ function ReportCard({ report }: { report: ReportDetails }) {
           {report.readyAt === undefined ? null : (
             <Detail term={t('report.details.readyAt')}>{formatDateTime(report.readyAt, clock)}</Detail>
           )}
+          {report.authorisedAt === undefined ? null : (
+            <Detail term={t('report.details.authorisedAt')}>{formatDateTime(report.authorisedAt, clock)}</Detail>
+          )}
         </dl>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
-        <MissingDetails report={report} />
-        <SigningCheck report={report} signing={report.signing} />
-        <div className="flex flex-col gap-1">
-          <Button asChild variant="secondary" className="w-fit">
-            <a href={getGetReportPreviewUrl(report.id)} target="_blank" rel="noopener noreferrer">
-              {t('report.preview')}
-            </a>
-          </Button>
-          <p className="text-sm text-muted-foreground">{t('report.previewHint')}</p>
-        </div>
+        {report.status === 'authorised' ? (
+          <SignedVersions report={report} />
+        ) : (
+          <>
+            <MissingDetails report={report} />
+            <SigningCheck report={report} signing={report.signing} />
+            <div className="flex flex-col gap-1">
+              <Button asChild variant="secondary" className="w-fit">
+                <a href={getGetReportPreviewUrl(report.id)} target="_blank" rel="noopener noreferrer">
+                  {t('report.preview')}
+                </a>
+              </Button>
+              <p className="text-sm text-muted-foreground">{t('report.previewHint')}</p>
+            </div>
+          </>
+        )}
         {report.tests.map((test) => (
           <TestSection key={test.orderItemId} test={test} />
         ))}
       </CardContent>
     </Card>
+  );
+}
+
+/** The versions signatories signed, the current one first: who signed it and when, its PDF, and its verification page. */
+function SignedVersions({ report }: { report: ReportDetails }) {
+  const { t } = useTranslation('reporting');
+  const headingId = useId();
+  const versions = [...(report.versions ?? [])].reverse();
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+      <h2 id={headingId} className="font-medium">
+        {t('report.versions.title')}
+      </h2>
+      {versions.map((version) => (
+        <SignedVersionCard key={version.id} reportId={report.id} version={version} />
+      ))}
+    </section>
+  );
+}
+
+function SignedVersionCard({ reportId, version }: { reportId: string; version: ReportVersion }) {
+  const { t } = useTranslation('reporting');
+  const clock = useLabClock();
+  return (
+    <Alert tone={version.status === 'authorised' ? 'success' : 'info'} className="flex flex-col gap-2">
+      <p className="font-medium">
+        {t('report.versions.signed', {
+          number: version.number,
+          signatory: version.signedBy,
+          at: formatDateTime(version.signedAt, clock),
+        })}{' '}
+        <Badge tone={version.status === 'authorised' ? 'success' : 'neutral'}>
+          {t(`report.versions.status.${version.status}`)}
+        </Badge>
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <Button asChild variant="secondary" className="w-fit">
+          <a href={getGetReportVersionPdfUrl(reportId, version.id)} target="_blank" rel="noopener noreferrer">
+            {t('report.versions.download')}
+          </a>
+        </Button>
+        <a
+          href={version.verificationUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="self-center text-primary hover:underline"
+        >
+          {t('report.versions.verify')}
+        </a>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {t('report.versions.hash')} <span className="break-all font-mono">{version.sha256}</span>
+      </p>
+    </Alert>
   );
 }
 

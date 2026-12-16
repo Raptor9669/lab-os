@@ -43,6 +43,12 @@ internal class TrackReports(
         val started = reports.insertIfAbsent(ReportId(Ids.new()), visit.id, visit.siteId, visit.items.size, now)
         val report = checkNotNull(reports.lockByVisit(visitId)) { "A visit's report exists once started" }
         if (started) audit("reporting.report.drafted", report)
+        // A signed report changes only by an amendment, which is a new version (guide §22.17).
+        if (report.status ==
+            ReportStatus.AUTHORISED
+        ) {
+            return log.warn("Report {} is signed: a result validated after it waits for an amendment", report.id)
+        }
 
         val progress = ReportProgress.of(visit, testResults.ofVisit(visitId))
         if (progress == report.progress) return

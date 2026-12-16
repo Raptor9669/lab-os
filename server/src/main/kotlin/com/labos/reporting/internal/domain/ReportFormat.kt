@@ -2,7 +2,9 @@ package com.labos.reporting.internal.domain
 
 import com.labos.catalog.Tube
 import com.labos.identity.Sex
+import com.labos.platform.CouncilRegistration
 import com.labos.platform.IST
+import com.labos.platform.Qualification
 import com.labos.results.ValueFlag
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -18,6 +20,20 @@ object ReportFormat {
 
     /** [at] in India's time, as `16-12-2026 09:12`. */
     fun dateTime(at: Instant): String = DATE_TIME.format(at.atZone(IST))
+
+    /** A postgraduate qualification as reports print it, such as `MD (Pathology)`. */
+    fun qualification(qualification: Qualification): String =
+        "${qualification.degree.name} (${qualification.subject.name.lowercase().replaceFirstChar(Char::uppercase)})"
+
+    /** A council registration as reports print it, such as `Haryana Medical Council, Reg. No. HMC/2011/0451`. */
+    fun registration(registration: CouncilRegistration): String = "${registration.council}, Reg. No. ${registration.number}"
+
+    /** A patient's initials for the verification page, such as `A. V.`: never the whole name (guide §10.6). */
+    fun initials(name: String): String =
+        name
+            .split(' ')
+            .filter { word -> word.firstOrNull()?.isLetter() == true }
+            .joinToString(" ") { "${it.first().uppercaseChar()}." }
 
     /** The age on [on] of someone born on [birthDate], in its largest whole unit: `34 years`, `8 months`, `12 days`. */
     fun age(

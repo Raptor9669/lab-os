@@ -24,7 +24,7 @@ json-canonicalization = "1.1"
 logstash-logback-encoder = "9.0"
 awssdk = "2.60.4"
 kotest = "6.2.7"
-pdfbox = "3.0.7"
+pdfbox = "3.0.8"
 mockk = "1.14.13"
 springmockk = "5.0.1"
 archunit = "1.5.1"
@@ -36,6 +36,8 @@ ktlint = "1.8.0"
 detekt = "2.0.0-alpha.8"
 cyclonedx = "3.6.1"
 bouncycastle = "1.87"
+# Report signing (implementation guide §10.4, ADR-007): PAdES through PDFBox, LGPL-2.1 (guide §8.7).
+dss = "6.5.1"
 json-schema-validator = "3.0.9"
 
 [libraries]
@@ -44,6 +46,7 @@ spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies"
 spring-modulith-bom = { module = "org.springframework.modulith:spring-modulith-bom", version.ref = "spring-modulith" }
 testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version.ref = "testcontainers" }
 awssdk-bom = { module = "software.amazon.awssdk:bom", version.ref = "awssdk" }
+dss-bom = { module = "eu.europa.ec.joinup.sd-dss:dss-bom", version.ref = "dss" }
 
 # Spring Boot starters (versions from the Spring Boot BOM)
 spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
@@ -101,6 +104,15 @@ archunit = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "arc
 # Device certificates and certificate requests for Lab Connect (implementation guide §11.2).
 bouncycastle-pkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
 json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "json-schema-validator" }
+# Report signing (implementation guide §10.4): versions from the DSS BOM.
+dss-pades-pdfbox = { module = "eu.europa.ec.joinup.sd-dss:dss-pades-pdfbox" }
+dss-service = { module = "eu.europa.ec.joinup.sd-dss:dss-service" }
+dss-utils-apache-commons = { module = "eu.europa.ec.joinup.sd-dss:dss-utils-apache-commons" }
+dss-crl-parser-x509crl = { module = "eu.europa.ec.joinup.sd-dss:dss-crl-parser-x509crl" }
+dss-cms-object = { module = "eu.europa.ec.joinup.sd-dss:dss-cms-object" }
+# Tests validate what was signed, as a relying party would.
+dss-validation = { module = "eu.europa.ec.joinup.sd-dss:dss-validation" }
+dss-policy-jaxb = { module = "eu.europa.ec.joinup.sd-dss:dss-policy-jaxb" }
 
 # Gradle plugins, used by build-logic
 gradle-kotlin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }

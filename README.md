@@ -81,6 +81,11 @@ procedure and tells no patient: `docs/runbooks/breach.md` is the procedure and t
 `admin` also keeps the lab's records of processing, opened from the privacy notice screen and
 generated from the notice, the retention schedule and `consent/processing.yaml`.
 
+Signed reports, and the audit anchors, are written to `tools/dev/.state/`, never overwritten. The
+server signs with a local PKI it makes there on first start: a root and a time-stamping authority
+trusted nowhere else. A signed report's QR code leads to http://localhost:8080/r/…, the public page
+anyone holding the report verifies it on; set `LABOS_VERIFICATION_URL` to open it from a phone.
+
 For hot reload of the staff web, run `./dev web` alongside `./dev server` and open
 http://localhost:5173.
 

@@ -135,11 +135,12 @@ lab-os/
 |---|---|
 | PostgreSQL 18 with `pg_trgm` | RDS |
 | Keycloak in dev mode, with the realms from `infra/keycloak/` | Keycloak on ECS |
-| MinIO with Object Lock enabled | S3 |
 | Gotenberg, from our image with Noto fonts | The PDF renderer |
 | Mailpit | SES (it catches all email) |
 
-- **Fakes by default.** The `dev` profile swaps in fake adapters for WhatsApp, SMS, payments, eSign and time-stamping (§12.1), and a local key service for KMS. Integration tests that need real HTTP behaviour use WireMock.
+- **Write-once files** go to local folders under `tools/dev/.state/` whose files are never overwritten, not to a container: signed reports, and the audit anchors. MinIO no longer publishes container images, so S3 with Object Lock arrives with the AWS infrastructure (ADR-048).
+
+- **Fakes by default.** The `dev` profile swaps in fake adapters for WhatsApp, SMS, payments and eSign (§12.1), a local signing PKI with its own time-stamping authority (ADR-048), and a local key service for KMS. Integration tests that need real HTTP behaviour use WireMock.
 - **The demo tenant** is "Demo Diagnostics": two sites, a subset of the catalogue, one user per role, and 500 synthetic patients with orders from `libs/testkit` (§13.4).
 - **Running:** the server from the IDE with the `dev` profile, and the staff web with `pnpm dev`, which proxies `/api` to the server.
 - **Analyzers on your desk.** `tools/replay` plays a recorded analyzer session into a locally running Lab Connect, over TCP or over a virtual serial pair (socat on macOS and Linux, com0com on Windows).
@@ -521,7 +522,7 @@ validated results → render model (JSON) → Thymeleaf template → HTML
 ### 10.4 Signing with a DSC token
 
 1. **Registering a signatory.** The signatory pairs the signing helper with their account once, by entering a code it shows into the staff web. The helper reads the certificate from the token. The server checks that it chains to a licensed Indian CA (the CCA root certificates are the trust anchors), that it is valid and Class 3, and that the name matches the signatory registry. Then it stores the certificate.
-2. **Choosing reports.** The signatory selects reports in the staff web and chooses "Authorise". The signatory engine checks each report (plan §11): the signatory is eligible for every test's department, their council registration is valid, the presence rule is met, and the report is complete.
+2. **Choosing reports.** The signatory selects reports in the staff web and chooses "Authorise". The signatory engine checks each report (plan §11): the signatory is eligible for every test's department, their council registration is valid, the presence rule is met, and the report is complete. A report with flagged results is signed only on its own, after review (plan §3.5).
 3. **Preparing.** For each report, the server calls EU DSS `getDataToSign` with fixed parameters (the certificate and the signing time). It sends the batch of to-be-signed values, through the cloud, to the signatory's paired helper.
 4. **Signing.** The helper opens a native window showing the number of reports, the signatory and a short checksum of the batch. The signatory enters the token PIN once. The helper signs each value on the token over PKCS#11 (DSS's `Pkcs11SignatureToken`) and returns the signatures with the certificate.
 5. **Embedding.** The server checks that the certificate is the registered one, then calls `signDocument` with exactly the same document and parameters. It adds an RFC 3161 timestamp from the licensed CA's time-stamping service, then extends the signature to PAdES-B-LTA by adding revocation data and an archive timestamp.
@@ -541,7 +542,7 @@ validated results → render model (JSON) → Thymeleaf template → HTML
 ### 10.6 Verification and patient access
 
 - **Hashes.** Each report version stores the SHA-256 of its signed PDF.
-- **The QR code** links to `verify.<domain>/r/<versionId>`. The page shows the lab, the report time, the patient's initials with age and sex, the test names, the signatory and the status: Valid, Amended or Superseded.
+- **The QR code** links to `verify.<domain>/r/<reference>`, where the reference is the lab's ID and the version's ID as 43 base64url characters, so the page sets the lab before it reads (ADR-048). The page needs no sign-in, sets no cookie and is rate-limited. It shows the lab, the report time, the patient's initials with age and sex, the test names, the signatory and the status: Valid, Amended or Superseded.
 - **Checking a file.** Visitors can drop the PDF onto the verification page. The browser hashes it and compares the result, so the file is never uploaded. The page explains that only the original file matches, and that a copy an app has re-saved won't.
 - **Patient links** (`r.<domain>/<token>`) use a random 128-bit token, not the report ID, and only the token's hash is stored. Links expire after a period each tenant sets, 30 days by default.
 - **Opening a link** needs the date of birth, or an OTP for patients registered with an age only. Five failures lock the link for an hour.
@@ -1036,7 +1037,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - a record under legal hold is never deleted
   - behaviour that varies by state comes from the site's rule-pack version, never from code (§5.7)
 - **Publishes:** `TenantCreated`, `SiteCreated`, `UserDeactivated`, `StaffRegistrationExpiring`, `RulePackActivated`
-- **API:** admin of tenants, sites and users; the staff registry (`StaffRegistry.profile`); the department vocabulary (`Department`); `RulePacks.forSite`; `AuditLog.record`; `Policy.require`; `Files.store` and `Files.read` (S3 with the tenant's key); `Retention.classify`
+- **API:** admin of tenants, sites and users; the staff registry (`StaffRegistry.profile`); the department vocabulary (`Department`); `RulePacks.forSite`; `AuditLog.record`; `Policy.require`; `FileStore.store` and `FileStore.read`, write-once, kept until the retention schedule's `keptFor` for the record (S3 under Object Lock with the tenant's key; a local folder in development, ADR-048); `RetentionSchedule`; public pages with no sign-in (`PublicPageKind`, ADR-048)
 - **Interfaces that higher modules implement:** `Entitlements` and `UsageMeter`, both implemented by `saas`
 - **Compliance:** rule-packs (plan §4.8), the audit trail (plan §6.1 principle 8), the retention schedule (plan §4.7), and warnings before NCAHP registrations expire (plan §4.3)
 
@@ -1250,8 +1251,9 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 - **Owns:**
   - `report`: one a visit, from its first validated test; only its site and progress (tests, validated, flagged), Draft or Ready and when it became ready. Its content is read afresh from the modules that own it until a version is signed (ADR-046)
-  - `report_version`: content hash; template ID, version and configuration hash; PDF location; SHA-256; status; signatory and signing time; amendment reason
-  - `signatory_certificate`, `sign_batch`
+  - `report`'s status gains Authorised, with when; an authorised report no longer follows its results (ADR-048)
+  - `report_version`: content hash; template ID, version and configuration hash; PDF location; SHA-256; status; signatory, certificate and signing time; retention date; the summary its verification page shows; amendment reason (from September)
+  - `signing_certificate` (one in use per signatory, checked against the CCA's rules and their registered name), `sign_batch` and its items, which keep each PDF only until the batch completes or lapses (ADR-048)
   - `delivery`: channel, recipient, hash of the link token, status and times
 - **Version status:** Draft → Ready → Authorised (signed) → Released → Delivered. An amendment creates a new version and marks the old one Superseded.
 - **Must always hold:**
@@ -1263,7 +1265,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - fetal sex never appears in any report, export or API (§10.2, plan §4.4)
 - **Publishes:** `ReportAuthorised`, `ReportReleased`, `ReportDelivered`, `ReportAmended`
 - **Listens to:** `ResultValidated`, to assemble drafts
-- **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); whether the signatory may sign, in the report's details, for holders of `reporting.report.authorise` (ADR-047); authorise one report or a batch; amend; deliver and resend; the verification page; the patient link page
+- **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); whether the signatory may sign, in the report's details, for holders of `reporting.report.authorise` (ADR-047); each signed version and its PDF; registering a signatory's certificate, and preparing and completing a sign batch, which the signing helper drives (ADR-048); amend; deliver and resend; the verification page (ADR-048); the patient link page
 
 ### 22.18 `analytics` (ANLY)
 

@@ -6,8 +6,8 @@ import com.labos.platform.RegistrationDocument
 /**
  * A report as its template shows it (implementation guide §10.2, ADR-046): built once, with every
  * value already formatted, so the template only loops and branches over it. It carries what plan
- * §3.5 requires a report to show that exists before signing; the signatory's block, the report
- * time and the verification QR code join it with signing.
+ * §3.5 requires a report to show; a signed version adds the signatory's block, the time it was
+ * authorised and the QR code that leads to its verification page (ADR-048).
  */
 data class ReportModel(
     val template: ReportTemplate,
@@ -18,7 +18,31 @@ data class ReportModel(
     val pending: List<String>,
     /** Whether it is a preview, which never passes for a report: every page says so. */
     val preview: Boolean,
+    /** The signatory's block, on a version being signed; a preview has none. */
+    val signature: Signature? = null,
 ) {
+    init {
+        require(!(preview && signature != null)) { "A preview is never signed" }
+    }
+
+    /** Who signs the report, with what standing, when, and where anyone can check it (plan §3.5, guide §10.6). */
+    data class Signature(
+        /** The name the signatory's council registers them under. */
+        val signatory: String,
+        /** Their postgraduate qualifications, such as `MD (Pathology)`. */
+        val qualifications: String,
+        /** Their council and registration number. */
+        val registration: String,
+        /** When they authorised it, in IST. */
+        val authorisedAt: String,
+        /** The verification page's address, which the QR code carries. */
+        val verificationUrl: String,
+        /** The QR code, as an SVG data URI. */
+        val qrCode: String,
+    ) {
+        override fun toString(): String = "Signature(authorisedAt=$authorisedAt)"
+    }
+
     data class Lab(
         /** The name staff and patients know it by. */
         val name: String,
@@ -68,10 +92,11 @@ data class ReportModel(
     }
 
     companion object {
-        /** The model of [content], as a [preview] or, from signing on, as the report itself. */
+        /** The model of [content], as a [preview] or, being signed, as the report itself with its [signature]. */
         fun of(
             content: ReportContent,
             preview: Boolean,
+            signature: Signature? = null,
         ): ReportModel {
             val visit = content.visit
             val validated = content.tests.filter { it.validated }
@@ -91,6 +116,7 @@ data class ReportModel(
                 tests = validated.map(::test),
                 pending = content.tests.filterNot { it.validated }.map { it.version.name },
                 preview = preview,
+                signature = signature,
             )
         }
 
@@ -140,6 +166,9 @@ enum class ReportTemplate(
     val id: String,
     val version: Int,
 ) {
-    /** For every department, until each has its own (Phase 1, September). */
-    GENERAL("general", 1),
+    /**
+     * For every department, until each has its own (Phase 1, September). Version 2 adds the
+     * signatory's block, the time authorised and the verification QR code (ADR-048).
+     */
+    GENERAL("general", 2),
 }

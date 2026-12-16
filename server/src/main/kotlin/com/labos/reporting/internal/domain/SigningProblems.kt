@@ -1,0 +1,48 @@
+package com.labos.reporting.internal.domain
+
+import com.labos.platform.BusinessRuleViolation
+import com.labos.platform.FieldError
+import com.labos.platform.InvalidInput
+import com.labos.platform.StateConflict
+
+/** The staff registry has no profile for the signatory, so no certificate can be checked against their name. */
+class SignatoryNotRegistered :
+    StateConflict("REPORTING_SIGNATORY_NOT_REGISTERED", "Ask the lab admin to record your registration before you sign")
+
+/** The certificate can't sign reports; its [reason] is a [com.labos.reporting.internal.signing.CertificateProblem] code. */
+class CertificateRefused(
+    val reason: String,
+) : BusinessRuleViolation("REPORTING_CERTIFICATE_REFUSED", "This certificate can't sign reports: $reason")
+
+/** The signatory has registered no certificate to sign with. */
+class NoSigningCertificate :
+    StateConflict("REPORTING_NO_SIGNING_CERTIFICATE", "Pair your signing helper, with your token in it, before you sign")
+
+/** A chosen report isn't one the signatory may sign now: the signatory engine names why. */
+class SigningBlocked :
+    BusinessRuleViolation("REPORTING_SIGNING_BLOCKED", "A chosen report can't be signed: open it to see why")
+
+/** A chosen report is a draft, or signed already. */
+class ReportNotReady :
+    StateConflict("REPORTING_REPORT_NOT_READY", "A chosen report isn't ready to sign")
+
+/** A report with values outside their ranges was chosen with others: it needs review on its own (plan §3.5). */
+class FlaggedReportInBatch :
+    BusinessRuleViolation("REPORTING_FLAGGED_REPORT_IN_BATCH", "A report with flagged results is signed on its own, after review")
+
+/** The batch was completed or lapsed, or the signatures came after it expired. */
+class SignBatchClosed :
+    StateConflict("REPORTING_SIGN_BATCH_CLOSED", "This batch is closed: choose the reports again")
+
+/** The signatures came with another certificate than the one the batch was prepared for. */
+class SigningCertificateChanged :
+    StateConflict("REPORTING_SIGNING_CERTIFICATE_CHANGED", "The token's certificate isn't the one registered: pair the helper again")
+
+/** A signature isn't the registered certificate's signature of what its report's batch asked for. */
+class SignatureInvalid :
+    BusinessRuleViolation("REPORTING_SIGNATURE_INVALID", "A signature doesn't match its report: nothing was signed")
+
+/** The reports to sign are too many, too few, or repeated. */
+class InvalidSignBatch(
+    errors: List<FieldError>,
+) : InvalidInput("REPORTING_SIGN_BATCH_INVALID", "Choose between one report and a batch's worth, each once", errors)

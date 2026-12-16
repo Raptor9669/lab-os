@@ -263,3 +263,16 @@
   source: [plan §4.3, plan §4.8, guide §5.7, ADR-045, ADR-047]
   risk: high
   verify: automated
+
+- id: REQ-PLAT-025
+  title: Records the lab must keep unchanged are written once and kept for their retention period
+  statement: >
+    A file such as a signed report is stored under its lab, once: storing the same bytes again
+    under its name changes nothing, and other bytes are refused. It is read back only for its own
+    lab. It is kept until the retention schedule's fixed period for its kind of record has passed,
+    10 years for signed reports, and only a positive period is accepted. Production keeps such
+    files in S3 under Object Lock in compliance mode; development and tests use a local folder
+    whose files are never overwritten.
+  source: [plan §4.7, guide §15.3, guide §22.3, ADR-048]
+  risk: high
+  verify: automated

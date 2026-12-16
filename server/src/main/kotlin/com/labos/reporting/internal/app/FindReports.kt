@@ -1,31 +1,34 @@
 package com.labos.reporting.internal.app
 
-import com.labos.catalog.Tests
 import com.labos.orders.VisitSummary
 import com.labos.orders.Visits
 import com.labos.platform.ActorContext
 import com.labos.platform.Entitlements
-import com.labos.platform.Labs
+import com.labos.platform.FileStore
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
-import com.labos.platform.RulePacks
 import com.labos.platform.Sites
 import com.labos.platform.StaffRegistry
+import com.labos.platform.TenantContext
 import com.labos.platform.todayInIst
 import com.labos.reporting.ReportId
+import com.labos.reporting.ReportVersionId
 import com.labos.reporting.internal.ReportingFeatures
 import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.db.ReportRepository
+import com.labos.reporting.internal.db.ReportVersionRepository
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
 import com.labos.reporting.internal.domain.ReportModel
 import com.labos.reporting.internal.domain.ReportStatus
-import com.labos.reporting.internal.domain.ReportTest
+import com.labos.reporting.internal.domain.ReportVersion
 import com.labos.reporting.internal.domain.SignatoryEngine
 import com.labos.reporting.internal.domain.SigningEligibility
+import com.labos.reporting.internal.domain.VersionReference
+import com.labos.reporting.internal.domain.sha256
 import com.labos.reporting.internal.render.ReportRenderer
-import com.labos.results.TestResults
+import com.labos.reporting.internal.signing.SigningProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
@@ -42,6 +45,14 @@ internal data class ReportRow(
 internal data class ReportView(
     val content: ReportContent,
     val signing: SigningEligibility?,
+    /** The versions signatories signed, the first first, with where each one's verification page is. */
+    val versions: List<SignedVersion> = emptyList(),
+)
+
+/** A signed version as staff see it. */
+internal data class SignedVersion(
+    val version: ReportVersion,
+    val verificationUrl: String,
 )
 
 /**
@@ -53,14 +64,14 @@ internal data class ReportView(
 internal class FindReports(
     private val entitlements: Entitlements,
     private val policy: Policy,
-    private val labs: Labs,
     private val sites: Sites,
-    private val rulePacks: RulePacks,
     private val visits: Visits,
-    private val tests: Tests,
-    private val testResults: TestResults,
+    private val contents: ReportContents,
     private val registry: StaffRegistry,
     private val reports: ReportRepository,
+    private val versions: ReportVersionRepository,
+    private val files: FileStore,
+    private val signing: SigningProperties,
     private val renderer: ReportRenderer,
     private val clock: Clock,
     transactionManager: PlatformTransactionManager,
@@ -78,7 +89,7 @@ internal class FindReports(
         return found.map { ReportRow(it, checkNotNull(byId[it.visitId]) { "A report's visit is the lab's" }) }
     }
 
-    fun content(id: ReportId): ReportContent = checkNotNull(readOnly.execute { assemble(seen(id)) })
+    fun content(id: ReportId): ReportContent = checkNotNull(readOnly.execute { contents.of(seen(id)) })
 
     /**
      * [id]'s content and, for a signatory at its site, what the signatory engine says of their
@@ -88,15 +99,25 @@ internal class FindReports(
     fun details(id: ReportId): ReportView =
         checkNotNull(
             readOnly.execute {
-                val content = assemble(seen(id))
+                val content = contents.of(seen(id))
                 val signing =
-                    if (policy.allows(ReportingPermissions.AUTHORISE, content.report.siteId)) {
+                    // A signed report is past signing: the engine has nothing to say of it.
+                    if (content.report.status != ReportStatus.AUTHORISED &&
+                        policy.allows(ReportingPermissions.AUTHORISE, content.report.siteId)
+                    ) {
                         val signatory = checkNotNull(ActorContext.current().userId) { "Only a person signs a report" }
                         SignatoryEngine.check(content, registry.profile(signatory), clock.todayInIst())
                     } else {
                         null
                     }
-                ReportView(content, signing)
+                val signed =
+                    versions.ofReport(id).map { version ->
+                        SignedVersion(
+                            version,
+                            SignedVersions.verificationUrl(this.signing, VersionReference(TenantContext.current(), version.id)),
+                        )
+                    }
+                ReportView(content, signing, signed)
             },
         )
 
@@ -109,33 +130,22 @@ internal class FindReports(
         return renderer.pdf(ReportModel.of(content(id), preview = true))
     }
 
+    /** A signed version of [id], exactly as signed and kept (REQ-REPT-008). The file is read after the transaction ends. */
+    fun versionPdf(
+        id: ReportId,
+        versionId: ReportVersionId,
+    ): ByteArray {
+        entitlements.require(ReportingFeatures.REPORTS)
+        val version =
+            readOnly.execute { versions.find(versionId)?.takeIf { it.reportId == seen(id).id } } ?: throw ResourceNotFound("report version")
+        val pdf = files.read(version.file)
+        check(sha256(pdf).contentEquals(version.sha256)) { "Signed version $versionId no longer matches its hash" }
+        return pdf
+    }
+
     private fun seen(id: ReportId): Report {
         policy.require(ReportingPermissions.VIEW, Purpose.CARE)
         return reports.find(id)?.takeIf { policy.allows(ReportingPermissions.VIEW, it.siteId) } ?: throw ResourceNotFound("report")
-    }
-
-    private fun assemble(report: Report): ReportContent {
-        val visit = checkNotNull(visits.find(report.visitId)) { "A report's visit is the lab's" }
-        val results = testResults.ofVisit(report.visitId).associateBy { it.orderItemId }
-        val versionIds = visit.items.map { it.testVersionId }.toSet()
-        val versions = tests.versions(versionIds)
-        val tubes = tests.tubes(versionIds)
-        return ReportContent(
-            report = report,
-            lab = labs.current(),
-            site = checkNotNull(sites.find(report.siteId)) { "A report's site is the lab's" },
-            rules = rulePacks.forSite(report.siteId),
-            visit = visit,
-            tests =
-                visit.items.sortedBy { it.line }.map { item ->
-                    ReportTest(
-                        item = item,
-                        version = checkNotNull(versions[item.testVersionId]) { "An ordered test's version is the lab's" },
-                        tube = checkNotNull(tubes[item.testVersionId]) { "An ordered test's version has a tube" },
-                        result = results[item.id],
-                    )
-                },
-        )
     }
 
     private companion object {

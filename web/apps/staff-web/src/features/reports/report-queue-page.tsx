@@ -26,7 +26,7 @@ import { REPORT_STATUS_TONES } from './report-format';
 /** How often the queue asks again, so a report shows once the bench validates its last test. */
 const REFRESH_MS = 30_000;
 
-const VIEWS: readonly ReportStatus[] = ['ready', 'draft'];
+const VIEWS: readonly ReportStatus[] = ['ready', 'draft', 'authorised'];
 
 export function ReportQueuePage() {
   const { t } = useTranslation('reporting');
