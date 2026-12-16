@@ -42,7 +42,7 @@ internal class SitesApiTest
                 jsonPath("$.stateCode") { value("IN-HR") }
                 jsonPath("$.address") { doesNotExist() }
                 jsonPath("$.rules.id") { value("in-hr") }
-                jsonPath("$.rules.version") { value("2027.2") }
+                jsonPath("$.rules.version") { value("2027.3") }
                 jsonPath("$.rules.establishmentRegistration.label") { value("CE Registration No.") }
                 jsonPath("$.rules.establishmentRegistration.showOn") { value(contains("report", "bill")) }
             }

@@ -1,4 +1,4 @@
-package com.labos.labconnect.agent
+package com.labos.labconnect.common
 
 import com.labos.connect.protocol.Channel
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo

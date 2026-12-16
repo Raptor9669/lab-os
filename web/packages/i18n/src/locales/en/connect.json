@@ -1,6 +1,7 @@
 {
   "nav": {
-    "devices": "Lab Connect"
+    "devices": "Lab Connect",
+    "signingHelper": "Signing helper"
   },
   "devices": {
     "title": "Lab Connect",
@@ -81,5 +82,57 @@
     "nameRequired": "Enter a name.",
     "hostFormat": "Enter an IP address or a host name.",
     "portRange": "Enter a port from 1 to 65535."
+  },
+  "helpers": {
+    "title": "Signing helper",
+    "intro": "The signing helper runs on the PC your DSC token is plugged into, and signs the reports you authorise here with it. It asks for the token's PIN every time, and never keeps it.",
+    "steps": {
+      "install": "Install the Lab OS signing helper on that PC, and start it.",
+      "code": "Give it this Lab OS address and your lab's ID. It shows a one-time code.",
+      "server": "Lab OS address",
+      "lab": "Lab ID",
+      "enter": "Enter the code below within 10 minutes."
+    },
+    "pair": {
+      "title": "Pair a signing helper",
+      "code": "Code",
+      "codeHint": "As the signing helper shows it, such as 7KQM-3XPD-W9TA.",
+      "name": "PC name",
+      "nameHint": "So you know which PC it is, such as Reporting room PC.",
+      "submit": "Pair",
+      "submitting": "Pairing…",
+      "done": "Paired {{name}}. It connects within a minute."
+    },
+    "validation": {
+      "codeRequired": "Enter the code the signing helper shows.",
+      "nameRequired": "Name the PC the signing helper is on."
+    },
+    "certificate": {
+      "title": "Your token's certificate",
+      "none": "No certificate is registered yet. Plug your token into the PC with the signing helper, and it registers the certificate.",
+      "subject": "Issued to",
+      "issuer": "Issued by",
+      "validUntil": "Valid until",
+      "registered": "Registered"
+    },
+    "mine": "Your signing helpers",
+    "empty": "You haven't paired a signing helper yet.",
+    "paired": "Paired",
+    "revokeQuestion": "Revoke {{name}}? It can't sign again until it is paired again.",
+    "revokeLabel": "Revoke {{name}}",
+    "revoked": "Revoked {{signatory}}'s signing helper {{name}}.",
+    "adminTitle": "Signing helpers",
+    "adminIntro": "Each signatory pairs their own signing helper, on the PC their DSC token is plugged into. Revoke one when its PC is lost or replaced.",
+    "adminEmpty": "No signatory has paired a signing helper yet.",
+    "adminRevokeQuestion": "Revoke {{signatory}}'s signing helper {{name}}? It can't sign again until it is paired again.",
+    "adminRevokeLabel": "Revoke {{signatory}}'s signing helper {{name}}",
+    "columns": {
+      "signatory": "Signatory",
+      "name": "PC",
+      "status": "Status",
+      "lastSeen": "Last seen",
+      "actions": "Actions"
+    },
+    "revokeConfirm": "Revoke the signing helper"
   }
 }

@@ -3,6 +3,7 @@ package com.labos.platform.internal.rulepacks
 import com.labos.platform.Degree
 import com.labos.platform.Department
 import com.labos.platform.EstablishmentRegistration
+import com.labos.platform.PresenceRule
 import com.labos.platform.Qualification
 import com.labos.platform.RegistrationDocument
 import com.labos.platform.Subject
@@ -26,11 +27,13 @@ class RulePackCatalogueTest {
     @Verifies("REQ-PLAT-021")
     fun `a site follows its state's pack, or the national pack where its state has none`() {
         shipped.versions.map { it.key } shouldContainExactlyInAnyOrder
-            listOf("2027.1", "2027.2").flatMap { version -> listOf("in-national", "in-dl", "in-hr", "in-up").map { "$it/$version" } }
+            listOf("2027.1", "2027.2", "2027.3").flatMap { version ->
+                listOf("in-national", "in-dl", "in-hr", "in-up").map { "$it/$version" }
+            }
 
         shipped.forState("IN-HR").let {
             it.id shouldBe "in-hr"
-            it.version shouldBe "2027.2"
+            it.version shouldBe "2027.3"
             it.establishmentRegistration shouldBe
                 EstablishmentRegistration(
                     "Clinical Establishments (Registration and Regulation) Act, 2010",
@@ -143,6 +146,28 @@ class RulePackCatalogueTest {
     }
 
     @Test
+    @Verifies("REQ-REPT-011")
+    fun `from 2027_3 signatories sign only at the report's site, in every state, and before it presence is recorded`() {
+        listOf("IN-MH", "IN-HR", "IN-UP", "IN-DL").forEach { state ->
+            shipped.forState(state).signatories.shouldNotBeNull().presenceRule shouldBe PresenceRule.ON_SITE
+        }
+        shipped.versions.filter { it.version == "2027.2" }.forEach { version ->
+            shipped.effective(version).signatories.shouldNotBeNull().presenceRule shouldBe PresenceRule.RECORDED
+        }
+    }
+
+    @Test
+    @Verifies("REQ-REPT-011")
+    fun `a presence rule the server doesn't know stops it`(
+        @TempDir root: Path,
+    ) {
+        pack(root, "in-national", "2027.1", "states: []\nsignatories: {subjects: {pathology: [haematology]}, presence: somewhere}")
+
+        shouldThrow<IllegalArgumentException> { RulePackFiles.readAll(location(root)) }.message shouldContain
+            "signatories: presence somewhere is neither on_site nor recorded"
+    }
+
+    @Test
     @Verifies("REQ-PLAT-020")
     fun `a version's content hash changes with anything it says, and a field added later leaves earlier hashes as they were`() {
         val haryana = shipped.versions.first { it.key == "in-hr/2027.2" }
@@ -152,8 +177,12 @@ class RulePackCatalogueTest {
         (haryana.copy(sources = haryana.sources + "Another").contentHash() == haryana.contentHash()) shouldBe false
         (haryana.copy(establishmentRegistration = null).contentHash() == haryana.contentHash()) shouldBe false
         (haryana.copy(signatories = signatories).contentHash() == haryana.contentHash()) shouldBe false
-        // As the server stored it before packs could say who signs which reports.
+        val national = shipped.versions.first { it.key == "in-national/2027.3" }
+        val recorded = national.signatories.shouldNotBeNull().copy(presence = PresenceRule.RECORDED)
+        (national.copy(signatories = recorded).contentHash() == national.contentHash()) shouldBe false
+        // As the server stored them before packs could say who signs which reports, and before they said where.
         shipped.versions.first { it.key == "in-hr/2027.1" }.contentHash() shouldBe HARYANA_2027_1_HASH
+        shipped.versions.first { it.key == "in-national/2027.2" }.contentHash() shouldBe NATIONAL_2027_2_HASH
     }
 
     private fun pack(
@@ -188,5 +217,6 @@ class RulePackCatalogueTest {
     private companion object {
         const val SOURCES = """["A test"]"""
         const val HARYANA_2027_1_HASH = "3bca38522311c2912e159eb3b866b49efbbaa1dff3bd09748c14b88c1f08990e"
+        const val NATIONAL_2027_2_HASH = "dbd8cec2f8cf696c6ef975a1080f3c9131e45099323ca1b25dc082d1d8292dd4"
     }
 }

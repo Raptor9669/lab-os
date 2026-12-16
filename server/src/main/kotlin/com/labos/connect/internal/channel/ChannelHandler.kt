@@ -15,6 +15,10 @@ import com.labos.connect.protocol.OrderCache
 import com.labos.connect.protocol.Print
 import com.labos.connect.protocol.ProtocolCodec
 import com.labos.connect.protocol.ProtocolViolation
+import com.labos.connect.protocol.SignDeclined
+import com.labos.connect.protocol.SignRequest
+import com.labos.connect.protocol.SignResponse
+import com.labos.connect.protocol.SigningCertificate
 import com.labos.connect.protocol.UnknownMessage
 import com.labos.connect.protocol.Welcome
 import org.slf4j.LoggerFactory
@@ -25,10 +29,12 @@ import org.springframework.web.socket.WebSocketSession
 import org.springframework.web.socket.handler.TextWebSocketHandler
 
 /**
- * The cloud's end of the channel (guide §11.3, ADR-042, ADR-043). The agent says hello first;
- * after that it sends heartbeats, acknowledgements of what it was sent, certificate requests and
- * analyzer messages. A message the protocol doesn't allow closes the channel; a type this server
- * doesn't know is acknowledged as failed, so a newer agent stops sending it.
+ * The cloud's end of the channel (guide §11.3, ADR-042, ADR-043, ADR-049). The device says hello
+ * first; after that it sends heartbeats, acknowledgements of what it was sent and certificate
+ * requests, and an agent its analyzer messages, a signing helper its certificates and signatures.
+ * A message the protocol doesn't allow closes the channel; a type this server doesn't know, or one
+ * the device's kind doesn't send, is acknowledged as failed. Signatures are taken off the socket's
+ * thread, as embedding them takes a while, and acknowledged once they are.
  */
 internal class ChannelHandler(
     private val sessions: DeviceSessions,
@@ -65,6 +71,10 @@ internal class ChannelHandler(
     ) {
         val payload = message.payload
         if (!live.ready && payload !is Hello) throw ProtocolViolation("${message.type.code} before hello")
+        if (live.device.kind !in message.type.devices) {
+            sessions.send(live, Ack.failed(message.id, "A ${live.device.kind.code} doesn't send ${message.type.code} messages"))
+            return
+        }
         when (payload) {
             is Hello -> greet(live, payload, message)
 
@@ -76,7 +86,11 @@ internal class ChannelHandler(
 
             is AnalyzerMessage -> sessions.send(live, channel.analyzerMessage(live.device, message.id, payload))
 
-            is Welcome, is Print, is CertificateIssued, is Analyzers, is OrderCache -> throw ProtocolViolation(
+            is SigningCertificate, is SignDeclined -> sessions.send(live, channel.signingMessage(live.device, message.id, payload))
+
+            is SignResponse -> sessions.inBackground(live) { channel.signingMessage(live.device, message.id, payload) }
+
+            is Welcome, is Print, is CertificateIssued, is Analyzers, is OrderCache, is SignRequest -> throw ProtocolViolation(
                 "${message.type.code} is the cloud's to send",
             )
         }

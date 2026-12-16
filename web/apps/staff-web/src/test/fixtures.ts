@@ -1,5 +1,5 @@
 import type { BaseTest, Test, TestMapping, TestMappingPage, TestSummary, TestVersion } from '@labos/api-client/catalog';
-import type { Device, EnrolmentCode, Printer, PrintJob } from '@labos/api-client/connect';
+import type { Device, EnrolmentCode, Printer, PrintJob, SigningHelper } from '@labos/api-client/connect';
 import type {
   Breach,
   BreachNotice,
@@ -23,7 +23,7 @@ import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/id
 import type { Bill } from '@labos/api-client/billing';
 import type { Visit } from '@labos/api-client/orders';
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
-import type { ReportDetails, ReportSummary, ReportTest } from '@labos/api-client/reporting';
+import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
 import type { RateItem } from '@labos/api-client/pricing';
 import type { PlanEntitlements } from '@labos/api-client/saas';
 import type { LabelPrint, Specimen, SpecimenStatus } from '@labos/api-client/specimen';
@@ -210,6 +210,7 @@ export const pathologistSession: StaffSession = {
     'catalog.test.approve',
     'catalog.test.edit',
     'catalog.test.view',
+    'connect.signing-helper.pair',
     'consent.notice.view',
     'consent.record.view',
     'instruments.analyzer.view',
@@ -912,6 +913,19 @@ export const deskPc: Device = {
   printers: [deskPrinter],
 };
 
+export const SIGNING_HELPERS_PATH = '/api/v1/connect/signing-helpers';
+
+/** The pathologist's signing helper on the reporting room PC, paired on 14 December 2026 and online (ADR-049). */
+export const roomHelper: SigningHelper = {
+  id: '5d6e7f80-91a2-4b3c-8d4e-5f6071829304',
+  name: 'Pathology room PC',
+  signatory: { id: '6e7f8091-a2b3-4c4d-9e5f-607182930415', name: 'Pathologist Tester' },
+  status: 'online',
+  helperVersion: '0.1.0',
+  lastSeenAt: '2026-12-15T04:30:00Z',
+  pairedAt: '2026-12-14T04:00:00Z',
+};
+
 /** A code for a PC in the collection room, made at 10:00 AM on 15 December 2026. */
 export const enrolmentCode: EnrolmentCode = {
   id: '06a7b8c9-d0e1-4f2a-9b3c-4d5e6f708193',
@@ -1233,3 +1247,24 @@ export function reportSummaryOf(report: ReportDetails): ReportSummary {
     ...(report.readyAt === undefined ? {} : { readyAt: report.readyAt }),
   };
 }
+
+export const SIGN_BATCHES_PATH = '/api/v1/reporting/sign-batches';
+
+/** A signatory ready to sign: eligible, their certificate registered, and their helper at the site (ADR-049). */
+export const readyToSign: ReportSigning = {
+  eligible: true,
+  blocks: [],
+  certificateRegistered: true,
+  helper: { name: roomHelper.name, presenceRequired: true, presenceShown: true, presenceVia: deskPc.name },
+};
+
+/** The batch for the ready report, sent to the pathologist's helper and waiting for the PIN until 10:05 AM. */
+export const openBatch: SignBatch = {
+  id: '7f8091a2-b3c4-4d5e-8f60-718293041526',
+  status: 'open',
+  reportCount: 1,
+  checksum: '3F9A-07C2-B1D4-E865',
+  expiresAt: '2026-12-15T04:35:00Z',
+  authorised: [],
+  changed: [],
+};

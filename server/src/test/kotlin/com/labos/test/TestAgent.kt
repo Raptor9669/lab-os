@@ -60,11 +60,20 @@ class TestAgent(
     /** Opens the channel at [url] with the device's certificate; throws when the server refuses it. */
     fun connect(url: URI = channelUrl): TestChannel = TestChannel.open(url, client(), emptyMap())
 
-    /** Opens the channel at [url] over plain HTTP, sending [certificate] in the load balancer's header. */
+    /**
+     * Opens the channel at [url] over plain HTTP, sending [certificate] in the load balancer's header,
+     * and [forwardedFor] as the addresses it says the connection came through, the last its own peer.
+     */
     fun connectWithHeader(
         url: URI,
         certificate: String = URLEncoder.encode(pem(chain.first()), StandardCharsets.UTF_8),
-    ): TestChannel = TestChannel.open(url, HttpClient.newHttpClient(), mapOf(CERTIFICATE_HEADER to certificate))
+        forwardedFor: String? = null,
+    ): TestChannel =
+        TestChannel.open(
+            url,
+            HttpClient.newHttpClient(),
+            listOfNotNull(CERTIFICATE_HEADER to certificate, forwardedFor?.let { FORWARDED_FOR to it }).toMap(),
+        )
 
     /** An HTTP client that presents the device's certificate and trusts the channel's. */
     fun client(): HttpClient = HttpClient.newBuilder().sslContext(sslContext()).connectTimeout(TIMEOUT).build()
@@ -93,6 +102,7 @@ class TestAgent(
 
     companion object {
         const val CERTIFICATE_HEADER = "X-Amzn-Mtls-Clientcert-Leaf"
+        const val FORWARDED_FOR = "X-Forwarded-For"
         val TIMEOUT: Duration = Duration.ofSeconds(10)
         private val PASSWORD = "test".toCharArray()
 

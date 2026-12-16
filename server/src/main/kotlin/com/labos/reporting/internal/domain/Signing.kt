@@ -1,5 +1,8 @@
 package com.labos.reporting.internal.domain
 
+import com.labos.connect.protocol.SignChecksum
+import com.labos.platform.DeviceId
+import com.labos.platform.PresenceRule
 import com.labos.platform.StoredFile
 import com.labos.platform.TenantId
 import com.labos.platform.TenantReference
@@ -40,6 +43,12 @@ enum class SignBatchStatus(
 
     /** No signatures came in time. */
     LAPSED("lapsed"),
+
+    /** The signing helper didn't sign it: the signatory said no, or the token couldn't (ADR-049). */
+    DECLINED("declined"),
+
+    /** The server refused what the helper sent, such as a signature that doesn't verify (ADR-049). */
+    FAILED("failed"),
     ;
 
     companion object {
@@ -60,16 +69,17 @@ data class SignBatch(
     val expiresAt: Instant,
     val items: List<SignBatchItem>,
     val version: Int,
+    /** The signing helper it went to, the only one that may sign it; null for a batch made before helpers (ADR-049). */
+    val helperId: DeviceId? = null,
+    /** Why it closed as declined or failed: the helper's reason, or the problem's code. */
+    val reason: String? = null,
 ) {
     /** SHA-256 over every report's data to sign, in order: the helper shows its start, so the signatory sees what they sign. */
     val checksum: ByteArray get() = checksumOf(items.map { it.toBeSigned })
 
     companion object {
-        fun checksumOf(toBeSigned: List<ByteArray>): ByteArray =
-            MessageDigest.getInstance("SHA-256").run {
-                toBeSigned.forEach { update(sha256(it)) }
-                digest()
-            }
+        /** As the helper works it out from what it is asked to sign (ADR-049). */
+        fun checksumOf(toBeSigned: List<ByteArray>): ByteArray = SignChecksum.digest(toBeSigned)
     }
 }
 
@@ -85,6 +95,24 @@ data class SignBatchItem(
     /** The PDF to sign; cleared once the batch completes or lapses. */
     val document: ByteArray?,
     val toBeSigned: ByteArray,
+    /** Evidence the signatory was at the report's site when the batch was made, or null when there was none. */
+    val presence: PresenceShown? = null,
+)
+
+/**
+ * Evidence that a signatory was at a report's site (plan §11, ADR-049): one of the site's Lab
+ * Connect agents was connected from the same network [address] as their signing helper.
+ */
+data class PresenceShown(
+    val agentId: DeviceId,
+    val address: String,
+)
+
+/** How a version was signed (ADR-049): through which helper, under which presence rule, and with what evidence of presence. */
+data class SigningEvidence(
+    val helperId: DeviceId,
+    val presenceRule: PresenceRule,
+    val presence: PresenceShown?,
 )
 
 enum class ReportVersionStatus(
@@ -121,6 +149,8 @@ data class ReportVersion(
     val signedAt: Instant,
     val retainUntil: Instant,
     val summary: VerificationSummary,
+    /** Null for a version signed before signing helpers (ADR-049). */
+    val evidence: SigningEvidence? = null,
 )
 
 /**

@@ -13,6 +13,7 @@ import com.labos.platform.FileKind
 import com.labos.platform.FileStore
 import com.labos.platform.Ids
 import com.labos.platform.Policy
+import com.labos.platform.PresenceRule
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
 import com.labos.platform.RetentionSchedule
@@ -46,6 +47,7 @@ import com.labos.reporting.internal.domain.SignatoryNotRegistered
 import com.labos.reporting.internal.domain.SignatureInvalid
 import com.labos.reporting.internal.domain.SigningCertificate
 import com.labos.reporting.internal.domain.SigningCertificateChanged
+import com.labos.reporting.internal.domain.SigningEvidence
 import com.labos.reporting.internal.domain.VerificationSummary
 import com.labos.reporting.internal.domain.sha256
 import com.labos.reporting.internal.signing.PadesSigner
@@ -86,12 +88,15 @@ data class CompletedSignBatch(
 }
 
 /**
- * Takes the token's signatures for a batch (implementation guide §10.4, ADR-048). The batch must be
- * open, the signatory's, and signed with its certificate, and every signature must be that
- * certificate's signature of what the batch asked for: otherwise nothing is signed. A report whose
- * content changed after the batch was made isn't signed, as the signatory didn't see it; the rest
+ * Takes the token's signatures for a batch (implementation guide §10.4, ADR-048, ADR-049). The batch
+ * must be open, the signatory's, sent by the helper it went to, and signed with its certificate, and
+ * every signature must be that certificate's signature of what the batch asked for: otherwise nothing
+ * is signed. A report whose content changed after the batch was made isn't signed, as the signatory
+ * didn't see it, nor one whose site has since come to need presence the batch didn't show; the rest
  * are. Each is then made a PAdES-B-LTA document, with a timestamp and every certificate's revocation
- * data, kept in write-once storage until its retention ends, and the report authorised.
+ * data, kept in write-once storage until its retention ends, and the report authorised, with the
+ * helper and the evidence of presence recorded on its version. A batch the helper didn't sign, or
+ * whose signatures the server refused, closes with the reason.
  */
 @Service
 internal class CompleteSignBatch(
@@ -163,8 +168,43 @@ internal class CompleteSignBatch(
         val expired = !clock.instant().isBefore(batch.expiresAt)
         if (expired) lapse(batch.id)
         if (batch.status != SignBatchStatus.OPEN || expired) throw SignBatchClosed()
+        if (batch.helperId != ActorContext.current().deviceId) throw ResourceNotFound("sign batch")
         if (registered.certificate != certificate || !inUse) throw SigningCertificateChanged()
         return batch to registered
+    }
+
+    /** Where [batchId], one of the signatory's, stands; null when they have no such batch. */
+    fun status(batchId: UUID): SignBatchStatus? =
+        readOnly.execute {
+            batches.find(batchId)?.takeIf { it.signatoryId == ActorContext.current().userId }?.status
+        }
+
+    /**
+     * Closes [batchId], one the signatory's helper was sent, as [status] for [reason], if it is still
+     * open: the helper didn't sign it, or the server refused what it sent. [detail] is what the helper
+     * said, kept in the audit trail only.
+     */
+    fun close(
+        batchId: UUID,
+        status: SignBatchStatus,
+        reason: String,
+        detail: String? = null,
+    ) {
+        require(status == SignBatchStatus.DECLINED || status == SignBatchStatus.FAILED) {
+            "Only a declined or failed batch closes with a reason"
+        }
+        entitlements.require(ReportingFeatures.REPORTS)
+        policy.require(ReportingPermissions.AUTHORISE, Purpose.CARE)
+        val actor = ActorContext.current()
+        transactions.executeWithoutResult {
+            val open =
+                batches.lock(batchId)?.takeIf { it.signatoryId == actor.userId && it.helperId == actor.deviceId }
+                    ?: throw ResourceNotFound("sign batch")
+            if (open.status != SignBatchStatus.OPEN) return@executeWithoutResult
+            batches.close(open.id, status, clock.nowMicros(), open.version, reason)
+            val audited = listOfNotNull("reason" to reason, detail?.let { "detail" to it.take(MAX_DETAIL_LENGTH) }).toMap()
+            auditLog.record(AuditEntry("reporting.sign-batch.${status.code}", PrepareSignBatch.ENTITY, open.id, Purpose.CARE, audited))
+        }
     }
 
     /** Closes [batchId] as lapsed if it is still open, clearing its PDFs: its signatures didn't come in time. */
@@ -188,13 +228,19 @@ internal class CompleteSignBatch(
         return byReport
     }
 
-    /** [item]'s report's content, if it still prints what the signatory signed and is still to sign. */
+    /**
+     * [item]'s report's content, if it still prints what the signatory signed and is still to sign,
+     * and its site doesn't now need the presence the batch didn't show.
+     */
     private fun unchangedContent(item: SignBatchItem): ReportContent? {
         val report = checkNotNull(reports.find(item.reportId)) { "A batch's report is the lab's" }
         if (report.status != ReportStatus.READY || report.version != item.reportVersion) return null
         val content = contents.of(report)
+        if (item.presence == null && presenceRuleOf(content) == PresenceRule.ON_SITE) return null
         return content.takeIf { contents.hash(it).contentEquals(item.contentHash) }
     }
+
+    private fun presenceRuleOf(content: ReportContent): PresenceRule = content.rules.signatories?.presenceRule ?: PresenceRule.RECORDED
 
     /**
      * [work] on each of [entries], a few at a time (guide §10.4: timestamps are requested in
@@ -274,6 +320,7 @@ internal class CompleteSignBatch(
                     testNames = model.tests.map { it.name },
                     signatoryName = by.registeredName,
                 ),
+            evidence = SigningEvidence(checkNotNull(batch.helperId) { "A batch goes to a helper" }, presenceRuleOf(content), item.presence),
         )
     }
 
@@ -299,7 +346,14 @@ internal class CompleteSignBatch(
                             TrackReports.ENTITY,
                             report.id.value,
                             Purpose.CARE,
-                            mapOf("version" to version.id.value, "batch" to batch.id, "certificate" to version.certificateId),
+                            listOfNotNull(
+                                "version" to version.id.value,
+                                "batch" to batch.id,
+                                "certificate" to version.certificateId,
+                                version.evidence?.let { "helper" to it.helperId.value },
+                                version.evidence?.let { "presenceRule" to it.presenceRule.code },
+                                version.evidence?.presence?.let { "presenceAgent" to it.agentId.value },
+                            ).toMap(),
                         ),
                     )
                     events.publishEvent(ReportAuthorised(Ids.new(), TenantContext.current(), now, report.id, version.id, report.visitId))
@@ -329,6 +383,7 @@ internal class CompleteSignBatch(
 
         /** How many reports are embedded at once: each waits mostly on the time-stamping service. */
         const val PARALLEL_EMBEDDING = 8
+        const val MAX_DETAIL_LENGTH = 500
         val REPORTS = FileKind("reports")
         val log = LoggerFactory.getLogger(CompleteSignBatch::class.java)
     }

@@ -26,11 +26,14 @@
       "visit": "Visit",
       "tests": "Tests",
       "status": "Status",
-      "updated": "Updated"
+      "updated": "Updated",
+      "choose": "Choose"
     },
     "validatedOf": "{{validated}} of {{tests}} validated",
     "flagged_one": "{{count}} flagged",
-    "flagged_other": "{{count}} flagged"
+    "flagged_other": "{{count}} flagged",
+    "chooseLabel": "Choose the report for {{patient}}, visit {{visit}}",
+    "authoriseHint": "Choose the reports to authorise together. A report with flagged results is authorised on its own, from its page."
   },
   "report": {
     "title": "Report",
@@ -65,6 +68,14 @@
         "no_signatory_rules": "The site's rule-pack doesn't say who signs which reports, so no one can sign them yet.",
         "department_not_set": "{{test}} has no department. Choose one in a new version of the test, for the pathologist to approve.",
         "outside_subject": "{{test}} is a {{department}} test, outside the subjects of your qualifications."
+      },
+      "helper": {
+        "notConnected": "None of your signing helpers is connected. Start it on the PC your token is plugged into, or pair one.",
+        "open": "Open your signing helpers",
+        "noCertificate": "{{name}} is connected, but no token certificate is registered for you. Plug your token into that PC.",
+        "notPresent": "This site's rules have its reports signed at the site, and {{name}} isn't on the network of any of its Lab Connect PCs that are online.",
+        "connected": "Your signing helper on {{name}} will ask for your token's PIN.",
+        "present": "Your signing helper on {{name}} will ask for your token's PIN. It is at the site, on the network of {{pc}}."
       }
     },
     "validated": "Validated",
@@ -89,6 +100,36 @@
       "download": "Open the signed PDF",
       "verify": "Open its verification page",
       "hash": "SHA-256 of the signed PDF:"
+    }
+  },
+  "authorise": {
+    "button_one": "Authorise",
+    "button_other": "Authorise {{count}} reports",
+    "sending": "Sending to your signing helper…",
+    "open": {
+      "title_one": "Enter your token's PIN in the signing helper to sign this report.",
+      "title_other": "Enter your token's PIN in the signing helper to sign these {{count}} reports.",
+      "checksum": "Check that the signing helper shows this code before you enter the PIN:",
+      "expires": "The signing helper waits for the PIN until {{time}}."
+    },
+    "completed_one": "Authorised the report.",
+    "completed_other": "Authorised {{count}} reports.",
+    "changed_one": "A report changed after you chose it, so it wasn't signed. Open it to see the change, then authorise it again.",
+    "changed_other": "{{count}} reports changed after you chose them, so they weren't signed. Open them to see the changes, then authorise them again.",
+    "more": "Choose more reports",
+    "again": "Try again",
+    "closed": {
+      "declined": "The signing helper didn't sign the reports.",
+      "failed": "Lab OS didn't take the signatures, so nothing was signed.",
+      "lapsed": "No PIN was entered in time, so nothing was signed."
+    },
+    "reasons": {
+      "declined": "You chose not to sign them.",
+      "no_token": "The signing helper found no token. Plug your token in.",
+      "certificate_not_found": "The token in that PC isn't the one registered for you.",
+      "pin_refused": "The token refused the PIN, or it is locked.",
+      "token_failed": "The token failed while signing.",
+      "expired": "The time to sign ran out."
     }
   }
 }

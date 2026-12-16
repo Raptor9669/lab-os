@@ -5,7 +5,7 @@ import java.security.SecureRandom
 import java.util.HexFormat
 
 /**
- * A one-time code a device enrols with (ADR-042): 12 characters of Crockford's base32, 60 random
+ * A one-time code a device enrols with (ADR-042), or a signing helper pairs with (ADR-049): 12 characters of Crockford's base32, 60 random
  * bits, shown in three groups of four. Typed codes are read the way Crockford reads them: case,
  * spaces and dashes don't matter, and I and L read as 1, O as 0. Only [hash] is ever stored.
  */

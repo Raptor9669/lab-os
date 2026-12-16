@@ -7,9 +7,9 @@ import java.util.Base64
 import java.util.UUID
 
 /**
- * One message on the channel between a Lab Connect agent and the cloud (implementation guide
- * §11.3, ADR-042): the envelope, around one [payload]. [id] is a UUIDv7, and a receiver drops a
- * second message with the same one.
+ * One message on the channel between a Lab Connect device and the cloud (implementation guide
+ * §11.3, ADR-042, ADR-049): the envelope, around one [payload]. [id] is a UUIDv7, and a receiver
+ * drops a second message with the same one.
  */
 data class Message(
     val id: UUID,
@@ -26,6 +26,7 @@ sealed interface Payload
 
 /** Who sends a type of message. */
 enum class Sender {
+    /** The device: a Lab Connect agent or a signing helper, as [MessageType.devices] says. */
     AGENT,
     CLOUD,
 
@@ -33,45 +34,64 @@ enum class Sender {
     EITHER,
 }
 
-/** Every type of message in protocol version 1, by the name the envelope's `type` gives it. */
+/**
+ * The two programs that keep a channel open (guide §11.1): the agent, for a site's analyzers and
+ * printers, and the signing helper, for one signatory's DSC token (ADR-049).
+ */
+enum class DeviceKind(
+    val code: String,
+) {
+    AGENT("agent"),
+    SIGNING_HELPER("signing_helper"),
+    ;
+
+    companion object {
+        fun fromCode(code: String): DeviceKind = entries.first { it.code == code }
+    }
+}
+
+/**
+ * Every type of message in protocol version 1, by the name the envelope's `type` gives it, with
+ * the kinds of device it passes between the cloud and. A device sent, or sending, a type that
+ * isn't its kind's refuses it, or is refused, with an [Ack] that says so.
+ */
 enum class MessageType(
     val code: String,
     val sender: Sender,
+    val devices: Set<DeviceKind>,
+    /** The payload's class: each type has its own. */
+    val payloadClass: Class<out Payload>,
 ) {
-    HELLO("hello", Sender.AGENT),
-    WELCOME("welcome", Sender.CLOUD),
-    HEARTBEAT("heartbeat", Sender.AGENT),
-    ACK("ack", Sender.EITHER),
-    PRINT("print", Sender.CLOUD),
-    CERTIFICATE_REQUEST("certificate.request", Sender.AGENT),
-    CERTIFICATE_ISSUED("certificate.issued", Sender.CLOUD),
-    ANALYZERS("analyzers", Sender.CLOUD),
-    ORDER_CACHE("order.cache", Sender.CLOUD),
-    ANALYZER_MESSAGE("analyzer.message", Sender.AGENT),
+    HELLO("hello", Sender.AGENT, EVERY_DEVICE, Hello::class.java),
+    WELCOME("welcome", Sender.CLOUD, EVERY_DEVICE, Welcome::class.java),
+    HEARTBEAT("heartbeat", Sender.AGENT, EVERY_DEVICE, Heartbeat::class.java),
+    ACK("ack", Sender.EITHER, EVERY_DEVICE, Ack::class.java),
+    PRINT("print", Sender.CLOUD, AGENTS, Print::class.java),
+    CERTIFICATE_REQUEST("certificate.request", Sender.AGENT, EVERY_DEVICE, CertificateRequest::class.java),
+    CERTIFICATE_ISSUED("certificate.issued", Sender.CLOUD, EVERY_DEVICE, CertificateIssued::class.java),
+    ANALYZERS("analyzers", Sender.CLOUD, AGENTS, Analyzers::class.java),
+    ORDER_CACHE("order.cache", Sender.CLOUD, AGENTS, OrderCache::class.java),
+    ANALYZER_MESSAGE("analyzer.message", Sender.AGENT, AGENTS, AnalyzerMessage::class.java),
+    SIGNING_CERTIFICATE("signing.certificate", Sender.AGENT, SIGNING_HELPERS, SigningCertificate::class.java),
+    SIGN_REQUEST("sign.request", Sender.CLOUD, SIGNING_HELPERS, SignRequest::class.java),
+    SIGN_RESPONSE("sign.response", Sender.AGENT, SIGNING_HELPERS, SignResponse::class.java),
+    SIGN_DECLINED("sign.declined", Sender.AGENT, SIGNING_HELPERS, SignDeclined::class.java),
     ;
 
     companion object {
         fun fromCode(code: String): MessageType? = entries.firstOrNull { it.code == code }
 
-        fun of(payload: Payload): MessageType =
-            when (payload) {
-                is Hello -> HELLO
-                is Welcome -> WELCOME
-                Heartbeat -> HEARTBEAT
-                is Ack -> ACK
-                is Print -> PRINT
-                is CertificateRequest -> CERTIFICATE_REQUEST
-                is CertificateIssued -> CERTIFICATE_ISSUED
-                is Analyzers -> ANALYZERS
-                is OrderCache -> ORDER_CACHE
-                is AnalyzerMessage -> ANALYZER_MESSAGE
-            }
+        fun of(payload: Payload): MessageType = entries.first { it.payloadClass.isInstance(payload) }
     }
 }
 
-/** The agent's first message on a new connection. */
+private val EVERY_DEVICE: Set<DeviceKind> = DeviceKind.entries.toSet()
+private val AGENTS: Set<DeviceKind> = setOf(DeviceKind.AGENT)
+private val SIGNING_HELPERS: Set<DeviceKind> = setOf(DeviceKind.SIGNING_HELPER)
+
+/** The device's first message on a new connection. */
 data class Hello(
-    /** The agent's own version, such as `2027.05.1`. */
+    /** The program's own version, such as `2027.05.1`. */
     val agentVersion: String,
     /** Every protocol version the agent speaks. */
     val protocolVersions: List<Int>,

@@ -13,11 +13,11 @@ application {
 }
 
 dependencies {
-    implementation(project(":libs:connect-protocol"))
-    implementation(libs.bouncycastle.pkix)
+    implementation(project(":lab-connect:common"))
     implementation(libs.logback.classic)
 
     testImplementation(project(":libs:testkit"))
+    testImplementation(testFixtures(project(":lab-connect:common")))
 }
 
 tasks.jar {

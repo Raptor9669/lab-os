@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pairing started",
+  "description": "The answer to a pairing request: the code the helper shows, for the signatory to enter in the staff web (ADR-049).",
+  "type": "object",
+  "required": [
+    "pairingId",
+    "code",
+    "expiresAt"
+  ],
+  "properties": {
+    "pairingId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

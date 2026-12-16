@@ -34,6 +34,7 @@ import { useCan } from '../../app/session';
 import { EnrolDevice } from './enrol-device';
 import { ConnectPermissions, DEVICES_FEATURE } from './permissions';
 import { PrinterForm } from './printer-form';
+import { SigningHelpersSection } from './signing-helpers-section';
 
 /** How often the list asks again, so a PC that connects or drops shows without a reload. */
 const REFRESH_MS = 30_000;
@@ -98,6 +99,7 @@ function Devices() {
       ) : (
         devices.data.items.map((device) => <DeviceCard key={device.id} device={device} />)
       )}
+      <SigningHelpersSection />
     </div>
   );
 }

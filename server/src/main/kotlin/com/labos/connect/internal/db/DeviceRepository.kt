@@ -3,20 +3,26 @@ package com.labos.connect.internal.db
 import com.labos.connect.internal.db.jooq.Tables.DEVICE
 import com.labos.connect.internal.db.jooq.Tables.DEVICE_CERTIFICATE
 import com.labos.connect.internal.db.jooq.tables.records.DeviceRecord
+import com.labos.connect.internal.domain.ChannelDevice
 import com.labos.connect.internal.domain.Device
 import com.labos.connect.internal.domain.DeviceStatus
+import com.labos.connect.protocol.DeviceKind
 import com.labos.platform.DeviceId
 import com.labos.platform.SiteId
 import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import org.jooq.DSLContext
+import org.jooq.Field
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Repository
 import java.time.Duration
 import java.time.Instant
 
-/** The current lab's devices, and the certificates the device CA issued them. */
+/**
+ * The current lab's devices, and the certificates the device CA issued them. [find], [all] and the
+ * rest that give a [Device] give agents only; signing helpers are [SigningHelperRepository]'s.
+ */
 @Repository
 internal class DeviceRepository(
     private val dsl: DSLContext,
@@ -27,7 +33,7 @@ internal class DeviceRepository(
             .set(DEVICE.ID, device.id.value)
             .set(DEVICE.TENANT_ID, TenantContext.current().value)
             .set(DEVICE.SITE_ID, device.siteId.value)
-            .set(DEVICE.KIND, AGENT)
+            .set(DEVICE.KIND, DeviceKind.AGENT.code)
             .set(DEVICE.NAME, device.name)
             .set(DEVICE.STATUS, device.status.code)
             .set(DEVICE.ENROLLED_AT, device.enrolledAt.atUtc())
@@ -35,13 +41,59 @@ internal class DeviceRepository(
             .execute()
     }
 
-    fun find(id: DeviceId): Device? = dsl.selectFrom(DEVICE).where(DEVICE.ID.eq(id.value)).fetchOne()?.let(::toDevice)
+    fun find(id: DeviceId): Device? = dsl.selectFrom(DEVICE).where(DEVICE.ID.eq(id.value), IS_AGENT).fetchOne()?.let(::toDevice)
 
     /** [id], held still until the transaction ends. */
-    fun lockAndFind(id: DeviceId): Device? = dsl.selectFrom(DEVICE).where(DEVICE.ID.eq(id.value)).forUpdate().fetchOne()?.let(::toDevice)
+    fun lockAndFind(id: DeviceId): Device? =
+        dsl
+            .selectFrom(DEVICE)
+            .where(DEVICE.ID.eq(id.value), IS_AGENT)
+            .forUpdate()
+            .fetchOne()
+            ?.let(::toDevice)
 
-    /** Every device of the lab, by site and name. */
-    fun all(): List<Device> = dsl.selectFrom(DEVICE).orderBy(DEVICE.SITE_ID, DSL.lower(DEVICE.NAME), DEVICE.ID).fetch().map(::toDevice)
+    /** Every agent of the lab, by site and name. */
+    fun all(): List<Device> =
+        dsl
+            .selectFrom(DEVICE)
+            .where(IS_AGENT)
+            .orderBy(DEVICE.SITE_ID, DSL.lower(DEVICE.NAME), DEVICE.ID)
+            .fetch()
+            .map(::toDevice)
+
+    /** The device [id] of either kind, as the channel admits it. */
+    fun channelDevice(id: DeviceId): ChannelDevice? =
+        dsl.selectFrom(DEVICE).where(DEVICE.ID.eq(id.value)).fetchOne()?.let {
+            ChannelDevice(
+                id = DeviceId(it.id),
+                kind = DeviceKind.fromCode(it.kind),
+                status = DeviceStatus.fromCode(it.status),
+                siteId = it.siteId?.let(::SiteId),
+                userId = it.userId?.let(::UserId),
+            )
+        }
+
+    /**
+     * An active agent of [site] whose channel came from [address] at its last hello and that was
+     * there after [since]: evidence that a signing helper at that address is at the site (ADR-049).
+     */
+    fun agentAt(
+        site: SiteId,
+        address: String,
+        since: Instant,
+    ): Device? =
+        dsl
+            .selectFrom(DEVICE)
+            .where(
+                IS_AGENT,
+                DEVICE.SITE_ID.eq(site.value),
+                DEVICE.STATUS.eq(DeviceStatus.ACTIVE.code),
+                DEVICE.ADDRESS.eq(address),
+                DEVICE.LAST_SEEN_AT.gt(since.atUtc()),
+            ).orderBy(DEVICE.LAST_SEEN_AT.desc(), DEVICE.ID)
+            .limit(1)
+            .fetchOne()
+            ?.let(::toDevice)
 
     fun revoke(
         id: DeviceId,
@@ -57,12 +109,16 @@ internal class DeviceRepository(
             .execute()
     }
 
-    /** Records the agent's hello: its version, the protocol agreed and its clock. */
+    /**
+     * Records the device's hello: its version, the protocol agreed, its clock, and the [address] its
+     * channel came from, written as PostgreSQL writes an inet; null when the address can't be told.
+     */
     fun greeted(
         id: DeviceId,
         agentVersion: String,
         protocolVersion: Int,
         clockOffset: Duration,
+        address: String?,
         at: Instant,
     ) {
         dsl
@@ -70,6 +126,7 @@ internal class DeviceRepository(
             .set(DEVICE.AGENT_VERSION, agentVersion)
             .set(DEVICE.PROTOCOL_VERSION, protocolVersion)
             .set(DEVICE.CLOCK_OFFSET_MS, clockOffset.toMillis())
+            .set(DEVICE.ADDRESS, address?.let(::hostOf) ?: DSL.inline(null, String::class.java))
             .set(DEVICE.LAST_SEEN_AT, at.atUtc())
             .where(DEVICE.ID.eq(id.value))
             .execute()
@@ -144,7 +201,7 @@ internal class DeviceRepository(
     private fun toDevice(record: DeviceRecord): Device =
         Device(
             id = DeviceId(record.id),
-            siteId = SiteId(record.siteId),
+            siteId = SiteId(checkNotNull(record.siteId) { "An agent has a site" }),
             name = record.name,
             status = DeviceStatus.fromCode(record.status),
             enrolledAt = record.enrolledAt.toInstant(),
@@ -158,9 +215,11 @@ internal class DeviceRepository(
         )
 
     private companion object {
-        /** The signing helper comes with reports. */
-        const val AGENT = "agent"
+        val IS_AGENT = DEVICE.KIND.eq(DeviceKind.AGENT.code)
     }
+
+    /** [address] as Postgres writes an inet's host, so the same address always compares equal. */
+    private fun hostOf(address: String): Field<String> = DSL.field("host({0}::inet)", String::class.java, address)
 }
 
 /** A certificate the device CA issued a device, as the database keeps it. */

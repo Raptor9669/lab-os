@@ -24,12 +24,37 @@ data class EstablishmentRegistration(
 )
 
 /**
+ * Whether a signatory must be shown to be at a report's site to sign it (plan §4.3, §11; ADR-049).
+ * Evidence of presence is recorded on every signed version either way.
+ */
+enum class PresenceRule(
+    val code: String,
+) {
+    /** They sign a site's reports only with evidence that they are at that site. */
+    ON_SITE("on_site"),
+
+    /** They sign wherever they are; the evidence, or its absence, is recorded. */
+    RECORDED("recorded"),
+    ;
+
+    companion object {
+        fun fromCode(code: String): PresenceRule? = entries.firstOrNull { it.code == code }
+    }
+}
+
+/**
  * Which departments' reports a registered postgraduate signs, by the subject of their degree: only
- * within their own subject (plan §4.3, §11; ADR-047).
+ * within their own subject (plan §4.3, §11; ADR-047); and whether they must be at the report's site
+ * to sign it (ADR-049).
  */
 data class SignatoryRules(
     val departmentsBySubject: Map<Subject, Set<Department>>,
+    /** As the pack says it; null in a version published before packs said (ADR-049), which [presenceRule] reads as recorded. */
+    val presence: PresenceRule? = null,
 ) {
+    /** The presence rule signing follows. */
+    val presenceRule: PresenceRule get() = presence ?: PresenceRule.RECORDED
+
     init {
         require(departmentsBySubject.isNotEmpty() && departmentsBySubject.values.none { it.isEmpty() }) {
             "Signatory rules name at least one subject, each with at least one department"

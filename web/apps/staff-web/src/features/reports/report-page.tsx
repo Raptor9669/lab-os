@@ -31,11 +31,13 @@ import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
+import { ConnectPermissions } from '../lab-connect/permissions';
 import { usePatientFormat } from '../patients/format';
 import { FLAG_TONES, formatRange } from '../results/result-format';
 import { SitePermissions } from '../sites/permissions';
 import { VisitPermissions } from '../visits/permissions';
 import { ageOn } from '../visits/visit-format';
+import { Authorise } from './authorise';
 import { REPORTS_FEATURE, ReportPermissions } from './permissions';
 import { REPORT_STATUS_TONES } from './report-format';
 
@@ -65,7 +67,7 @@ function ReportScreen() {
         {t('common:status.loading')}
       </p>
     );
-  return <ReportCard report={report.data} />;
+  return <ReportCard report={report.data} onSigned={() => void report.refetch()} />;
 }
 
 /**
@@ -73,7 +75,7 @@ function ReportScreen() {
  * still at the bench, what the site has yet to give for it, and a watermarked preview of the PDF; once
  * authorised, the signed version instead (ADR-048).
  */
-function ReportCard({ report }: { report: ReportDetails }) {
+function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () => void }) {
   const { t } = useTranslation('reporting');
   const titleId = useId();
   const clock = useLabClock();
@@ -127,7 +129,7 @@ function ReportCard({ report }: { report: ReportDetails }) {
         ) : (
           <>
             <MissingDetails report={report} />
-            <SigningCheck report={report} signing={report.signing} />
+            <SigningCheck report={report} signing={report.signing} onSigned={onSigned} />
             <div className="flex flex-col gap-1">
               <Button asChild variant="secondary" className="w-fit">
                 <a href={getGetReportPreviewUrl(report.id)} target="_blank" rel="noopener noreferrer">
@@ -231,9 +233,18 @@ function MissingDetails({ report }: { report: ReportDetails }) {
 
 /**
  * Whether you may sign the report today, by the signatory engine (ADR-047), and if not, each block
- * in the way. Shown only to a signatory at the report's site.
+ * in the way; then whether your signing helper is ready, and at the site where its rules say so
+ * (ADR-049), and the Authorise button. Shown only to a signatory at the report's site.
  */
-function SigningCheck({ report, signing }: { report: ReportDetails; signing: ReportSigning | undefined }) {
+function SigningCheck({
+  report,
+  signing,
+  onSigned,
+}: {
+  report: ReportDetails;
+  signing: ReportSigning | undefined;
+  onSigned: () => void;
+}) {
   const { t } = useTranslation(['reporting', 'catalog']);
   const headingId = useId();
   if (signing === undefined) return null;
@@ -249,7 +260,11 @@ function SigningCheck({ report, signing }: { report: ReportDetails; signing: Rep
         {t('report.signing.title')}
       </h2>
       {signing.eligible ? (
-        <Alert tone="success">{t('report.signing.eligible')}</Alert>
+        <>
+          <Alert tone="success">{t('report.signing.eligible')}</Alert>
+          <HelperCheck signing={signing} />
+          <Authorise reports={[report.id]} disabled={!readyToSign(signing)} onClosed={onSigned} />
+        </>
       ) : (
         <Alert tone="warning" className="flex flex-col gap-2">
           <p className="font-medium">{t('report.signing.blocked')}</p>
@@ -261,6 +276,45 @@ function SigningCheck({ report, signing }: { report: ReportDetails; signing: Rep
         </Alert>
       )}
     </section>
+  );
+}
+
+/** Whether the signatory's helper can sign now: a certificate registered, a helper connected, and present where the site needs it. */
+function readyToSign(signing: ReportSigning): boolean {
+  const helper = signing.helper;
+  return signing.certificateRegistered && helper !== undefined && (!helper.presenceRequired || helper.presenceShown);
+}
+
+/** How the signatory's signing helper stands, and what to do when it can't sign yet. */
+function HelperCheck({ signing }: { signing: ReportSigning }) {
+  const { t } = useTranslation('reporting');
+  const canPair = useCan(ConnectPermissions.pairSigningHelper);
+  const helper = signing.helper;
+  const pairLink = canPair ? (
+    <Link to="/signing-helper" className="w-fit text-primary hover:underline">
+      {t('report.signing.helper.open')}
+    </Link>
+  ) : null;
+  if (helper === undefined) {
+    return (
+      <Alert tone="warning" className="flex flex-col gap-2">
+        <p>{t('report.signing.helper.notConnected')}</p>
+        {pairLink}
+      </Alert>
+    );
+  }
+  if (!signing.certificateRegistered) {
+    return <Alert tone="warning">{t('report.signing.helper.noCertificate', { name: helper.name })}</Alert>;
+  }
+  if (helper.presenceRequired && !helper.presenceShown) {
+    return <Alert tone="warning">{t('report.signing.helper.notPresent', { name: helper.name })}</Alert>;
+  }
+  return (
+    <p className="text-sm text-muted-foreground">
+      {helper.presenceVia === undefined
+        ? t('report.signing.helper.connected', { name: helper.name })
+        : t('report.signing.helper.present', { name: helper.name, pc: helper.presenceVia })}
+    </p>
   );
 }
 

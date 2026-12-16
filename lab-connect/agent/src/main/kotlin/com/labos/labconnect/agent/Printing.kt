@@ -5,6 +5,7 @@ import com.labos.connect.protocol.Outcome
 import com.labos.connect.protocol.PrinterAddress
 import com.labos.connect.protocol.ProtocolCodec
 import com.labos.connect.protocol.ProtocolViolation
+import com.labos.labconnect.common.OwnerOnly
 import org.slf4j.LoggerFactory
 import java.net.InetSocketAddress
 import java.net.Socket

@@ -92,6 +92,7 @@ json-canonicalization = { module = "io.github.erdtman:java-json-canonicalization
 logstash-logback-encoder = { module = "net.logstash.logback:logstash-logback-encoder", version.ref = "logstash-logback-encoder" }
 # Its version comes from the Spring Boot BOM, as for the server.
 logback-classic = { module = "ch.qos.logback:logback-classic" }
+slf4j-api = { module = "org.slf4j:slf4j-api" }
 awssdk-s3 = { module = "software.amazon.awssdk:s3" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
 testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }

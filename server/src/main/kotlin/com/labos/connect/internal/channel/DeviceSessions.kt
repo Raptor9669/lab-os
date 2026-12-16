@@ -4,6 +4,7 @@ import com.labos.connect.internal.ConnectProperties
 import com.labos.connect.internal.app.ChannelService
 import com.labos.connect.internal.app.ConnectedDevice
 import com.labos.connect.internal.app.DeviceChannels
+import com.labos.connect.protocol.Ack
 import com.labos.connect.protocol.Channel
 import com.labos.connect.protocol.Message
 import com.labos.connect.protocol.Payload
@@ -130,6 +131,30 @@ internal class DeviceSessions(
         version: Int = checkNotNull(live.version),
     ) {
         live.send(codec.encode(Message(id, version, clock.instant(), payload)))
+    }
+
+    /**
+     * Works out the acknowledgement [work] gives on a thread of its own, and sends it if the channel
+     * is still open: for messages that take a while, so the device's heartbeats keep coming meanwhile.
+     */
+    fun inBackground(
+        live: LiveSession,
+        work: () -> Ack,
+    ) {
+        workers.submit {
+            MDC.putCloseable(MDC_DEVICE, live.device.deviceId.toString()).use {
+                try {
+                    val ack = work()
+                    if (live.open) send(live, ack)
+                } catch (exception: IOException) {
+                    log.info("Couldn't acknowledge device {}'s message; it will send it again", live.device.deviceId, exception)
+                } catch (exception: IllegalStateException) {
+                    log.info("Device {}'s channel closed before its message was acknowledged", live.device.deviceId, exception)
+                } catch (exception: RuntimeException) {
+                    log.error("Device {}'s message failed; it will send it again", live.device.deviceId, exception)
+                }
+            }
+        }
     }
 
     override fun wake(device: DeviceId) {

@@ -16,7 +16,24 @@ class CertificateRefused(
 
 /** The signatory has registered no certificate to sign with. */
 class NoSigningCertificate :
-    StateConflict("REPORTING_NO_SIGNING_CERTIFICATE", "Pair your signing helper, with your token in it, before you sign")
+    StateConflict("REPORTING_NO_SIGNING_CERTIFICATE", "Register your token's certificate from your signing helper before you sign")
+
+/** None of the signatory's signing helpers is connected now, so there is nothing to send the batch to (ADR-049). */
+class SigningHelperNotConnected :
+    StateConflict(
+        "REPORTING_SIGNING_HELPER_NOT_CONNECTED",
+        "Start the signing helper on the PC your token is in, or pair one, before you sign",
+    )
+
+/**
+ * The site's rule-pack has signatories sign only at the site, and nothing shows that the signatory
+ * is there: their signing helper isn't on the network of any of the site's Lab Connect PCs (ADR-049).
+ */
+class PresenceNotShown :
+    BusinessRuleViolation(
+        "REPORTING_PRESENCE_NOT_SHOWN",
+        "The site's rules have its reports signed at the site: sign from a PC on its network, with its Lab Connect PC online",
+    )
 
 /** A chosen report isn't one the signatory may sign now: the signatory engine names why. */
 class SigningBlocked :

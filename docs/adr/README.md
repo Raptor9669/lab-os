@@ -62,3 +62,4 @@ Number new records from the next free number.
 | [ADR-046](ADR-046-reports-drafts-the-render-model-and-previews.md) | Reports: drafts from validated results, the render model, and previews | Proposed |
 | [ADR-047](ADR-047-signatory-registry-departments-and-the-signatory-engine.md) | The signatory registry, departments and the signatory engine | Proposed |
 | [ADR-048](ADR-048-signed-report-versions-certificates-files-and-verification.md) | Signed report versions, signatories' certificates, write-once files and verification | Proposed |
+| [ADR-049](ADR-049-signing-helper-pairing-sign-requests-and-presence.md) | The signing helper, pairing, sign requests over the channel, and the presence rule | Proposed |

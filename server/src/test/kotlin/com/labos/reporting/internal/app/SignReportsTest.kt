@@ -1,12 +1,23 @@
 package com.labos.reporting.internal.app
 
 import com.jayway.jsonpath.JsonPath
+import com.labos.connect.protocol.Ack
+import com.labos.connect.protocol.DeclineReason
+import com.labos.connect.protocol.Outcome
+import com.labos.connect.protocol.SignDeclined
+import com.labos.connect.protocol.SignRequest
+import com.labos.connect.protocol.SignResponse
+import com.labos.connect.protocol.SigningCertificate
 import com.labos.platform.Actor
 import com.labos.platform.ActorContext
+import com.labos.platform.DeviceId
+import com.labos.platform.PresenceRule
+import com.labos.platform.ResourceNotFound
 import com.labos.platform.StandardRole
 import com.labos.platform.TenantContext
 import com.labos.platform.TenantReference
 import com.labos.reporting.ReportId
+import com.labos.reporting.internal.db.ReportVersionRepository
 import com.labos.reporting.internal.domain.CertificateRefused
 import com.labos.reporting.internal.domain.FlaggedReportInBatch
 import com.labos.reporting.internal.domain.NoSigningCertificate
@@ -19,6 +30,9 @@ import com.labos.reporting.internal.signing.LocalSigningPki
 import com.labos.reporting.internal.signing.SigningPki
 import com.labos.test.IntegrationTest
 import com.labos.test.ResultsLab
+import com.labos.test.TestAgent
+import com.labos.test.TestChannel
+import com.labos.test.TestDevices
 import com.labos.test.TestInstruments
 import com.labos.test.TestLabs
 import com.labos.test.TestResults
@@ -48,10 +62,13 @@ import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.MockHttpServletRequestDsl
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
+import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.json.JsonMapper
 import java.security.KeyPair
 import java.security.MessageDigest
@@ -63,9 +80,11 @@ import java.util.HexFormat
 import java.util.UUID
 
 /**
- * Signing reports in batches with a signatory's certificate, as the signing helper will drive it
- * (ADR-048), with the local PKI standing in for India's and a key in memory for the DSC token.
- * Invented patients and values, placeholder ranges: not a medical report.
+ * Signing reports in batches with a signatory's certificate through their signing helper (ADR-048,
+ * ADR-049): a helper paired and connected over the channel as the real one is, with the local PKI
+ * standing in for India's and a key in memory for the DSC token. The test lab's site is in Haryana,
+ * whose rule-pack has reports signed at the site. Invented patients and values, placeholder ranges:
+ * not a medical report.
  */
 @IntegrationTest
 internal class SignReportsTest
@@ -79,6 +98,9 @@ internal class SignReportsTest
         private val registerCertificate: RegisterSigningCertificate,
         private val prepare: PrepareSignBatch,
         private val complete: CompleteSignBatch,
+        private val devices: TestDevices,
+        private val versions: ReportVersionRepository,
+        private val transactions: TransactionTemplate,
         pki: SigningPki,
     ) {
         private val pki = pki as LocalSigningPki
@@ -104,24 +126,71 @@ internal class SignReportsTest
                 listOf("reporting.signing-certificate.refused", "reporting.signing-certificate.registered")
         }
 
+        /** The report says [staff] may sign it now: their certificate registered, and their helper at the site. */
+        private fun checkReadyToSign(
+            staff: RequestPostProcessor,
+            report: UUID,
+        ) {
+            mvc.get("/api/v1/reporting/signing-certificate") { with(staff) }.andExpect {
+                status { isOk() }
+                jsonPath("$.subject") { value(containsString("FIXTURE SIGNATORY")) }
+            }
+            mvc.get("$REPORTS/$report") { with(staff) }.andExpect {
+                jsonPath("$.signing.certificateRegistered") { value(true) }
+                jsonPath("$.signing.helper.name") { value("Pathology room PC") }
+                jsonPath("$.signing.helper.presenceRequired") { value(true) }
+                jsonPath("$.signing.helper.presenceVia") { value("Front desk PC") }
+            }
+        }
+
+        /** [staff]'s batch [batchId] completed, authorising [report] with nothing changed. */
+        private fun checkCompleted(
+            staff: RequestPostProcessor,
+            batchId: UUID,
+            report: UUID,
+        ) {
+            mvc.get("$SIGN_BATCHES/$batchId") { with(staff) }.andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("completed") }
+                jsonPath("$.authorised[0].reportId") { value(report.toString()) }
+                jsonPath("$.changed.length()") { value(0) }
+            }
+        }
+
         @Test
-        @Verifies("REQ-REPT-008", "REQ-REPT-009")
-        fun `a batch signed on the token becomes a long-term signed version, kept unchanged, that anyone can verify`() {
+        @Verifies("REQ-REPT-007", "REQ-REPT-008", "REQ-REPT-009", "REQ-REPT-010", "REQ-REPT-011")
+        fun `a batch authorised in the staff web and signed on the helper's token becomes a long-term signed version anyone can verify`() {
             val lab = readyLab()
             val signatory = labs.registeredSignatoryMember(lab.tenant)
             val report = awaitReady(lab)
-            lab.tenant.actAs(signatory) { registerCertificate.register(listOf(certificate)) }
-
-            val batch = lab.tenant.actAs(signatory) { prepare.prepare(listOf(ReportId(report))) }
-            batch.items.map { it.reportId.value } shouldContainExactly listOf(report)
-            val done =
-                lab.tenant.actAs(signatory) {
-                    complete.complete(batch.id, certificate, batch.items.map { ReportSignature(it.reportId, sign(it.toBeSigned)) })
-                }
-            done.changed.shouldBeEmpty()
-            done.authorised.map { it.reportId.value } shouldContainExactly listOf(report)
-
             val staff = labs.signIn.asStaff(lab.tenant, signatory)
+            sitePcOnline(lab).use {
+                devices.signingHelper(lab.tenant, staff).connect().use { helper ->
+                    helper.hello()
+                    helper.send(SigningCertificate(TestAgent.pem(certificate)))
+                    helper.next<Ack>().second.outcome shouldBe Outcome.DONE
+                    checkReadyToSign(staff, report)
+
+                    val batch = authorise(staff, listOf(report))
+                    JsonPath.read<String>(batch, "$.status") shouldBe "open"
+                    val batchId = UUID.fromString(JsonPath.read(batch, "$.id"))
+                    val (message, request) = helper.next<SignRequest>()
+                    helper.send(Ack.done(message.id))
+                    request.batchId shouldBe batchId
+                    request.signatory shouldBe "Dr Fixture Signatory"
+                    request.checksum() shouldBe JsonPath.read(batch, "$.checksum")
+                    request.items.map { it.reportId } shouldContainExactly listOf(report)
+
+                    val response = signed(request)
+                    helper.send(response)
+                    helper.awaitAck() shouldBe Outcome.DONE
+                    // A repeat, as after a reconnect, signs nothing twice.
+                    helper.send(response)
+                    helper.awaitAck() shouldBe Outcome.DONE
+                    checkCompleted(staff, batchId, report)
+                }
+            }
+
             val details = mvc.get("$REPORTS/$report") { with(staff) }.andReturn().response.contentAsString
             JsonPath.read<String>(details, "$.status") shouldBe "authorised"
             JsonPath.read<String>(details, "$.authorisedAt") shouldNotBe null
@@ -130,6 +199,13 @@ internal class SignReportsTest
             JsonPath.read<String>(details, "$.versions[0].status") shouldBe "authorised"
             val versionId = JsonPath.read<String>(details, "$.versions[0].id")
             val verificationUrl = JsonPath.read<String>(details, "$.versions[0].verificationUrl")
+            val evidence =
+                TenantContext.runAs(lab.tenant.tenantId) {
+                    checkNotNull(transactions.execute { versions.ofReport(ReportId(report)) }).single().evidence
+                }
+            checkNotNull(evidence)
+            evidence.presenceRule shouldBe PresenceRule.ON_SITE
+            evidence.presence shouldNotBe null
 
             val sha256 = JsonPath.read<String>(details, "$.versions[0].sha256")
             checkSignedPdf(staff, report, versionId, sha256, verificationUrl)
@@ -152,37 +228,102 @@ internal class SignReportsTest
             val report = ReportId(awaitReady(lab))
             shouldThrow<NoSigningCertificate> { lab.tenant.actAs(signatory) { prepare.prepare(listOf(report)) } }
             lab.tenant.actAs(signatory) { registerCertificate.register(listOf(certificate)) }
+            sitePcOnline(lab).use {
+                val helper = devices.signingHelper(lab.tenant, labs.signIn.asStaff(lab.tenant, signatory))
+                helper.connect().use { channel ->
+                    channel.hello()
+                    val viaHelper = signatory to DeviceId(helper.deviceId)
 
-            val first = lab.tenant.actAs(signatory) { prepare.prepare(listOf(report)) }
-            shouldThrow<SignatureInvalid> {
-                lab.tenant.actAs(signatory) {
-                    complete.complete(first.id, certificate, listOf(ReportSignature(report, sign(byteArrayOf(1)))))
+                    val first = lab.tenant.actAs(viaHelper) { prepare.prepare(listOf(report)) }
+                    shouldThrow<SignatureInvalid> {
+                        lab.tenant.actAs(viaHelper) {
+                            complete.complete(first.id, certificate, listOf(ReportSignature(report, sign(byteArrayOf(1)))))
+                        }
+                    }
+                    // Only the helper the batch went to may sign it.
+                    shouldThrow<ResourceNotFound> {
+                        lab.tenant.actAs(signatory) {
+                            complete.complete(first.id, certificate, first.items.map { ReportSignature(it.reportId, sign(it.toBeSigned)) })
+                        }
+                    }
+                    lab.tenant.actAs(viaHelper) { complete.lapse(first.id) }
+                    shouldThrow<SignBatchClosed> {
+                        lab.tenant.actAs(viaHelper) {
+                            complete.complete(first.id, certificate, first.items.map { ReportSignature(it.reportId, sign(it.toBeSigned)) })
+                        }
+                    }
+
+                    val second = lab.tenant.actAs(viaHelper) { prepare.prepare(listOf(report)) }
+                    giveSiteDetails(lab, address = "14 Fixture Road\nGurugram 122001", version = 2)
+                    val done =
+                        lab.tenant.actAs(viaHelper) {
+                            complete.complete(
+                                second.id,
+                                certificate,
+                                second.items.map { ReportSignature(it.reportId, sign(it.toBeSigned)) },
+                            )
+                        }
+                    done.authorised.shouldBeEmpty()
+                    done.changed shouldContainExactly listOf(report)
+
+                    validatedVisit(lab)
+                    val both = awaitAllReady(lab, count = 2).map(::ReportId)
+                    shouldThrow<FlaggedReportInBatch> { lab.tenant.actAs(signatory) { prepare.prepare(both) } }
                 }
             }
-            lab.tenant.actAs(signatory) { complete.lapse(first.id) }
-            shouldThrow<SignBatchClosed> {
-                lab.tenant.actAs(signatory) {
-                    complete.complete(first.id, certificate, first.items.map { ReportSignature(it.reportId, sign(it.toBeSigned)) })
-                }
-            }
-
-            val second = lab.tenant.actAs(signatory) { prepare.prepare(listOf(report)) }
-            giveSiteDetails(lab, address = "14 Fixture Road\nGurugram 122001", version = 2)
-            val done =
-                lab.tenant.actAs(signatory) {
-                    complete.complete(second.id, certificate, second.items.map { ReportSignature(it.reportId, sign(it.toBeSigned)) })
-                }
-            done.authorised.shouldBeEmpty()
-            done.changed shouldContainExactly listOf(report)
-
-            validatedVisit(lab)
-            val both = awaitAllReady(lab, count = 2).map(::ReportId)
-            shouldThrow<FlaggedReportInBatch> { lab.tenant.actAs(signatory) { prepare.prepare(both) } }
 
             val biochemist = labs.registeredSignatoryMember(lab.tenant, subject = "biochemistry")
             lab.tenant.actAs(biochemist) { registerCertificate.register(listOf(certificate)) }
             shouldThrow<SigningBlocked> { lab.tenant.actAs(biochemist) { prepare.prepare(listOf(report)) } }
             labs.audited(lab.tenant, "reporting") shouldContainAll listOf("reporting.sign-batch.lapsed")
+        }
+
+        @Test
+        @Verifies("REQ-REPT-010", "REQ-REPT-011")
+        fun `a signatory signs only through a connected helper, at the site where its rules say so, and a declined batch closes`() {
+            val lab = readyLab()
+            val signatory = labs.registeredSignatoryMember(lab.tenant)
+            val report = awaitReady(lab)
+            val staff = labs.signIn.asStaff(lab.tenant, signatory)
+            lab.tenant.actAs(signatory) { registerCertificate.register(listOf(certificate)) }
+            authoriseRefused(staff, report, "REPORTING_SIGNING_HELPER_NOT_CONNECTED")
+
+            devices.signingHelper(lab.tenant, staff).connect().use { helper ->
+                helper.hello()
+                // The site's rule-pack has its reports signed at the site, and no PC of the site is online.
+                JsonPath.read<Boolean>(
+                    mvc.get("$REPORTS/$report") { with(staff) }.andReturn().response.contentAsString,
+                    "$.signing.helper.presenceShown",
+                ) shouldBe false
+                authoriseRefused(staff, report, "REPORTING_PRESENCE_NOT_SHOWN")
+
+                sitePcOnline(lab).use {
+                    val declined = UUID.fromString(JsonPath.read(authorise(staff, listOf(report)), "$.id"))
+                    val (message, request) = helper.next<SignRequest>()
+                    helper.send(Ack.done(message.id))
+                    helper.send(SignDeclined(request.batchId, DeclineReason.PIN_REFUSED, "The token is locked"))
+                    helper.awaitAck() shouldBe Outcome.DONE
+                    mvc.get("$SIGN_BATCHES/$declined") { with(staff) }.andExpect {
+                        jsonPath("$.status") { value("declined") }
+                        jsonPath("$.reason") { value("pin_refused") }
+                    }
+
+                    val failed = UUID.fromString(JsonPath.read(authorise(staff, listOf(report)), "$.id"))
+                    val (next, again) = helper.next<SignRequest>()
+                    helper.send(Ack.done(next.id))
+                    val forged = listOf(SignResponse.Signed.of(report, byteArrayOf(1)))
+                    helper.send(SignResponse(again.batchId, TestAgent.pem(certificate), forged))
+                    helper.awaitAck() shouldBe Outcome.FAILED
+                    mvc.get("$SIGN_BATCHES/$failed") { with(staff) }.andExpect {
+                        jsonPath("$.status") { value("failed") }
+                        jsonPath("$.reason") { value("REPORTING_SIGNATURE_INVALID") }
+                    }
+                    // Another signatory's batches are none of theirs to follow.
+                    val other = labs.signIn.asStaff(lab.tenant, labs.registeredSignatoryMember(lab.tenant))
+                    mvc.get("$SIGN_BATCHES/$failed") { with(other) }.andExpect { status { isNotFound() } }
+                }
+            }
+            labs.audited(lab.tenant, "reporting") shouldContainAll listOf("reporting.sign-batch.declined", "reporting.sign-batch.failed")
         }
 
         private val certificate: X509Certificate by lazy { certificate() }
@@ -324,13 +465,71 @@ internal class SignReportsTest
                 }.andExpect { status { isOk() } }
         }
 
+        /** One of [lab]'s site's Lab Connect PCs, online, as evidence a helper on its network is at the site. */
+        private fun sitePcOnline(lab: ResultsLab): TestChannel =
+            devices.agent(lab.tenant, labs.staff(lab.tenant, StandardRole.LAB_ADMIN)).connect().also { it.hello() }
+
+        /** Authorises [reports] in the staff web as [staff]: the batch, open. */
+        private fun authorise(
+            staff: RequestPostProcessor,
+            reports: List<UUID>,
+        ): String =
+            mvc
+                .post(SIGN_BATCHES) { batchOf(staff, reports) }
+                .andExpect { status { isCreated() } }
+                .andReturn()
+                .response.contentAsString
+
+        private fun authoriseRefused(
+            staff: RequestPostProcessor,
+            report: UUID,
+            code: String,
+        ) {
+            mvc.post(SIGN_BATCHES) { batchOf(staff, listOf(report)) }.andExpect { jsonPath("$.code") { value(code) } }
+        }
+
+        private fun MockHttpServletRequestDsl.batchOf(
+            staff: RequestPostProcessor,
+            reports: List<UUID>,
+        ) {
+            with(staff)
+            with(csrfToken())
+            header("Idempotency-Key", UUID.randomUUID())
+            contentType = MediaType.APPLICATION_JSON
+            content = json.writeValueAsString(mapOf("reports" to reports))
+        }
+
+        /** The helper's answer to [request]: each report's data signed with the token's key. */
+        private fun signed(request: SignRequest): SignResponse =
+            SignResponse(
+                request.batchId,
+                TestAgent.pem(certificate),
+                request.items.map { SignResponse.Signed.of(it.reportId, sign(it.bytes())) },
+            )
+
+        /** The cloud's answer to what the helper sent last: signing takes seconds. */
+        private fun TestChannel.awaitAck(): Outcome {
+            val message = nextMessage(SIGNING)
+            val ack = message.payload
+            check(ack is Ack) { "Expected an ack, got ${message.type}" }
+            return ack.outcome
+        }
+
         private fun <T> TestTenant.actAs(
             member: TestStaffMember,
             block: () -> T,
         ): T = TenantContext.runAs(tenantId) { ActorContext.runAs(Actor.user(member.userId), block) }
 
+        /** As [via]'s signatory, through their signing helper. */
+        private fun <T> TestTenant.actAs(
+            via: Pair<TestStaffMember, DeviceId>,
+            block: () -> T,
+        ): T = TenantContext.runAs(tenantId) { ActorContext.runAs(Actor.user(via.first.userId, deviceId = via.second), block) }
+
         private companion object {
             const val REPORTS = "/api/v1/reporting/reports"
+            const val SIGN_BATCHES = "/api/v1/reporting/sign-batches"
+            val SIGNING: Duration = Duration.ofSeconds(60)
             const val HOUR = 3600L
             val WAIT: Duration = Duration.ofSeconds(10)
         }

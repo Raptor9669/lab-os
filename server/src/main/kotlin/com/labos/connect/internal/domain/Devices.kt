@@ -3,11 +3,14 @@ package com.labos.connect.internal.domain
 import com.labos.connect.PrintJobId
 import com.labos.connect.PrinterId
 import com.labos.connect.PrinterLanguage
+import com.labos.connect.protocol.DeviceKind
+import com.labos.connect.protocol.PairingStatus
 import com.labos.platform.DeviceId
 import com.labos.platform.SiteId
 import com.labos.platform.UserId
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 
 enum class DeviceStatus(
     val code: String,
@@ -26,6 +29,22 @@ enum class Presence {
     ONLINE,
     OFFLINE,
     REVOKED,
+    ;
+
+    companion object {
+        /** Online while heartbeats keep coming, offline once none has come for [offlineAfter] before [now]. */
+        fun of(
+            status: DeviceStatus,
+            lastSeenAt: Instant?,
+            now: Instant,
+            offlineAfter: Duration,
+        ): Presence =
+            when {
+                status == DeviceStatus.REVOKED -> REVOKED
+                lastSeenAt != null && lastSeenAt > now - offlineAfter -> ONLINE
+                else -> OFFLINE
+            }
+    }
 }
 
 /** A Lab Connect agent on a PC at one of the lab's sites (guide §22.6). */
@@ -49,15 +68,71 @@ data class Device(
     fun presence(
         now: Instant,
         offlineAfter: Duration,
-    ): Presence =
-        when {
-            status == DeviceStatus.REVOKED -> Presence.REVOKED
-            lastSeenAt != null && lastSeenAt > now - offlineAfter -> Presence.ONLINE
-            else -> Presence.OFFLINE
-        }
+    ): Presence = Presence.of(status, lastSeenAt, now, offlineAfter)
 
     /** The device's clock offset, when it is more than [tolerance] either way. */
     fun clockOffsetBeyond(tolerance: Duration): Duration? = clockOffset?.takeIf { it.abs() > tolerance }
+}
+
+/**
+ * A signing helper (guide §11.1, ADR-049): the program on a PC that signs with a signatory's DSC
+ * token, paired with that signatory alone. It belongs to no site: the signatory takes it, and their
+ * token, wherever they sign.
+ */
+data class SigningHelper(
+    val id: DeviceId,
+    /** The signatory it signs for, who paired it. */
+    val userId: UserId,
+    /** What the signatory called the PC it is on. */
+    val name: String,
+    val status: DeviceStatus,
+    val pairedAt: Instant,
+    val revokedAt: Instant? = null,
+    val revokedBy: UserId? = null,
+    val helperVersion: String? = null,
+    val lastSeenAt: Instant? = null,
+    /** Where its channel came from at its last hello. */
+    val address: String? = null,
+) {
+    fun presence(
+        now: Instant,
+        offlineAfter: Duration,
+    ): Presence = Presence.of(status, lastSeenAt, now, offlineAfter)
+}
+
+/** Any device, as the channel sees it when it connects: of either kind. */
+data class ChannelDevice(
+    val id: DeviceId,
+    val kind: DeviceKind,
+    val status: DeviceStatus,
+    /** An agent's site; null for a signing helper. */
+    val siteId: SiteId?,
+    /** A signing helper's signatory; null for an agent. */
+    val userId: UserId?,
+)
+
+/**
+ * A signing helper's request to pair (ADR-049), as the database keeps it: by the hash of the code
+ * it shows, with the certificate request it sent and, once a signatory has entered the code, the
+ * helper's device and certificate.
+ */
+data class Pairing(
+    val id: UUID,
+    val csr: String,
+    val createdAt: Instant,
+    val expiresAt: Instant,
+    val pairedAt: Instant? = null,
+    val pairedBy: UserId? = null,
+    val deviceId: DeviceId? = null,
+    /** The helper's certificate, then the device CA's, in PEM. */
+    val certificate: String? = null,
+) {
+    fun status(now: Instant): PairingStatus =
+        when {
+            pairedAt != null -> PairingStatus.PAIRED
+            now < expiresAt -> PairingStatus.WAITING
+            else -> PairingStatus.EXPIRED
+        }
 }
 
 enum class PrinterStatus(

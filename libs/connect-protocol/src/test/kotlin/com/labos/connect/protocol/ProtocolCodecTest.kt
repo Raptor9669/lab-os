@@ -3,6 +3,7 @@ package com.labos.connect.protocol
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
@@ -102,5 +103,49 @@ class ProtocolCodecTest {
 
         Ack.failed(id, "x".repeat(Ack.MAX_REASON_LENGTH + 1)).reason?.length shouldBe Ack.MAX_REASON_LENGTH
         shouldThrow<IllegalArgumentException> { Ack(id, Outcome.DONE, "but why") }
+    }
+
+    @Test
+    @Verifies("REQ-REPT-010")
+    fun `a batch's checksum is worked out from what it signs, in order, and shown as four groups of hex`() {
+        val first = byteArrayOf(1, 2, 3)
+        val second = byteArrayOf(4, 5)
+        val sha256 = { bytes: ByteArray -> java.security.MessageDigest.getInstance("SHA-256").digest(bytes) }
+        val expected = sha256(sha256(first) + sha256(second))
+
+        val shown = SignChecksum.of(listOf(first, second))
+
+        shown shouldBe SignChecksum.shown(expected)
+        shown shouldBe java.util.HexFormat.of().withUpperCase().formatHex(expected, 0, 8).chunked(4).joinToString("-")
+        shown.matches(Regex("^[0-9A-F]{4}(-[0-9A-F]{4}){3}$")) shouldBe true
+        SignChecksum.of(listOf(second, first)) shouldNotBe shown
+        Examples.payloads.filterIsInstance<SignRequest>().single().checksum() shouldBe
+            SignChecksum.of(listOf(byteArrayOf(1, 2, 3), byteArrayOf(4, 5)))
+    }
+
+    @Test
+    @Verifies("REQ-CONN-009")
+    fun `signing messages pass only between the cloud and signing helpers, and printing and analyzers only agents`() {
+        val helperOnly = MessageType.entries.filter { it.devices == setOf(DeviceKind.SIGNING_HELPER) }.toSet()
+        val agentOnly = MessageType.entries.filter { it.devices == setOf(DeviceKind.AGENT) }.toSet()
+
+        helperOnly shouldBe
+            setOf(MessageType.SIGNING_CERTIFICATE, MessageType.SIGN_REQUEST, MessageType.SIGN_RESPONSE, MessageType.SIGN_DECLINED)
+        agentOnly shouldBe setOf(MessageType.PRINT, MessageType.ANALYZERS, MessageType.ORDER_CACHE, MessageType.ANALYZER_MESSAGE)
+        (MessageType.entries.toSet() - helperOnly - agentOnly).forEach { it.devices shouldBe DeviceKind.entries.toSet() }
+    }
+
+    @Test
+    fun `a sign request signs each report once, and a decline's detail is kept short`() {
+        val report = UUID.fromString("01972b4e-0000-7000-8000-0000000000a1")
+
+        shouldThrow<IllegalArgumentException> {
+            SignRequest(report, "Dr Asha Verma", "0f".repeat(32), Examples.sentAt, emptyList())
+        }
+        shouldThrow<IllegalArgumentException> {
+            val twice = listOf(SignRequest.ToSign.of(report, byteArrayOf(1)), SignRequest.ToSign.of(report, byteArrayOf(2)))
+            SignRequest(report, "Dr Asha Verma", "0f".repeat(32), Examples.sentAt, twice)
+        }
+        shouldThrow<IllegalArgumentException> { SignDeclined(report, DeclineReason.TOKEN_FAILED, "x".repeat(501)) }
     }
 }

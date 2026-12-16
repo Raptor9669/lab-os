@@ -36,10 +36,16 @@ jobs:
           distribution: temurin
           java-version: "25"
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      # SoftHSM2 stands in for a signatory's DSC token, so the signing helper's PKCS #11 path is
+      # tested on every change (guide §10.4, ADR-049). Ubuntu's package, from the runner's archive.
+      - name: Install SoftHSM2
+        run: sudo apt-get install --yes --no-install-recommends softhsm2
       # Lint, unit, module, database and API tests, Modulith verification, the row-level-security
       # coverage check and the traceability matrix, then the jar and its SBOM.
       - name: Check, and build the jar
         run: ./gradlew check :server:bootJar :server:cyclonedxBom --continue
+        env:
+          LABOS_SOFTHSM2_LIBRARY: /usr/lib/softhsm/libsofthsm2.so
       - name: Keep the reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

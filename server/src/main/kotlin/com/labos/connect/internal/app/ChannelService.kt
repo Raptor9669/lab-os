@@ -3,6 +3,7 @@ package com.labos.connect.internal.app
 import com.labos.connect.AnalyzerMessageReceiver
 import com.labos.connect.DeviceMessageRefused
 import com.labos.connect.PrintJobId
+import com.labos.connect.SigningHelperReceiver
 import com.labos.connect.internal.ConnectProperties
 import com.labos.connect.internal.ca.CertificateRequests
 import com.labos.connect.internal.ca.DeviceCertificateAuthority
@@ -20,6 +21,7 @@ import com.labos.connect.protocol.Ack
 import com.labos.connect.protocol.AnalyzerMessage
 import com.labos.connect.protocol.CertificateIssued
 import com.labos.connect.protocol.CertificateRequest
+import com.labos.connect.protocol.DeviceKind
 import com.labos.connect.protocol.Hello
 import com.labos.connect.protocol.MessageType
 import com.labos.connect.protocol.Outcome
@@ -27,6 +29,9 @@ import com.labos.connect.protocol.Payload
 import com.labos.connect.protocol.ProtocolCodec
 import com.labos.connect.protocol.ProtocolVersions
 import com.labos.connect.protocol.ProtocolViolation
+import com.labos.connect.protocol.SignDeclined
+import com.labos.connect.protocol.SignResponse
+import com.labos.connect.protocol.SigningCertificate
 import com.labos.connect.protocol.Welcome
 import com.labos.platform.Actor
 import com.labos.platform.ActorContext
@@ -37,12 +42,14 @@ import com.labos.platform.Purpose
 import com.labos.platform.SiteId
 import com.labos.platform.TenantContext
 import com.labos.platform.TenantId
+import com.labos.platform.UserId
 import com.labos.platform.nowMicros
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.security.cert.CertificateException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -52,8 +59,18 @@ import java.util.UUID
 data class ConnectedDevice(
     val tenantId: TenantId,
     val deviceId: DeviceId,
-    val siteId: SiteId,
-)
+    val kind: DeviceKind,
+    /** An agent's site; null for a signing helper. */
+    val siteId: SiteId?,
+    /** A signing helper's signatory; null for an agent. */
+    val userId: UserId?,
+    /** Where its channel came from, or null when that can't be told. */
+    val address: String?,
+) {
+    init {
+        require((kind == DeviceKind.AGENT) == (siteId != null && userId == null)) { "An agent has a site; a signing helper, a signatory" }
+    }
+}
 
 /** A message other modules queued for a device, to send now. */
 internal data class QueuedMessage(
@@ -74,6 +91,7 @@ internal class ChannelService(
     private val deviceMessages: DeviceMessageRepository,
     private val inbox: DeviceInboxRepository,
     private val analyzerMessages: ObjectProvider<AnalyzerMessageReceiver>,
+    private val signing: ObjectProvider<SigningHelperReceiver>,
     private val authority: DeviceCertificateAuthority,
     private val properties: ConnectProperties,
     private val auditLog: AuditLog,
@@ -86,22 +104,23 @@ internal class ChannelService(
     /**
      * The device [subject] names, when it may connect with the certificate [serial]: the device
      * isn't revoked, the CA issued it that certificate, and no newer one of its has been used.
-     * Using a newer certificate supersedes the older ones.
+     * Using a newer certificate supersedes the older ones. [address] is where the channel came from.
      */
     fun admit(
         subject: DeviceSubject,
         serial: String,
+        address: String?,
     ): ConnectedDevice? =
         TenantContext.runAs(subject.tenantId) {
             ActorContext.runAs(Actor.device(subject.deviceId)) {
                 transactions.execute {
-                    val device = devices.find(subject.deviceId)?.takeIf { it.status == DeviceStatus.ACTIVE }
+                    val device = devices.channelDevice(subject.deviceId)?.takeIf { it.status == DeviceStatus.ACTIVE }
                     val certificate = device?.let { devices.certificate(it.id, serial) }?.takeUnless { it.superseded }
                     if (device == null || certificate == null) {
                         null
                     } else {
                         devices.supersedeOlder(device.id, certificate, clock.nowMicros())
-                        ConnectedDevice(subject.tenantId, device.id, device.siteId)
+                        ConnectedDevice(subject.tenantId, device.id, device.kind, device.siteId, device.userId, address)
                     }
                 }
             }
@@ -119,7 +138,8 @@ internal class ChannelService(
         val version = ProtocolVersions.agree(hello.protocolVersions) ?: return null
         return inside(device) {
             val now = clock.nowMicros()
-            devices.greeted(device.deviceId, hello.agentVersion.take(MAX_VERSION_LENGTH), version, Duration.between(sentAt, now), now)
+            val offset = Duration.between(sentAt, now)
+            devices.greeted(device.deviceId, hello.agentVersion.take(MAX_VERSION_LENGTH), version, offset, device.address, now)
             Welcome(version, device.deviceId.value, now, properties.channel.heartbeat.toSeconds().toInt())
         }
     }
@@ -171,6 +191,58 @@ internal class ChannelService(
         } catch (refused: DeviceMessageRefused) {
             log.warn("Refused analyzer message {} from device {}: {}", messageId, device.deviceId, refused.message)
             Ack.failed(messageId, refused.message.orEmpty())
+        }
+    }
+
+    /**
+     * Hands what a signing helper sent about signing to the reporting module (ADR-049), as the
+     * helper's signatory acting through it. It isn't kept in the inbox: the reporting module takes a
+     * repeat as it took the first, so a helper whose acknowledgement was lost hears the same again.
+     * The acknowledgement says whether it was taken, or why not.
+     */
+    fun signingMessage(
+        device: ConnectedDevice,
+        messageId: UUID,
+        payload: Payload,
+    ): Ack {
+        val signatory = checkNotNull(device.userId) { "Only a signing helper signs" }
+        val receiver = signing.ifAvailable ?: return Ack.failed(messageId, "This server doesn't take signatures")
+        return try {
+            TenantContext.runAs(device.tenantId) {
+                ActorContext.runAs(Actor.user(signatory, deviceId = device.deviceId)) { deliver(receiver, payload) }
+            }
+            Ack.done(messageId)
+        } catch (refused: DeviceMessageRefused) {
+            log.info("Signing helper {}'s {} was refused: {}", device.deviceId, MessageType.of(payload).code, refused.message)
+            Ack.failed(messageId, refused.message.orEmpty())
+        } catch (invalid: CertificateException) {
+            Ack.failed(messageId, "The certificate couldn't be read: ${invalid.message}")
+        }
+    }
+
+    private fun deliver(
+        receiver: SigningHelperReceiver,
+        payload: Payload,
+    ) {
+        when (payload) {
+            is SigningCertificate -> {
+                receiver.certificateOffered(Pem.certificates(payload.chain).ifEmpty { throw CertificateException("No certificate") })
+            }
+
+            is SignResponse -> {
+                val certificate = Pem.certificates(payload.certificate).firstOrNull() ?: throw CertificateException("No certificate")
+                val signatures = payload.signatures.associate { it.reportId to it.bytes() }
+                if (signatures.size != payload.signatures.size) throw DeviceMessageRefused("A report was signed twice")
+                receiver.signed(payload.batchId, certificate, signatures)
+            }
+
+            is SignDeclined -> {
+                receiver.declined(payload.batchId, payload.reason, payload.detail)
+            }
+
+            else -> {
+                error("${MessageType.of(payload).code} isn't about signing")
+            }
         }
     }
 

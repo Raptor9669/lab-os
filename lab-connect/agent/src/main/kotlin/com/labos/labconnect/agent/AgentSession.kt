@@ -11,72 +11,57 @@ import com.labos.connect.protocol.Hello
 import com.labos.connect.protocol.Message
 import com.labos.connect.protocol.OrderCache
 import com.labos.connect.protocol.Outcome
-import com.labos.connect.protocol.Payload
 import com.labos.connect.protocol.Print
 import com.labos.connect.protocol.ProtocolVersions
+import com.labos.connect.protocol.SignDeclined
+import com.labos.connect.protocol.SignRequest
+import com.labos.connect.protocol.SignResponse
+import com.labos.connect.protocol.SigningCertificate
 import com.labos.connect.protocol.UnknownMessage
 import com.labos.connect.protocol.Welcome
 import com.labos.labconnect.agent.analyzers.AnalyzerHub
+import com.labos.labconnect.common.CertificateRenewal
+import com.labos.labconnect.common.ChannelSession
+import com.labos.labconnect.common.DeviceCredentials
+import com.labos.labconnect.common.Outbox
 import org.slf4j.LoggerFactory
 import java.io.IOException
-import java.security.KeyPair
-import java.security.cert.CertificateException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
-/** Where a session's messages go, and what it asks of its connection. */
-internal interface Outbox {
-    /** Sends [payload] as a message of its own, with [id]. */
-    fun send(
-        payload: Payload,
-        id: UUID = UUID.randomUUID(),
-    )
-
-    /** The cloud welcomed the agent: heartbeats go every [heartbeat] from now on. */
-    fun welcomed(heartbeat: Duration)
-
-    /** The device has a new certificate: the connection closes, and the next one uses it. */
-    fun renewed()
-}
-
 /**
  * The agent's end of one connection (guide §11.3, ADR-042, ADR-043), apart from the socket: it
  * says hello, prints the jobs it is sent and acknowledges each, once, keeps the analyzers and
  * order-cache entries it is sent, sends the analyzer messages the cloud hasn't stored until it
- * acknowledges them, and renews the device's certificate once less than [renewBefore] is left.
+ * acknowledges them, and renews the device's certificate once less than renewBefore is left.
  * Messages arrive, and the analyzer messages go, one at a time.
  */
 internal class AgentSession(
     private val outbox: Outbox,
-    private val home: AgentHome,
-    private var credentials: DeviceCredentials,
+    home: AgentHome,
+    credentials: DeviceCredentials,
     private val printers: PrinterPort,
     private val handled: HandledJobs,
     private val analyzers: AnalyzerHub,
     private val clock: Clock,
     private val agentVersion: String,
-    private val renewBefore: Duration = Duration.ofDays(DEFAULT_RENEW_DAYS),
+    renewBefore: Duration = Duration.ofDays(DEFAULT_RENEW_DAYS),
     private val resendAfter: Duration = RESEND_AFTER,
-) {
+) : ChannelSession {
     private var welcome: Welcome? = null
-    private var renewal: Renewal? = null
+    private val renewal = CertificateRenewal(credentials, outbox, home::save, clock, renewBefore)
 
     /** When each analyzer message was last sent on this connection, until the cloud acknowledges it. */
     private val inFlight = HashMap<UUID, Instant>()
 
-    /** The cloud refused a renewal on this connection: the next connection asks again. */
-    private var renewalRefused = false
-
-    /** The protocol version the cloud agreed; the current one until it has. */
-    val version: Int get() = welcome?.protocolVersion ?: ProtocolVersions.CURRENT
+    override val version: Int get() = welcome?.protocolVersion ?: ProtocolVersions.CURRENT
 
     /** Says hello: the first message of every connection. */
-    fun opened() = outbox.send(Hello(agentVersion, ProtocolVersions.SUPPORTED))
+    override fun opened() = outbox.send(Hello(agentVersion, ProtocolVersions.SUPPORTED))
 
-    /** Handles what the cloud sent. */
-    fun received(decoded: Decoded) {
+    override fun received(decoded: Decoded) {
         when (decoded) {
             is UnknownMessage -> outbox.send(Ack.failed(decoded.id, "This agent doesn't know ${decoded.type} messages"))
             is Message -> received(decoded)
@@ -84,7 +69,7 @@ internal class AgentSession(
     }
 
     /** Every heartbeat: says the agent is there, sends again what wasn't acknowledged, and renews the certificate when it is time. */
-    fun beat() {
+    override fun beat() {
         outbox.send(Heartbeat)
         sendJournal()
         renewIfDue()
@@ -109,11 +94,20 @@ internal class AgentSession(
     private fun received(message: Message) {
         when (val payload = message.payload) {
             is Welcome -> welcomed(payload)
+
             is Print -> if (welcome == null) ignored(message) else outbox.send(print(message.id, payload))
+
             is Analyzers -> if (welcome == null) ignored(message) else outbox.send(configure(message.id, payload))
+
             is OrderCache -> if (welcome == null) ignored(message) else outbox.send(cache(message.id, payload))
-            is CertificateIssued -> issued(payload)
+
+            // A signing helper's messages: never sent to an agent.
+            is SigningCertificate, is SignRequest, is SignResponse, is SignDeclined -> ignored(message)
+
+            is CertificateIssued -> renewal.issued(payload)
+
             is Ack -> acknowledged(payload)
+
             Heartbeat, is Hello, is CertificateRequest, is AnalyzerMessage -> ignored(message)
         }
     }
@@ -177,29 +171,7 @@ internal class AgentSession(
     }
 
     private fun renewIfDue() {
-        val asking = renewal != null || renewalRefused
-        if (welcome == null || asking || credentials.expiresAt - renewBefore > clock.instant()) return
-        val keys = DeviceKeys.newKeyPair()
-        val request = UUID.randomUUID()
-        renewal = Renewal(request, keys)
-        log.info("The device's certificate expires at {}; asking for a new one", credentials.expiresAt)
-        outbox.send(CertificateRequest(DeviceKeys.certificateRequest(keys)), request)
-    }
-
-    private fun issued(issued: CertificateIssued) {
-        val asked = renewal?.takeIf { it.request == issued.requestId } ?: return
-        try {
-            val renewed = DeviceCredentials(asked.keys, DeviceKeys.certificates(issued.certificate), credentials.channelTrust)
-            home.save(renewed)
-            credentials = renewed
-            renewal = null
-            log.info("Renewed the device's certificate, valid until {}", renewed.expiresAt)
-            outbox.renewed()
-        } catch (exception: CertificateException) {
-            log.warn("The renewed certificate couldn't be read; the old one stays", exception)
-        } catch (exception: IllegalArgumentException) {
-            log.warn("The renewed certificate isn't for the new key; the old one stays", exception)
-        }
+        if (welcome != null) renewal.renewIfDue()
     }
 
     private fun acknowledged(ack: Ack) {
@@ -213,22 +185,14 @@ internal class AgentSession(
                 analyzers.journal.refused(ack.messageId, ack.reason.orEmpty())
             }
             sendJournal()
-        } else if (ack.outcome == Outcome.FAILED && renewal?.request == ack.messageId) {
-            log.warn("The server refused the certificate request: {}", ack.reason)
-            renewal = null
-            renewalRefused = true
+        } else {
+            renewal.acknowledged(ack)
         }
     }
 
     private fun ignored(message: Message) {
         log.warn("Ignored a {} message the cloud doesn't send at this point", message.type.code)
     }
-
-    /** A certificate request the agent is waiting on, and the new key it is for. */
-    private class Renewal(
-        val request: UUID,
-        val keys: KeyPair,
-    )
 
     private companion object {
         const val DEFAULT_RENEW_DAYS = 30L

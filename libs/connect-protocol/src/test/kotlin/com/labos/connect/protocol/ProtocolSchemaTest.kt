@@ -23,7 +23,15 @@ class ProtocolSchemaTest {
     fun `each type of message has a schema, and no schema is left without a type`() {
         val schemas = folder.listFiles().orEmpty().map { it.name.removeSuffix(".schema.json") }.toSet()
 
-        schemas shouldBe MessageType.entries.map { it.code }.toSet() + setOf("envelope", "enrolment-request", "enrolment-response")
+        schemas shouldBe MessageType.entries.map { it.code }.toSet() +
+            setOf(
+                "envelope",
+                "enrolment-request",
+                "enrolment-response",
+                "pairing-request",
+                "pairing-started",
+                "pairing-result",
+            )
     }
 
     @Test
@@ -41,6 +49,14 @@ class ProtocolSchemaTest {
     fun `enrolment requests and responses follow their schemas`() {
         errors("enrolment-request", codec.write(Examples.enrolmentRequest)).shouldBeEmpty()
         Examples.enrolmentResponses.forEach { errors("enrolment-response", codec.write(it)).shouldBeEmpty() }
+    }
+
+    @Test
+    fun `pairing requests and answers follow their schemas`() {
+        errors("pairing-request", codec.write(Examples.pairingRequest)).shouldBeEmpty()
+        errors("pairing-started", codec.write(Examples.pairingStarted)).shouldBeEmpty()
+        Examples.pairingResults.forEach { errors("pairing-result", codec.write(it)).shouldBeEmpty() }
+        errors("pairing-result", """{"status":"waiting","deviceId":"01972b4e-6b1d-7c4e-9a10-3f2b1c0d9e8a"}""").shouldNotBeEmpty()
     }
 
     @Test

@@ -4,9 +4,11 @@ info:
   version: v1
   description: >
     The lab's Lab Connect devices, their printers and print jobs (implementation guide §11, §22.6,
-    ADR-042). The lab admin makes a one-time code that a Lab Connect agent enrols with, sees each
-    device's status, revokes devices, and sets up the printers each device reaches. Staff who print
-    see the printers of a site and how each print job went. Devices themselves use the protocol in
+    ADR-042), and signatories' signing helpers (ADR-049). The lab admin makes a one-time code that a
+    Lab Connect agent enrols with, sees each device's status, revokes devices, and sets up the
+    printers each device reaches. Staff who print see the printers of a site and how each print job
+    went. A signatory pairs a signing helper with the code it shows, and sees and revokes their own;
+    the lab admin sees and revokes everyone's. Devices themselves use the protocol in
     contracts/lab-connect, not this API.
 servers:
   - url: /
@@ -17,6 +19,8 @@ tags:
     description: The lab's Lab Connect devices, and the codes they enrol with.
   - name: printers
     description: The printers each device reaches, and the jobs sent to them.
+  - name: signing-helpers
+    description: Signatories' signing helpers, which sign with their DSC tokens.
 paths:
   /api/v1/connect/devices:
     get:
@@ -211,6 +215,127 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PrintJob'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/connect/signing-helpers/mine:
+    get:
+      tags: [signing-helpers]
+      operationId: listMySigningHelpers
+      summary: List the signatory's own signing helpers
+      description: >
+        The signing helpers the signed-in signatory has paired, newest first, and the lab's ID that
+        a new helper asks for when it pairs. A helper is online while its heartbeats keep coming, and
+        offline 90 seconds after the last one.
+      x-permission: connect.signing-helper.pair
+      responses:
+        '200':
+          description: The signatory's helpers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MySigningHelpers'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/connect/signing-helpers:
+    get:
+      tags: [signing-helpers]
+      operationId: listSigningHelpers
+      summary: List every signing helper in the lab
+      description: Every signatory's signing helpers, newest first, for the lab admin.
+      x-permission: connect.device.view
+      responses:
+        '200':
+          description: The lab's signing helpers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigningHelperList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [signing-helpers]
+      operationId: pairSigningHelper
+      summary: Pair a signing helper with the signatory
+      description: >
+        The signatory enters the code their signing helper shows, and names the PC it is on. The
+        helper becomes theirs, and fetches its certificate by itself. CONNECT_PAIRING_REFUSED when
+        the code is unknown, used or expired; CONNECT_SIGNING_HELPER_NAME_INVALID when the name is
+        empty or too long.
+      x-permission: connect.signing-helper.pair
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewSigningHelper'
+      responses:
+        '201':
+          description: The helper, paired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigningHelper'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/connect/signing-helpers/mine/{deviceId}/revocation:
+    put:
+      tags: [signing-helpers]
+      operationId: revokeMySigningHelper
+      summary: Revoke one of the signatory's own signing helpers
+      description: >
+        Disconnects the helper and refuses its certificates from then on; sign requests still
+        waiting for it expire. It must be paired again to sign. A helper already revoked stays as
+        it is.
+      x-permission: connect.signing-helper.pair
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '200':
+          description: The helper, revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigningHelper'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/connect/signing-helpers/{deviceId}/revocation:
+    put:
+      tags: [signing-helpers]
+      operationId: revokeSigningHelper
+      summary: Revoke any signing helper in the lab
+      description: As revoking one's own, for the lab admin, for any signatory's helper.
+      x-permission: connect.device.revoke
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '200':
+          description: The helper, revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigningHelper'
         '401':
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
@@ -432,3 +557,74 @@ components:
           format: uuid
         name:
           type: string
+    NewSigningHelper:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+          description: As the helper shows it; case, spaces and dashes don't matter.
+          example: 7KQM-3XPD-W9TA
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: What the signatory calls the PC the helper is on.
+          example: Reporting room PC
+    Signatory:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    SigningHelper:
+      type: object
+      required: [id, name, signatory, status, pairedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        signatory:
+          $ref: '#/components/schemas/Signatory'
+        status:
+          $ref: '#/components/schemas/DeviceStatus'
+        helperVersion:
+          type: string
+          description: The version the helper last connected with.
+          example: 2027.05.1
+        lastSeenAt:
+          type: string
+          format: date-time
+        pairedAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time
+    MySigningHelpers:
+      type: object
+      required: [lab, items]
+      properties:
+        lab:
+          type: string
+          description: The lab's ID, which a signing helper asks for when it pairs.
+          example: demo
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SigningHelper'
+    SigningHelperList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SigningHelper'

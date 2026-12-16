@@ -1,0 +1,30 @@
+# The national rules (plan §4.3, §4.6, §4.8, §11; implementation guide §5.7, ADR-045, ADR-047,
+# ADR-049). Every state's pack extends a version of it, and a site in a state that has no pack of
+# its own follows it.
+#
+# A published version never changes: a change is a new version, reviewed in a pull request and
+# recorded in an ADR. The server refuses to start if a version it imported earlier differs here.
+#
+# 2027.3 adds the presence rule (ADR-049): no remote sign-off, so a signatory signs a site's reports
+# only with evidence that they are at that site, given by their signing helper's network. Whether
+# supervising from elsewhere may count, and what else may evidence presence, is ours to confirm with
+# the pilot's pathologist and legal advice before a site goes live. Who signs which departments is
+# as in 2027.2.
+id: in-national
+version: "2027.3"
+name: National rules
+# The national pack names no state.
+states: []
+signatories:
+  subjects:
+    pathology: [haematology, clinical_pathology, histopathology, cytopathology]
+    microbiology: [microbiology]
+    biochemistry: [biochemistry]
+  presence: on_site
+sources:
+  - "plan §4.3: no national law requires an establishment registration on reports or bills"
+  - "plan §4.3: only a registered postgraduate in Pathology, Microbiology or Biochemistry may sign, and only within their own specialty"
+  - "Supreme Court, 12 Dec 2017, North Gujarat Unit of Association of Self Employed Owners (Paramedical) of Private Pathology Laboratories of Gujarat v. North Gujarat Pathologists Association: reports are countersigned only by a registered medical practitioner with a postgraduate qualification in pathology"
+  - "MCI Board of Governors order, reported 5 Apr 2019: a registered medical practitioner with a postgraduate medical qualification in pathology, microbiology or biochemistry signs reports in their own subject, a microbiologist microbiological reports and a biochemist biochemical ones"
+  - "plan §4.3: no remote sign-off without being present or supervising"
+  - "plan §11: record evidence of presence (an on-site network or device), with the exact rule set per state rule-pack"

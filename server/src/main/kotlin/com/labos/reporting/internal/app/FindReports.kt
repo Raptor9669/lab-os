@@ -1,16 +1,20 @@
 package com.labos.reporting.internal.app
 
+import com.labos.connect.PresenceEvidence
+import com.labos.connect.SigningHelpers
 import com.labos.orders.VisitSummary
 import com.labos.orders.Visits
 import com.labos.platform.ActorContext
 import com.labos.platform.Entitlements
 import com.labos.platform.FileStore
 import com.labos.platform.Policy
+import com.labos.platform.PresenceRule
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
 import com.labos.platform.Sites
 import com.labos.platform.StaffRegistry
 import com.labos.platform.TenantContext
+import com.labos.platform.UserId
 import com.labos.platform.todayInIst
 import com.labos.reporting.ReportId
 import com.labos.reporting.ReportVersionId
@@ -18,6 +22,7 @@ import com.labos.reporting.internal.ReportingFeatures
 import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.db.ReportRepository
 import com.labos.reporting.internal.db.ReportVersionRepository
+import com.labos.reporting.internal.db.SigningCertificateRepository
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
 import com.labos.reporting.internal.domain.ReportModel
@@ -41,10 +46,27 @@ internal data class ReportRow(
     val visit: VisitSummary,
 )
 
+/**
+ * Whether a signatory is set up to sign now (ADR-049): a certificate registered, and a signing
+ * helper connected, with whether it shows them at the report's site.
+ */
+internal data class SigningReadiness(
+    val certificateRegistered: Boolean,
+    val helper: HelperCheck?,
+) {
+    data class HelperCheck(
+        val name: String,
+        val presenceRule: PresenceRule,
+        val presence: PresenceEvidence?,
+    )
+}
+
 /** A report's content, with whether the staff member may sign it, when they are a signatory at its site. */
 internal data class ReportView(
     val content: ReportContent,
     val signing: SigningEligibility?,
+    /** Present with [signing]. */
+    val readiness: SigningReadiness? = null,
     /** The versions signatories signed, the first first, with where each one's verification page is. */
     val versions: List<SignedVersion> = emptyList(),
 )
@@ -70,6 +92,8 @@ internal class FindReports(
     private val registry: StaffRegistry,
     private val reports: ReportRepository,
     private val versions: ReportVersionRepository,
+    private val certificates: SigningCertificateRepository,
+    private val signingHelpers: SigningHelpers,
     private val files: FileStore,
     private val signing: SigningProperties,
     private val renderer: ReportRenderer,
@@ -100,16 +124,14 @@ internal class FindReports(
         checkNotNull(
             readOnly.execute {
                 val content = contents.of(seen(id))
-                val signing =
-                    // A signed report is past signing: the engine has nothing to say of it.
-                    if (content.report.status != ReportStatus.AUTHORISED &&
-                        policy.allows(ReportingPermissions.AUTHORISE, content.report.siteId)
-                    ) {
-                        val signatory = checkNotNull(ActorContext.current().userId) { "Only a person signs a report" }
-                        SignatoryEngine.check(content, registry.profile(signatory), clock.todayInIst())
-                    } else {
-                        null
+                // A signed report is past signing: the engine has nothing to say of it.
+                val signatory =
+                    ActorContext.current().userId?.takeIf {
+                        content.report.status != ReportStatus.AUTHORISED &&
+                            policy.allows(ReportingPermissions.AUTHORISE, content.report.siteId)
                     }
+                val signing = signatory?.let { SignatoryEngine.check(content, registry.profile(it), clock.todayInIst()) }
+                val readiness = signatory?.let { readiness(it, content) }
                 val signed =
                     versions.ofReport(id).map { version ->
                         SignedVersion(
@@ -117,9 +139,24 @@ internal class FindReports(
                             SignedVersions.verificationUrl(this.signing, VersionReference(TenantContext.current(), version.id)),
                         )
                     }
-                ReportView(content, signing, signed)
+                ReportView(content, signing, readiness, signed)
             },
         )
+
+    private fun readiness(
+        signatory: UserId,
+        content: ReportContent,
+    ): SigningReadiness {
+        val helper =
+            signingHelpers.connected(signatory)?.let { connected ->
+                SigningReadiness.HelperCheck(
+                    name = connected.name,
+                    presenceRule = content.rules.signatories?.presenceRule ?: PresenceRule.RECORDED,
+                    presence = signingHelpers.presence(connected.id, content.report.siteId),
+                )
+            }
+        return SigningReadiness(certificates.active(signatory) != null, helper)
+    }
 
     /**
      * [id]'s preview: its PDF as it stands, marked on every page as no report (REQ-REPT-005). It is

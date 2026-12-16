@@ -21,6 +21,10 @@ import com.labos.connect.protocol.ProtocolVersions
 import com.labos.connect.protocol.UnknownMessage
 import com.labos.connect.protocol.Welcome
 import com.labos.labconnect.agent.analyzers.AnalyzerHub
+import com.labos.labconnect.common.DeviceCredentials
+import com.labos.labconnect.common.DeviceKeys
+import com.labos.labconnect.common.Outbox
+import com.labos.labconnect.common.TestCa
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly

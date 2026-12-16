@@ -521,15 +521,15 @@ validated results → render model (JSON) → Thymeleaf template → HTML
 
 ### 10.4 Signing with a DSC token
 
-1. **Registering a signatory.** The signatory pairs the signing helper with their account once, by entering a code it shows into the staff web. The helper reads the certificate from the token. The server checks that it chains to a licensed Indian CA (the CCA root certificates are the trust anchors), that it is valid and Class 3, and that the name matches the signatory registry. Then it stores the certificate.
-2. **Choosing reports.** The signatory selects reports in the staff web and chooses "Authorise". The signatory engine checks each report (plan §11): the signatory is eligible for every test's department, their council registration is valid, the presence rule is met, and the report is complete. A report with flagged results is signed only on its own, after review (plan §3.5).
+1. **Registering a signatory.** The signatory pairs the signing helper with their account once, by entering a code it shows into the staff web (ADR-049). The helper reads the certificate from the token and offers it whenever it connects. The server checks that it chains to a licensed Indian CA (the CCA root certificates are the trust anchors), that it is valid and Class 3, and that the name matches the signatory registry. Then it stores the certificate.
+2. **Choosing reports.** The signatory selects reports in the staff web and chooses "Authorise". The signatory engine checks each report (plan §11): the signatory is eligible for every test's department, their council registration is valid, the presence rule is met, and the report is complete. One of the signatory's helpers must be connected. Where the site's rule-pack has reports signed on site, a Lab Connect agent of that site must be connected from the helper's network address (ADR-049). A report with flagged results is signed only on its own, after review (plan §3.5).
 3. **Preparing.** For each report, the server calls EU DSS `getDataToSign` with fixed parameters (the certificate and the signing time). It sends the batch of to-be-signed values, through the cloud, to the signatory's paired helper.
-4. **Signing.** The helper opens a native window showing the number of reports, the signatory and a short checksum of the batch. The signatory enters the token PIN once. The helper signs each value on the token over PKCS#11 (DSS's `Pkcs11SignatureToken`) and returns the signatures with the certificate.
+4. **Signing.** The helper opens a native window showing the number of reports, the signatory and a short checksum of the batch, which the staff web shows too. The signatory enters the token PIN once. The helper signs each value on the token over PKCS#11 (the JDK's SunPKCS11, ADR-049) and returns the signatures with the certificate, or declines the batch with the reason.
 5. **Embedding.** The server checks that the certificate is the registered one, then calls `signDocument` with exactly the same document and parameters. It adds an RFC 3161 timestamp from the licensed CA's time-stamping service, then extends the signature to PAdES-B-LTA by adding revocation data and an archive timestamp.
 6. **Storing.** The server computes the SHA-256, stores the PDF under Object Lock with the record's retention period, marks the version Authorised and publishes `ReportAuthorised`.
 
 - **Targets** (plan §6.6): one report in under 5 s, and 100 in under 2 minutes. Timestamps are requested in parallel.
-- **Tokens.** The tokens common in India, such as ePass2003, ProxKey, mToken and HYP2003, each ship their own PKCS#11 library. The helper keeps a list of library locations for each token type and detects which one is plugged in.
+- **Tokens.** The tokens common in India, such as ePass2003, ProxKey, mToken and HYP2003, each ship their own PKCS#11 library. The helper is to keep a list of library locations for each token type and detect which one is plugged in; until those locations are collected, the library is set when the helper is installed (`lab-connect-signer token --library <path>`, ADR-049).
 - **The PIN** stays in the helper's memory for the batch only. It is never written to disk and never sent anywhere.
 - **In CI,** SoftHSM2 with a test CA stands in for a DSC token.
 
@@ -559,7 +559,7 @@ Labels are rendered in the cloud as printer commands (ZPL or TSPL) from each ten
 | Program | Runs as | Does |
 |---|---|---|
 | Agent | A Windows service or systemd unit, started at boot | Analyzers, printers, the buffer and the order cache |
-| Signing helper | A tray app in the signed-in user's session, with a Compose for Desktop window | DSC signing, with a native PIN prompt |
+| Signing helper | A tray app in the signed-in user's session, with a Swing window (ADR-049) | DSC signing, with a native PIN prompt |
 
 - The helper has to run in the user's session, because a Windows service can't show windows and often can't reach USB tokens.
 - A signatory can install the helper on its own, on a laptop (plan §6.4).
@@ -1071,14 +1071,14 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** The cloud side of Lab Connect: devices, enrolment, the channel, commands and updates (§11).
 
-- **Owns:** `device` (tenant, site, agent or helper, certificate serial, status, version, last seen), `enrolment_code`, `device_inbox`, `print_job`, `device_message` (what other modules queue for a device, such as its analyzers and order-cache entries, with its status; ADR-043), `release_cohort`
+- **Owns:** `device` (tenant, site, agent or helper, certificate serial, status, version, last seen), `enrolment_code`, `device_inbox`, `print_job`, `device_message` (what other modules queue for a device, such as its analyzers and order-cache entries, with its status; ADR-043), `signing_helper` (a helper's signatory and name) and `pairing` (a helper's one-time code; ADR-049), `release_cohort`
 - **Must always hold:**
   - a revoked device can't connect
   - every command is acknowledged or retried
   - each message from a device is processed at most once
   - the current and previous protocol versions both work
 - **Publishes:** `DeviceEnrolled`, `DeviceOffline`, `DeviceRevoked`, `DeviceMessageReceived`
-- **API:** enrol and revoke devices; `Printing.print(printer, commands)`; `DeviceMessages.queue(device, payload)`, and the `AnalyzerMessageReceiver` that `instruments` provides (ADR-043); device status for the staff web and the ops console
+- **API:** enrol and revoke devices; `Printing.print(printer, commands)`; `DeviceMessages.queue(device, payload)`, and the `AnalyzerMessageReceiver` that `instruments` provides (ADR-043); pairing and revoking signing helpers, and `SigningHelpers` (the signatory's connected helper, presence evidence and sending a sign request) with the `SigningHelperReceiver` that `reporting` provides (ADR-049); device status for the staff web and the ops console
 
 ### 22.7 `identity` (IDEN)
 
@@ -1254,6 +1254,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - `report`'s status gains Authorised, with when; an authorised report no longer follows its results (ADR-048)
   - `report_version`: content hash; template ID, version and configuration hash; PDF location; SHA-256; status; signatory, certificate and signing time; retention date; the summary its verification page shows; amendment reason (from September)
   - `signing_certificate` (one in use per signatory, checked against the CCA's rules and their registered name), `sign_batch` and its items, which keep each PDF only until the batch completes or lapses (ADR-048)
+  - a batch's helper, and its reason when declined or failed; each item's, and each version's, presence rule and evidence (ADR-049)
   - `delivery`: channel, recipient, hash of the link token, status and times
 - **Version status:** Draft → Ready → Authorised (signed) → Released → Delivered. An amendment creates a new version and marks the old one Superseded.
 - **Must always hold:**
@@ -1265,7 +1266,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - fetal sex never appears in any report, export or API (§10.2, plan §4.4)
 - **Publishes:** `ReportAuthorised`, `ReportReleased`, `ReportDelivered`, `ReportAmended`
 - **Listens to:** `ResultValidated`, to assemble drafts
-- **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); whether the signatory may sign, in the report's details, for holders of `reporting.report.authorise` (ADR-047); each signed version and its PDF; registering a signatory's certificate, and preparing and completing a sign batch, which the signing helper drives (ADR-048); amend; deliver and resend; the verification page (ADR-048); the patient link page
+- **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); whether the signatory may sign, in the report's details, for holders of `reporting.report.authorise` (ADR-047); each signed version and its PDF; registering a signatory's certificate, and preparing and completing a sign batch, which the signing helper drives (ADR-048); authorising reports through the signatory's helper, and the batch's progress (ADR-049); amend; deliver and resend; the verification page (ADR-048); the patient link page
 
 ### 22.18 `analytics` (ANLY)
 

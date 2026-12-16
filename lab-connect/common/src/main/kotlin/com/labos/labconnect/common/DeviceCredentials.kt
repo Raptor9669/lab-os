@@ -1,4 +1,4 @@
-package com.labos.labconnect.agent
+package com.labos.labconnect.common
 
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter
@@ -23,7 +23,7 @@ import javax.net.ssl.TrustManagerFactory
  * certificate the server gave at enrolment for a server that ends TLS itself, in development; the
  * operating system's trusted CAs otherwise.
  */
-internal class DeviceCredentials(
+class DeviceCredentials(
     val keys: KeyPair,
     /** The device's certificate, then the device CA's. */
     val chain: List<X509Certificate>,
@@ -57,12 +57,12 @@ internal class DeviceCredentials(
 }
 
 /** The device's keys and the PEM the protocol carries certificates and requests in. */
-internal object DeviceKeys {
+object DeviceKeys {
     const val STORE_TYPE = "PKCS12"
     const val ALIAS = "device"
 
     /**
-     * Not a secret: the key store file is open only to the agent's user, which is what protects
+     * Not a secret: the key store file is open only to the device's user, which is what protects
      * the key (guide §11.2). The Windows certificate store comes with the Windows service.
      */
     val PASSWORD = "lab-connect".toCharArray()
@@ -73,7 +73,7 @@ internal object DeviceKeys {
     /** A PKCS #10 request for [keys], signed with them, in PEM. The CA names the device itself. */
     fun certificateRequest(keys: KeyPair): String {
         val signer = JcaContentSignerBuilder("SHA256withECDSA").build(keys.private)
-        val request = JcaPKCS10CertificationRequestBuilder(X500Name("CN=Lab Connect agent"), keys.public).build(signer)
+        val request = JcaPKCS10CertificationRequestBuilder(X500Name("CN=Lab Connect device"), keys.public).build(signer)
         return pem(request)
     }
 

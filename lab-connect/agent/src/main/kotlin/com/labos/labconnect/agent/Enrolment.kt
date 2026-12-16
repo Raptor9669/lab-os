@@ -5,6 +5,9 @@ import com.labos.connect.protocol.EnrolmentRequest
 import com.labos.connect.protocol.EnrolmentResponse
 import com.labos.connect.protocol.ProtocolCodec
 import com.labos.connect.protocol.ProtocolViolation
+import com.labos.labconnect.common.DeviceCredentials
+import com.labos.labconnect.common.DeviceKeys
+import com.labos.labconnect.common.Servers
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -68,10 +71,7 @@ internal class Enrolment(
     }
 
     private fun requireSafe(server: URI) {
-        val local = server.host in LOCAL_HOSTS
-        if (server.scheme != "https" && !(server.scheme == "http" && local)) {
-            throw EnrolmentFailed("Enrol over https://; plain http:// is only for this machine")
-        }
+        if (!Servers.isSafe(server)) throw EnrolmentFailed("Enrol over https://; plain http:// is only for this machine")
     }
 
     private fun parse(body: String): EnrolmentResponse =
@@ -82,14 +82,9 @@ internal class Enrolment(
         }
 
     private fun refusal(response: HttpResponse<String>): String {
-        val problem =
-            try {
-                codec.read(response.body(), Problem::class.java)
-            } catch (_: ProtocolViolation) {
-                Problem()
-            }
+        val code = Servers.problemCode(response.body())
         return when {
-            problem.code == "CONNECT_ENROLMENT_REFUSED" -> {
+            code == "CONNECT_ENROLMENT_REFUSED" -> {
                 "The code was refused: it is mistyped, used or expired, or the lab ID is wrong. Ask the lab admin for a new code."
             }
 
@@ -98,20 +93,14 @@ internal class Enrolment(
             }
 
             else -> {
-                "The server refused the enrolment (${response.statusCode()}${problem.code?.let { " $it" }.orEmpty()})"
+                "The server refused the enrolment (${response.statusCode()}${code?.let { " $it" }.orEmpty()})"
             }
         }
     }
-
-    /** The parts of a problem response the agent reads. */
-    private data class Problem(
-        val code: String? = null,
-    )
 
     private companion object {
         const val CREATED = 201
         const val TOO_MANY_REQUESTS = 429
         val TIMEOUT: Duration = Duration.ofSeconds(30)
-        val LOCAL_HOSTS = setOf("localhost", "127.0.0.1", "::1", "[::1]")
     }
 }

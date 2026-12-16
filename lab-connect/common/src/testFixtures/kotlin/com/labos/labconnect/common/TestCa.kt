@@ -1,4 +1,4 @@
-package com.labos.labconnect.agent
+package com.labos.labconnect.common
 
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.asn1.x509.BasicConstraints
@@ -18,8 +18,8 @@ import java.time.Instant
 import java.util.Date
 import java.util.UUID
 
-/** A device CA for the agent's tests, as the server's signs device certificates. */
-internal class TestCa {
+/** A device CA for Lab Connect's tests, as the server's signs device certificates. */
+class TestCa {
     private val keys = DeviceKeys.newKeyPair()
     private val name = X500Name("CN=Test device CA")
 

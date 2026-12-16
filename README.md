@@ -149,6 +149,24 @@ page under **Staff**, the lab admin records their registered name, qualification
 registration; the report then tells the signatory whether they may sign it, by the subjects their
 qualifications cover and each test's department (ADR-047).
 
+A signatory authorises reports through the signing helper, on the PC their DSC token is plugged
+into (ADR-049). Build it, choose the token's PKCS #11 library, and pair it with the code it prints,
+entered under **Signing helper** in the staff web, where the lab ID is shown too:
+
+```sh
+./gradlew :lab-connect:signer:installDist
+lab-connect/signer/build/install/lab-connect-signer/bin/lab-connect-signer token --library <path to the token's PKCS #11 library>
+lab-connect/signer/build/install/lab-connect-signer/bin/lab-connect-signer pair --server http://localhost:8080 --lab demo-diagnostics
+lab-connect/signer/build/install/lab-connect-signer/bin/lab-connect-signer run
+```
+
+It keeps its key and certificate in `~/.lab-connect-signer`, or in the folder
+`LAB_CONNECT_SIGNER_HOME` or `--home` names, and asks for the token's PIN in a window for each
+batch. With no token at hand, SoftHSM2 stands in for one; the reports journey in
+`web/e2e/tests/reports.spec.ts` runs a test helper whose token is a file, with a certificate from
+the local signing PKI in `tools/dev/.state/signing-pki`. Where a site's rule-pack has reports
+signed on site, a Lab Connect agent of that site must be running on the same network.
+
 ## Container image
 
 One image runs the server with the staff web it serves, and also applies the migrations. It
@@ -173,6 +191,8 @@ The [`Dockerfile`](Dockerfile) explains how to configure it and how to run the m
 | `libs/astm/` | ASTM for analyzers: LIS01-A2 framing, LIS02-A2 records, and each model's dialect as data |
 | `libs/connect-protocol/` | The messages the server and Lab Connect exchange, and how they are encoded |
 | `lab-connect/agent/` | Lab Connect, the agent on a lab's PC that prints labels and talks to analyzers |
+| `lab-connect/signer/` | The signing helper, which signs reports on a signatory's DSC token |
+| `lab-connect/common/` | What the agent and the signing helper share: the channel, credentials and certificate renewal |
 | `infra/` | Keycloak realms and the report renderer's image; later, the OpenTofu infrastructure |
 | `tools/` | The local environment, CI scripts, the validation report, and the analyzer replay corpus |
 | `build-logic/` | Gradle conventions shared by every project |

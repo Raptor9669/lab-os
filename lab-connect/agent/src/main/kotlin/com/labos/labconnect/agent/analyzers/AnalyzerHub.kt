@@ -6,7 +6,7 @@ import com.labos.connect.protocol.Analyzers
 import com.labos.connect.protocol.OrderEntry
 import com.labos.connect.protocol.ProtocolCodec
 import com.labos.connect.protocol.ProtocolViolation
-import com.labos.labconnect.agent.OwnerOnly
+import com.labos.labconnect.common.OwnerOnly
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path

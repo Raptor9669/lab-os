@@ -63,6 +63,21 @@ internal object Examples {
                 emptyList(),
                 "The analyzer stopped mid-message",
             ),
+            SigningCertificate(certificate + certificate),
+            SignRequest(
+                batchId = requestId,
+                signatory = "Dr Asha Verma",
+                certificate = "0f".repeat(32),
+                expiresAt = sentAt.plusSeconds(600),
+                items = listOf(SignRequest.ToSign.of(analyzer, byteArrayOf(1, 2, 3)), SignRequest.ToSign.of(requestId, byteArrayOf(4, 5))),
+            ),
+            SignResponse(
+                batchId = requestId,
+                certificate = certificate,
+                signatures = listOf(SignResponse.Signed.of(analyzer, byteArrayOf(9, 8, 7))),
+            ),
+            SignDeclined(requestId, DeclineReason.DECLINED),
+            SignDeclined(requestId, DeclineReason.PIN_REFUSED, "CKR_PIN_INCORRECT"),
         )
 
     val messages: List<Message> =
@@ -79,6 +94,24 @@ internal object Examples {
         ).joinToString("\n")
 
     val enrolmentRequest = EnrolmentRequest(lab = "demo-diagnostics", code = "7KQM-3XPD-W9TA", csr = csr)
+
+    val pairingRequest = PairingRequest(lab = "demo-diagnostics", csr = csr)
+
+    val pairingStarted = PairingStarted(requestId, "7KQM-3XPD-W9TA", sentAt.plusSeconds(600))
+
+    val pairingResults =
+        listOf(
+            PairingResult(PairingStatus.WAITING),
+            PairingResult(PairingStatus.EXPIRED),
+            PairingResult(PairingStatus.PAIRED, requestId, certificate + certificate, "wss://connect.example.invalid/connect/v1/channel"),
+            PairingResult(
+                PairingStatus.PAIRED,
+                requestId,
+                certificate + certificate,
+                "wss://localhost:8443/connect/v1/channel",
+                channelTrust = certificate,
+            ),
+        )
 
     val enrolmentResponses =
         listOf(

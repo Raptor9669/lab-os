@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sign.response",
+  "description": "The signatory signed: the token's signature of each report in the batch (guide §10.4 step 4, ADR-049).",
+  "type": "object",
+  "required": [
+    "batchId",
+    "certificate",
+    "signatures"
+  ],
+  "properties": {
+    "batchId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "certificate": {
+      "type": "string",
+      "pattern": "^-----BEGIN CERTIFICATE-----",
+      "maxLength": 65536,
+      "description": "The certificate whose key signed, in PEM"
+    },
+    "signatures": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "required": [
+          "reportId",
+          "value"
+        ],
+        "properties": {
+          "reportId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "value": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "maxLength": 2048,
+            "description": "The signature"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

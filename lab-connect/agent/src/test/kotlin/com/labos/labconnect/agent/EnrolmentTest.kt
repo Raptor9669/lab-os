@@ -4,6 +4,8 @@ import com.labos.connect.protocol.Channel
 import com.labos.connect.protocol.EnrolmentRequest
 import com.labos.connect.protocol.EnrolmentResponse
 import com.labos.connect.protocol.ProtocolCodec
+import com.labos.labconnect.common.DeviceKeys
+import com.labos.labconnect.common.TestCa
 import com.labos.testkit.Verifies
 import com.sun.net.httpserver.HttpServer
 import io.kotest.assertions.throwables.shouldThrow

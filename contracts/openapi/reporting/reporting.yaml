@@ -8,7 +8,9 @@ info:
     content is read afresh from the visit, its results and the site each time it is shown, and its
     preview is a PDF marked on every page as no report. A signatory's signature makes a version of
     it (ADR-048): a PAdES-B-LTA PDF kept unchanged, whose QR code leads to a public verification
-    page. Signing itself goes through the signing helper; delivery follows.
+    page. A signatory signs through their signing helper (ADR-049): they choose reports to
+    authorise, the batch goes to the helper, and they enter their token's PIN there. Delivery
+    follows.
 servers:
   - url: /
 security:
@@ -16,6 +18,8 @@ security:
 tags:
   - name: reports
     description: Each visit's report, from draft to authorised.
+  - name: signing
+    description: Signing reports through the signatory's signing helper.
 paths:
   /api/v1/reporting/reports:
     get:
@@ -133,6 +137,101 @@ paths:
               schema:
                 type: string
                 format: binary
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/reporting/sign-batches:
+    post:
+      tags: [signing]
+      operationId: authoriseReports
+      summary: Authorise reports, through the signatory's signing helper
+      description: >
+        Makes the chosen reports ready to sign and sends them, as one batch, to the signing helper
+        of yours that is connected; you enter your token's PIN there. Follow the batch until it
+        closes. REPORTING_SIGNING_HELPER_NOT_CONNECTED when none of your helpers is connected;
+        REPORTING_NO_SIGNING_CERTIFICATE when you have registered no certificate;
+        REPORTING_CERTIFICATE_REFUSED when it no longer passes its checks;
+        REPORTING_SIGNING_BLOCKED when the signatory engine blocks a report;
+        REPORTING_REPORT_NOT_READY when one isn't ready; REPORTING_FLAGGED_REPORT_IN_BATCH when a
+        report with flagged results is chosen with others; REPORTING_PRESENCE_NOT_SHOWN when a
+        report's site has its reports signed at the site and your helper isn't shown to be there;
+        REPORTING_SIGN_BATCH_INVALID for no reports, too many, or one twice.
+      x-permission: reporting.report.authorise
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewSignBatch'
+      responses:
+        '201':
+          description: The batch, waiting for your PIN.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignBatch'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/reporting/sign-batches/{batchId}:
+    get:
+      tags: [signing]
+      operationId: getSignBatch
+      summary: Follow one of your sign batches
+      description: >
+        Open until your helper's signatures come, then completed with the reports it authorised
+        and those that changed after it was made, to choose again; or declined, failed or lapsed.
+      x-permission: reporting.report.authorise
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The batch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignBatch'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/reporting/signing-certificate:
+    get:
+      tags: [signing]
+      operationId: getMySigningCertificate
+      summary: Your registered signing certificate
+      description: >
+        The certificate your signing helper registered from your token, which you sign with; 404
+        when you have registered none.
+      x-permission: reporting.report.authorise
+      responses:
+        '200':
+          description: The certificate.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigningCertificate'
         '401':
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
@@ -288,8 +387,10 @@ components:
       type: object
       description: >
         Whether you may sign the report today, by the signatory engine (ADR-047), and if not, every
-        block in the way. Present only when you are a signatory at the report's site.
-      required: [eligible, blocks]
+        block in the way; whether you have a certificate registered; and your signing helper that
+        is connected, if one is, with whether it shows you are at the report's site (ADR-049).
+        Present only when you are a signatory at the report's site.
+      required: [eligible, blocks, certificateRegistered]
       properties:
         eligible:
           type: boolean
@@ -297,6 +398,115 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SigningBlock'
+        certificateRegistered:
+          type: boolean
+        helper:
+          $ref: '#/components/schemas/SigningHelperCheck'
+    SigningHelperCheck:
+      type: object
+      description: >
+        Your signing helper that is connected now. Where the site's rule-pack has its reports
+        signed at the site, you sign only while the helper is shown to be there: on the network of
+        one of the site's Lab Connect PCs, while that PC is online.
+      required: [name, presenceRequired, presenceShown]
+      properties:
+        name:
+          type: string
+          description: What you called the PC the helper is on.
+        presenceRequired:
+          type: boolean
+        presenceShown:
+          type: boolean
+        presenceVia:
+          type: string
+          description: The site's Lab Connect PC whose network the helper is on, when it is shown to be there.
+    NewSignBatch:
+      type: object
+      required: [reports]
+      properties:
+        reports:
+          type: array
+          minItems: 1
+          maxItems: 200
+          description: The reports to sign, each once; a report with flagged results only on its own.
+          items:
+            type: string
+            format: uuid
+    SignBatchStatus:
+      type: string
+      enum: [open, completed, lapsed, declined, failed]
+      description: >
+        Open until the helper's signatures come; completed once they did; lapsed when none came in
+        time; declined when the helper didn't sign it; failed when the server refused what it sent.
+    SignBatch:
+      type: object
+      required: [id, status, reportCount, checksum, expiresAt, authorised, changed]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/SignBatchStatus'
+        reportCount:
+          type: integer
+          format: int32
+        checksum:
+          type: string
+          description: What the helper shows beside its PIN prompt, for you to compare.
+          example: 3F9A-07C2-B1D4-E865
+        expiresAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          description: >
+            Why it was declined or failed: `declined`, `no_token`, `certificate_not_found`,
+            `pin_refused`, `token_failed` or `expired` from the helper, or a problem's code.
+        authorised:
+          type: array
+          description: The reports it authorised, with their versions.
+          items:
+            $ref: '#/components/schemas/AuthorisedReport'
+        changed:
+          type: array
+          description: The reports that changed after the batch was made, and weren't signed.
+          items:
+            type: string
+            format: uuid
+    AuthorisedReport:
+      type: object
+      required: [reportId, versionId]
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+    SigningCertificate:
+      type: object
+      required: [subject, issuer, serialNumber, notBefore, notAfter, fingerprint, registeredAt]
+      properties:
+        subject:
+          type: string
+          description: Whom the certificate names.
+        issuer:
+          type: string
+          description: The certifying authority that issued it.
+        serialNumber:
+          type: string
+        notBefore:
+          type: string
+          format: date-time
+        notAfter:
+          type: string
+          format: date-time
+        fingerprint:
+          type: string
+          description: Its SHA-256, in hex.
+        registeredAt:
+          type: string
+          format: date-time
     SigningBlock:
       type: object
       required: [reason]

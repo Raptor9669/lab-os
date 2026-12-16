@@ -19,6 +19,9 @@ object Channel {
     const val PATH = "/connect/v1/channel"
     const val ENROLMENT_PATH = "/connect/v1/enrolments"
 
+    /** Where a signing helper starts pairing; `<this>/<lab>/<pairing ID>` says where it stands (ADR-049). */
+    const val PAIRING_PATH = "/connect/v1/pairings"
+
     /** The largest message either side sends or takes, in bytes of UTF-8. */
     const val MAX_MESSAGE_BYTES = 1_048_576
 

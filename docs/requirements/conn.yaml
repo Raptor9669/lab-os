@@ -75,3 +75,31 @@
   source: [guide §22.6, ADR-043]
   risk: medium
   verify: automated
+
+- id: REQ-CONN-008
+  title: A signatory pairs a signing helper with a one-time code it shows, and only they sign through it
+  statement: >
+    The signing helper makes its key pair on the signatory's PC and sends the lab's ID with a
+    certificate request; it gets a 12-character code that lasts 10 minutes. The signatory, signed
+    in, enters the code with a name for the PC, and the helper then gets a device certificate for
+    that signatory and no site, and keeps it readable only by the PC's user. A wrong, used or
+    expired code, or a lab that isn't active, is refused the same way, and attempts are
+    rate-limited. A signatory sees and revokes their own helpers; the lab admin sees and revokes
+    everyone's. Deactivating a staff member's account revokes their helpers. Pairing and revoking
+    are audited.
+  source: [guide §10.4, guide §22.6, ADR-042, ADR-049]
+  risk: high
+  verify: automated
+
+- id: REQ-CONN-009
+  title: Signing messages pass only between the cloud and signing helpers, and are resent until answered
+  statement: >
+    Only a signing helper offers a signing certificate and answers a sign request, and only the
+    cloud sends one; an agent's signing message is refused, and a helper that sends what only the
+    cloud sends is disconnected. A helper doesn't send printing or analyzer messages. A sign request
+    is queued for the helper inside the batch's transaction and resent until the helper
+    acknowledges it, and the helper resends an answer the cloud hasn't acknowledged when it
+    connects again, which the cloud handles once.
+  source: [guide §11.3, guide §22.6, ADR-043, ADR-049]
+  risk: high
+  verify: automated

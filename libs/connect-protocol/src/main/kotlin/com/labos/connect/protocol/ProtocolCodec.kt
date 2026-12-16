@@ -39,7 +39,7 @@ class ProtocolCodec {
         return Message(id, version, sentAt, read(type, payload))
     }
 
-    /** Writes [value] as JSON: the body of an enrolment request or response, or a payload to keep. */
+    /** Writes [value] as JSON: the body of an enrolment or pairing request or response, or a payload to keep. */
     fun write(value: Any): String = mapper.writeValueAsString(value)
 
     /** Reads a [type] message's payload that [write] wrote. Throws [ProtocolViolation] when it isn't one. */
@@ -49,7 +49,7 @@ class ProtocolCodec {
     ): Payload = read(type, parse(json))
 
     /**
-     * Reads [text] as a [type]: the body of an enrolment request or response, or a kept value.
+     * Reads [text] as a [type]: the body of an enrolment or pairing request or response, or a kept value.
      * Throws [ProtocolViolation] when it isn't one.
      */
     fun <T : Any> read(
@@ -68,21 +68,9 @@ class ProtocolCodec {
         type: MessageType,
         payload: JsonNode,
     ): Payload {
-        val payloadClass =
-            when (type) {
-                MessageType.HELLO -> Hello::class.java
-                MessageType.WELCOME -> Welcome::class.java
-                MessageType.HEARTBEAT -> return Heartbeat
-                MessageType.ACK -> Ack::class.java
-                MessageType.PRINT -> Print::class.java
-                MessageType.CERTIFICATE_REQUEST -> CertificateRequest::class.java
-                MessageType.CERTIFICATE_ISSUED -> CertificateIssued::class.java
-                MessageType.ANALYZERS -> Analyzers::class.java
-                MessageType.ORDER_CACHE -> OrderCache::class.java
-                MessageType.ANALYZER_MESSAGE -> AnalyzerMessage::class.java
-            }
+        if (type == MessageType.HEARTBEAT) return Heartbeat
         return try {
-            mapper.treeToValue(payload, payloadClass)
+            mapper.treeToValue(payload, type.payloadClass)
         } catch (exception: JacksonException) {
             throw ProtocolViolation("Not a ${type.code} payload: ${exception.originalMessage}", exception)
         } catch (exception: IllegalArgumentException) {

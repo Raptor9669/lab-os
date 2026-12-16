@@ -65,6 +65,7 @@ export function Shell() {
   const canManageBreaches = useCan(ConsentPermissions.manageBreaches);
   const devicesIncluded = useIncludes(DEVICES_FEATURE);
   const canViewDevices = useCan(ConnectPermissions.viewDevices) && devicesIncluded;
+  const canPairSigningHelper = useCan(ConnectPermissions.pairSigningHelper) && devicesIncluded;
   // Every plan has sites and staff to manage, so only the permission decides.
   const canManageSites = useCan(SitePermissions.manage);
   const canViewStaff = useCan(StaffPermissions.view);
@@ -125,6 +126,7 @@ export function Shell() {
                 <NavItem to="/breaches/new">{t('consent:nav.reportBreach')}</NavItem>
               ) : null}
               {canViewDevices ? <NavItem to="/lab-connect">{t('connect:nav.devices')}</NavItem> : null}
+              {canPairSigningHelper ? <NavItem to="/signing-helper">{t('connect:nav.signingHelper')}</NavItem> : null}
               {canManageSites ? <NavItem to="/sites">{t('platform:nav.sites')}</NavItem> : null}
               {canViewStaff ? <NavItem to="/staff">{t('platform:nav.staff')}</NavItem> : null}
             </ul>
@@ -171,6 +173,7 @@ interface NavItemProps {
     | '/breaches'
     | '/breaches/new'
     | '/lab-connect'
+    | '/signing-helper'
     | '/sites'
     | '/staff';
   shortcut?: Shortcut;

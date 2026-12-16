@@ -1,4 +1,4 @@
-package com.labos.labconnect.agent
+package com.labos.labconnect.common
 
 import com.labos.connect.protocol.Channel
 import com.labos.connect.protocol.Message
@@ -18,44 +18,13 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
-/** How a connection ended, which decides how soon the next one is tried. */
-internal sealed interface Ending {
-    /** The cloud welcomed the agent before it ended. */
-    val welcomed: Boolean
-
-    /** Closed with [code]; one of [Channel.FINAL_CLOSE_CODES] means trying again soon won't help. */
-    data class Closed(
-        val code: Int,
-        val reason: String,
-        override val welcomed: Boolean,
-    ) : Ending
-
-    /** The cloud answered the handshake with [status]: 403 for a certificate it doesn't accept. */
-    data class Refused(
-        val status: Int,
-    ) : Ending {
-        override val welcomed = false
-    }
-
-    /** The network or TLS failed, or the cloud didn't answer in time. */
-    data class Failed(
-        val cause: Throwable,
-        override val welcomed: Boolean,
-    ) : Ending
-
-    /** The device has a new certificate, to connect with now. */
-    data object Renewed : Ending {
-        override val welcomed = true
-    }
-}
-
 /**
  * One open channel (guide §11.2): messages in and out, and heartbeats once the cloud welcomes the
- * agent. Messages are handled one at a time, off the socket's thread, so a slow printer never
- * holds up the socket; sends go one at a time too, as the JDK's WebSocket requires.
+ * device. Messages are handled one at a time, off the socket's thread, so slow work such as a
+ * printer never holds up the socket; sends go one at a time too, as the JDK's WebSocket requires.
  */
-internal class Connection(
-    session: (Outbox) -> AgentSession,
+class Connection<S : ChannelSession>(
+    session: (Outbox) -> S,
     private val clock: Clock,
 ) : WebSocket.Listener,
     Outbox {
@@ -63,7 +32,7 @@ internal class Connection(
     private val worker = Executors.newSingleThreadExecutor(Thread.ofPlatform().name("lab-connect-messages").daemon().factory())
     private val timer = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("lab-connect-heartbeat").daemon().factory())
     private val text = StringBuilder()
-    private val session = session(this)
+    private val session: S = session(this)
 
     @Volatile
     private var socket: WebSocket? = null
@@ -74,7 +43,7 @@ internal class Connection(
     /** Completes when the connection ends. */
     val ended = CompletableFuture<Ending>()
 
-    /** The socket is open: says hello, and gives the cloud [helloWithin] to welcome the agent. */
+    /** The socket is open: says hello, and gives the cloud [helloWithin] to welcome the device. */
     fun opened(
         socket: WebSocket,
         helloWithin: Duration,
@@ -145,12 +114,12 @@ internal class Connection(
         end(Ending.Renewed)
     }
 
-    /** An analyzer message was kept: it goes to the cloud now, if the cloud has welcomed the agent. */
-    fun journaled() = submit(session::sendJournal)
+    /** Runs [task] with the session on the message thread, unless the connection has ended. */
+    fun later(task: (S) -> Unit) = submit { task(session) }
 
-    /** Closes the channel, as when the agent stops. */
+    /** Closes the channel, as when the device stops. */
     fun close() {
-        socket?.sendClose(WebSocket.NORMAL_CLOSURE, "The agent is stopping")
+        socket?.sendClose(WebSocket.NORMAL_CLOSURE, "Stopping")
         end(Ending.Closed(WebSocket.NORMAL_CLOSURE, "Stopped", welcomed))
     }
 
@@ -158,7 +127,7 @@ internal class Connection(
         try {
             session.received(codec.decode(message))
         } catch (violation: ProtocolViolation) {
-            log.warn("The cloud sent a message the agent can't read: {}", violation.message)
+            log.warn("The cloud sent a message this device can't read: {}", violation.message)
             socket?.sendClose(Channel.CLOSE_PROTOCOL_VIOLATION, "Protocol violation")
             end(Ending.Failed(violation, welcomed))
         }

@@ -2,6 +2,7 @@ package com.labos.platform.internal.rulepacks
 
 import com.labos.platform.Department
 import com.labos.platform.EstablishmentRegistration
+import com.labos.platform.PresenceRule
 import com.labos.platform.Subject
 import org.springframework.core.io.Resource
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver
@@ -63,7 +64,7 @@ internal object RulePackFiles {
                         showOn = RulePackCatalogue.documents(registration.showOn),
                     )
                 },
-            signatories = document.signatories?.let { RulePackCatalogue.signatoryRules(it.subjects) },
+            signatories = document.signatories?.let { RulePackCatalogue.signatoryRules(it.subjects, it.presence) },
         )
     }
 
@@ -103,13 +104,15 @@ internal object RulePackFiles {
             }
     }
 
-    /** Which departments each subject's postgraduates sign for, by their codes. */
+    /** Which departments each subject's postgraduates sign for, by their codes, and the presence rule's code. */
     private data class SignatoriesBlock(
         val subjects: Map<String, List<String>>,
+        val presence: String? = null,
     ) {
         fun mistakes(): List<String> =
             buildList {
                 if (subjects.isEmpty()) add("Signatory rules name at least one subject")
+                presence?.let { if (PresenceRule.fromCode(it) == null) add("signatories: presence $it is neither on_site nor recorded") }
                 subjects.forEach { (subject, departments) ->
                     if (Subject.fromCode(subject) == null) add("signatories: $subject is no subject")
                     if (departments.isEmpty()) add("signatories: $subject signs for no department")

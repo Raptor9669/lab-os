@@ -9,6 +9,7 @@ import java.time.Duration
 @ConfigurationProperties("labos.connect")
 data class ConnectProperties(
     val enrolment: Enrolment = Enrolment(),
+    val pairing: Pairing = Pairing(),
     val certificates: Certificates,
     val channel: Channel,
     val printJobs: PrintJobs = PrintJobs(),
@@ -23,6 +24,24 @@ data class ConnectProperties(
         init {
             require(codeLifetime.isPositive) { "labos.connect.enrolment.code-lifetime must be positive" }
             require(attemptsPerLab > 0 && attemptPeriod.isPositive) { "labos.connect.enrolment needs a positive rate limit" }
+        }
+    }
+
+    /** How signing helpers pair with their signatories (ADR-049). */
+    data class Pairing(
+        /** How long the code a helper shows may be entered. */
+        val codeLifetime: Duration = Duration.ofMinutes(DEFAULT_PAIRING_MINUTES),
+        /** How many pairings one lab's helpers may start from one address in [attemptPeriod]. */
+        val attemptsPerLab: Long = DEFAULT_ATTEMPTS,
+        /** How often a helper may ask where its pairing stands in [attemptPeriod]. */
+        val checksPerPairing: Long = DEFAULT_PAIRING_CHECKS,
+        val attemptPeriod: Duration = Duration.ofMinutes(DEFAULT_ATTEMPT_MINUTES),
+    ) {
+        init {
+            require(codeLifetime.isPositive) { "labos.connect.pairing.code-lifetime must be positive" }
+            require(attemptsPerLab > 0 && checksPerPairing > 0 && attemptPeriod.isPositive) {
+                "labos.connect.pairing needs a positive rate limit"
+            }
         }
     }
 
@@ -120,6 +139,8 @@ data class ConnectProperties(
 
     private companion object {
         const val DEFAULT_CODE_MINUTES = 30L
+        const val DEFAULT_PAIRING_MINUTES = 10L
+        const val DEFAULT_PAIRING_CHECKS = 400L
         const val DEFAULT_ATTEMPTS = 10L
         const val DEFAULT_ATTEMPT_MINUTES = 10L
         const val DEFAULT_LIFETIME_DAYS = 90L

@@ -1,11 +1,13 @@
 package com.labos.reporting.internal.web
 
 import com.labos.orders.VisitSummary
+import com.labos.platform.PresenceRule
 import com.labos.platform.RegistrationDocument
 import com.labos.platform.atUtc
 import com.labos.reporting.internal.app.ReportRow
 import com.labos.reporting.internal.app.ReportView
 import com.labos.reporting.internal.app.SignedVersion
+import com.labos.reporting.internal.app.SigningReadiness
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
 import com.labos.reporting.internal.domain.ReportFormat
@@ -25,6 +27,7 @@ import com.labos.reporting.internal.web.api.model.ReportSigning
 import com.labos.reporting.internal.web.api.model.ReportSummary
 import com.labos.reporting.internal.web.api.model.ReportValue
 import com.labos.reporting.internal.web.api.model.SigningBlockReason
+import com.labos.reporting.internal.web.api.model.SigningHelperCheck
 import com.labos.reporting.internal.web.api.model.Tube
 import org.springframework.core.convert.converter.Converter
 import org.springframework.stereotype.Component
@@ -54,10 +57,10 @@ private fun Report.toSummary(visit: VisitSummary): ReportSummary =
         authorisedAt = authorisedAt?.atUtc(),
     )
 
-internal fun ReportView.toDetails(): ReportDetails = content.toDetails(signing, versions)
+internal fun ReportView.toDetails(): ReportDetails = content.toDetails(signing?.toView(readiness), versions)
 
 private fun ReportContent.toDetails(
-    signing: SigningEligibility?,
+    signing: ReportSigning?,
     versions: List<SignedVersion>,
 ): ReportDetails {
     val summary = report.toSummary(visit)
@@ -94,7 +97,7 @@ private fun ReportContent.toDetails(
             ),
         tests = tests.map { it.toView() },
         missing = missing.map { MissingDetail.forValue(it.code) },
-        signing = signing?.toView(),
+        signing = signing,
         versions = versions.map { it.toView() },
     )
 }
@@ -110,9 +113,19 @@ private fun SignedVersion.toView(): ReportVersionView =
         verificationUrl = verificationUrl,
     )
 
-private fun SigningEligibility.toView(): ReportSigning =
+private fun SigningEligibility.toView(readiness: SigningReadiness?): ReportSigning =
     ReportSigning(
         eligible = eligible,
+        certificateRegistered = readiness?.certificateRegistered == true,
+        helper =
+            readiness?.helper?.let { helper ->
+                SigningHelperCheck(
+                    name = helper.name,
+                    presenceRequired = helper.presenceRule == PresenceRule.ON_SITE,
+                    presenceShown = helper.presence != null,
+                    presenceVia = helper.presence?.agentName,
+                )
+            },
         blocks =
             blocks.map { block ->
                 SigningBlockView(

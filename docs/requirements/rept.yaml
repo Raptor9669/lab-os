@@ -118,3 +118,31 @@
   source: [guide §10.6, ADR-048]
   risk: high
   verify: automated
+
+- id: REQ-REPT-010
+  title: A signatory authorises reports through their signing helper, with their token's PIN, after the same checksum
+  statement: >
+    Authorising sends the batch to the signatory's connected signing helper, and is refused when
+    none is connected. Lab OS and the helper both show the batch's checksum, the SHA-256 of what it
+    signs, in four groups of hex. The helper signs only once the signatory types their token's PIN
+    in it, never keeps the PIN, and asks again when the token refuses it unless the token is locked.
+    A helper declines, with the reason, a batch the signatory declines, one for a certificate its
+    token doesn't hold, one with no token, and one that lapsed; a batch whose signatures Lab OS
+    refuses fails with the reason. Either way nothing is signed, and the signatory sees why. Only
+    the helper the batch was sent to answers it. The version records which helper signed it.
+  source: [plan §6.6, plan §11, guide §10.4, ADR-048, ADR-049]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-011
+  title: A site whose rule-pack has reports signed on site signs only from a helper on its network
+  statement: >
+    A rule-pack says whether a site's reports are signed only at the site, or anywhere with where
+    they were signed recorded. Signed at the site means a Lab Connect PC at the report's site is
+    online from the same network address as the signatory's helper when the batch is made, and
+    again when the signatures arrive; otherwise the batch is refused, or the report isn't signed.
+    The address is the one the connection came from, never one a client claims. The version records
+    the rule, and the PC and address that showed the helper was there.
+  source: [plan §11, guide §10.4, ADR-049]
+  risk: high
+  verify: automated

@@ -1,4 +1,4 @@
-package com.labos.labconnect.agent
+package com.labos.labconnect.common
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -11,10 +11,10 @@ import java.nio.file.attribute.PosixFileAttributeView
 import java.nio.file.attribute.PosixFilePermissions
 
 /**
- * Files only the agent's own user can read (guide §11.2): mode 700 for a folder and 600 for a file
+ * Files only the device's own user can read (guide §11.2): mode 700 for a folder and 600 for a file
  * on Linux and macOS, and an access list that names only the owner on Windows.
  */
-internal object OwnerOnly {
+object OwnerOnly {
     /** [directory], made if need be, open to its owner only. */
     fun directory(directory: Path): Path {
         Files.createDirectories(directory)

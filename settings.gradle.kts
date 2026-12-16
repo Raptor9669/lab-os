@@ -26,6 +26,8 @@ include(
     ":libs:testkit",
     ":libs:astm",
     ":libs:connect-protocol",
+    ":lab-connect:common",
     ":lab-connect:agent",
+    ":lab-connect:signer",
     ":tools:validation-report",
 )

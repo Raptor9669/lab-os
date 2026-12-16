@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pairing request",
+  "description": "POST /connect/v1/pairings: a signing helper starts pairing with a signatory, with the lab's ID and a certificate request (ADR-049).",
+  "type": "object",
+  "required": [
+    "lab",
+    "csr"
+  ],
+  "properties": {
+    "lab": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "description": "The slug the lab's staff sign in with"
+    },
+    "csr": {
+      "type": "string",
+      "pattern": "^-----BEGIN CERTIFICATE REQUEST-----",
+      "maxLength": 16384,
+      "description": "A PKCS #10 certificate request for the key pair the helper made, in PEM"
+    }
+  },
+  "additionalProperties": false
+}

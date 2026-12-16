@@ -2,6 +2,7 @@ package com.labos.platform.internal.rulepacks
 
 import com.labos.platform.Department
 import com.labos.platform.EstablishmentRegistration
+import com.labos.platform.PresenceRule
 import com.labos.platform.RegistrationDocument
 import com.labos.platform.RulePack
 import com.labos.platform.SignatoryRules
@@ -42,6 +43,8 @@ internal data class RulePackVersion(
             signatories?.departmentsBySubject?.entries?.sortedBy { it.key.code }?.joinToString(";") { (subject, departments) ->
                 "${subject.code}:${departments.map { it.code }.sorted().joinToString(",")}"
             }
+        // Joins the hash only when set, as presence came after versions were published (ADR-049).
+        val presence = signatories?.presence?.let { "presence=${it.code}" }
         val content =
             listOfNotNull(
                 "id=$id",
@@ -52,6 +55,7 @@ internal data class RulePackVersion(
                 "sources=${sources.joinToString("\u001f")}",
                 "establishmentRegistration=${registration.orEmpty()}",
                 signatoryRules?.let { "signatories=$it" },
+                presence,
             ).joinToString("\n")
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content.toByteArray()))
     }
@@ -135,13 +139,17 @@ internal class RulePackCatalogue(
                 requireNotNull(RegistrationDocument.fromCode(code)) { "$code is no document a registration is shown on" }
             }.toSet()
 
-        /** The departments each subject's signatories sign for, by their codes in the files. */
-        fun signatoryRules(subjects: Map<String, List<String>>): SignatoryRules =
+        /** The departments each subject's signatories sign for, and the presence rule, by their codes in the files. */
+        fun signatoryRules(
+            subjects: Map<String, List<String>>,
+            presence: String? = null,
+        ): SignatoryRules =
             SignatoryRules(
                 subjects.entries.associate { (subject, departments) ->
                     requireNotNull(Subject.fromCode(subject)) { "$subject is no subject" } to
                         departments.map { requireNotNull(Department.fromCode(it)) { "$it is no department" } }.toSet()
                 },
+                presence?.let { requireNotNull(PresenceRule.fromCode(it)) { "$it is no presence rule" } },
             )
     }
 }

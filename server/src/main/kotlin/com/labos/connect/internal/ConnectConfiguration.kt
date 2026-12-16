@@ -16,7 +16,8 @@ internal class ConnectConfiguration {
     /**
      * Who works with devices (implementation guide §8.4, ADR-042). The lab admin enrols and revokes
      * devices and sets up their printers. Everyone who makes labels, works at the bench or
-     * administers the lab sees printers and their jobs.
+     * administers the lab sees printers and their jobs. Signatories pair their own signing helpers
+     * (ADR-049); the lab admin sees and revokes everyone's, as devices.
      */
     @Bean
     fun connectPermissions(): PermissionSet {
@@ -38,6 +39,7 @@ internal class ConnectConfiguration {
                 PermissionDefinition(ConnectPermissions.REVOKE_DEVICES, care, admin),
                 PermissionDefinition(ConnectPermissions.MANAGE_PRINTERS, care, admin),
                 PermissionDefinition(ConnectPermissions.VIEW_PRINTERS, care, printers),
+                PermissionDefinition(ConnectPermissions.PAIR_SIGNING_HELPERS, care, setOf(StandardRole.SIGNATORY)),
             ),
         )
     }
@@ -62,4 +64,5 @@ internal object ConnectPermissions {
     const val REVOKE_DEVICES = "connect.device.revoke"
     const val MANAGE_PRINTERS = "connect.printer.manage"
     const val VIEW_PRINTERS = "connect.printer.view"
+    const val PAIR_SIGNING_HELPERS = "connect.signing-helper.pair"
 }

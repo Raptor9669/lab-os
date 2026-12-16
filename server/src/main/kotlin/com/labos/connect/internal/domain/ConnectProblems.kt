@@ -24,3 +24,22 @@ class EnrolmentRefused :
 class CertificateRequestInvalid(
     reason: String,
 ) : InvalidInput("CONNECT_CERTIFICATE_REQUEST_INVALID", "The certificate request is invalid: $reason", listOf(FieldError("csr", "Format")))
+
+/**
+ * The pairing code can't pair a signing helper: unknown, used or expired, all alike, so a guesser
+ * learns nothing (ADR-049).
+ */
+class PairingRefused :
+    BusinessRuleViolation("CONNECT_PAIRING_REFUSED", "This code can't pair a signing helper: it may be mistyped, used or expired")
+
+/** A signing helper's name is what the signatory calls the PC it is on: 1 to [MAX_LENGTH] characters. */
+class InvalidHelperName :
+    InvalidInput(
+        "CONNECT_SIGNING_HELPER_NAME_INVALID",
+        "Name the PC the signing helper is on, in at most $MAX_LENGTH characters",
+        listOf(FieldError("name", "Size")),
+    ) {
+    companion object {
+        const val MAX_LENGTH = 100
+    }
+}

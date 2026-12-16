@@ -5,6 +5,8 @@ export const ConnectPermissions = {
   revoke: 'connect.device.revoke',
   viewPrinters: 'connect.printer.view',
   managePrinters: 'connect.printer.manage',
+  /** Held by signatories: pairing, and revoking, their own signing helpers (ADR-049). */
+  pairSigningHelper: 'connect.signing-helper.pair',
 } as const;
 
 /** The plan feature of Lab Connect (server: ConnectFeatures). Every LIS plan includes it. */

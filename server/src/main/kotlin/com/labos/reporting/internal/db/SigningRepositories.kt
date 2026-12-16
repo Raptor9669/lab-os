@@ -1,5 +1,7 @@
 package com.labos.reporting.internal.db
 
+import com.labos.platform.DeviceId
+import com.labos.platform.PresenceRule
 import com.labos.platform.StoredFile
 import com.labos.platform.TenantContext
 import com.labos.platform.UserId
@@ -12,12 +14,14 @@ import com.labos.reporting.internal.db.jooq.Tables.SIGN_BATCH
 import com.labos.reporting.internal.db.jooq.Tables.SIGN_BATCH_ITEM
 import com.labos.reporting.internal.db.jooq.tables.records.ReportVersionRecord
 import com.labos.reporting.internal.db.jooq.tables.records.SigningCertificateRecord
+import com.labos.reporting.internal.domain.PresenceShown
 import com.labos.reporting.internal.domain.ReportVersion
 import com.labos.reporting.internal.domain.ReportVersionStatus
 import com.labos.reporting.internal.domain.SignBatch
 import com.labos.reporting.internal.domain.SignBatchItem
 import com.labos.reporting.internal.domain.SignBatchStatus
 import com.labos.reporting.internal.domain.SigningCertificate
+import com.labos.reporting.internal.domain.SigningEvidence
 import com.labos.reporting.internal.domain.VerificationSummary
 import com.labos.reporting.internal.signing.CertificateChecks
 import org.jooq.DSLContext
@@ -117,6 +121,7 @@ internal class SignBatchRepository(
             .set(SIGN_BATCH.CHECKSUM, batch.checksum)
             .set(SIGN_BATCH.CREATED_AT, at.atUtc())
             .set(SIGN_BATCH.VERSION, batch.version)
+            .set(SIGN_BATCH.HELPER_ID, batch.helperId?.value)
             .execute()
         dsl
             .batch(
@@ -132,6 +137,8 @@ internal class SignBatchRepository(
                         .set(SIGN_BATCH_ITEM.CONTENT_HASH, item.contentHash)
                         .set(SIGN_BATCH_ITEM.DOCUMENT, item.document)
                         .set(SIGN_BATCH_ITEM.TO_BE_SIGNED, item.toBeSigned)
+                        .set(SIGN_BATCH_ITEM.PRESENCE_AGENT_ID, item.presence?.agentId?.value)
+                        .set(SIGN_BATCH_ITEM.PRESENCE_ADDRESS, item.presence?.address)
                 },
             ).execute()
     }
@@ -141,18 +148,21 @@ internal class SignBatchRepository(
     /** [id], locked until the transaction ends, so its signatures are taken once. */
     fun lock(id: UUID): SignBatch? = read(id, lock = true)
 
-    /** Closes [id] as [status] at [at], clearing its PDFs: the signed versions are the record. */
+    /** Closes [id] as [status] at [at], with [reason] when declined or failed, clearing its PDFs: the signed versions are the record. */
     fun close(
         id: UUID,
         status: SignBatchStatus,
         at: Instant,
         expectedVersion: Int,
+        reason: String? = null,
     ) {
-        require(status != SignBatchStatus.OPEN) { "A batch closes as completed or lapsed" }
+        require(status != SignBatchStatus.OPEN) { "A batch closes as completed, lapsed, declined or failed" }
+        require((reason != null) == (status in WITH_REASON)) { "Only a declined or failed batch has a reason" }
         val updated =
             dsl
                 .update(SIGN_BATCH)
                 .set(SIGN_BATCH.STATUS, status.code)
+                .set(SIGN_BATCH.REASON, reason)
                 .set(SIGN_BATCH.CLOSED_AT, at.atUtc())
                 .set(SIGN_BATCH.VERSION, expectedVersion + 1)
                 .where(SIGN_BATCH.ID.eq(id).and(SIGN_BATCH.VERSION.eq(expectedVersion)))
@@ -185,6 +195,7 @@ internal class SignBatchRepository(
                         contentHash = item.contentHash,
                         document = item.document,
                         toBeSigned = item.toBeSigned,
+                        presence = item.presenceAgentId?.let { PresenceShown(DeviceId(it), checkNotNull(item.presenceAddress)) },
                     )
                 }
         return SignBatch(
@@ -196,7 +207,13 @@ internal class SignBatchRepository(
             expiresAt = batch.expiresAt.toInstant(),
             items = items,
             version = batch.version,
+            helperId = batch.helperId?.let(::DeviceId),
+            reason = batch.reason,
         )
+    }
+
+    private companion object {
+        val WITH_REASON = setOf(SignBatchStatus.DECLINED, SignBatchStatus.FAILED)
     }
 }
 
@@ -233,12 +250,25 @@ internal class ReportVersionRepository(
             .set(REPORT_VERSION.PATIENT_SEX, version.summary.patientSex)
             .set(REPORT_VERSION.TEST_NAMES, version.summary.testNames.toTypedArray())
             .set(REPORT_VERSION.SIGNATORY_NAME, version.summary.signatoryName)
+            .set(REPORT_VERSION.HELPER_ID, version.evidence?.helperId?.value)
+            .set(REPORT_VERSION.PRESENCE_RULE, version.evidence?.presenceRule?.code)
+            .set(REPORT_VERSION.PRESENCE_AGENT_ID, version.evidence?.presence?.agentId?.value)
+            .set(REPORT_VERSION.PRESENCE_ADDRESS, version.evidence?.presence?.address)
             .set(REPORT_VERSION.CREATED_AT, at.atUtc())
             .execute()
     }
 
     fun find(id: ReportVersionId): ReportVersion? =
         dsl.selectFrom(REPORT_VERSION).where(REPORT_VERSION.ID.eq(id.value)).fetchOne()?.let(::toVersion)
+
+    /** Which of [ids] are versions the lab has. */
+    fun existing(ids: Collection<ReportVersionId>): Set<ReportVersionId> =
+        dsl
+            .select(REPORT_VERSION.ID)
+            .from(REPORT_VERSION)
+            .where(REPORT_VERSION.ID.`in`(ids.map { it.value }))
+            .fetchSet(REPORT_VERSION.ID)
+            .mapTo(HashSet(), ::ReportVersionId)
 
     /** [report]'s versions, oldest first. */
     fun ofReport(report: ReportId): List<ReportVersion> =
@@ -274,5 +304,13 @@ internal class ReportVersionRepository(
                     testNames = record.testNames.toList(),
                     signatoryName = record.signatoryName,
                 ),
+            evidence =
+                record.helperId?.let { helper ->
+                    SigningEvidence(
+                        helperId = DeviceId(helper),
+                        presenceRule = checkNotNull(PresenceRule.fromCode(checkNotNull(record.presenceRule))),
+                        presence = record.presenceAgentId?.let { PresenceShown(DeviceId(it), checkNotNull(record.presenceAddress)) },
+                    )
+                },
         )
 }

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "signing.certificate",
+  "description": "The signing helper offers the certificate on the signatory's DSC token, for the cloud to check and register (guide §10.4 step 1, ADR-049). The cloud's ack says whether it did, or why not.",
+  "type": "object",
+  "required": [
+    "chain"
+  ],
+  "properties": {
+    "chain": {
+      "type": "string",
+      "pattern": "^-----BEGIN CERTIFICATE-----",
+      "maxLength": 65536,
+      "description": "The signatory's certificate, then any CA certificates the token holds, in PEM"
+    }
+  },
+  "additionalProperties": false
+}

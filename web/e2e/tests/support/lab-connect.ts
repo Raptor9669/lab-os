@@ -9,10 +9,20 @@ import { expectAccessible } from './accessibility';
 
 const ROOT = join(import.meta.dirname, '../../../..');
 const AGENT = join(ROOT, 'lab-connect/agent/build/install/lab-connect/bin/lab-connect');
+const SIGNER = join(ROOT, 'lab-connect/signer/build/test-signer/bin/lab-connect-test-signer');
+/** The local signing PKI the development server trusts for DSC certificates (tools/dev). */
+const SIGNING_PKI = join(ROOT, 'tools/dev/.state/signing-pki/signing-pki.p12');
 
-/** Builds the Lab Connect agent from this checkout, so journeys run the code under test. */
+/**
+ * Builds the Lab Connect agent, and the signing helper with a test token in place of a DSC, from
+ * this checkout, so journeys run the code under test.
+ */
 export function buildAgent(): void {
-  execFileSync(join(ROOT, 'gradlew'), ['--quiet', ':lab-connect:agent:installDist'], { cwd: ROOT, stdio: 'inherit' });
+  execFileSync(
+    join(ROOT, 'gradlew'),
+    ['--quiet', ':lab-connect:agent:installDist', ':lab-connect:signer:installTestSigner'],
+    { cwd: ROOT, stdio: 'inherit' },
+  );
 }
 
 /** A label printer on the loopback, listening as network label printers do: it keeps each job it receives. */
@@ -101,4 +111,60 @@ export async function enrolPc(admin: Page, agent: Agent, server: string, pc: str
     await expect(device.getByText('Online', { exact: true })).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
   return device;
+}
+
+/**
+ * A signing helper with a home folder of its own, as on a signatory's PC. Its token is a test one,
+ * with a certificate in the name it is given from the local signing PKI, and it enters the PIN at
+ * once. It pairs with the code it prints, then runs until stopped.
+ */
+export class SigningHelper {
+  private readonly home = mkdtempSync(join(tmpdir(), 'lab-connect-signer-e2e-'));
+  private pairing: ChildProcess | undefined;
+  private running: ChildProcess | undefined;
+
+  /** Starts pairing with [lab] at [server], and resolves with the code the signatory enters. */
+  startPairing(server: string, lab: string): Promise<string> {
+    const pairing = spawn(SIGNER, ['pair', '--server', server, '--lab', lab, '--home', this.home], {
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    this.pairing = pairing;
+    return new Promise((resolve, reject) => {
+      let printed = '';
+      pairing.stdout.on('data', (chunk: Buffer) => {
+        printed += chunk.toString('utf8');
+        const code = /Pairing code: (\S+)/.exec(printed)?.[1];
+        if (code !== undefined) resolve(code);
+      });
+      pairing.once('exit', (status) => {
+        reject(new Error(`The signing helper stopped pairing with status ${String(status)}: ${printed}`));
+      });
+    });
+  }
+
+  /** Waits until the signatory has entered the code, and the helper holds its certificate. */
+  async paired(): Promise<void> {
+    const pairing = this.pairing;
+    if (pairing === undefined) throw new Error('The signing helper has not started pairing');
+    if (pairing.exitCode === null) await new Promise((resolve) => pairing.once('exit', resolve));
+    if (pairing.exitCode !== 0) throw new Error(`The signing helper failed to pair: ${String(pairing.exitCode)}`);
+  }
+
+  /** Runs the helper, its token's certificate issued in [registeredName]. */
+  run(registeredName: string): void {
+    this.running = spawn(SIGNER, ['run', '--home', this.home, '--name', registeredName, '--pki', SIGNING_PKI], {
+      stdio: 'inherit',
+    });
+  }
+
+  async stop(): Promise<void> {
+    for (const child of [this.pairing, this.running]) {
+      if (child?.exitCode === null) {
+        const exited = new Promise((resolve) => child.once('exit', resolve));
+        child.kill('SIGTERM');
+        await exited;
+      }
+    }
+    rmSync(this.home, { recursive: true, force: true });
+  }
 }

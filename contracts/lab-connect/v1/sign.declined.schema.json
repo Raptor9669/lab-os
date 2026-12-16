@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sign.declined",
+  "description": "The helper didn't sign the batch; the cloud closes it (ADR-049).",
+  "type": "object",
+  "required": [
+    "batchId",
+    "reason"
+  ],
+  "properties": {
+    "batchId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "declined",
+        "no_token",
+        "certificate_not_found",
+        "pin_refused",
+        "token_failed",
+        "expired"
+      ]
+    },
+    "detail": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "What the token or the helper said; never the PIN"
+    }
+  },
+  "additionalProperties": false
+}

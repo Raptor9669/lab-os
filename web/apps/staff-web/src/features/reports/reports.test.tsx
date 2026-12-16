@@ -1,19 +1,25 @@
 import { screen, within } from '@testing-library/react';
-import { fakeApi, json } from '../../test/fake-api';
+import { fakeApi, json, problem } from '../../test/fake-api';
 import {
   adminSession,
   deskSession,
   draftReport,
   mainSite,
+  openBatch,
   pathologistSession,
   readyReport,
+  readyToSign,
   REPORTS_PATH,
   reportSummaryOf,
+  SIGN_BATCHES_PATH,
   signedIn,
 } from '../../test/fixtures';
 import { renderApp } from '../../test/render-app';
 
 const DRAFT = `${REPORTS_PATH}/${draftReport.id}`;
+const READY = `${REPORTS_PATH}/${readyReport.id}`;
+const BATCH = `${SIGN_BATCHES_PATH}/${openBatch.id}`;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 describe('the report queue', () => {
   it("is in the signatory's navigation, with the reports ready, and the drafts on asking", async () => {
@@ -42,6 +48,32 @@ describe('the report queue', () => {
       await screen.findByRole('row', { name: /^Asha Verma .* 1 of 2 validated 1 flagged Draft / }),
     ).toBeInTheDocument();
     expect(api.sentTo(`GET ${REPORTS_PATH}`).at(-1)?.query.get('status')).toBe('draft');
+  });
+
+  it('lets a signatory choose reports to authorise together, but not one with flagged results', async () => {
+    const normal = { ...reportSummaryOf(readyReport), flaggedCount: 0 };
+    const other = { ...normal, id: '8091a2b3-c4d5-4e6f-9071-829304152637', patientName: 'Ravi Kumar' };
+    const flagged = {
+      ...reportSummaryOf(readyReport),
+      id: '91a2b3c4-d5e6-4f70-8182-930415263748',
+      patientName: 'Meera Iyer',
+    };
+    const api = fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${REPORTS_PATH}`]: json({ items: [normal, other, flagged] }),
+      [`POST ${SIGN_BATCHES_PATH}`]: json({ ...openBatch, reportCount: 2 }, 201),
+      [`GET ${BATCH}`]: json({ ...openBatch, reportCount: 2 }),
+    });
+    const { user } = renderApp('/reports');
+
+    await user.click(await screen.findByRole('checkbox', { name: /^Choose the report for Asha Verma/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^Choose the report for Ravi Kumar/ }));
+    expect(screen.queryByRole('checkbox', { name: /Meera Iyer/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Authorise 2 reports' }));
+
+    expect(await screen.findByText('3F9A-07C2-B1D4-E865')).toBeInTheDocument();
+    const [sent] = api.sentTo(`POST ${SIGN_BATCHES_PATH}`);
+    expect(sent?.body).toEqual({ reports: [normal.id, other.id] });
   });
 
   it("isn't open to the front desk", async () => {
@@ -110,20 +142,101 @@ describe('a report', () => {
     ).toBeInTheDocument();
   });
 
-  it('tells a signatory when nothing stops them signing', async () => {
+  it('lets a signatory authorise through their signing helper, showing the checksum the helper shows', async () => {
+    const api = fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${READY}`]: json({ ...readyReport, missing: [], signing: readyToSign }),
+      [`POST ${SIGN_BATCHES_PATH}`]: json(openBatch, 201),
+      [`GET ${BATCH}`]: [
+        json(openBatch),
+        json({
+          ...openBatch,
+          status: 'completed',
+          authorised: [{ reportId: readyReport.id, versionId: openBatch.id }],
+        }),
+      ],
+    });
+    const { user } = renderApp(`/reports/${readyReport.id}`);
+
+    const signing = within(await screen.findByRole('region', { name: 'Signing' }));
+    expect(
+      signing.getByText('You may sign this report: the signatory engine finds nothing in the way.'),
+    ).toBeInTheDocument();
+    expect(
+      signing.getByText(
+        "Your signing helper on Pathology room PC will ask for your token's PIN. It is at the site, on the network of Front desk PC.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(signing.getByRole('button', { name: 'Authorise' }));
+
+    expect(
+      await signing.findByText('Check that the signing helper shows this code before you enter the PIN:'),
+    ).toBeInTheDocument();
+    expect(signing.getByText('3F9A-07C2-B1D4-E865')).toBeInTheDocument();
+    const [sent] = api.sentTo(`POST ${SIGN_BATCHES_PATH}`);
+    expect(sent?.body).toEqual({ reports: [readyReport.id] });
+    expect(sent?.headers.get('Idempotency-Key')).toMatch(UUID);
+    expect(await screen.findByText('Authorised the report.', undefined, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it("keeps Authorise off while none of the signatory's helpers is connected, and leads them to pair one", async () => {
     fakeApi({
       ...signedIn(pathologistSession),
-      [`GET ${REPORTS_PATH}/${readyReport.id}`]: json({
-        ...readyReport,
-        missing: [],
-        signing: { eligible: true, blocks: [] },
-      }),
+      [`GET ${READY}`]: json({ ...readyReport, missing: [], signing: { ...readyToSign, helper: undefined } }),
     });
     renderApp(`/reports/${readyReport.id}`);
 
-    const signing = await screen.findByRole('region', { name: 'Signing' });
+    const signing = within(await screen.findByRole('region', { name: 'Signing' }));
+    expect(signing.getByText(/None of your signing helpers is connected/)).toBeInTheDocument();
+    expect(signing.getByRole('link', { name: 'Open your signing helpers' })).toHaveAttribute('href', '/signing-helper');
+    expect(signing.getByRole('button', { name: 'Authorise' })).toBeDisabled();
+  });
+
+  it("keeps Authorise off while the helper isn't at a site whose rules have reports signed there", async () => {
+    const away = { name: 'Home laptop', presenceRequired: true, presenceShown: false };
+    fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${READY}`]: json({ ...readyReport, missing: [], signing: { ...readyToSign, helper: away } }),
+    });
+    renderApp(`/reports/${readyReport.id}`);
+
     expect(
-      within(signing).getByText('You may sign this report: the signatory engine finds nothing in the way.'),
+      await screen.findByText(
+        /This site's rules have its reports signed at the site, and Home laptop isn't on the network/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Authorise' })).toBeDisabled();
+  });
+
+  it('says why a batch closed unsigned, and lets the signatory try again', async () => {
+    fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${READY}`]: json({ ...readyReport, missing: [], signing: readyToSign }),
+      [`POST ${SIGN_BATCHES_PATH}`]: json(openBatch, 201),
+      [`GET ${BATCH}`]: json({ ...openBatch, status: 'declined', reason: 'pin_refused' }),
+    });
+    const { user } = renderApp(`/reports/${readyReport.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Authorise' }));
+
+    expect(await screen.findByText("The signing helper didn't sign the reports.")).toBeInTheDocument();
+    expect(screen.getByText('The token refused the PIN, or it is locked.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByRole('button', { name: 'Authorise' })).toBeEnabled();
+  });
+
+  it("says what stops the server sending a batch, such as the site's presence rule", async () => {
+    fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${READY}`]: json({ ...readyReport, missing: [], signing: readyToSign }),
+      [`POST ${SIGN_BATCHES_PATH}`]: problem(422, 'REPORTING_PRESENCE_NOT_SHOWN'),
+    });
+    const { user } = renderApp(`/reports/${readyReport.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Authorise' }));
+
+    expect(
+      await screen.findByText(/This site's rules have its reports signed at the site. Sign from a PC on its network/),
     ).toBeInTheDocument();
   });
 

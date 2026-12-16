@@ -21,8 +21,8 @@ import java.time.Clock
 import java.time.Instant
 
 /**
- * Messages other modules queue for devices (ADR-043), written in the caller's transaction and sent
- * once it commits, like print jobs.
+ * Messages other modules queue for devices (ADR-043, ADR-049), written in the caller's transaction
+ * and sent once it commits, like print jobs. A device is queued only the types its kind takes.
  */
 @Service
 internal class DeviceOutbox(
@@ -46,7 +46,9 @@ internal class DeviceOutbox(
     ) {
         val type = MessageType.of(payload)
         require(type.sender == Sender.CLOUD) { "A device is sent only what the cloud sends: not ${type.code}" }
-        if (devices.find(device)?.status != DeviceStatus.ACTIVE) return
+        val target = devices.channelDevice(device) ?: return
+        require(target.kind in type.devices) { "A ${target.kind.code} isn't sent ${type.code}" }
+        if (target.status != DeviceStatus.ACTIVE) return
         messages.insert(Ids.new(), device, type.code, codec.write(payload), key, clock.nowMicros(), expiresAt)
         TransactionSynchronizationManager.registerSynchronization(
             object : TransactionSynchronization {

@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pairing result",
+  "description": "GET /connect/v1/pairings/{lab}/{pairingId}: where a pairing stands, and once paired, who the helper is and where it connects (ADR-049).",
+  "type": "object",
+  "required": [
+    "status"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "waiting",
+        "paired",
+        "expired"
+      ]
+    },
+    "deviceId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "certificate": {
+      "type": "string",
+      "pattern": "^-----BEGIN CERTIFICATE-----",
+      "maxLength": 65536,
+      "description": "The helper's certificate, then the device CA's, in PEM"
+    },
+    "channelUrl": {
+      "type": "string",
+      "pattern": "^wss?://"
+    },
+    "channelTrust": {
+      "type": "string",
+      "pattern": "^-----BEGIN CERTIFICATE-----",
+      "maxLength": 65536,
+      "description": "The certificate to trust for the channel's TLS, when the server ends TLS itself"
+    }
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "paired"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "deviceId",
+      "certificate",
+      "channelUrl"
+    ]
+  },
+  "else": {
+    "not": {
+      "anyOf": [
+        {
+          "required": [
+            "deviceId"
+          ]
+        },
+        {
+          "required": [
+            "certificate"
+          ]
+        },
+        {
+          "required": [
+            "channelUrl"
+          ]
+        }
+      ]
+    }
+  },
+  "additionalProperties": false
+}

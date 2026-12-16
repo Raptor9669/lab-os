@@ -2,14 +2,12 @@ package com.labos.labconnect.agent
 
 import com.labos.connect.protocol.ProtocolCodec
 import com.labos.labconnect.agent.analyzers.AnalyzerFiles
-import java.io.ByteArrayOutputStream
+import com.labos.labconnect.common.CredentialFiles
+import com.labos.labconnect.common.DeviceCredentials
+import com.labos.labconnect.common.OwnerOnly
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
-import java.security.KeyPair
-import java.security.KeyStore
-import java.security.PrivateKey
-import java.security.cert.X509Certificate
 import java.time.Instant
 import java.util.UUID
 
@@ -33,28 +31,18 @@ internal class AgentHome(
 ) {
     private val codec = ProtocolCodec()
     private val settingsFile = directory.resolve("agent.json")
-    private val keyStoreFile = directory.resolve("device.p12")
-    private val trustFile = directory.resolve("channel-trust.pem")
+    private val credentialFiles = CredentialFiles(directory)
 
     /** The jobs the agent has handled, so a job sent again isn't printed again. */
     val handledJobsFile: Path = directory.resolve("handled-jobs.jsonl")
 
     val analyzerFiles = AnalyzerFiles(directory)
 
-    val enrolled: Boolean get() = Files.exists(settingsFile) && Files.exists(keyStoreFile)
+    val enrolled: Boolean get() = Files.exists(settingsFile) && credentialFiles.exist
 
     fun settings(): AgentSettings = codec.read(Files.readString(settingsFile), AgentSettings::class.java)
 
-    fun credentials(): DeviceCredentials {
-        val store =
-            KeyStore.getInstance(DeviceKeys.STORE_TYPE).apply {
-                Files.newInputStream(keyStoreFile).use { load(it, DeviceKeys.PASSWORD) }
-            }
-        val key = store.getKey(DeviceKeys.ALIAS, DeviceKeys.PASSWORD) as PrivateKey
-        val chain = store.getCertificateChain(DeviceKeys.ALIAS).map { it as X509Certificate }
-        val trust = if (Files.exists(trustFile)) DeviceKeys.certificates(Files.readString(trustFile)).first() else null
-        return DeviceCredentials(KeyPair(chain.first().publicKey, key), chain, trust)
-    }
+    fun credentials(): DeviceCredentials = credentialFiles.load()
 
     /**
      * Keeps what enrolment gave, replacing an earlier enrolment. The earlier device's analyzers and
@@ -65,10 +53,7 @@ internal class AgentHome(
         settings: AgentSettings,
         credentials: DeviceCredentials,
     ) {
-        OwnerOnly.directory(directory)
-        save(credentials)
-        val trust = credentials.channelTrust
-        if (trust == null) Files.deleteIfExists(trustFile) else OwnerOnly.write(trustFile, DeviceKeys.pem(trust).toByteArray())
+        credentialFiles.keep(credentials)
         Files.deleteIfExists(handledJobsFile)
         Files.deleteIfExists(analyzerFiles.analyzers)
         Files.deleteIfExists(analyzerFiles.orderCache)
@@ -76,8 +61,5 @@ internal class AgentHome(
     }
 
     /** Keeps the device's renewed key and certificate. */
-    fun save(credentials: DeviceCredentials) {
-        val bytes = ByteArrayOutputStream().also { DeviceKeys.keyStore(credentials.keys, credentials.chain).store(it, DeviceKeys.PASSWORD) }
-        OwnerOnly.write(keyStoreFile, bytes.toByteArray())
-    }
+    fun save(credentials: DeviceCredentials) = credentialFiles.save(credentials)
 }
