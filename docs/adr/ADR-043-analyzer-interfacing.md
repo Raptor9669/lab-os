@@ -101,7 +101,9 @@ an analyzer that isn't the device's.
   it. Each result in it gets one outcome: *received* when its sample was accepted, its code has an
   approved mapping and the mapped test is one the sample carries; *unmatched* when the sample ID is
   unknown, which puts it in the unmatched queue; *unmapped*; *not ordered*; *quality control* for a
-  QC sample; or *held* while the analyzer's interface is being validated. Only a received result
+  QC sample; or *held* while the analyzer's interface is being validated. A result in the
+  unmatched queue stays there until a technologist assigns it to its sample, which matches it
+  again, or dismisses it with a reason (ADR-044); it is never deleted. Only a received result
   is announced, with `InstrumentResultReceived`, carrying IDs only; the results module reads the
   value from `instruments`.
 - *Interface validation.* A signatory approves the interface validation of an analyzer with at

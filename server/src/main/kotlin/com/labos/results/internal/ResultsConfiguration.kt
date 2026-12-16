@@ -1,0 +1,52 @@
+package com.labos.results.internal
+
+import com.labos.platform.EntitlementSet
+import com.labos.platform.FeatureDefinition
+import com.labos.platform.PermissionDefinition
+import com.labos.platform.PermissionSet
+import com.labos.platform.Purpose
+import com.labos.platform.StandardRole
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+
+@Configuration(proxyBeanMethods = false)
+internal class ResultsConfiguration {
+    /**
+     * Who works with results (implementation guide §8.4, ADR-044). The bench sees them, and the lab
+     * admin with it; values are entered and validated technically by technologists and signatories,
+     * who are qualified to judge them.
+     */
+    @Bean
+    fun resultsPermissions(): PermissionSet {
+        val bench = setOf(StandardRole.TECHNOLOGIST, StandardRole.SIGNATORY, StandardRole.LAB_ADMIN)
+        val qualified = setOf(StandardRole.TECHNOLOGIST, StandardRole.SIGNATORY)
+        val care = setOf(Purpose.CARE)
+        return PermissionSet(
+            "results",
+            listOf(
+                PermissionDefinition(ResultsPermissions.VIEW, care, bench),
+                PermissionDefinition(ResultsPermissions.RECORD, care, qualified),
+                PermissionDefinition(ResultsPermissions.VALIDATE, care, qualified),
+            ),
+        )
+    }
+
+    /** What plans include of the results module: every LIS plan includes [ResultsFeatures.RESULTS]. */
+    @Bean
+    fun resultsEntitlements(): EntitlementSet =
+        EntitlementSet(
+            "results",
+            features = listOf(FeatureDefinition(ResultsFeatures.RESULTS, "Results: values, flags and technical validation")),
+        )
+}
+
+/** The results module's features. Every LIS plan includes [RESULTS]; Comply doesn't. */
+internal object ResultsFeatures {
+    const val RESULTS = "results.results"
+}
+
+internal object ResultsPermissions {
+    const val VIEW = "results.result.view"
+    const val RECORD = "results.result.record"
+    const val VALIDATE = "results.result.validate"
+}

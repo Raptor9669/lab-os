@@ -1,0 +1,74 @@
+# Results requirements: values, the range used, flags and technical validation (implementation
+# guide §22.16, ADR-044).
+
+- id: REQ-RSLT-001
+  title: An accepted sample's tests get a result for every parameter their versions measure
+  statement: >
+    When a sample is accepted, each test it carries gets a test result at the version ordered, with
+    a result for each parameter that version measures, and the patient's sex as the visit recorded
+    it and age in days on the day of collection, once however often the sample or a result for it
+    is announced.
+  source: [plan §3.2, guide §22.16, ADR-044]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-002
+  title: No value is overwritten; each is a new revision with its source, and a reason when it replaces one
+  statement: >
+    Every value, from an analyzer or entered by hand, is a new revision of its result that keeps its
+    source, the analyzer result it came from or who entered it, and when. A revision that replaces a
+    value carries a reason. Earlier revisions are never changed or deleted.
+  source: [plan §3.4, guide §22.16, ADR-044]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-003
+  title: A value is reported to its decimals and flagged against the range for the patient's sex and age
+  statement: >
+    A numeric value is reported rounded half up to the parameter's decimals, and flagged low, high
+    or normal, limits included, against the version's range for the patient's sex and age at
+    collection; a value with no such range is flagged as having none. The revision keeps the range
+    it was flagged against.
+  source: [plan §3.4, plan §3.5, guide §22.9, guide §22.16, ADR-044]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-004
+  title: A value in another unit, or that isn't a number, is never flagged normal
+  statement: >
+    An analyzer value whose unit differs from the parameter's is flagged as a unit mismatch and
+    never compared with a range; a value that isn't a plain number is flagged as not numeric. A test
+    with a unit mismatch can't be validated until a value is entered by hand.
+  source: [guide §22.16, ADR-044]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-005
+  title: A technologist validates a test only once every parameter has a value, against the values they saw
+  statement: >
+    A technologist or signatory validates a test result only when every parameter has a value, and
+    only for the version of it they looked at; a value recorded since makes them look again. A
+    validated test result takes no further value.
+  source: [plan §3.5, guide §22.16, ADR-044]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-006
+  title: Tests are validated together only when every value is normal; any other is validated on its own
+  statement: >
+    Up to 100 test results are validated together, all or none, only when every value is flagged
+    normal and no analyzer flagged it; a test with any other value is refused and must be validated
+    on its own.
+  source: [plan §3.5, guide §22.16, ADR-044]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-007
+  title: The bench sees the tests waiting for values and validation at their sites
+  statement: >
+    A technologist sees, for the sites they work at, the tests in process and those waiting for
+    validation, oldest accepted first, with whose sample each is, each value with its unit, range
+    and flag, and every revision.
+  source: [plan §3.4, guide §22.16, ADR-044]
+  risk: medium
+  verify: automated

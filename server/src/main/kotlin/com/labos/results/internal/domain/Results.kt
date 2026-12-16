@@ -1,0 +1,159 @@
+package com.labos.results.internal.domain
+
+import com.labos.catalog.TestVersionId
+import com.labos.identity.Sex
+import com.labos.instruments.AnalyzerId
+import com.labos.instruments.InstrumentResultId
+import com.labos.orders.OrderItemId
+import com.labos.orders.VisitId
+import com.labos.platform.SiteId
+import com.labos.platform.UserId
+import com.labos.results.TestResultId
+import com.labos.specimen.SpecimenId
+import java.math.BigDecimal
+import java.time.Instant
+import java.util.UUID
+
+/** Where a test's result is: waiting for values, waiting for validation, or validated (ADR-044). */
+enum class TestResultStatus(
+    val code: String,
+) {
+    IN_PROCESS("in-process"),
+    TO_VALIDATE("to-validate"),
+    VALIDATED("validated"),
+    ;
+
+    companion object {
+        fun fromCode(code: String): TestResultStatus = entries.first { it.code == code }
+    }
+}
+
+/** How a value with a unit compares with the range used (REQ-RSLT-003, REQ-RSLT-004). */
+enum class Flag(
+    val code: String,
+) {
+    NORMAL("normal"),
+    LOW("low"),
+    HIGH("high"),
+
+    /** No range of the version applies to the patient. */
+    NO_RANGE("no-range"),
+
+    /** The value isn't a plain number, such as `<0.1` or `***`, so it isn't compared. */
+    NOT_NUMERIC("not-numeric"),
+
+    /** The analyzer sent it in a unit that isn't the parameter's, so it isn't compared. */
+    UNIT_MISMATCH("unit-mismatch"),
+    ;
+
+    companion object {
+        fun fromCode(code: String): Flag = entries.first { it.code == code }
+    }
+}
+
+/** Where a value came from. */
+enum class ValueSource(
+    val code: String,
+) {
+    ANALYZER("analyzer"),
+    MANUAL("manual"),
+    ;
+
+    companion object {
+        fun fromCode(code: String): ValueSource = entries.first { it.code == code }
+    }
+}
+
+/** The limits a value was flagged against; either may be open. */
+data class RangeUsed(
+    val low: BigDecimal?,
+    val high: BigDecimal?,
+)
+
+/** The analyzer result a value came from, with the unit and flags the analyzer sent, as their exact text. */
+data class AnalyzerSource(
+    val instrumentResultId: InstrumentResultId,
+    val analyzerId: AnalyzerId,
+    val units: String,
+    val flags: String,
+) {
+    /** Whether the analyzer flagged the value: anything but nothing or N, for normal. */
+    val flagged: Boolean get() = flags.isNotBlank() && flags.trim() != NORMAL
+
+    private companion object {
+        const val NORMAL = "N"
+    }
+}
+
+/** What a value says once evaluated: as reported, in which unit, its flag and the range used. */
+data class Evaluation(
+    val reported: String,
+    val unit: String?,
+    val flag: Flag?,
+    val range: RangeUsed?,
+)
+
+/** One value a result had (REQ-RSLT-002). Never changed. */
+data class Revision(
+    val number: Int,
+    /** The value as received or entered. */
+    val value: String,
+    val evaluation: Evaluation,
+    val source: ValueSource,
+    val analyzer: AnalyzerSource?,
+    /** Why it replaced the revision before; null for the first. */
+    val reason: String?,
+    val recordedAt: Instant,
+    val recordedBy: UserId?,
+) {
+    /** Whether a technologist must look at it on its own: anything but a normal value no analyzer flagged (REQ-RSLT-006). */
+    val needsReview: Boolean get() = evaluation.flag != Flag.NORMAL || analyzer?.flagged == true
+}
+
+/** A parameter of a test's result, with its revisions, oldest first. */
+data class ParameterResult(
+    val id: UUID,
+    val code: String,
+    val revisions: List<Revision>,
+) {
+    val current: Revision? get() = revisions.lastOrNull()
+}
+
+/** A test an accepted sample carries, at the version ordered, and its parameters' results (ADR-044). */
+data class TestResult(
+    val id: TestResultId,
+    val orderItemId: OrderItemId,
+    val specimenId: SpecimenId,
+    val visitId: VisitId,
+    val siteId: SiteId,
+    val sampleId: String,
+    val testVersionId: TestVersionId,
+    val patientSex: Sex,
+    val ageDays: Int,
+    val collectedAt: Instant,
+    val acceptedAt: Instant,
+    val status: TestResultStatus,
+    val validatedAt: Instant?,
+    val validatedBy: UserId?,
+    val version: Int,
+    val parameters: List<ParameterResult>,
+) {
+    /** Whether any value needs looking at on its own, so the test can't be validated in a batch. */
+    val needsReview: Boolean get() = parameters.any { it.current?.needsReview ?: true }
+
+    /** The status once every parameter has a value or not: validated stays so. */
+    fun statusWith(values: Int): TestResultStatus =
+        when {
+            status == TestResultStatus.VALIDATED -> status
+            values == parameters.size -> TestResultStatus.TO_VALIDATE
+            else -> TestResultStatus.IN_PROCESS
+        }
+
+    /** Checks the test can be validated now (REQ-RSLT-005): every parameter has a value, and none is in another unit. */
+    fun checkValidatable() {
+        if (parameters.any { it.current == null }) throw ValuesMissing()
+        if (parameters.any { it.current?.evaluation?.flag == Flag.UNIT_MISMATCH }) throw UnitMismatch()
+    }
+
+    override fun toString(): String = "TestResult($id)"
+}

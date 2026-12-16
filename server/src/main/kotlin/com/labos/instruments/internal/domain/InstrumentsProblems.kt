@@ -1,6 +1,8 @@
 package com.labos.instruments.internal.domain
 
 import com.labos.platform.BusinessRuleViolation
+import com.labos.platform.FieldError
+import com.labos.platform.InvalidInput
 
 /** Another of the lab's analyzers that isn't retired has the name. */
 class AnalyzerNameTaken : BusinessRuleViolation("INSTRUMENTS_ANALYZER_NAME_TAKEN", "Another analyzer has that name")
@@ -23,3 +25,23 @@ class MappingCodeTaken : BusinessRuleViolation("INSTRUMENTS_MAPPING_CODE_TAKEN",
 
 /** The mapping is retired, so it changes no more. */
 class MappingRetired : BusinessRuleViolation("INSTRUMENTS_MAPPING_RETIRED", "The mapping is retired")
+
+/** The result is no longer in the unmatched queue: someone assigned or dismissed it. */
+class ResultResolved : BusinessRuleViolation("INSTRUMENTS_RESULT_RESOLVED", "The result is no longer in the unmatched queue")
+
+/** The lab hasn't accepted a sample with the ID named, so a result can't be assigned to it. */
+class SampleUnknown : BusinessRuleViolation("INSTRUMENTS_SAMPLE_UNKNOWN", "The lab hasn't accepted a sample with that ID")
+
+/** The analyzer's code has no approved mapping, so the result can't be assigned to a test. */
+class ResultUnmapped : BusinessRuleViolation("INSTRUMENTS_RESULT_UNMAPPED", "The analyzer's code for the result has no approved mapping")
+
+/** The sample wasn't accepted for the test the result's code maps to. */
+class ResultNotOrdered : BusinessRuleViolation(
+    "INSTRUMENTS_RESULT_NOT_ORDERED",
+    "The sample wasn't accepted for the test the result is for",
+)
+
+/** A dismissal's reason breaks a rule. */
+class InvalidDismissal(
+    errors: List<FieldError>,
+) : InvalidInput("INSTRUMENTS_DISMISSAL_INVALID", "The reason isn't valid", errors)

@@ -1,0 +1,109 @@
+{
+  "nav": {
+    "worklist": "रिज़ल्ट"
+  },
+  "status": {
+    "in-process": "प्रक्रिया में",
+    "to-validate": "सत्यापन बाकी",
+    "validated": "सत्यापित"
+  },
+  "flags": {
+    "normal": "सामान्य",
+    "low": "कम",
+    "high": "अधिक",
+    "no-range": "रेंज नहीं",
+    "not-numeric": "संख्या नहीं",
+    "unit-mismatch": "दूसरी इकाई"
+  },
+  "worklist": {
+    "title": "रिज़ल्ट",
+    "intro": "आपकी साइटों पर स्वीकार किए गए सैंपल के टेस्ट, सबसे पुराने पहले। वैल्यू एनालाइज़र से आती हैं या यहाँ दर्ज की जाती हैं। जिन टेस्ट की सभी वैल्यू सामान्य हैं, उन्हें एक साथ सत्यापित किया जा सकता है; बाकी हर टेस्ट खोलकर उसकी वैल्यू देखें और अलग से सत्यापित करें।",
+    "show": "दिखाएँ",
+    "views": {
+      "open": "बेंच पर",
+      "to-validate": "सत्यापन बाकी",
+      "validated": "सत्यापित"
+    },
+    "empty": {
+      "open": "बेंच पर कोई टेस्ट नहीं। स्वीकार किए गए सैंपल के टेस्ट यहाँ दिखते हैं।",
+      "to-validate": "सत्यापन के लिए कोई टेस्ट बाकी नहीं।",
+      "validated": "अभी कोई टेस्ट सत्यापित नहीं।"
+    },
+    "columns": {
+      "choose": "दूसरों के साथ सत्यापित करें",
+      "sampleId": "सैंपल ID",
+      "patient": "मरीज़",
+      "test": "टेस्ट",
+      "values": "वैल्यू",
+      "status": "स्थिति"
+    },
+    "valuesIn": "{{parameters}} में से {{values}}",
+    "flagged_one": "{{count}} फ़्लैग",
+    "flagged_other": "{{count}} फ़्लैग",
+    "chooseLabel": "सैंपल {{sampleId}} का {{test}} दूसरों के साथ सत्यापित करें",
+    "chooseNormal_one": "{{count}} सामान्य टेस्ट चुनें",
+    "chooseNormal_other": "{{count}} सामान्य टेस्ट चुनें",
+    "validateChosen_one": "{{count}} टेस्ट सत्यापित करें",
+    "validateChosen_other": "{{count}} टेस्ट सत्यापित करें",
+    "validating": "सत्यापित हो रहा है…",
+    "validated_one": "{{count}} टेस्ट सत्यापित।",
+    "validated_other": "{{count}} टेस्ट सत्यापित।"
+  },
+  "test": {
+    "title": "टेस्ट रिज़ल्ट",
+    "details": {
+      "sampleId": "सैंपल ID",
+      "patient": "मरीज़",
+      "visit": "विज़िट",
+      "collected": "लिया गया",
+      "accepted": "स्वीकार किया गया",
+      "method": "विधि",
+      "validatedAt": "सत्यापित"
+    },
+    "reviewNeeded": "कुछ वैल्यू फ़्लैग हैं। इस टेस्ट को सत्यापित करने से पहले हर एक को देखें।",
+    "columns": {
+      "parameter": "पैरामीटर",
+      "value": "वैल्यू",
+      "unit": "इकाई",
+      "range": "रेंज",
+      "flag": "फ़्लैग",
+      "source": "स्रोत",
+      "actions": "कार्य"
+    },
+    "noValue": "अभी वैल्यू नहीं",
+    "analyzerFlags": "एनालाइज़र: {{flags}}",
+    "analyzerUnits": "{{units}} में भेजा गया",
+    "source": {
+      "analyzer": "एनालाइज़र",
+      "manual": "दर्ज किया गया"
+    },
+    "enter": "दर्ज करें",
+    "enterLabel": "{{parameter}} दर्ज करें",
+    "change": "बदलें",
+    "changeLabel": "{{parameter}} बदलें",
+    "entered": "{{parameter}} दर्ज हुआ।",
+    "history_one": "{{parameter}}: {{count}} वैल्यू",
+    "history_other": "{{parameter}}: {{count}} वैल्यू",
+    "recorded": "{{source}}, {{at}}",
+    "reason": "कारण: {{reason}}",
+    "validate": "सत्यापित करें",
+    "validating": "सत्यापित हो रहा है…",
+    "validated": "टेस्ट सत्यापित।"
+  },
+  "entry": {
+    "enterTitle": "{{parameter}} दर्ज करें",
+    "changeTitle": "{{parameter}} बदलें",
+    "current": "अभी {{value}} {{unit}}। नई वैल्यू इसकी जगह लेगी, और दोनों रखी जाएँगी।",
+    "value": "वैल्यू",
+    "valueIn": "{{unit}} में वैल्यू",
+    "valueHint": "जैसी मापी गई। इसे टेस्ट के दशमलव तक राउंड करके रेंज से मिलाकर फ़्लैग किया जाता है।",
+    "reason": "बदलाव का कारण",
+    "reasonHint": "वैल्यू के साथ रखा जाता है, जैसे मिलाने के बाद दोबारा चलाना।",
+    "problems": {
+      "valueRequired": "वैल्यू दर्ज करें।",
+      "reasonRequired": "बताएँ कि वैल्यू क्यों बदल रही है।"
+    },
+    "save": "वैल्यू सेव करें",
+    "saving": "सेव हो रहा है…"
+  }
+}

@@ -2,6 +2,7 @@ package com.labos.test
 
 import com.jayway.jsonpath.JsonPath
 import com.labos.platform.StandardRole
+import org.awaitility.Awaitility.await
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.test.web.servlet.MockHttpServletRequestDsl
@@ -10,6 +11,7 @@ import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import tools.jackson.databind.json.JsonMapper
+import java.time.Duration
 import java.util.UUID
 
 /** A sample the lab accepted: its ID, and the sample ID on its label. */
@@ -115,6 +117,18 @@ class TestInstruments(
         return AcceptedTube(specimen, JsonPath.read(labels, "$.items[0].sampleId"))
     }
 
+    /** Waits until instruments has heard of [tube]'s acceptance, so results for it match. */
+    fun awaitAccepted(tube: AcceptedTube) {
+        await().atMost(WAIT).until {
+            TestDatabase.ownerConnection().use { connection ->
+                connection.prepareStatement("select 1 from instruments.accepted_sample where specimen_id = ?").use { statement ->
+                    statement.setObject(1, tube.specimenId)
+                    statement.executeQuery().use { it.next() }
+                }
+            }
+        }
+    }
+
     private fun step(
         staff: RequestPostProcessor,
         specimen: UUID,
@@ -145,5 +159,6 @@ class TestInstruments(
         const val ANALYZERS = "/api/v1/instruments/analyzers"
         const val SPECIMENS = "/api/v1/specimen/specimens"
         const val ANALYZER_PORT = 5000
+        private val WAIT: Duration = Duration.ofSeconds(10)
     }
 }

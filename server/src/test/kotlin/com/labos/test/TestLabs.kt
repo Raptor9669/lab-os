@@ -56,14 +56,15 @@ class TestLabs(
             },
         )
 
-    /** A test [tenant] can order, collected in [tube], priced by its admin at [amountPaise]. */
+    /** A test [tenant] can order, collected in [tube] and measuring [parameters], priced by its admin at [amountPaise]. */
     fun pricedTest(
         tenant: TestTenant,
         code: String,
         amountPaise: Long,
         tube: String = "edta",
+        parameters: List<Map<String, Any>> = listOf(TestCatalog.HAEMOGLOBIN),
     ): UUID {
-        val test = catalog.orderable(tenant, code, tube = tube)
+        val test = catalog.orderable(tenant, code, tube = tube, parameters = parameters)
         price(staff(tenant, StandardRole.LAB_ADMIN), test, amountPaise)
         return test
     }

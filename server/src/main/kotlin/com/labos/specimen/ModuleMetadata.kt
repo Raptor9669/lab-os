@@ -9,7 +9,8 @@ import org.springframework.modulith.PackageInfo
  * staff record each sample's collection, receipt and acceptance, which moves its tests to in process
  * (ADR-041).
  *
- * A visit's labels print on a label printer at its site, through Lab Connect (ADR-042).
+ * A visit's labels print on a label printer at its site, through Lab Connect (ADR-042). The modules
+ * that test samples read them through [Specimens].
  *
  * Still to come, in Phase 1: in transit, rejection and recollection, the stability checks at
  * receipt, storage, aliquots, downtime blocks, back-entry, and each lab's own label templates.

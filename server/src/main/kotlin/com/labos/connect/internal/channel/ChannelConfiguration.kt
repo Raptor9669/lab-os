@@ -5,6 +5,7 @@ import com.labos.connect.internal.app.ChannelService
 import com.labos.connect.internal.ca.DeviceCertificateAuthority
 import com.labos.connect.internal.ca.DeviceCertificates
 import com.labos.connect.protocol.Channel
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication
 import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -62,8 +63,12 @@ internal class ChannelConfiguration {
             registry.addHandler(handler, Channel.PATH).addInterceptors(handshake)
         }
 
-    /** Messages up to the protocol's limit, and a connection that goes quiet for three heartbeats is dropped. */
+    /**
+     * Messages up to the protocol's limit, and a connection that goes quiet for three heartbeats is
+     * dropped. Only a server that serves the channel has the container; the demo loader has none.
+     */
     @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     fun channelContainer(properties: ConnectProperties): ServletServerContainerFactoryBean =
         ServletServerContainerFactoryBean().apply {
             setMaxTextMessageBufferSize(Channel.MAX_MESSAGE_BYTES)

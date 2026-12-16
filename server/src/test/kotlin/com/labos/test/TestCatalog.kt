@@ -22,14 +22,18 @@ class TestCatalog(
     private val signIn: TestSignIn,
     private val json: JsonMapper,
 ) {
-    /** A test with [code] that the lab can order, collected in [tube]: its first version, approved by the pathologist. */
+    /**
+     * A test with [code] that the lab can order, collected in [tube] and measuring [parameters]: its
+     * first version, approved by the pathologist.
+     */
     fun orderable(
         lab: TestTenant,
         code: String,
         name: String = "Test $code",
         tube: String = "edta",
+        parameters: List<Map<String, Any>> = listOf(HAEMOGLOBIN),
     ): UUID {
-        val test = draft(lab, code, name, tube)
+        val test = draft(lab, code, name, tube, parameters)
         approve(lab, test, testVersion = 1)
         return test
     }
@@ -61,6 +65,7 @@ class TestCatalog(
         code: String,
         name: String = "Test $code",
         tube: String = "edta",
+        parameters: List<Map<String, Any>> = listOf(HAEMOGLOBIN),
     ): UUID {
         val body =
             mvc
@@ -69,7 +74,7 @@ class TestCatalog(
                     with(csrfToken())
                     header("Idempotency-Key", UUID.randomUUID())
                     contentType = MediaType.APPLICATION_JSON
-                    content = json.writeValueAsString(mapOf("code" to code, "version" to version(name, tube)))
+                    content = json.writeValueAsString(mapOf("code" to code, "version" to version(name, tube, parameters)))
                 }.andExpect { status { isCreated() } }
                 .andReturn()
                 .response.contentAsString
@@ -94,24 +99,71 @@ class TestCatalog(
     private fun version(
         name: String,
         tube: String = "edta",
+        parameters: List<Map<String, Any>> = listOf(HAEMOGLOBIN),
     ): Map<String, Any> =
         mapOf(
             "name" to name,
             "tube" to tube,
             "turnaroundHours" to mapOf("routine" to 6),
-            "parameters" to
-                listOf(
-                    mapOf(
-                        "code" to "HB",
-                        "name" to "Haemoglobin",
-                        "baseTest" to "HB",
-                        "decimals" to 1,
-                        "ranges" to listOf(mapOf("sex" to "any", "ageFromDays" to 0, "low" to 12, "high" to 17, "source" to "Placeholder")),
-                    ),
-                ),
+            "parameters" to parameters,
         )
 
-    private companion object {
-        const val TESTS = "/api/v1/catalog/tests"
+    companion object {
+        private const val TESTS = "/api/v1/catalog/tests"
+
+        /** Haemoglobin, in g/dL to one decimal, with one placeholder range for anyone. */
+        val HAEMOGLOBIN: Map<String, Any> =
+            mapOf(
+                "code" to "HB",
+                "name" to "Haemoglobin",
+                "baseTest" to "HB",
+                "decimals" to 1,
+                "ranges" to listOf(mapOf("sex" to "any", "ageFromDays" to 0, "low" to 12, "high" to 17, "source" to "Placeholder")),
+            )
+
+        /**
+         * A blood count's parameters, as results are tested with them: haemoglobin with ranges for
+         * women and men, and the leucocyte count to two decimals. Placeholder ranges.
+         */
+        val BLOOD_COUNT: List<Map<String, Any>> =
+            listOf(
+                parameter("HB", "HB", 1, range("female", 12, 15.5), range("male", 13, 17)),
+                parameter("TLC", "TLC", 2, range("any", 4, 11)),
+            )
+
+        /** A blood group, reported as text. */
+        val BLOOD_GROUP: List<Map<String, Any>> = listOf(parameter("ABO", "ABO", null))
+
+        /** A parameter of [baseTest] with [ranges], each a map as the catalogue's API takes it. */
+        fun parameter(
+            code: String,
+            baseTest: String,
+            decimals: Int?,
+            vararg ranges: Map<String, Any>,
+        ): Map<String, Any> =
+            buildMap {
+                put("code", code)
+                put("name", "Parameter $code")
+                put("baseTest", baseTest)
+                decimals?.let { put("decimals", it) }
+                put("ranges", ranges.toList())
+            }
+
+        /** A placeholder range: test data, not clinical content. */
+        fun range(
+            sex: String,
+            low: Number?,
+            high: Number?,
+            ageFromDays: Int = 0,
+            ageToDays: Int? = null,
+        ): Map<String, Any> =
+            buildMap {
+                put("sex", sex)
+                put("ageFromDays", ageFromDays)
+                ageToDays?.let { put("ageToDays", it) }
+                low?.let { put("low", it) }
+                high?.let { put("high", it) }
+                put("source", "Placeholder")
+            }
     }
 }

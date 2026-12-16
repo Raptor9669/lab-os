@@ -41,4 +41,7 @@ data class VisitSummary(
 interface Visits {
     /** [visit], or null when the lab has no such visit. */
     fun find(visit: VisitId): VisitSummary?
+
+    /** Of [visits], those the lab has, by ID. */
+    fun find(visits: Collection<VisitId>): Map<VisitId, VisitSummary>
 }

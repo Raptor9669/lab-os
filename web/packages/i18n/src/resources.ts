@@ -5,10 +5,12 @@ import enConnect from './locales/en/connect.json';
 import enConsent from './locales/en/consent.json';
 import enErrors from './locales/en/errors.json';
 import enIdentity from './locales/en/identity.json';
+import enInstruments from './locales/en/instruments.json';
 import enOps from './locales/en/ops.json';
 import enOrders from './locales/en/orders.json';
 import enPlatform from './locales/en/platform.json';
 import enPricing from './locales/en/pricing.json';
+import enResults from './locales/en/results.json';
 import enSpecimen from './locales/en/specimen.json';
 import hiBilling from './locales/hi/billing.json';
 import hiCatalog from './locales/hi/catalog.json';
@@ -17,10 +19,12 @@ import hiConnect from './locales/hi/connect.json';
 import hiConsent from './locales/hi/consent.json';
 import hiErrors from './locales/hi/errors.json';
 import hiIdentity from './locales/hi/identity.json';
+import hiInstruments from './locales/hi/instruments.json';
 import hiOps from './locales/hi/ops.json';
 import hiOrders from './locales/hi/orders.json';
 import hiPlatform from './locales/hi/platform.json';
 import hiPricing from './locales/hi/pricing.json';
+import hiResults from './locales/hi/results.json';
 import hiSpecimen from './locales/hi/specimen.json';
 
 /** The languages staff screens come in (plan §11). English is the fallback for anything missing. */
@@ -44,10 +48,12 @@ const en = {
   connect: enConnect,
   consent: enConsent,
   identity: enIdentity,
+  instruments: enInstruments,
   ops: enOps,
   orders: enOrders,
   platform: enPlatform,
   pricing: enPricing,
+  results: enResults,
   specimen: enSpecimen,
 };
 
@@ -58,10 +64,12 @@ const hi: typeof en = {
   connect: hiConnect,
   consent: hiConsent,
   identity: hiIdentity,
+  instruments: hiInstruments,
   ops: hiOps,
   orders: hiOrders,
   platform: hiPlatform,
   pricing: hiPricing,
+  results: hiResults,
   specimen: hiSpecimen,
 };
 

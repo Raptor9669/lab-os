@@ -18,7 +18,8 @@ internal class InstrumentsConfiguration {
      * Who works with analyzers (implementation guide §8.4, ADR-043). The lab admin sets up
      * analyzers and drafts their mappings; a signatory approves mappings and interface
      * validations. The bench and the quality manager see analyzers, for the lab's quality, and
-     * what they sent, for patients' care.
+     * what they sent, for patients' care; technologists and signatories resolve the unmatched queue,
+     * since naming a result's sample is a judgement about a patient's result (REQ-INST-011).
      */
     @Bean
     fun instrumentsPermissions(): PermissionSet {
@@ -34,6 +35,11 @@ internal class InstrumentsConfiguration {
                 PermissionDefinition(InstrumentsPermissions.APPROVE_MAPPINGS, quality, signatory),
                 PermissionDefinition(InstrumentsPermissions.APPROVE_INTERFACES, quality, signatory),
                 PermissionDefinition(InstrumentsPermissions.VIEW_MESSAGES, care, bench),
+                PermissionDefinition(
+                    InstrumentsPermissions.RESOLVE_RESULTS,
+                    care,
+                    setOf(StandardRole.TECHNOLOGIST, StandardRole.SIGNATORY),
+                ),
             ),
         )
     }
@@ -64,4 +70,5 @@ internal object InstrumentsPermissions {
     const val APPROVE_MAPPINGS = "instruments.mapping.approve"
     const val APPROVE_INTERFACES = "instruments.interface.approve"
     const val VIEW_MESSAGES = "instruments.message.view"
+    const val RESOLVE_RESULTS = "instruments.result.resolve"
 }

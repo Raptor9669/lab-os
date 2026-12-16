@@ -8,6 +8,9 @@ import { ConsentCapturePage } from '../features/consent/capture-page';
 import { ConsentInvitationPage } from '../features/consent/invitation-page';
 import { ConsentWithdrawalPage } from '../features/consent/withdrawal-page';
 import { ConsentCoveragePage } from '../features/consent-coverage/coverage-page';
+import { AnalyzerPage } from '../features/analyzers/analyzer-page';
+import { AnalyzersPage } from '../features/analyzers/analyzers-page';
+import { UnmatchedPage } from '../features/analyzers/unmatched-page';
 import { DevicesPage } from '../features/lab-connect/devices-page';
 import { RecordRightsRequestPage } from '../features/rights-requests/record-request-page';
 import { RightsRequestPage } from '../features/rights-requests/request-page';
@@ -30,6 +33,8 @@ import { TestsPage } from '../features/tests/tests-page';
 import { TestVersionPage } from '../features/tests/version-page';
 import { BillPage } from '../features/bills/bill-page';
 import { BillPrefixesPage } from '../features/bills/bill-prefixes-page';
+import { TestResultPage } from '../features/results/test-result-page';
+import { WorklistPage } from '../features/results/worklist-page';
 import { SampleReceiptPage } from '../features/samples/sample-receipt-page';
 import { NewVisitPage } from '../features/visits/new-visit-page';
 import { VisitPage } from '../features/visits/visit-page';
@@ -176,6 +181,36 @@ const sampleReceiptRoute = createRoute({
   component: SampleReceiptPage,
 });
 
+const worklistRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/results',
+  component: WorklistPage,
+});
+
+export const testResultRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/results/$testResultId',
+  component: TestResultPage,
+});
+
+const analyzersRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/analyzers',
+  component: AnalyzersPage,
+});
+
+const unmatchedRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/analyzers/unmatched',
+  component: UnmatchedPage,
+});
+
+export const analyzerRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/analyzers/$analyzerId',
+  component: AnalyzerPage,
+});
+
 const ratesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/rates',
@@ -273,6 +308,11 @@ const routeTree = rootRoute.addChildren([
   billRoute,
   billPrefixesRoute,
   sampleReceiptRoute,
+  worklistRoute,
+  testResultRoute,
+  analyzersRoute,
+  unmatchedRoute,
+  analyzerRoute,
   privacyNoticeRoute,
   breachRegisterRoute,
   reportBreachRoute,

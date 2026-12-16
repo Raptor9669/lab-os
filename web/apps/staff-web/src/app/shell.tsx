@@ -4,11 +4,13 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BILLS_FEATURE, BillPermissions } from '../features/bills/permissions';
 import { CatalogPermissions, TESTS_FEATURE } from '../features/catalogue/permissions';
+import { ANALYZERS_FEATURE, AnalyzerPermissions } from '../features/analyzers/permissions';
 import { ConnectPermissions, DEVICES_FEATURE } from '../features/lab-connect/permissions';
 import { ConsentPermissions } from '../features/privacy-notice/permissions';
 import { PatientPermissions } from '../features/patients/permissions';
 import { focusPatientSearch } from '../features/patients/search-input';
 import { RATES_FEATURE, RatePermissions } from '../features/rates/permissions';
+import { RESULTS_FEATURE, ResultPermissions } from '../features/results/permissions';
 import { SAMPLES_FEATURE, SamplePermissions } from '../features/samples/permissions';
 import { StaffPermissions } from '../features/staff/permissions';
 import { TestPermissions } from '../features/tests/permissions';
@@ -26,6 +28,8 @@ export function Shell() {
     'pricing',
     'billing',
     'specimen',
+    'results',
+    'instruments',
     'consent',
     'connect',
     'platform',
@@ -45,6 +49,10 @@ export function Shell() {
   const canManageBillPrefixes = useCan(BillPermissions.managePrefixes) && billsIncluded;
   const samplesIncluded = useIncludes(SAMPLES_FEATURE);
   const canReceiveSamples = useCan(SamplePermissions.receive) && samplesIncluded;
+  const resultsIncluded = useIncludes(RESULTS_FEATURE);
+  const canViewResults = useCan(ResultPermissions.view) && resultsIncluded;
+  const analyzersIncluded = useIncludes(ANALYZERS_FEATURE);
+  const canViewAnalyzers = useCan(AnalyzerPermissions.view) && analyzersIncluded;
   // The privacy kit is in every plan, so only the permission decides.
   const canViewNotice = useCan(ConsentPermissions.viewNotice);
   const canManageRights = useCan(ConsentPermissions.manageRights);
@@ -98,6 +106,8 @@ export function Shell() {
               {canViewTests ? <NavItem to="/tests">{t('catalog:nav.tests')}</NavItem> : null}
               {canViewRates ? <NavItem to="/rates">{t('pricing:nav.rates')}</NavItem> : null}
               {canReceiveSamples ? <NavItem to="/samples">{t('specimen:nav.samples')}</NavItem> : null}
+              {canViewResults ? <NavItem to="/results">{t('results:nav.worklist')}</NavItem> : null}
+              {canViewAnalyzers ? <NavItem to="/analyzers">{t('instruments:nav.analyzers')}</NavItem> : null}
               {canManageBillPrefixes ? <NavItem to="/bill-numbering">{t('billing:nav.billNumbering')}</NavItem> : null}
               {canViewNotice ? <NavItem to="/privacy-notice">{t('consent:nav.notice')}</NavItem> : null}
               {canManageRights ? <NavItem to="/rights-requests">{t('consent:nav.rights')}</NavItem> : null}
@@ -145,6 +155,8 @@ interface NavItemProps {
     | '/rates'
     | '/bill-numbering'
     | '/samples'
+    | '/results'
+    | '/analyzers'
     | '/privacy-notice'
     | '/rights-requests'
     | '/breaches'

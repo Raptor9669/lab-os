@@ -999,14 +999,16 @@ Each module may depend only on the modules listed for it, and all of those sit a
 | `pricing` | platform, catalog | 1 |
 | `orders` | platform, identity, catalog, pricing | 1 |
 | `billing` | platform, integration, identity, pricing, orders | 1 |
-| `specimen` | platform, connect, catalog, orders | 1 |
+| `specimen` | platform, identity, connect, catalog, orders | 1 |
 | `instruments` | platform, connect, catalog, orders, specimen | 1 |
 | `quality` | platform, catalog, instruments | 1 |
-| `results` | platform, catalog, orders, specimen, instruments, quality | 1 |
+| `results` | platform, identity, catalog, orders, specimen, instruments, quality | 1 |
 | `reporting` | platform, integration, connect, identity, catalog, orders, billing, specimen, results | 1 |
 | `analytics` | platform, plus the events and `rpt_*` views of the others | 1 |
 
 Listening to a module's events counts as depending on it. That is why `orders` doesn't listen to downstream events, and why `platform` uses interfaces that higher modules implement (§5.1).
+
+`specimen` uses `identity` for the patient's name in Latin capitals on labels, and `results` only for the `Sex` type a visit's copy of the patient carries, which chooses the reference ranges (ADR-044); neither reads patients from `identity` otherwise.
 
 ### 22.2 Brief format
 
@@ -1187,7 +1189,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - at receipt, stability and transport limits are checked, and a breach raises a warning (plan §3.3)
   - every rejection has a coded reason and creates a recollection task, and rejections count as a quality indicator
 - **Publishes:** `SpecimenCollected`, `SpecimenReceived`, `SpecimenAccepted`, `SpecimenRejected`
-- **API:** print labels through `connect`; collect; receive one sample or a batch; accept or reject; store and retrieve; back-entry for downtime IDs
+- **API:** print labels through `connect`; collect; receive one sample or a batch; accept or reject; store and retrieve; back-entry for downtime IDs; `Specimens.find`, a sample's site, visit, tests and steps, for the modules that test it
 
 ### 22.14 `instruments` (INST)
 
@@ -1201,7 +1203,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - an analyzer's results reach patients only after its interface validation is approved (plan §4.3)
 - **Publishes:** `InstrumentResultReceived`, `QcResultReceived`, `UnmatchedResultQueued`
 - **Listens to:** `SpecimenAccepted`, to push orders into the cache
-- **API:** analyzer and mapping admin; the unmatched queue; interface validation
+- **API:** analyzer and mapping admin; the unmatched queue, each result assigned to its sample, which matches it again, or dismissed with a reason (ADR-044); interface validation
 
 ### 22.15 `quality` (QUAL)
 
@@ -1221,8 +1223,9 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 **Purpose.** Result values, calculations, rules, technical validation and critical values.
 
 - **Owns:**
-  - `result`: the order item and test; the value (numeric, text or coded) and the value as reported; unit and flags; the source, an analyzer or manual entry; and the test, range and formula versions used
-  - `result_revision`: reruns, dilutions with their factor, and corrections, all kept with their reasons
+  - `test_result`: each test an accepted sample carries, at the version ordered, with the patient's sex and age at collection that chose its ranges, and its technical validation (ADR-044)
+  - `result`: each parameter of a test result, and its current revision
+  - `result_revision`: every value a result had, never changed: the value as received or entered and as reported, unit, flag and the range used; the source, an analyzer's result or a technologist's entry; and the reason it replaced the one before. Reruns and dilutions with their factor, and the formula versions of calculations, follow in September
   - `delta_check_outcome`
   - `critical_call`: who called whom, when, the read-back, and any escalation
   - `reflex_order`: proposed, then approved

@@ -1,0 +1,326 @@
+import {
+  getGetTestResultQueryKey,
+  type ParameterResult,
+  type Revision,
+  type TestResultDetails,
+  useGetTestResult,
+  useValidateTestResult,
+} from '@labos/api-client/results';
+import { formatDateTime } from '@labos/i18n';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@labos/ui';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link, useParams } from '@tanstack/react-router';
+import { type ReactNode, useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useLabClock } from '../../app/clock';
+import { useDocumentTitle } from '../../app/hooks';
+import { ProblemAlert } from '../../app/problem-alert';
+import { ScreenAccess } from '../../app/screen-access';
+import { useCan } from '../../app/session';
+import { usePatientFormat } from '../patients/format';
+import { VisitPermissions } from '../visits/permissions';
+import { RESULTS_FEATURE, ResultPermissions } from './permissions';
+import { ageAtCollection, FLAG_TONES, formatRange, STATUS_TONES } from './result-format';
+import { ValueForm } from './value-form';
+
+/** How often the screen asks again while the test is open at the bench, so an analyzer's values show. */
+const REFRESH_MS = 15_000;
+
+export function TestResultPage() {
+  const { t } = useTranslation('results');
+  useDocumentTitle(t('test.title'));
+  return (
+    <ScreenAccess feature={RESULTS_FEATURE} permission={ResultPermissions.view}>
+      <TestResultScreen />
+    </ScreenAccess>
+  );
+}
+
+function TestResultScreen() {
+  const { t } = useTranslation(['results', 'common']);
+  const { testResultId } = useParams({ from: '/results/$testResultId' });
+  const test = useGetTestResult(testResultId, {
+    query: { refetchInterval: (query) => (query.state.data?.status === 'validated' ? false : REFRESH_MS) },
+  });
+  if (test.isError) return <ProblemAlert problem={test.error} onRetry={() => void test.refetch()} />;
+  if (test.isPending)
+    return (
+      <p aria-busy className="text-muted-foreground">
+        {t('common:status.loading')}
+      </p>
+    );
+  return <TestResultCard test={test.data} />;
+}
+
+/**
+ * One test of a sample (ADR-044): each parameter's value, as reported and flagged against the range
+ * used, every value it had before, and its technical validation.
+ */
+function TestResultCard({ test }: { test: TestResultDetails }) {
+  const { t } = useTranslation(['results', 'common']);
+  const titleId = useId();
+  const clock = useLabClock();
+  const format = usePatientFormat();
+  const queryClient = useQueryClient();
+  const canRecord = useCan(ResultPermissions.record);
+  const canValidate = useCan(ResultPermissions.validate);
+  const canViewVisit = useCan(VisitPermissions.view);
+  const [entering, setEntering] = useState<string>();
+  const [done, setDone] = useState<string>();
+  const show = (changed: TestResultDetails) => {
+    queryClient.setQueryData(getGetTestResultQueryKey(test.id), changed);
+  };
+  const validate = useValidateTestResult({
+    mutation: {
+      onSuccess: (validated) => {
+        show(validated);
+        setDone(t('test.validated'));
+      },
+    },
+  });
+  const open = test.status !== 'validated';
+  const parameter = test.results.find((each) => each.code === entering);
+
+  return (
+    <Card aria-labelledby={titleId} className="max-w-5xl">
+      <CardHeader className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 id={titleId} className="text-xl font-semibold">
+            {test.testName} <span className="font-mono text-base text-muted-foreground">{test.testCode}</span>
+          </h1>
+          <Badge tone={STATUS_TONES[test.status]}>{t(`status.${test.status}`)}</Badge>
+        </div>
+        <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
+          <Detail term={t('test.details.sampleId')}>
+            <span className="font-mono tabular-nums">{test.sampleId}</span>
+          </Detail>
+          <Detail term={t('test.details.patient')}>
+            {test.patientName}{' '}
+            <span className="text-sm text-muted-foreground">
+              {format.sexAndAge(test.patientSex, ageAtCollection(test))}
+            </span>{' '}
+            <span className="font-mono text-sm text-muted-foreground">{test.patientNumber}</span>
+          </Detail>
+          <Detail term={t('test.details.visit')}>
+            {canViewVisit ? (
+              <Link to="/visits/$visitId" params={{ visitId: test.visitId }} className="text-primary hover:underline">
+                {test.visitNumber}
+              </Link>
+            ) : (
+              test.visitNumber
+            )}
+          </Detail>
+          <Detail term={t('test.details.collected')}>{formatDateTime(test.collectedAt, clock)}</Detail>
+          <Detail term={t('test.details.accepted')}>{formatDateTime(test.acceptedAt, clock)}</Detail>
+          {test.method === undefined ? null : <Detail term={t('test.details.method')}>{test.method}</Detail>}
+          {test.validatedAt === undefined ? null : (
+            <Detail term={t('test.details.validatedAt')}>{formatDateTime(test.validatedAt, clock)}</Detail>
+          )}
+        </dl>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {done === undefined ? null : <Alert tone="success">{done}</Alert>}
+        {open && test.reviewNeeded ? <Alert tone="warning">{t('test.reviewNeeded')}</Alert> : null}
+        {validate.error === null ? null : <ProblemAlert problem={validate.error} />}
+        <ParameterTable
+          results={test.results}
+          entering={entering}
+          onEnter={
+            canRecord && open
+              ? (code) => {
+                  setDone(undefined);
+                  setEntering(code);
+                }
+              : undefined
+          }
+        />
+        {parameter === undefined || !open ? null : (
+          <ValueForm
+            key={parameter.code}
+            test={test}
+            parameter={parameter}
+            onCancel={() => {
+              setEntering(undefined);
+            }}
+            onEntered={(changed) => {
+              show(changed);
+              setEntering(undefined);
+              setDone(t('test.entered', { parameter: parameter.name }));
+            }}
+          />
+        )}
+        {test.results
+          .filter((each) => each.revisions.length > 1)
+          .map((each) => (
+            <History key={each.code} parameter={each} />
+          ))}
+        {canValidate && test.status === 'to-validate' ? (
+          <Button
+            className="w-fit"
+            disabled={validate.isPending || entering !== undefined}
+            onClick={() => {
+              setDone(undefined);
+              validate.mutate({ testResultId: test.id, headers: { 'If-Match': `"${String(test.version)}"` } });
+            }}
+          >
+            {validate.isPending ? t('test.validating') : t('test.validate')}
+          </Button>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+interface ParameterTableProps {
+  results: ParameterResult[];
+  entering: string | undefined;
+  /** Opens the form for a parameter's value; absent for staff who don't record values, and once validated. */
+  onEnter: ((code: string) => void) | undefined;
+}
+
+function ParameterTable({ results, entering, onEnter }: ParameterTableProps) {
+  const { t } = useTranslation('results');
+  return (
+    <Table>
+      <TableHead>
+        <tr>
+          <TableHeader>{t('test.columns.parameter')}</TableHeader>
+          <TableHeader>{t('test.columns.value')}</TableHeader>
+          <TableHeader>{t('test.columns.unit')}</TableHeader>
+          <TableHeader>{t('test.columns.range')}</TableHeader>
+          <TableHeader>{t('test.columns.flag')}</TableHeader>
+          <TableHeader>{t('test.columns.source')}</TableHeader>
+          {onEnter === undefined ? null : (
+            <TableHeader>
+              <span className="sr-only">{t('test.columns.actions')}</span>
+            </TableHeader>
+          )}
+        </tr>
+      </TableHead>
+      <TableBody>
+        {results.map((parameter) => {
+          const value = parameter.value;
+          return (
+            <TableRow key={parameter.code}>
+              <TableCell>
+                {parameter.name} <span className="font-mono text-sm text-muted-foreground">{parameter.code}</span>
+              </TableCell>
+              <TableCell className="font-medium tabular-nums">
+                {value === undefined ? (
+                  <span className="text-muted-foreground">{t('test.noValue')}</span>
+                ) : (
+                  value.reportedValue
+                )}
+              </TableCell>
+              <TableCell>{parameter.unit ?? '—'}</TableCell>
+              <TableCell className="tabular-nums">{formatRange(value?.range) ?? '—'}</TableCell>
+              <TableCell>
+                {value?.flag === undefined ? null : (
+                  <Badge tone={FLAG_TONES[value.flag]}>{t(`flags.${value.flag}`)}</Badge>
+                )}{' '}
+                {value?.analyzerFlags === undefined || !analyzerFlagged(value) ? null : (
+                  <Badge tone="warning">{t('test.analyzerFlags', { flags: value.analyzerFlags })}</Badge>
+                )}
+              </TableCell>
+              <TableCell>{value === undefined ? null : <Source revision={value} />}</TableCell>
+              {onEnter === undefined ? null : (
+                <TableCell className="text-right">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={entering !== undefined}
+                    aria-label={t(value === undefined ? 'test.enterLabel' : 'test.changeLabel', {
+                      parameter: parameter.name,
+                    })}
+                    onClick={() => {
+                      onEnter(parameter.code);
+                    }}
+                  >
+                    {value === undefined ? t('test.enter') : t('test.change')}
+                  </Button>
+                </TableCell>
+              )}
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
+  );
+}
+
+/** Whether the analyzer flagged the value: anything but blank or N, its mark for normal (server: AnalyzerSource). */
+function analyzerFlagged(revision: Revision): boolean {
+  const flags = revision.analyzerFlags?.trim() ?? '';
+  return flags !== '' && flags !== 'N';
+}
+
+function Source({ revision }: { revision: Revision }) {
+  const { t } = useTranslation('results');
+  if (revision.source === 'manual') return <>{t('test.source.manual')}</>;
+  return (
+    <>
+      {t('test.source.analyzer')}
+      {revision.analyzerUnits === undefined || revision.flag !== 'unit-mismatch' ? null : (
+        <span className="block text-sm text-muted-foreground">
+          {t('test.analyzerUnits', { units: revision.analyzerUnits })}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Every value [parameter] had, oldest first, each replacement with its reason. */
+function History({ parameter }: { parameter: ParameterResult }) {
+  const { t } = useTranslation('results');
+  const clock = useLabClock();
+  return (
+    <details className="rounded-md border border-border px-4 py-3">
+      <summary className="cursor-pointer font-medium">
+        {t('test.history', { parameter: parameter.name, count: parameter.revisions.length })}
+      </summary>
+      <ol className="mt-3 flex flex-col gap-2">
+        {parameter.revisions.map((revision) => (
+          <li key={revision.number} className="flex flex-col gap-0.5">
+            <span>
+              <span className="font-medium tabular-nums">{revision.reportedValue}</span>{' '}
+              {revision.flag === undefined ? null : (
+                <Badge tone={FLAG_TONES[revision.flag]}>{t(`flags.${revision.flag}`)}</Badge>
+              )}{' '}
+              <span className="text-sm text-muted-foreground">
+                {t('test.recorded', {
+                  source: t(`test.source.${revision.source}`),
+                  at: formatDateTime(revision.recordedAt, clock),
+                })}
+              </span>
+            </span>
+            {revision.reason === undefined ? null : (
+              <span className="text-sm">{t('test.reason', { reason: revision.reason })}</span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function Detail({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <dt className="text-sm text-muted-foreground">{term}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}

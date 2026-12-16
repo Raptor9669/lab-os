@@ -1,5 +1,6 @@
 package com.labos.catalog.internal.domain
 
+import com.labos.catalog.RangeSex
 import com.labos.catalog.Tube
 import com.labos.platform.FieldError
 import java.math.BigDecimal

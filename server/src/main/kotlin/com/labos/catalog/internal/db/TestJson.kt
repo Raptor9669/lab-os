@@ -1,6 +1,6 @@
 package com.labos.catalog.internal.db
 
-import com.labos.catalog.internal.domain.RangeSex
+import com.labos.catalog.RangeSex
 import com.labos.catalog.internal.domain.ReferenceRange
 import com.labos.catalog.internal.domain.TestParameter
 import tools.jackson.databind.DeserializationFeature

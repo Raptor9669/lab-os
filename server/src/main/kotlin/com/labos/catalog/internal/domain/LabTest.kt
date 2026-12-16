@@ -1,5 +1,6 @@
 package com.labos.catalog.internal.domain
 
+import com.labos.catalog.RangeSex
 import com.labos.catalog.Tube
 import com.labos.platform.FieldError
 import java.math.BigDecimal
@@ -27,23 +28,6 @@ internal data class LabTest(
             if (!CODE.matches(code)) throw InvalidTest(listOf(FieldError("code", "Format")))
             return code
         }
-    }
-}
-
-/** Whom a reference range applies to. A patient whose sex is recorded as other gets [ANY] only. */
-internal enum class RangeSex(
-    val code: String,
-) {
-    ANY("any"),
-    FEMALE("female"),
-    MALE("male"),
-    ;
-
-    /** Whether one patient could fall under both: [ANY] meets either sex. */
-    fun meets(other: RangeSex): Boolean = this == ANY || other == ANY || this == other
-
-    companion object {
-        fun fromCode(code: String): RangeSex? = entries.firstOrNull { it.code == code }
     }
 }
 

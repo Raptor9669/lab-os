@@ -1,0 +1,184 @@
+{
+  "nav": {
+    "analyzers": "Analyzers"
+  },
+  "analyzers": {
+    "title": "Analyzers",
+    "intro": "The analyzers at your sites and the Lab Connect PC that reaches each. A new analyzer sends results that are kept and held until a signatory approves its interface validation.",
+    "add": "Add an analyzer",
+    "empty": "No analyzers yet.",
+    "columns": {
+      "name": "Name",
+      "model": "Make and model",
+      "link": "Connection",
+      "status": "Status"
+    },
+    "status": {
+      "validating": "In validation",
+      "live": "Live",
+      "retired": "Retired"
+    },
+    "modes": {
+      "connect": "The PC connects to the analyzer",
+      "listen": "The analyzer connects to the PC"
+    },
+    "links": {
+      "connect": "The PC connects to {{host}}, port {{port}}",
+      "listen": "{{host}} connects to the PC, port {{port}}"
+    },
+    "form": {
+      "addTitle": "Add an analyzer",
+      "changeTitle": "Change {{name}}",
+      "name": "Name at the lab",
+      "make": "Make",
+      "model": "Model",
+      "device": "Lab Connect PC",
+      "deviceHint": "The PC on the analyzer's network, at the analyzer's site.",
+      "chooseDevice": "Choose a PC",
+      "deviceAt": "{{name}}, {{site}}",
+      "mode": "Connection",
+      "host": "The analyzer's address",
+      "hostHint": {
+        "connect": "The IP address the PC connects to.",
+        "listen": "The only address the PC accepts the analyzer from."
+      },
+      "port": "Port",
+      "dialect": "It speaks ASTM (CLSI LIS02-A2) over TCP.",
+      "problems": {
+        "name": "Enter a name.",
+        "make": "Enter the make.",
+        "model": "Enter the model.",
+        "deviceId": "Choose the PC.",
+        "host": "Enter an IP address or a host name.",
+        "port": "Enter a port from 1 to 65535."
+      },
+      "add": "Add the analyzer",
+      "save": "Save",
+      "saving": "Saving…"
+    }
+  },
+  "analyzer": {
+    "title": "Analyzer",
+    "validatingNote": "In validation: what it sends is kept, and its results are held from patients until a signatory approves its interface validation.",
+    "details": {
+      "model": "Make and model",
+      "link": "Connection",
+      "dialect": "Dialect",
+      "astm": "ASTM (CLSI LIS02-A2)",
+      "liveSince": "Live since"
+    },
+    "change": "Change settings",
+    "saved": "{{name}} saved.",
+    "retire": "Retire",
+    "retireQuestion": "Retire {{name}}? Its PC stops reaching it, and it no longer counts against your plan.",
+    "retireConfirm": "Retire the analyzer",
+    "retiring": "Retiring…",
+    "retired": "{{name}} is retired.",
+    "approved": "{{name}} is live. Its results now reach patients.",
+    "approval": {
+      "title": "Approve the interface validation",
+      "evidence": "Evidence",
+      "evidenceHint": "What was checked, such as the samples run and the values compared with the analyzer's printout.",
+      "evidenceRequired": "Describe the evidence.",
+      "approve": "Approve and go live",
+      "approving": "Approving…"
+    }
+  },
+  "mappings": {
+    "title": "Test codes",
+    "intro": "Which of the analyzer's codes goes to which parameter of which test. The lab admin drafts each; a signatory approves it before results use it.",
+    "empty": "No test codes yet.",
+    "columns": {
+      "code": "Analyzer's code",
+      "test": "Test",
+      "parameter": "Parameter",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "status": {
+      "draft": "Draft",
+      "approved": "Approved",
+      "retired": "Retired"
+    },
+    "add": "Add a test code",
+    "approve": "Approve",
+    "approveLabel": "Approve code {{code}}",
+    "approved": "Code {{code}} approved.",
+    "retire": "Retire",
+    "retireLabel": "Retire code {{code}}",
+    "retired": "Code {{code}} retired.",
+    "drafted": "Code {{code}} drafted. A signatory approves it.",
+    "form": {
+      "title": "Add a test code to {{name}}",
+      "code": "Analyzer's code",
+      "codeHint": "As the analyzer sends it, such as HGB.",
+      "test": "Test",
+      "chooseTest": "Choose a test",
+      "parameter": "Parameter",
+      "chooseParameter": "Choose a parameter",
+      "problems": {
+        "code": "Enter the code, without | \\ ^ or &.",
+        "testId": "Choose a test.",
+        "parameterCode": "Choose a parameter."
+      },
+      "save": "Draft the code",
+      "saving": "Saving…"
+    }
+  },
+  "messages": {
+    "title": "What it sent",
+    "intro": "The latest messages, newest first, with what became of each result.",
+    "empty": "Nothing received yet.",
+    "label": "Message received {{at}}",
+    "received": "Received {{at}}",
+    "queries_one": "{{count}} host query",
+    "queries_other": "{{count}} host queries",
+    "results_one": "{{count}} result",
+    "results_other": "{{count}} results",
+    "problem": "Not read: {{problem}}",
+    "frames": "Frames as received"
+  },
+  "results": {
+    "columns": {
+      "sampleId": "Sample ID sent",
+      "code": "Code",
+      "value": "Value",
+      "flags": "Analyzer flags",
+      "outcome": "Outcome"
+    },
+    "outcomes": {
+      "received": "Received",
+      "held": "Held",
+      "unmatched": "Unmatched",
+      "unmapped": "Code not mapped",
+      "not-ordered": "Not ordered",
+      "quality-control": "Quality control",
+      "dismissed": "Dismissed"
+    }
+  },
+  "unmatched": {
+    "title": "Unmatched results",
+    "intro": "Results an analyzer sent for a sample ID the lab doesn't know, oldest first. Assign each to its sample, or dismiss it with a reason. None is ever deleted.",
+    "empty": "No unmatched results.",
+    "resultTitle": "{{code}} for sample ID {{sampleId}}",
+    "sent": "From {{analyzer}}, {{at}}",
+    "assign": "Assign to a sample",
+    "assignLabel": "Assign {{code}} for {{sampleId}} to a sample",
+    "assignTitle": "Assign to a sample",
+    "sampleId": "The sample's ID",
+    "sampleIdHint": "From the tube's label. The result is matched to that sample's test.",
+    "sampleIdRequired": "Enter the sample ID.",
+    "assignConfirm": "Assign",
+    "assigning": "Assigning…",
+    "assigned": "{{code}} assigned to sample {{sampleId}}.",
+    "dismiss": "Dismiss",
+    "dismissLabel": "Dismiss {{code}} for {{sampleId}}",
+    "dismissTitle": "Dismiss the result",
+    "reason": "Reason",
+    "reasonHint": "Why it belongs to no patient's sample, such as a calibrator run.",
+    "reasonRequired": "Give a reason.",
+    "dismissConfirm": "Dismiss the result",
+    "dismissing": "Dismissing…",
+    "dismissed": "{{code}} for {{sampleId}} dismissed."
+  }
+}

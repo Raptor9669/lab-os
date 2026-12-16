@@ -10,10 +10,11 @@ import org.springframework.modulith.PackageInfo
  * every message an analyzer sends, kept with its frames; and the interface validation that takes
  * an analyzer live. Results of live analyzers that match an accepted sample's ordered test are
  * announced as [com.labos.instruments.events.InstrumentResultReceived]; those whose sample the lab
- * doesn't know wait in the unmatched queue.
+ * doesn't know wait in the unmatched queue, until a technologist assigns each to its sample, which
+ * matches it again, or dismisses it with a reason (ADR-044).
  *
- * Still to come, in Phase 1: resolving the unmatched queue, quality-control results for the
- * quality module, serial links, and the dialects of the pilot's analyzers.
+ * Still to come, in Phase 1: quality-control results for the quality module, serial links, and
+ * the dialects of the pilot's analyzers.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

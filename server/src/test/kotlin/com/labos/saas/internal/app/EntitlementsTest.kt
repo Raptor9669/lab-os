@@ -32,7 +32,7 @@ internal class EntitlementsTest
                 entitlements.limitOf(USERS) shouldBe 3L
                 entitlements.current() shouldBe
                     TenantEntitlements(
-                        setOf(PATIENTS, TESTS, RATES, VISITS, BILLS, SAMPLES, DEVICES, ANALYZERS),
+                        setOf(PATIENTS, TESTS, RATES, VISITS, BILLS, SAMPLES, DEVICES, ANALYZERS, RESULTS),
                         mapOf(
                             USERS to 3L,
                             MONTHLY_VISITS to 3_000L,
@@ -142,6 +142,7 @@ internal class EntitlementsTest
             const val SAMPLES = "specimen.samples"
             const val DEVICES = "connect.devices"
             const val ANALYZERS = "instruments.analyzers"
+            const val RESULTS = "results.results"
             const val ANALYZER_INTERFACES = "instruments.analyzer-interfaces"
             const val MONTHLY_VISITS = "orders.monthly-visits"
             const val USERS = "platform.users"

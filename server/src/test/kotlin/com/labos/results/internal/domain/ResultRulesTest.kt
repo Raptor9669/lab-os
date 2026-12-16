@@ -1,0 +1,173 @@
+package com.labos.results.internal.domain
+
+import com.labos.catalog.RangeSex
+import com.labos.catalog.TestVersionDetails
+import com.labos.identity.Sex
+import com.labos.instruments.AnalyzerId
+import com.labos.instruments.InstrumentResultId
+import com.labos.testkit.Verifies
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+import java.math.BigDecimal
+import java.time.Instant
+import java.util.UUID
+
+/** How values are reported and flagged against the version's ranges (ADR-044). Placeholder ranges: test data, not clinical content. */
+internal class ResultRulesTest {
+    @Test
+    @Verifies("REQ-RSLT-003")
+    fun `the range used is the one for the patient's sex and age, and a patient recorded as other gets ranges for anyone only`() {
+        ResultRules.range(HAEMOGLOBIN, Sex.FEMALE, ADULT)?.low shouldBe BigDecimal("12")
+        ResultRules.range(HAEMOGLOBIN, Sex.MALE, ADULT)?.low shouldBe BigDecimal("13")
+        ResultRules.range(HAEMOGLOBIN, Sex.OTHER, ADULT) shouldBe null
+        ResultRules.range(HAEMOGLOBIN, Sex.MALE, NEWBORN)?.low shouldBe BigDecimal("14")
+        ResultRules.range(HAEMOGLOBIN, Sex.OTHER, NEWBORN)?.low shouldBe BigDecimal("14")
+        ResultRules.range(HAEMOGLOBIN, Sex.FEMALE, CHILD_FROM) shouldBe null
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-003")
+    fun `a value is rounded half up to its decimals, then flagged against the range used, limits included`() {
+        evaluate("11.95").let {
+            it.reported shouldBe "12.0"
+            it.flag shouldBe Flag.NORMAL
+            it.range shouldBe RangeUsed(BigDecimal("12"), BigDecimal("15.5"))
+            it.unit shouldBe "g/dL"
+        }
+        evaluate("11.94").let {
+            it.reported shouldBe "11.9"
+            it.flag shouldBe Flag.LOW
+        }
+        evaluate("15.5").flag shouldBe Flag.NORMAL
+        evaluate("15.55").let {
+            it.reported shouldBe "15.6"
+            it.flag shouldBe Flag.HIGH
+        }
+        evaluate(" 13 ").reported shouldBe "13.0"
+        evaluate(".5").reported shouldBe "0.5"
+        evaluate("13", sex = Sex.OTHER).let {
+            it.flag shouldBe Flag.NO_RANGE
+            it.range shouldBe null
+        }
+        ResultRules.evaluate("250", ONE_SIDED, Sex.FEMALE, ADULT).flag shouldBe Flag.HIGH
+        ResultRules.evaluate("5", ONE_SIDED, Sex.FEMALE, ADULT).flag shouldBe Flag.NORMAL
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-004")
+    fun `a value that isn't a plain number, or came in another unit, is never flagged normal`() {
+        listOf("<0.1", "***", "12.5.1", "1e3", "13 g/dL").forEach { value ->
+            evaluate(value).let {
+                it.flag shouldBe Flag.NOT_NUMERIC
+                it.reported shouldBe value.trim()
+            }
+        }
+        evaluate("13.0", analyzerUnits = "g/L").let {
+            it.flag shouldBe Flag.UNIT_MISMATCH
+            it.range shouldBe null
+            it.reported shouldBe "13.0"
+        }
+        evaluate("13.0", analyzerUnits = "g/dL").flag shouldBe Flag.NORMAL
+        evaluate("13.0", analyzerUnits = "").flag shouldBe Flag.NORMAL
+    }
+
+    @Test
+    fun `a parameter without a unit is reported as its text, with no flag`() {
+        ResultRules.evaluate(" B Positive ", BLOOD_GROUP, Sex.FEMALE, ADULT) shouldBe Evaluation("B Positive", null, null, null)
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-002")
+    fun `an entered value needs a reason when it replaces one`() {
+        ResultRules.checkEntry(" 13.2 ", null, replaces = false) shouldBe ("13.2" to null)
+        ResultRules.checkEntry("13.2", " Diluted ", replaces = true) shouldBe ("13.2" to "Diluted")
+        ResultRules.checkEntry("13.2", "Ignored", replaces = false) shouldBe ("13.2" to null)
+        shouldThrow<InvalidValue> { ResultRules.checkEntry("13.2", " ", replaces = true) }.fieldErrors.map { it.field } shouldContainExactly
+            listOf("reason")
+        shouldThrow<InvalidValue> { ResultRules.checkEntry("", null, replaces = false) }.fieldErrors.map { it.field } shouldContainExactly
+            listOf("value")
+        shouldThrow<InvalidValue> { ResultRules.checkEntry("1".repeat(ResultRules.MAX_ENTERED + 1), null, replaces = false) }
+        shouldThrow<InvalidValue> { ResultRules.checkEntry("13\u0007", null, replaces = false) }
+    }
+
+    @Test
+    fun `a test needs looking at on its own unless every value is normal and unflagged by the analyzer`() {
+        val normal = revision(Flag.NORMAL)
+        normal.needsReview shouldBe false
+        revision(Flag.HIGH).needsReview shouldBe true
+        revision(null).needsReview shouldBe true
+        normal.copy(analyzer = analyzer("N")).needsReview shouldBe false
+        normal.copy(analyzer = analyzer("")).needsReview shouldBe false
+        normal.copy(analyzer = analyzer("A")).needsReview shouldBe true
+    }
+
+    private fun evaluate(
+        value: String,
+        sex: Sex = Sex.FEMALE,
+        analyzerUnits: String? = null,
+    ): Evaluation = ResultRules.evaluate(value, HAEMOGLOBIN, sex, ADULT, analyzerUnits)
+
+    private fun revision(flag: Flag?): Revision =
+        Revision(
+            1,
+            "1",
+            Evaluation(
+                "1",
+                if (flag ==
+                    null
+                ) {
+                    null
+                } else {
+                    "g/dL"
+                },
+                flag,
+                null,
+            ),
+            ValueSource.MANUAL,
+            null,
+            null,
+            Instant.EPOCH,
+            null,
+        )
+
+    private fun analyzer(flags: String): AnalyzerSource =
+        AnalyzerSource(
+            InstrumentResultId(UUID.randomUUID()),
+            AnalyzerId(UUID.randomUUID()),
+            "g/dL",
+            flags,
+        )
+
+    private companion object {
+        const val NEWBORN = 3
+        const val CHILD_FROM = 28
+        const val ADULT = 12_000
+
+        val HAEMOGLOBIN =
+            TestVersionDetails.Parameter(
+                code = "HB",
+                name = "Haemoglobin",
+                unit = "g/dL",
+                decimals = 1,
+                ranges =
+                    listOf(
+                        TestVersionDetails.Range(RangeSex.ANY, 0, CHILD_FROM, BigDecimal("14"), BigDecimal("22"), "Placeholder"),
+                        TestVersionDetails.Range(RangeSex.FEMALE, 6570, null, BigDecimal("12"), BigDecimal("15.5"), "Placeholder"),
+                        TestVersionDetails.Range(RangeSex.MALE, 6570, null, BigDecimal("13"), BigDecimal("17"), "Placeholder"),
+                    ),
+            )
+
+        val ONE_SIDED =
+            TestVersionDetails.Parameter(
+                code = "CHOL",
+                name = "Cholesterol",
+                unit = "mg/dL",
+                decimals = 0,
+                ranges = listOf(TestVersionDetails.Range(RangeSex.ANY, 0, null, null, BigDecimal("200"), "Placeholder")),
+            )
+
+        val BLOOD_GROUP = TestVersionDetails.Parameter("ABO", "Blood group", null, null, emptyList())
+    }
+}

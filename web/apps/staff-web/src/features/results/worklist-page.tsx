@@ -1,0 +1,234 @@
+import {
+  getListTestResultsQueryKey,
+  type TestResultStatus,
+  type TestResultSummary,
+  useListTestResults,
+  useValidateTestResults,
+} from '@labos/api-client/results';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  ChoiceGroup,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@labos/ui';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useDocumentTitle } from '../../app/hooks';
+import { ProblemAlert } from '../../app/problem-alert';
+import { ScreenAccess } from '../../app/screen-access';
+import { useCan } from '../../app/session';
+import { usePatientFormat } from '../patients/format';
+import { RESULTS_FEATURE, ResultPermissions } from './permissions';
+import { ageAtCollection, STATUS_TONES } from './result-format';
+
+/** How often the worklist asks again, so values an analyzer sends show without a reload. */
+const REFRESH_MS = 15_000;
+/** The most tests validated together (server: ValidateResults.MAX_BATCH). */
+const MAX_BATCH = 100;
+
+/** What the worklist shows: the tests still at the bench, those waiting for validation, or those done. */
+type View = 'open' | 'to-validate' | 'validated';
+
+const VIEWS: readonly View[] = ['open', 'to-validate', 'validated'];
+
+export function WorklistPage() {
+  const { t } = useTranslation('results');
+  useDocumentTitle(t('worklist.title'));
+  return (
+    <ScreenAccess feature={RESULTS_FEATURE} permission={ResultPermissions.view}>
+      <Worklist />
+    </ScreenAccess>
+  );
+}
+
+/**
+ * The bench's worklist (ADR-044): the tests of accepted samples at the user's sites, oldest first.
+ * Tests whose values are all normal are validated together; any other is opened and validated on its own.
+ */
+function Worklist() {
+  const { t } = useTranslation(['results', 'common']);
+  const id = useId();
+  const queryClient = useQueryClient();
+  const canValidate = useCan(ResultPermissions.validate);
+  const [view, setView] = useState<View>('open');
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const [done, setDone] = useState<string>();
+  const status: TestResultStatus | undefined = view === 'open' ? undefined : view;
+  const params = status === undefined ? undefined : { status };
+  const worklist = useListTestResults(params, { query: { refetchInterval: REFRESH_MS } });
+  const tests = worklist.data?.items ?? [];
+  const batchable = canValidate ? tests.filter(validatedTogether) : [];
+  const selected = batchable.filter((test) => chosen.has(test.id));
+  const validate = useValidateTestResults({
+    mutation: {
+      onSuccess: (validated) => {
+        setChosen(new Set());
+        setDone(t('worklist.validated', { count: validated.items.length }));
+        void queryClient.invalidateQueries({ queryKey: getListTestResultsQueryKey() });
+      },
+    },
+  });
+
+  const choose = (test: TestResultSummary, ticked: boolean) => {
+    setChosen((before) => {
+      const after = new Set(before);
+      if (ticked) after.add(test.id);
+      else after.delete(test.id);
+      return after;
+    });
+  };
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-col gap-2">
+        <h1 className="text-xl font-semibold">{t('worklist.title')}</h1>
+        <p className="max-w-3xl text-muted-foreground">{t('worklist.intro')}</p>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <ChoiceGroup
+          name={`${id}-view`}
+          legend={t('worklist.show')}
+          choices={VIEWS.map((each) => ({ value: each, label: t(`worklist.views.${each}`) }))}
+          value={view}
+          onChange={(next) => {
+            setView(next);
+            setChosen(new Set());
+            setDone(undefined);
+          }}
+        />
+        {done === undefined ? null : <Alert tone="success">{done}</Alert>}
+        {validate.error === null ? null : <ProblemAlert problem={validate.error} />}
+        {batchable.length === 0 ? null : (
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setChosen(new Set(batchable.slice(0, MAX_BATCH).map((test) => test.id)));
+              }}
+            >
+              {t('worklist.chooseNormal', { count: Math.min(batchable.length, MAX_BATCH) })}
+            </Button>
+            <Button
+              size="sm"
+              disabled={selected.length === 0 || validate.isPending}
+              onClick={() => {
+                setDone(undefined);
+                validate.mutate({
+                  data: { items: selected.map((test) => ({ testResultId: test.id, version: test.version })) },
+                });
+              }}
+            >
+              {validate.isPending ? t('worklist.validating') : t('worklist.validateChosen', { count: selected.length })}
+            </Button>
+          </div>
+        )}
+        {worklist.isError ? (
+          <ProblemAlert problem={worklist.error} onRetry={() => void worklist.refetch()} />
+        ) : worklist.isPending ? (
+          <p aria-busy className="text-muted-foreground">
+            {t('common:status.loading')}
+          </p>
+        ) : tests.length === 0 ? (
+          <p className="text-muted-foreground">{t(`worklist.empty.${view}`)}</p>
+        ) : (
+          <WorklistTable tests={tests} chosen={chosen} onChoose={batchable.length === 0 ? undefined : choose} />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Whether a test may be validated with others: all its values are in, normal, and unflagged by the analyzer. */
+function validatedTogether(test: TestResultSummary): boolean {
+  return test.status === 'to-validate' && !test.reviewNeeded;
+}
+
+interface WorklistTableProps {
+  tests: TestResultSummary[];
+  chosen: ReadonlySet<string>;
+  /** Chooses a test to validate with others; absent when none can be. */
+  onChoose: ((test: TestResultSummary, ticked: boolean) => void) | undefined;
+}
+
+function WorklistTable({ tests, chosen, onChoose }: WorklistTableProps) {
+  const { t } = useTranslation('results');
+  const format = usePatientFormat();
+  return (
+    <Table>
+      <TableHead>
+        <tr>
+          {onChoose === undefined ? null : (
+            <TableHeader>
+              <span className="sr-only">{t('worklist.columns.choose')}</span>
+            </TableHeader>
+          )}
+          <TableHeader>{t('worklist.columns.sampleId')}</TableHeader>
+          <TableHeader>{t('worklist.columns.patient')}</TableHeader>
+          <TableHeader>{t('worklist.columns.test')}</TableHeader>
+          <TableHeader>{t('worklist.columns.values')}</TableHeader>
+          <TableHeader>{t('worklist.columns.status')}</TableHeader>
+        </tr>
+      </TableHead>
+      <TableBody>
+        {tests.map((test) => (
+          <TableRow key={test.id}>
+            {onChoose === undefined ? null : (
+              <TableCell className="w-10">
+                {validatedTogether(test) ? (
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-primary"
+                    checked={chosen.has(test.id)}
+                    aria-label={t('worklist.chooseLabel', { test: test.testCode, sampleId: test.sampleId })}
+                    onChange={(event) => {
+                      onChoose(test, event.target.checked);
+                    }}
+                  />
+                ) : null}
+              </TableCell>
+            )}
+            <TableCell className="font-mono tabular-nums">{test.sampleId}</TableCell>
+            <TableCell>
+              {test.patientName}{' '}
+              <span className="text-sm text-muted-foreground">
+                {format.sexAndAge(test.patientSex, ageAtCollection(test))}
+              </span>{' '}
+              <span className="font-mono text-sm text-muted-foreground">{test.patientNumber}</span>
+            </TableCell>
+            <TableCell>
+              <Link
+                to="/results/$testResultId"
+                params={{ testResultId: test.id }}
+                className="text-primary hover:underline"
+              >
+                {test.testName}
+              </Link>{' '}
+              <span className="font-mono text-sm text-muted-foreground">{test.testCode}</span>
+            </TableCell>
+            <TableCell className="tabular-nums">
+              {t('worklist.valuesIn', { values: test.values, parameters: test.parameters })}{' '}
+              {test.flagged === 0 ? null : (
+                <Badge tone="danger">{t('worklist.flagged', { count: test.flagged })}</Badge>
+              )}
+            </TableCell>
+            <TableCell>
+              <Badge tone={STATUS_TONES[test.status]}>{t(`status.${test.status}`)}</Badge>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}

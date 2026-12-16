@@ -19,11 +19,9 @@ import com.labos.platform.ActorContext
 import com.labos.platform.DeviceId
 import com.labos.platform.StandardRole
 import com.labos.platform.TenantContext
-import com.labos.test.AcceptedTube
 import com.labos.test.IntegrationTest
 import com.labos.test.TestAgent
 import com.labos.test.TestChannel
-import com.labos.test.TestDatabase
 import com.labos.test.TestDevices
 import com.labos.test.TestInstruments
 import com.labos.test.TestInstruments.Companion.ANALYZERS
@@ -35,7 +33,6 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
-import org.awaitility.Awaitility.await
 import org.hamcrest.Matchers.contains
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -100,7 +97,7 @@ internal class AnalyzerResultsTest
         fun `a device's analyzer message is stored once with its frames, and one from an analyzer it doesn't reach is refused`() {
             val lab = setUp()
             val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
-            awaitAccepted(tube)
+            instruments.awaitAccepted(tube)
             val other =
                 labs.tenants.create().let { stranger ->
                     val admin = labs.staff(stranger, StandardRole.LAB_ADMIN)
@@ -152,7 +149,7 @@ internal class AnalyzerResultsTest
         fun `results are held until the interface validation is approved, and only those received after it are announced`() {
             val lab = setUp()
             val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
-            awaitAccepted(tube)
+            instruments.awaitAccepted(tube)
             val beforeApproval = Instant.now()
 
             receive(
@@ -209,17 +206,6 @@ internal class AnalyzerResultsTest
             }
         }
 
-        private fun awaitAccepted(tube: AcceptedTube) {
-            await().atMost(WAIT).until {
-                TestDatabase.ownerConnection().use { connection ->
-                    connection.prepareStatement("select 1 from instruments.accepted_sample where specimen_id = ?").use { statement ->
-                        statement.setObject(1, tube.specimenId)
-                        statement.executeQuery().use { it.next() }
-                    }
-                }
-            }
-        }
-
         private fun message(
             analyzer: UUID,
             receivedAt: Instant,
@@ -267,6 +253,5 @@ internal class AnalyzerResultsTest
             const val KEPT_HOURS = 72L
             const val FRAMES = "<ENQ><STX>1H|\\^&|||Synthetic<CR><ETX>3C<CR><LF><EOT>"
             val QUIET: Duration = Duration.ofSeconds(1)
-            val WAIT: Duration = Duration.ofSeconds(10)
         }
     }

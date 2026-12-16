@@ -390,6 +390,79 @@ paths:
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
           $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/instruments/unmatched-results/{resultId}/assignment:
+    put:
+      tags: [messages]
+      operationId: assignUnmatchedResult
+      summary: Assign an unmatched result to its sample
+      description: >
+        Names the sample the result belongs to, which matches it again through the analyzer's
+        approved mappings, as the import would: received, and on to results, when the analyzer was
+        live when it was sent, or else held. Its exact text never changes. INSTRUMENTS_RESULT_RESOLVED
+        when it is no longer in the queue; INSTRUMENTS_SAMPLE_UNKNOWN when the lab hasn't accepted a
+        sample with that ID; INSTRUMENTS_RESULT_UNMAPPED when the analyzer's code has no approved
+        mapping; INSTRUMENTS_RESULT_NOT_ORDERED when the sample wasn't accepted for the mapped test.
+      x-permission: instruments.result.resolve
+      parameters:
+        - $ref: '#/components/parameters/ResultId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResultAssignment'
+      responses:
+        '200':
+          description: The result, matched.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstrumentResult'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/instruments/unmatched-results/{resultId}/dismissal:
+    put:
+      tags: [messages]
+      operationId: dismissUnmatchedResult
+      summary: Dismiss an unmatched result
+      description: >
+        Takes a result that belongs to no patient's sample, such as a calibration run, out of the
+        queue, with the reason. It is kept, never deleted. INSTRUMENTS_RESULT_RESOLVED when it is no
+        longer in the queue.
+      x-permission: instruments.result.resolve
+      parameters:
+        - $ref: '#/components/parameters/ResultId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResultDismissal'
+      responses:
+        '200':
+          description: The result, dismissed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstrumentResult'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
 components:
   securitySchemes:
     session:
@@ -406,6 +479,13 @@ components:
         format: uuid
     MappingId:
       name: mappingId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ResultId:
+      name: resultId
       in: path
       required: true
       schema:
@@ -433,12 +513,13 @@ components:
       enum: [draft, approved, retired]
     ResultOutcome:
       type: string
-      enum: [received, held, unmatched, unmapped, not-ordered, quality-control]
+      enum: [received, held, unmatched, unmapped, not-ordered, quality-control, dismissed]
       description: >
         Received when it matched a test the sample was accepted for and the analyzer was live;
         held when it matched while the analyzer was in validation; unmatched when the lab doesn't
         know the sample ID; unmapped when the analyzer's code has no approved mapping; not-ordered
-        when the sample wasn't accepted for the test; quality-control for a QC sample.
+        when the sample wasn't accepted for the test; quality-control for a QC sample; dismissed
+        when staff took it out of the unmatched queue as belonging to no patient's sample.
     AnalyzerLink:
       type: object
       required: [mode, host, port]
@@ -653,6 +734,30 @@ components:
         parameterCode:
           type: string
           description: The parameter it matched, when received or held.
+        resolvedAt:
+          type: string
+          format: date-time
+          description: When staff assigned it to its sample or dismissed it from the unmatched queue.
+        resolutionNote:
+          type: string
+          description: Why it was dismissed.
+    ResultAssignment:
+      type: object
+      required: [sampleId]
+      properties:
+        sampleId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: The ID on the sample's label, as scanned or typed.
+    ResultDismissal:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
     AnalyzerMessage:
       type: object
       required: [id, receivedAt, storedAt, frames, queries, results]

@@ -6,6 +6,7 @@ import com.labos.catalog.TestVersionDetails
 import com.labos.catalog.TestVersionId
 import com.labos.catalog.Tests
 import com.labos.catalog.Tube
+import com.labos.catalog.internal.db.BaseTestRepository
 import com.labos.catalog.internal.db.TestRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 internal class TestDirectory(
     private val tests: TestRepository,
+    private val baseTests: BaseTestRepository,
 ) : Tests {
     @Transactional(readOnly = true)
     override fun orderable(): List<OrderableTest> = tests.activeVersions()
@@ -29,14 +31,29 @@ internal class TestDirectory(
     @Transactional(readOnly = true)
     override fun versions(versions: Collection<TestVersionId>): Map<TestVersionId, TestVersionDetails> {
         if (versions.isEmpty()) return emptyMap()
-        return tests.versions(versions.map { it.value }).associate { (code, version) ->
+        val found = tests.versions(versions.map { it.value })
+        val units = baseTests.findByCodes(found.flatMap { (_, version) -> version.content.parameters.map { it.baseTest } }.toSet())
+        return found.associate { (code, version) ->
             TestVersionId(version.id) to
                 TestVersionDetails(
                     id = TestVersionId(version.id),
                     testId = TestId(version.testId),
                     testCode = code,
                     name = version.content.name,
-                    parameters = version.content.parameters.map { TestVersionDetails.Parameter(it.code, it.name) },
+                    method = version.content.method,
+                    parameters =
+                        version.content.parameters.map { parameter ->
+                            TestVersionDetails.Parameter(
+                                code = parameter.code,
+                                name = parameter.name,
+                                unit = units[parameter.baseTest]?.unit,
+                                decimals = parameter.decimals,
+                                ranges =
+                                    parameter.ranges.map {
+                                        TestVersionDetails.Range(it.sex, it.ageFromDays, it.ageToDays, it.low, it.high, it.source)
+                                    },
+                            )
+                        },
                 )
         }
     }

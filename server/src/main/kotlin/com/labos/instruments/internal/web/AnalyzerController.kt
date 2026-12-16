@@ -1,10 +1,12 @@
 package com.labos.instruments.internal.web
 
 import com.labos.instruments.AnalyzerId
+import com.labos.instruments.InstrumentResultId
 import com.labos.instruments.internal.InstrumentsPermissions
 import com.labos.instruments.internal.app.FindAnalyzers
 import com.labos.instruments.internal.app.ManageAnalyzers
 import com.labos.instruments.internal.app.ManageMappings
+import com.labos.instruments.internal.app.ResolveUnmatchedResults
 import com.labos.instruments.internal.domain.Analyzer
 import com.labos.instruments.internal.domain.TestMapping
 import com.labos.instruments.internal.web.api.AnalyzersApi
@@ -13,8 +15,11 @@ import com.labos.instruments.internal.web.api.TestMappingsApi
 import com.labos.instruments.internal.web.api.model.AnalyzerDetails
 import com.labos.instruments.internal.web.api.model.AnalyzerList
 import com.labos.instruments.internal.web.api.model.AnalyzerMessageList
+import com.labos.instruments.internal.web.api.model.InstrumentResult
 import com.labos.instruments.internal.web.api.model.InterfaceValidation
 import com.labos.instruments.internal.web.api.model.NewTestMapping
+import com.labos.instruments.internal.web.api.model.ResultAssignment
+import com.labos.instruments.internal.web.api.model.ResultDismissal
 import com.labos.instruments.internal.web.api.model.UnmatchedResultList
 import com.labos.platform.ETags
 import com.labos.platform.Idempotency
@@ -39,6 +44,7 @@ internal class AnalyzerController(
     private val manageAnalyzers: ManageAnalyzers,
     private val manageMappings: ManageMappings,
     private val findAnalyzers: FindAnalyzers,
+    private val resolveUnmatched: ResolveUnmatchedResults,
     private val idempotency: Idempotency,
 ) : AnalyzersApi,
     TestMappingsApi,
@@ -124,6 +130,24 @@ internal class AnalyzerController(
     @Requires(InstrumentsPermissions.VIEW_MESSAGES)
     override fun listUnmatchedResults(): ResponseEntity<UnmatchedResultList> =
         ResponseEntity.ok(UnmatchedResultList(findAnalyzers.unmatched().map { it.toView() }))
+
+    @Requires(InstrumentsPermissions.RESOLVE_RESULTS, Purpose.CARE)
+    override fun assignUnmatchedResult(
+        resultId: UUID,
+        resultAssignment: ResultAssignment,
+    ): ResponseEntity<InstrumentResult> =
+        ResponseEntity.ok(
+            resolveUnmatched.assign(InstrumentResultId(resultId), resultAssignment.sampleId).toView(),
+        )
+
+    @Requires(InstrumentsPermissions.RESOLVE_RESULTS, Purpose.CARE)
+    override fun dismissUnmatchedResult(
+        resultId: UUID,
+        resultDismissal: ResultDismissal,
+    ): ResponseEntity<InstrumentResult> =
+        ResponseEntity.ok(
+            resolveUnmatched.dismiss(InstrumentResultId(resultId), resultDismissal.reason).toView(),
+        )
 
     private fun respond(analyzer: Analyzer): ResponseEntity<AnalyzerView> =
         ResponseEntity.ok().eTag(ETags.of(analyzer.version)).body(analyzer.toView())

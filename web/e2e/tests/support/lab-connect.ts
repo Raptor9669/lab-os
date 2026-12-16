@@ -1,8 +1,11 @@
+import { expect, type Locator, type Page } from '@playwright/test';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+import { expectAccessible } from './accessibility';
 
 const ROOT = join(import.meta.dirname, '../../../..');
 const AGENT = join(ROOT, 'lab-connect/agent/build/install/lab-connect/bin/lab-connect');
@@ -70,4 +73,32 @@ export class Agent {
     }
     rmSync(this.home, { recursive: true, force: true });
   }
+}
+
+/**
+ * The lab admin, signed in on [admin], adds a PC named [pc] at the main site, and [agent] enrols
+ * with the code it shows and runs, until the PC is online. Returns the PC's card on the screen.
+ */
+export async function enrolPc(admin: Page, agent: Agent, server: string, pc: string): Promise<Locator> {
+  await admin.goto('/lab-connect');
+  await admin.getByRole('button', { name: 'Add a PC' }).click();
+  const enrol = admin.getByRole('region', { name: 'Add a PC' });
+  await enrol.getByRole('combobox', { name: 'Site' }).selectOption({ label: 'Demo Diagnostics, Sector 14' });
+  await enrol.getByRole('textbox', { name: "The PC's name" }).fill(pc);
+  await enrol.getByRole('button', { name: 'Make a code' }).click();
+  const made = admin.getByRole('region', { name: `Enrol ${pc}` });
+  await expect(made.getByText('One-time code')).toBeVisible();
+  const command = (await made.locator('code').textContent()) ?? '';
+  const [, lab = '', oneTimeCode = ''] = /--lab (\S+) --code (\S+)$/.exec(command) ?? [];
+  await expectAccessible(admin);
+
+  agent.enrol(server, lab, oneTimeCode);
+  agent.run();
+  await made.getByRole('button', { name: 'Done' }).click();
+  const device = admin.getByRole('region', { name: pc, exact: true });
+  await expect(async () => {
+    await admin.reload();
+    await expect(device.getByText('Online', { exact: true })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  return device;
 }

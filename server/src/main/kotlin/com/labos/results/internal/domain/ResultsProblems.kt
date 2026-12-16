@@ -1,0 +1,29 @@
+package com.labos.results.internal.domain
+
+import com.labos.platform.BusinessRuleViolation
+import com.labos.platform.FieldError
+import com.labos.platform.InvalidInput
+
+/** A value or reason staff entered breaks a rule. */
+class InvalidValue(
+    errors: List<FieldError>,
+) : InvalidInput("RESULTS_VALUE_INVALID", "The value or reason isn't valid", errors)
+
+/** A batch of validations breaks a rule: empty, too long, or naming a test twice. */
+class InvalidBatch(
+    errors: List<FieldError>,
+) : InvalidInput("RESULTS_BATCH_INVALID", "The tests to validate aren't valid", errors)
+
+/** The test's result is validated, so it takes no more values (REQ-RSLT-005). */
+class TestValidated : BusinessRuleViolation("RESULTS_TEST_VALIDATED", "The test is validated, so its values don't change")
+
+/** A parameter has no value yet, so the test can't be validated (REQ-RSLT-005). */
+class ValuesMissing : BusinessRuleViolation("RESULTS_VALUES_MISSING", "Every parameter needs a value before the test is validated")
+
+/** An analyzer sent a value in another unit, so the test can't be validated until one is entered (REQ-RSLT-004). */
+class UnitMismatch :
+    BusinessRuleViolation("RESULTS_UNIT_MISMATCH", "A value came in another unit: enter it in the test's unit before validating")
+
+/** A test in a batch has a value that needs looking at on its own (REQ-RSLT-006). */
+class ReviewNeeded :
+    BusinessRuleViolation("RESULTS_REVIEW_NEEDED", "A test has a value that isn't normal: validate it on its own after looking at it")

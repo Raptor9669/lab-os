@@ -89,7 +89,7 @@ internal fun QueuedResult.toView(): UnmatchedResult =
         receivedAt = unmatched.receivedAt.atUtc(),
     )
 
-private fun StoredResult.toView(): InstrumentResult =
+internal fun StoredResult.toView(): InstrumentResult =
     InstrumentResult(
         id = id.value,
         record = line.record,
@@ -106,4 +106,6 @@ private fun StoredResult.toView(): InstrumentResult =
         outcome = ResultOutcome.forValue(match.outcome.code),
         specimenId = match.specimenId?.value,
         parameterCode = match.parameterCode,
+        resolvedAt = resolution?.at?.atUtc(),
+        resolutionNote = resolution?.note,
     )

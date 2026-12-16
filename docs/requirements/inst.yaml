@@ -109,3 +109,14 @@
   source: [guide §11.6, plan §12.2, ADR-043]
   risk: medium
   verify: automated
+
+- id: REQ-INST-011
+  title: An unmatched result is assigned to its sample or dismissed with a reason, never deleted
+  statement: >
+    A technologist or signatory resolves a result in the unmatched queue by naming its sample, which
+    matches it again through the analyzer's approved mappings as the import would, or by dismissing
+    it with a reason. Its exact text never changes, it is never deleted, and who resolved it is
+    audited.
+  source: [guide §22.14, ADR-043, ADR-044]
+  risk: high
+  verify: automated

@@ -1,5 +1,6 @@
 package com.labos.catalog.internal.app
 
+import com.labos.catalog.RangeSex
 import com.labos.catalog.TestId
 import com.labos.catalog.TestVersionDetails
 import com.labos.catalog.TestVersionId
@@ -14,6 +15,7 @@ import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import java.math.BigDecimal
 import java.util.UUID
 
 /** The tests other modules can price and order: those with an active version (catalog's public API). */
@@ -62,7 +64,20 @@ internal class TestDirectoryTest
                 version.testId shouldBe TestId(cbc)
                 version.testCode shouldBe "CBC"
                 version.name shouldBe "Blood count"
-                version.parameters shouldContainExactly listOf(TestVersionDetails.Parameter("HB", "Haemoglobin"))
+                version.method shouldBe null
+                version.parameters shouldContainExactly
+                    listOf(
+                        TestVersionDetails.Parameter(
+                            code = "HB",
+                            name = "Haemoglobin",
+                            unit = "g/dL",
+                            decimals = 1,
+                            ranges =
+                                listOf(
+                                    TestVersionDetails.Range(RangeSex.ANY, 0, null, BigDecimal("12"), BigDecimal("17"), "Placeholder"),
+                                ),
+                        ),
+                    )
             }
             versions.getValue(second).name shouldBe "Complete blood count"
             lab.asSystem { tests.versions(emptyList()) }.shouldBeEmpty()

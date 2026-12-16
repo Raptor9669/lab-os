@@ -1,0 +1,188 @@
+package com.labos.results.internal.app
+
+import com.labos.catalog.Tests
+import com.labos.instruments.InstrumentResult
+import com.labos.instruments.InstrumentResults
+import com.labos.instruments.events.InstrumentResultReceived
+import com.labos.orders.Visits
+import com.labos.platform.AuditEntry
+import com.labos.platform.AuditLog
+import com.labos.platform.IST
+import com.labos.platform.Ids
+import com.labos.platform.Purpose
+import com.labos.platform.TenantContext
+import com.labos.platform.TenantEventListener
+import com.labos.platform.nowMicros
+import com.labos.results.TestResultId
+import com.labos.results.events.ResultRecorded
+import com.labos.results.internal.db.NewTestResult
+import com.labos.results.internal.db.TestResultRepository
+import com.labos.results.internal.domain.AnalyzerSource
+import com.labos.results.internal.domain.ParameterResult
+import com.labos.results.internal.domain.ResultRules
+import com.labos.results.internal.domain.Revision
+import com.labos.results.internal.domain.TestResult
+import com.labos.results.internal.domain.TestResultStatus
+import com.labos.results.internal.domain.ValueSource
+import com.labos.specimen.SpecimenId
+import com.labos.specimen.Specimens
+import com.labos.specimen.events.SpecimenAccepted
+import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
+import org.springframework.stereotype.Component
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.temporal.ChronoUnit
+
+/**
+ * Makes an accepted sample's test results (REQ-RSLT-001) and records each value a live analyzer sends
+ * for them (REQ-RSLT-002, REQ-RSLT-003, REQ-RSLT-004), as the system. A value may be announced before
+ * its sample's acceptance is handled, so both make the sample's test results, once.
+ */
+@Service
+internal class TestResultIntake(
+    private val specimens: Specimens,
+    private val visits: Visits,
+    private val tests: Tests,
+    private val instrumentResults: InstrumentResults,
+    private val results: TestResultRepository,
+    private val auditLog: AuditLog,
+    private val events: ApplicationEventPublisher,
+    private val clock: Clock,
+) {
+    @Transactional
+    fun accepted(specimen: SpecimenId) {
+        make(specimen)
+    }
+
+    @Transactional
+    fun received(event: InstrumentResultReceived) {
+        make(event.specimenId)
+        val received =
+            instrumentResults.find(event.resultId) ?: return log.warn("Instrument result {} isn't one instruments has", event.resultId)
+        val test =
+            results.lockAndFindByOrderItem(received.orderItemId)
+                ?: return log.warn("Instrument result {} is for an order item with no test result", received.id)
+        val parameter = test.parameters.firstOrNull { it.code == received.parameterCode }
+        val value = received.value.trim()
+        when {
+            test.status == TestResultStatus.VALIDATED -> {
+                log.info("Instrument result {} came after its test was validated", received.id)
+            }
+
+            results.hasRevision(received.id) -> {
+                log.debug("Instrument result {} is recorded already", received.id)
+            }
+
+            parameter == null -> {
+                log.warn("Instrument result {} is for a parameter its test doesn't measure", received.id)
+            }
+
+            value.isEmpty() || value.length > ResultRules.MAX_VALUE -> {
+                log.warn("Instrument result {} has no value to record", received.id)
+            }
+
+            else -> {
+                record(test, parameter, received, value)
+            }
+        }
+    }
+
+    /** Records [value] of [received] as the next revision of [parameter], and moves [test] on. */
+    private fun record(
+        test: TestResult,
+        parameter: ParameterResult,
+        received: InstrumentResult,
+        value: String,
+    ) {
+        val version = checkNotNull(tests.versions(listOf(test.testVersionId))[test.testVersionId]) { "A test result's version exists" }
+        val definition = version.parameters.first { it.code == parameter.code }
+        val revision =
+            Revision(
+                number = parameter.revisions.size + 1,
+                value = value,
+                evaluation = ResultRules.evaluate(value, definition, test.patientSex, test.ageDays, received.units),
+                source = ValueSource.ANALYZER,
+                analyzer = AnalyzerSource(received.id, received.analyzerId, received.units, received.flags),
+                reason = if (parameter.current == null) null else REPEATED,
+                recordedAt = clock.nowMicros(),
+                recordedBy = null,
+            )
+        results.addRevision(parameter.id, revision)
+        val values = test.parameters.count { it.current != null || it.id == parameter.id }
+        results.updateStatus(test.id, test.statusWith(values), test.version)
+        auditLog.record(
+            AuditEntry(
+                "results.result.recorded",
+                ENTITY,
+                test.id.value,
+                Purpose.CARE,
+                detail = mapOf("result" to parameter.id, "revision" to revision.number, "source" to revision.source),
+            ),
+        )
+        events.publishEvent(
+            ResultRecorded(
+                Ids.new(),
+                TenantContext.current(),
+                revision.recordedAt,
+                test.id,
+                test.orderItemId,
+                parameter.code,
+                revision.number,
+            ),
+        )
+    }
+
+    private fun make(specimenId: SpecimenId) {
+        if (results.hasSpecimen(specimenId)) return
+        val specimen = specimens.find(specimenId) ?: return
+        val acceptedAt = specimen.acceptedAt ?: return
+        val collectedAt = checkNotNull(specimen.collectedAt) { "An accepted sample was collected" }
+        val visit = checkNotNull(visits.find(specimen.visitId)) { "A sample's visit is the lab's" }
+        val items = visit.items.filter { it.id in specimen.items }
+        val versions = tests.versions(items.map { it.testVersionId }.toSet())
+        val ageDays = ChronoUnit.DAYS.between(visit.patientBirthDate, collectedAt.atZone(IST).toLocalDate()).coerceAtLeast(0)
+        val now = clock.nowMicros()
+        items.forEach { item ->
+            val version = checkNotNull(versions[item.testVersionId]) { "An ordered test's version is the lab's" }
+            results.insertNew(
+                NewTestResult(
+                    id = TestResultId(Ids.new()),
+                    orderItemId = item.id,
+                    specimenId = specimen.id,
+                    visitId = visit.id,
+                    siteId = specimen.siteId,
+                    sampleId = specimen.sampleId,
+                    testVersionId = item.testVersionId,
+                    patientSex = visit.patientSex,
+                    ageDays = Math.toIntExact(ageDays),
+                    collectedAt = collectedAt,
+                    acceptedAt = acceptedAt,
+                    parameters = version.parameters.map { it.code },
+                ),
+                now,
+            )
+        }
+    }
+
+    companion object {
+        const val ENTITY = "results.test-result"
+
+        /** Why an analyzer's value replaces the one before it. */
+        const val REPEATED = "The analyzer sent another value"
+        private val log = LoggerFactory.getLogger(TestResultIntake::class.java)
+    }
+}
+
+/** Hears of accepted samples from specimen, and of results from instruments. */
+@Component
+internal class ResultsListener(
+    private val intake: TestResultIntake,
+) {
+    @TenantEventListener
+    fun on(event: SpecimenAccepted) = intake.accepted(event.specimenId)
+
+    @TenantEventListener
+    fun on(event: InstrumentResultReceived) = intake.received(event)
+}

@@ -37,6 +37,7 @@ internal class EntitlementsApiTest
                             "instruments.analyzers",
                             "orders.visits",
                             "pricing.rates",
+                            "results.results",
                             "specimen.samples",
                         ),
                     )

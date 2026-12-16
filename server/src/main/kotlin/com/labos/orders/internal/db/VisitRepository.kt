@@ -105,6 +105,10 @@ internal class VisitRepository(
 
     fun find(id: VisitId): Visit? = dsl.selectFrom(VISIT).where(VISIT.ID.eq(id.value)).fetchOne()?.let { withItems(listOf(it)).single() }
 
+    /** Of [ids], the visits the lab has. */
+    fun findAll(ids: Collection<VisitId>): List<Visit> =
+        if (ids.isEmpty()) emptyList() else withItems(dsl.selectFrom(VISIT).where(VISIT.ID.`in`(ids.map { it.value })).fetch())
+
     /** [patient]'s latest [limit] visits, newest first. */
     fun ofPatient(
         patient: PatientId,

@@ -4,6 +4,7 @@ import com.labos.orders.VisitId
 import com.labos.orders.VisitSummary
 import com.labos.orders.Visits
 import com.labos.orders.internal.db.VisitRepository
+import com.labos.orders.internal.domain.Visit
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -13,22 +14,23 @@ internal class VisitDirectory(
     private val visits: VisitRepository,
 ) : Visits {
     @Transactional(readOnly = true)
-    override fun find(visit: VisitId): VisitSummary? =
-        visits.find(visit)?.let {
-            VisitSummary(
-                id = it.id,
-                siteId = it.siteId,
-                number = it.number,
-                patientId = it.patientId,
-                patientNumber = it.patient.number,
-                patientName = it.patient.fullName,
-                patientSex = it.patient.sex,
-                patientBirthDate = it.patient.birthDate,
-                patientBirthDateApproximate = it.patient.birthDateApproximate,
-                items =
-                    it.items.map { item ->
-                        VisitSummary.Item(item.id, item.line, item.testVersionId, item.testCode, item.testName, item.amount)
-                    },
-            )
-        }
+    override fun find(visit: VisitId): VisitSummary? = visits.find(visit)?.let(::summary)
+
+    @Transactional(readOnly = true)
+    override fun find(visits: Collection<VisitId>): Map<VisitId, VisitSummary> =
+        this.visits.findAll(visits.toSet()).associate { it.id to summary(it) }
+
+    private fun summary(visit: Visit): VisitSummary =
+        VisitSummary(
+            id = visit.id,
+            siteId = visit.siteId,
+            number = visit.number,
+            patientId = visit.patientId,
+            patientNumber = visit.patient.number,
+            patientName = visit.patient.fullName,
+            patientSex = visit.patient.sex,
+            patientBirthDate = visit.patient.birthDate,
+            patientBirthDateApproximate = visit.patient.birthDateApproximate,
+            items = visit.items.map { VisitSummary.Item(it.id, it.line, it.testVersionId, it.testCode, it.testName, it.amount) },
+        )
 }

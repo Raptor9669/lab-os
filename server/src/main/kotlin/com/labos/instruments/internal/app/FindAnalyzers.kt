@@ -6,7 +6,7 @@ import com.labos.instruments.internal.db.AnalyzerMappingRepository
 import com.labos.instruments.internal.db.AnalyzerRepository
 import com.labos.instruments.internal.db.InstrumentMessageRepository
 import com.labos.instruments.internal.db.MessageRecord
-import com.labos.instruments.internal.db.UnmatchedResult
+import com.labos.instruments.internal.db.ResultInMessage
 import com.labos.instruments.internal.domain.Analyzer
 import com.labos.instruments.internal.domain.TestMapping
 import com.labos.platform.Policy
@@ -23,7 +23,7 @@ data class AnalyzerDetails(
 
 /** A result in the unmatched queue, with the analyzer that sent it. */
 internal data class QueuedResult(
-    val unmatched: UnmatchedResult,
+    val unmatched: ResultInMessage,
     val analyzer: Analyzer,
 )
 

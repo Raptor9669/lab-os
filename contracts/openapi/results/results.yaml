@@ -1,0 +1,418 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, results module
+  version: v1
+  description: >
+    Results (implementation guide §22.16, ADR-044). Each test an accepted sample carries has a
+    result for every parameter its version measures. Values come from analyzers, or are entered by
+    hand, and each is a revision that is never changed; each is reported to its parameter's
+    decimals and flagged against the range for the patient's sex and age. Technologists validate
+    tests technically, one at a time, or in a batch when every value is normal.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: test-results
+    description: Each accepted test's result, its values and its validation.
+paths:
+  /api/v1/results/test-results:
+    get:
+      tags: [test-results]
+      operationId: listTestResults
+      summary: List the worklist
+      description: >
+        The tests at the sites the staff member works at in the status asked for, or else those in
+        process and to validate, oldest accepted first, up to 200.
+      x-permission: results.result.view
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/TestResultStatus'
+      responses:
+        '200':
+          description: The tests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResultList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/results/test-results/{testResultId}:
+    get:
+      tags: [test-results]
+      operationId: getTestResult
+      summary: Get a test's result
+      description: The test's result, each parameter's value with its unit, range and flag, and every revision.
+      x-permission: results.result.view
+      parameters:
+        - $ref: '#/components/parameters/TestResultId'
+      responses:
+        '200':
+          description: The test's result.
+          headers:
+            ETag:
+              description: The test result's version, for entering a value or validating it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResultDetails'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/results/test-results/{testResultId}/parameters/{parameterCode}:
+    put:
+      tags: [test-results]
+      operationId: enterValue
+      summary: Enter a parameter's value
+      description: >
+        A value entered by hand, in the parameter's unit: a new revision, reported and flagged as an
+        analyzer's would be. A value that replaces another needs a reason. RESULTS_VALUE_INVALID when
+        the value or reason breaks a rule; RESULTS_TEST_VALIDATED when the test is validated.
+      x-permission: results.result.record
+      parameters:
+        - $ref: '#/components/parameters/TestResultId'
+        - $ref: '#/components/parameters/ParameterCode'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnteredValue'
+      responses:
+        '200':
+          description: The test's result, with the value.
+          headers:
+            ETag:
+              description: The test result's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResultDetails'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/results/test-results/{testResultId}/validation:
+    put:
+      tags: [test-results]
+      operationId: validateTestResult
+      summary: Validate a test technically
+      description: >
+        The technologist's technical validation of the version of the test they looked at (plan
+        §3.5): it then waits for a signatory. Validating a validated test changes nothing.
+        RESULTS_VALUES_MISSING when a parameter has no value; RESULTS_UNIT_MISMATCH when an analyzer
+        sent a value in another unit.
+      x-permission: results.result.validate
+      parameters:
+        - $ref: '#/components/parameters/TestResultId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      responses:
+        '200':
+          description: The test's result, validated.
+          headers:
+            ETag:
+              description: The test result's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResultDetails'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/results/validations:
+    post:
+      tags: [test-results]
+      operationId: validateTestResults
+      summary: Validate tests together
+      description: >
+        Validates up to 100 tests, each at the version the technologist saw, all or none. Only tests
+        whose every value is normal and unflagged by the analyzer can be validated together; any
+        other is validated on its own. Validated tests in the batch change nothing.
+        RESULTS_BATCH_INVALID when the batch is empty, too long or names a test twice;
+        RESULTS_REVIEW_NEEDED when a test has a value that isn't normal; otherwise the problems of
+        validating one.
+      x-permission: results.result.validate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidationBatch'
+      responses:
+        '200':
+          description: The tests, validated, in the order asked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResultList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  parameters:
+    TestResultId:
+      name: testResultId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ParameterCode:
+      name: parameterCode
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 16
+  schemas:
+    TestResultStatus:
+      type: string
+      enum: [in-process, to-validate, validated]
+      description: In process until every parameter has a value; then to validate, until validated.
+    Flag:
+      type: string
+      enum: [normal, low, high, no-range, not-numeric, unit-mismatch]
+      description: >
+        How a value with a unit compares with the range used: low, high or normal, limits included;
+        no-range when no range applies to the patient; not-numeric when it isn't a plain number;
+        unit-mismatch when an analyzer sent it in another unit, which is never compared.
+    ValueSource:
+      type: string
+      enum: [analyzer, manual]
+    PatientSex:
+      type: string
+      enum: [female, male, other]
+    TestResultSummary:
+      type: object
+      required:
+        - id
+        - version
+        - status
+        - sampleId
+        - visitId
+        - visitNumber
+        - patientName
+        - patientNumber
+        - patientSex
+        - patientAgeDays
+        - testCode
+        - testName
+        - collectedAt
+        - acceptedAt
+        - parameters
+        - values
+        - flagged
+        - reviewNeeded
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+        status:
+          $ref: '#/components/schemas/TestResultStatus'
+        sampleId:
+          type: string
+        visitId:
+          type: string
+          format: uuid
+        visitNumber:
+          type: string
+        patientName:
+          type: string
+        patientNumber:
+          type: string
+        patientSex:
+          $ref: '#/components/schemas/PatientSex'
+        patientAgeDays:
+          type: integer
+          description: The patient's age in days on the day the sample was collected, which chose the ranges.
+        testCode:
+          type: string
+        testName:
+          type: string
+        collectedAt:
+          type: string
+          format: date-time
+        acceptedAt:
+          type: string
+          format: date-time
+        parameters:
+          type: integer
+          description: How many parameters the test measures.
+        values:
+          type: integer
+          description: How many of them have a value.
+        flagged:
+          type: integer
+          description: How many values are flagged anything but normal, or flagged by the analyzer.
+        reviewNeeded:
+          type: boolean
+          description: Whether the test must be validated on its own, after its values are looked at.
+    TestResultList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestResultSummary'
+    TestResultDetails:
+      allOf:
+        - $ref: '#/components/schemas/TestResultSummary'
+        - type: object
+          required: [results]
+          properties:
+            method:
+              type: string
+            validatedAt:
+              type: string
+              format: date-time
+            validatedBy:
+              type: string
+              format: uuid
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/ParameterResult'
+    ParameterResult:
+      type: object
+      required: [code, name, revisions]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        unit:
+          type: string
+          description: The UCUM unit; absent for a parameter reported as text.
+        value:
+          $ref: '#/components/schemas/Revision'
+        revisions:
+          type: array
+          description: Every value the parameter had, oldest first; the last is its value.
+          items:
+            $ref: '#/components/schemas/Revision'
+    RangeUsed:
+      type: object
+      description: The limits a value was flagged against, to the parameter's decimals; either may be open.
+      properties:
+        low:
+          type: string
+        high:
+          type: string
+    Revision:
+      type: object
+      required: [number, value, reportedValue, source, recordedAt]
+      properties:
+        number:
+          type: integer
+        value:
+          type: string
+          description: The value as received or entered.
+        reportedValue:
+          type: string
+          description: The value as reported, rounded to the parameter's decimals.
+        flag:
+          $ref: '#/components/schemas/Flag'
+        range:
+          $ref: '#/components/schemas/RangeUsed'
+        source:
+          $ref: '#/components/schemas/ValueSource'
+        analyzerId:
+          type: string
+          format: uuid
+        analyzerUnits:
+          type: string
+          description: The unit the analyzer sent, as its exact text.
+        analyzerFlags:
+          type: string
+          description: The flags the analyzer sent, as their exact text.
+        reason:
+          type: string
+          description: Why it replaced the revision before; absent for the first.
+        recordedAt:
+          type: string
+          format: date-time
+        recordedBy:
+          type: string
+          format: uuid
+          description: Who entered it; absent for an analyzer's value.
+    EnteredValue:
+      type: object
+      required: [value]
+      properties:
+        value:
+          type: string
+          minLength: 1
+          maxLength: 60
+        reason:
+          type: string
+          maxLength: 500
+          description: Why it replaces the value before; needed when there is one.
+    ValidationBatch:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/SeenTestResult'
+    SeenTestResult:
+      type: object
+      required: [testResultId, version]
+      properties:
+        testResultId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          description: The version of the test the technologist looked at.

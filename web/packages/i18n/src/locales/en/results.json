@@ -1,0 +1,109 @@
+{
+  "nav": {
+    "worklist": "Results"
+  },
+  "status": {
+    "in-process": "In process",
+    "to-validate": "To validate",
+    "validated": "Validated"
+  },
+  "flags": {
+    "normal": "Normal",
+    "low": "Low",
+    "high": "High",
+    "no-range": "No range",
+    "not-numeric": "Not a number",
+    "unit-mismatch": "Other unit"
+  },
+  "worklist": {
+    "title": "Results",
+    "intro": "The tests of accepted samples at your sites, oldest first. Values come from analyzers or are entered here. Tests whose values are all normal can be validated together; open any other to look at its values and validate it on its own.",
+    "show": "Show",
+    "views": {
+      "open": "At the bench",
+      "to-validate": "To validate",
+      "validated": "Validated"
+    },
+    "empty": {
+      "open": "No tests at the bench. Accepted samples' tests show here.",
+      "to-validate": "No tests waiting for validation.",
+      "validated": "No validated tests yet."
+    },
+    "columns": {
+      "choose": "Validate with others",
+      "sampleId": "Sample ID",
+      "patient": "Patient",
+      "test": "Test",
+      "values": "Values",
+      "status": "Status"
+    },
+    "valuesIn": "{{values}} of {{parameters}}",
+    "flagged_one": "{{count}} flagged",
+    "flagged_other": "{{count}} flagged",
+    "chooseLabel": "Validate {{test}} of sample {{sampleId}} with others",
+    "chooseNormal_one": "Choose the {{count}} normal test",
+    "chooseNormal_other": "Choose the {{count}} normal tests",
+    "validateChosen_one": "Validate {{count}} test",
+    "validateChosen_other": "Validate {{count}} tests",
+    "validating": "Validating…",
+    "validated_one": "{{count}} test validated.",
+    "validated_other": "{{count}} tests validated."
+  },
+  "test": {
+    "title": "Test result",
+    "details": {
+      "sampleId": "Sample ID",
+      "patient": "Patient",
+      "visit": "Visit",
+      "collected": "Collected",
+      "accepted": "Accepted",
+      "method": "Method",
+      "validatedAt": "Validated"
+    },
+    "reviewNeeded": "Some values are flagged. Look at each before validating this test.",
+    "columns": {
+      "parameter": "Parameter",
+      "value": "Value",
+      "unit": "Unit",
+      "range": "Range",
+      "flag": "Flag",
+      "source": "Source",
+      "actions": "Actions"
+    },
+    "noValue": "No value yet",
+    "analyzerFlags": "Analyzer: {{flags}}",
+    "analyzerUnits": "Sent in {{units}}",
+    "source": {
+      "analyzer": "Analyzer",
+      "manual": "Entered"
+    },
+    "enter": "Enter",
+    "enterLabel": "Enter {{parameter}}",
+    "change": "Change",
+    "changeLabel": "Change {{parameter}}",
+    "entered": "{{parameter}} recorded.",
+    "history_one": "{{parameter}}: {{count}} value",
+    "history_other": "{{parameter}}: {{count}} values",
+    "recorded": "{{source}}, {{at}}",
+    "reason": "Reason: {{reason}}",
+    "validate": "Validate",
+    "validating": "Validating…",
+    "validated": "Test validated."
+  },
+  "entry": {
+    "enterTitle": "Enter {{parameter}}",
+    "changeTitle": "Change {{parameter}}",
+    "current": "Now {{value}} {{unit}}. The new value replaces it, and both are kept.",
+    "value": "Value",
+    "valueIn": "Value in {{unit}}",
+    "valueHint": "As measured. It is rounded to the test's decimals and flagged against the range.",
+    "reason": "Reason for the change",
+    "reasonHint": "Kept with the value, such as a rerun after mixing.",
+    "problems": {
+      "valueRequired": "Enter a value.",
+      "reasonRequired": "Say why the value changes."
+    },
+    "save": "Save the value",
+    "saving": "Saving…"
+  }
+}

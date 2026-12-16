@@ -93,6 +93,14 @@ plans:
           platform.users: 3
           orders.monthly-visits: 3000
           instruments.analyzer-interfaces: 1
+      # Adds results: values, flags and technical validation (ADR-044).
+      - version: 9
+        published: 2026-12-16
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results]
+        limits:
+          platform.users: 3
+          orders.monthly-visits: 3000
+          instruments.analyzer-interfaces: 1
 
   - code: lab
     tier: 3
@@ -146,6 +154,14 @@ plans:
       - version: 8
         published: 2026-12-15
         features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers]
+        limits:
+          platform.users: 10
+          orders.monthly-visits: 15000
+          instruments.analyzer-interfaces: 5
+      # Adds results: values, flags and technical validation (ADR-044).
+      - version: 9
+        published: 2026-12-16
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results]
         limits:
           platform.users: 10
           orders.monthly-visits: 15000
@@ -207,6 +223,14 @@ plans:
           platform.users: 30
           orders.monthly-visits: 60000
           instruments.analyzer-interfaces: 15
+      # Adds results: values, flags and technical validation (ADR-044).
+      - version: 9
+        published: 2026-12-16
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results]
+        limits:
+          platform.users: 30
+          orders.monthly-visits: 60000
+          instruments.analyzer-interfaces: 15
 
   # Limits are set by contract, as overrides on each lab's subscription.
   - code: enterprise
@@ -261,6 +285,14 @@ plans:
       - version: 8
         published: 2026-12-15
         features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers]
+        limits:
+          platform.users: unlimited
+          orders.monthly-visits: unlimited
+          instruments.analyzer-interfaces: unlimited
+      # Adds results: values, flags and technical validation (ADR-044).
+      - version: 9
+        published: 2026-12-16
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results]
         limits:
           platform.users: unlimited
           orders.monthly-visits: unlimited

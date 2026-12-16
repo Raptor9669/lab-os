@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { expectAccessible } from './support/accessibility';
 import { inventedLabCode } from './support/demo-tenant';
-import { Agent, startFakePrinter } from './support/lab-connect';
+import { Agent, enrolPc, startFakePrinter } from './support/lab-connect';
 import { signIn } from './support/staff';
 import { addOrderableTest, priceWalkIn } from './support/tests';
 import { makeWalkInVisit } from './support/visits';
@@ -31,25 +31,7 @@ test.describe('Lab Connect', () => {
       const admin = await adminBrowser.newPage();
       await signIn(admin, 'admin', '/');
       await admin.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Lab Connect' }).click();
-      await admin.getByRole('button', { name: 'Add a PC' }).click();
-      const enrol = admin.getByRole('region', { name: 'Add a PC' });
-      await enrol.getByRole('combobox', { name: 'Site' }).selectOption({ label: 'Demo Diagnostics, Sector 14' });
-      await enrol.getByRole('textbox', { name: "The PC's name" }).fill(pc);
-      await enrol.getByRole('button', { name: 'Make a code' }).click();
-      const made = admin.getByRole('region', { name: `Enrol ${pc}` });
-      await expect(made.getByText('One-time code')).toBeVisible();
-      const command = (await made.locator('code').textContent()) ?? '';
-      const [, lab = '', oneTimeCode = ''] = /--lab (\S+) --code (\S+)$/.exec(command) ?? [];
-      await expectAccessible(admin);
-
-      agent.enrol(baseURL ?? '', lab, oneTimeCode);
-      agent.run();
-      await made.getByRole('button', { name: 'Done' }).click();
-      const device = admin.getByRole('region', { name: pc, exact: true });
-      await expect(async () => {
-        await admin.reload();
-        await expect(device.getByText('Online', { exact: true })).toBeVisible({ timeout: 1_000 });
-      }).toPass({ timeout: 30_000 });
+      const device = await enrolPc(admin, agent, baseURL ?? '', pc);
       await expect(device.getByText('0.1.0')).toBeVisible();
 
       await device.getByRole('button', { name: `Add a printer to ${pc}` }).click();

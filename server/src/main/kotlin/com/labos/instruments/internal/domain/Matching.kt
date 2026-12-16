@@ -56,6 +56,9 @@ enum class ResultOutcome(
 
     /** A quality-control result. */
     QUALITY_CONTROL("quality-control"),
+
+    /** Taken out of the unmatched queue by staff, as belonging to no patient's sample, with the reason. */
+    DISMISSED("dismissed"),
     ;
 
     companion object {

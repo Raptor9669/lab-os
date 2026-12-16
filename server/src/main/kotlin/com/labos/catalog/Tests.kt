@@ -1,5 +1,7 @@
 package com.labos.catalog
 
+import java.math.BigDecimal
+
 /** A test the lab can order: one with an active version, which an order points at (ADR-037). */
 data class OrderableTest(
     val id: TestId,
@@ -10,18 +12,57 @@ data class OrderableTest(
     val versionNumber: Int,
 )
 
-/** A version of a test as the modules that import and record its results see it: what it measures. */
+/** Whom a reference range applies to. A patient whose sex is recorded as other gets [ANY] only. */
+enum class RangeSex(
+    val code: String,
+) {
+    ANY("any"),
+    FEMALE("female"),
+    MALE("male"),
+    ;
+
+    /** Whether one patient could fall under both: [ANY] meets either sex. */
+    fun meets(other: RangeSex): Boolean = this == ANY || other == ANY || this == other
+
+    companion object {
+        fun fromCode(code: String): RangeSex? = entries.firstOrNull { it.code == code }
+    }
+}
+
+/**
+ * A version of a test as the modules that import and record its results see it: what it measures,
+ * in which unit, to how many decimals, and against which reference ranges. A version never changes
+ * once approved, so what it says can be relied on for every result recorded against it.
+ */
 data class TestVersionDetails(
     val id: TestVersionId,
     val testId: TestId,
     val testCode: String,
     val name: String,
+    val method: String?,
     val parameters: List<Parameter>,
 ) {
     /** One analyte the version measures, by its code within the test. */
     data class Parameter(
         val code: String,
         val name: String,
+        /** The UCUM unit; null for a parameter reported as text, such as a blood group. */
+        val unit: String?,
+        /** The decimals a value is reported to; set exactly when there is a [unit]. */
+        val decimals: Int?,
+        /** The reference ranges, of which at most one applies to any patient (REQ-CATL-005). */
+        val ranges: List<Range>,
+    )
+
+    /** A reference range: for a sex and an age band in days, with its limits, either of which may be open, and its source. */
+    data class Range(
+        val sex: RangeSex,
+        val ageFromDays: Int,
+        /** The day of age the range no longer applies from; null for no end. */
+        val ageToDays: Int?,
+        val low: BigDecimal?,
+        val high: BigDecimal?,
+        val source: String,
     )
 }
 

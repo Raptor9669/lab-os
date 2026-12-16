@@ -14,6 +14,7 @@ import com.labos.instruments.internal.domain.ResultOutcome
 import com.labos.orders.OrderItemId
 import com.labos.platform.DeviceId
 import com.labos.platform.TenantContext
+import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.specimen.SpecimenId
 import org.jooq.DSLContext
@@ -43,6 +44,15 @@ internal data class StoredResult(
     val id: InstrumentResultId,
     val line: ResultLine,
     val match: Match,
+    /** How staff resolved it, once it left the unmatched queue that way. */
+    val resolution: Resolution? = null,
+)
+
+/** Who took a result out of the unmatched queue, when, and why if they dismissed it (REQ-INST-011). */
+internal data class Resolution(
+    val at: Instant,
+    val by: UserId,
+    val note: String?,
 )
 
 /** A message with its results, as staff see it. */
@@ -51,8 +61,8 @@ internal data class MessageRecord(
     val results: List<StoredResult>,
 )
 
-/** A result in the unmatched queue, with the message it came in. */
-internal data class UnmatchedResult(
+/** A result, with the analyzer and time of the message it came in. */
+internal data class ResultInMessage(
     val result: StoredResult,
     val analyzerId: AnalyzerId,
     val receivedAt: Instant,
@@ -163,7 +173,7 @@ internal class InstrumentMessageRepository(
     fun unmatched(
         analyzers: Collection<AnalyzerId>,
         limit: Int,
-    ): List<UnmatchedResult> =
+    ): List<ResultInMessage> =
         dsl
             .select(INSTRUMENT_RESULT.asterisk(), INSTRUMENT_MESSAGE.ANALYZER_ID, INSTRUMENT_MESSAGE.RECEIVED_AT)
             .from(INSTRUMENT_RESULT)
@@ -180,12 +190,59 @@ internal class InstrumentMessageRepository(
             .orderBy(INSTRUMENT_MESSAGE.RECEIVED_AT, INSTRUMENT_RESULT.ID)
             .limit(limit)
             .fetch { row ->
-                UnmatchedResult(
+                ResultInMessage(
                     result = toResult(row.into(INSTRUMENT_RESULT)),
                     analyzerId = AnalyzerId(row[INSTRUMENT_MESSAGE.ANALYZER_ID]),
                     receivedAt = row[INSTRUMENT_MESSAGE.RECEIVED_AT].toInstant(),
                 )
             }
+
+    /** Result [id] with its message, locked until the transaction ends, or null when the lab has none. */
+    fun lockAndFind(id: InstrumentResultId): ResultInMessage? = withMessage(id, lock = true)
+
+    /** Result [id] with its message, or null when the lab has none. */
+    fun find(id: InstrumentResultId): ResultInMessage? = withMessage(id, lock = false)
+
+    /** Records [match] for the unmatched result [id], as [by] assigned it to its sample at [at] (REQ-INST-011). */
+    fun resolve(
+        id: InstrumentResultId,
+        match: Match,
+        at: Instant,
+        by: UserId,
+    ) {
+        val test = checkNotNull(match.test) { "An assigned result matched a test" }
+        dsl
+            .update(INSTRUMENT_RESULT)
+            .set(INSTRUMENT_RESULT.OUTCOME, match.outcome.code)
+            .set(INSTRUMENT_RESULT.MAPPING_ID, match.mappingId)
+            .set(INSTRUMENT_RESULT.SPECIMEN_ID, match.specimenId?.value)
+            .set(INSTRUMENT_RESULT.ORDER_ITEM_ID, test.orderItemId.value)
+            .set(INSTRUMENT_RESULT.TEST_VERSION_ID, test.testVersionId.value)
+            .set(INSTRUMENT_RESULT.PARAMETER_CODE, match.parameterCode)
+            .set(INSTRUMENT_RESULT.RESOLVED_AT, at.atUtc())
+            .set(INSTRUMENT_RESULT.RESOLVED_BY, by.value)
+            .where(INSTRUMENT_RESULT.ID.eq(id.value), INSTRUMENT_RESULT.OUTCOME.eq(ResultOutcome.UNMATCHED.code))
+            .execute()
+            .also { check(it == 1) { "Only a locked unmatched result is assigned" } }
+    }
+
+    /** Dismisses the unmatched result [id], as [by] did at [at], for [note] (REQ-INST-011). */
+    fun dismiss(
+        id: InstrumentResultId,
+        note: String,
+        at: Instant,
+        by: UserId,
+    ) {
+        dsl
+            .update(INSTRUMENT_RESULT)
+            .set(INSTRUMENT_RESULT.OUTCOME, ResultOutcome.DISMISSED.code)
+            .set(INSTRUMENT_RESULT.RESOLVED_AT, at.atUtc())
+            .set(INSTRUMENT_RESULT.RESOLVED_BY, by.value)
+            .set(INSTRUMENT_RESULT.RESOLUTION_NOTE, note)
+            .where(INSTRUMENT_RESULT.ID.eq(id.value), INSTRUMENT_RESULT.OUTCOME.eq(ResultOutcome.UNMATCHED.code))
+            .execute()
+            .also { check(it == 1) { "Only a locked unmatched result is dismissed" } }
+    }
 
     /** The received result [id], or null when there is none. */
     fun received(id: InstrumentResultId): InstrumentResult? =
@@ -237,5 +294,28 @@ internal class InstrumentMessageRepository(
                     specimenId = record.specimenId?.let(::SpecimenId),
                     parameterCode = record.parameterCode,
                 ),
+            resolution =
+                record.resolvedAt?.let {
+                    Resolution(it.toInstant(), UserId(checkNotNull(record.resolvedBy)), record.resolutionNote)
+                },
         )
+
+    private fun withMessage(
+        id: InstrumentResultId,
+        lock: Boolean,
+    ): ResultInMessage? {
+        val query =
+            dsl
+                .select(INSTRUMENT_RESULT.asterisk(), INSTRUMENT_MESSAGE.ANALYZER_ID, INSTRUMENT_MESSAGE.RECEIVED_AT)
+                .from(INSTRUMENT_RESULT)
+                .join(INSTRUMENT_MESSAGE)
+                .on(INSTRUMENT_MESSAGE.TENANT_ID.eq(INSTRUMENT_RESULT.TENANT_ID), INSTRUMENT_MESSAGE.ID.eq(INSTRUMENT_RESULT.MESSAGE_ID))
+                .where(INSTRUMENT_RESULT.ID.eq(id.value))
+        val row = (if (lock) query.forUpdate().of(INSTRUMENT_RESULT) else query).fetchOne() ?: return null
+        return ResultInMessage(
+            result = toResult(row.into(INSTRUMENT_RESULT)),
+            analyzerId = AnalyzerId(row[INSTRUMENT_MESSAGE.ANALYZER_ID]),
+            receivedAt = row[INSTRUMENT_MESSAGE.RECEIVED_AT].toInstant(),
+        )
+    }
 }

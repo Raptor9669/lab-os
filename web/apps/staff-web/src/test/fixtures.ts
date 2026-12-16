@@ -26,6 +26,20 @@ import type { Site, StaffMember, StaffSession } from '@labos/api-client/platform
 import type { RateItem } from '@labos/api-client/pricing';
 import type { PlanEntitlements } from '@labos/api-client/saas';
 import type { LabelPrint, Specimen, SpecimenStatus } from '@labos/api-client/specimen';
+import type {
+  Analyzer,
+  AnalyzerDetails,
+  TestMapping as AnalyzerMapping,
+  UnmatchedResult,
+} from '@labos/api-client/instruments';
+import type {
+  Flag,
+  ParameterResult,
+  RangeUsed,
+  Revision,
+  TestResultDetails,
+  TestResultSummary,
+} from '@labos/api-client/results';
 import { json } from './fake-api';
 
 // Invented people and labs only: never real patient data (guide §23).
@@ -72,8 +86,10 @@ export const lisEntitlements: PlanEntitlements = {
     'catalog.tests',
     'connect.devices',
     'identity.patients',
+    'instruments.analyzers',
     'orders.visits',
     'pricing.rates',
+    'results.results',
     'specimen.samples',
   ],
   limits: [{ key: 'platform.users', value: 10 }],
@@ -159,6 +175,9 @@ export const adminSession: StaffSession = {
     'consent.rights.open',
     'identity.patient.import',
     'identity.patient.view',
+    'instruments.analyzer.manage',
+    'instruments.analyzer.view',
+    'instruments.message.view',
     'orders.visit.create',
     'orders.visit.view',
     'platform.site.view',
@@ -167,6 +186,7 @@ export const adminSession: StaffSession = {
     'pricing.quote.view',
     'pricing.rate.manage',
     'pricing.rate.view',
+    'results.result.view',
     'specimen.label.create',
     'specimen.sample.accept',
     'specimen.sample.collect',
@@ -188,8 +208,16 @@ export const pathologistSession: StaffSession = {
     'catalog.test.view',
     'consent.notice.view',
     'consent.record.view',
+    'instruments.analyzer.view',
+    'instruments.interface.approve',
+    'instruments.mapping.approve',
+    'instruments.message.view',
+    'instruments.result.resolve',
     'orders.visit.view',
     'pricing.rate.view',
+    'results.result.record',
+    'results.result.validate',
+    'results.result.view',
   ],
 };
 
@@ -782,8 +810,14 @@ export const technologistSession: StaffSession = {
     'consent.notice.view',
     'consent.record.view',
     'identity.patient.view',
+    'instruments.analyzer.view',
+    'instruments.message.view',
+    'instruments.result.resolve',
     'orders.visit.view',
     'platform.site.view',
+    'results.result.record',
+    'results.result.validate',
+    'results.result.view',
     'specimen.sample.accept',
     'specimen.sample.receive',
     'specimen.sample.view',
@@ -876,3 +910,163 @@ export function cbcPrintJob(status: PrintJob['status'], reason?: string): PrintJ
     ...(status === 'waiting' ? {} : { completedAt: '2026-12-15T04:40:02Z' }),
   };
 }
+
+// Results: the CBC sample's blood count, with placeholder ranges, as the bench sees it (ADR-044).
+
+export const TEST_RESULTS_PATH = '/api/v1/results/test-results';
+export const VALIDATIONS_PATH = '/api/v1/results/validations';
+
+export const haemoglobinResult: ParameterResult = { code: 'HB', name: 'Haemoglobin', unit: 'g/dL', revisions: [] };
+export const leucocyteResult: ParameterResult = {
+  code: 'TLC',
+  name: 'Total leucocyte count',
+  unit: '10*3/uL',
+  revisions: [],
+};
+
+/** The placeholder ranges the server used for the invented patient (catalogue fixtures, not clinical ranges). */
+export const HB_RANGE: RangeUsed = { low: '12.0', high: '15.5' };
+export const TLC_RANGE: RangeUsed = { low: '4.00', high: '11.00' };
+
+/** The CBC sample's blood count, accepted at 10:09 AM on 14 December 2026, with no values yet. */
+export const cbcResult: TestResultDetails = {
+  id: '28a9b0c1-d2e3-4f4a-8b5c-6d7e8f90a1b2',
+  version: 1,
+  status: 'in-process',
+  sampleId: cbcSample.sampleId,
+  visitId: cbcVisit.id,
+  visitNumber: cbcVisit.number,
+  patientName: cbcVisit.patient.fullName,
+  patientNumber: cbcVisit.patient.number,
+  patientSex: 'female',
+  patientAgeDays: 13_462,
+  testCode: 'CBC',
+  testName: 'Complete blood count',
+  collectedAt: '2026-12-14T04:37:00Z',
+  acceptedAt: '2026-12-14T04:39:00Z',
+  parameters: 2,
+  values: 0,
+  flagged: 0,
+  reviewNeeded: false,
+  results: [haemoglobinResult, leucocyteResult],
+};
+
+/** A value the bench entered at 10:30 AM on 14 December 2026, as revision [number], flagged [flag] against [range]. */
+export function enteredValue(value: string, flag: Flag, range?: RangeUsed, number = 1, reason?: string): Revision {
+  return {
+    number,
+    value,
+    reportedValue: value,
+    flag,
+    ...(range === undefined ? {} : { range }),
+    source: 'manual',
+    ...(reason === undefined ? {} : { reason }),
+    recordedAt: '2026-12-14T05:00:00Z',
+    recordedBy: technologistSession.current?.userId ?? '',
+  };
+}
+
+/** [parameter] with [revisions], the last of them its value. */
+export function withValues(parameter: ParameterResult, ...revisions: Revision[]): ParameterResult {
+  const value = revisions.at(-1);
+  return { ...parameter, ...(value === undefined ? {} : { value }), revisions };
+}
+
+/** [cbcResult] with HB [hb] and TLC 7.50 entered, at version 3: to validate, flagged as [flag] says. */
+export function cbcWithValues(hb: string, flag: 'normal' | 'low'): TestResultDetails {
+  return {
+    ...cbcResult,
+    version: 3,
+    status: 'to-validate',
+    values: 2,
+    flagged: flag === 'normal' ? 0 : 1,
+    reviewNeeded: flag !== 'normal',
+    results: [
+      withValues(haemoglobinResult, enteredValue(hb, flag, HB_RANGE)),
+      withValues(leucocyteResult, enteredValue('7.50', 'normal', TLC_RANGE)),
+    ],
+  };
+}
+
+/** A test result as the worklist lists it. */
+export function resultSummaryOf(details: TestResultDetails): TestResultSummary {
+  return {
+    id: details.id,
+    version: details.version,
+    status: details.status,
+    sampleId: details.sampleId,
+    visitId: details.visitId,
+    visitNumber: details.visitNumber,
+    patientName: details.patientName,
+    patientNumber: details.patientNumber,
+    patientSex: details.patientSex,
+    patientAgeDays: details.patientAgeDays,
+    testCode: details.testCode,
+    testName: details.testName,
+    collectedAt: details.collectedAt,
+    acceptedAt: details.acceptedAt,
+    parameters: details.parameters,
+    values: details.values,
+    flagged: details.flagged,
+    reviewNeeded: details.reviewNeeded,
+  };
+}
+
+// Analyzers: an invented haematology analyzer on the desk PC's network.
+
+export const ANALYZERS_PATH = '/api/v1/instruments/analyzers';
+export const ANALYZER_MAPPINGS_PATH = '/api/v1/instruments/test-mappings';
+export const UNMATCHED_PATH = '/api/v1/instruments/unmatched-results';
+
+export const haematologyAnalyzer: Analyzer = {
+  id: '39b0c1d2-e3f4-4a5b-9c6d-7e8f90a1b2c3',
+  siteId: mainSite.id,
+  name: 'Haematology 1',
+  make: 'Synthetic',
+  model: 'H-100',
+  deviceId: deskPc.id,
+  link: { mode: 'connect', host: '192.168.1.60', port: 5000 },
+  dialect: 'lis02-a2',
+  status: 'validating',
+  version: 1,
+};
+
+export const hgbMapping: AnalyzerMapping = {
+  id: '4ac1d2e3-f4a5-4b6c-8d7e-8f90a1b2c3d4',
+  analyzerId: haematologyAnalyzer.id,
+  code: 'HGB',
+  testId: '5bd2e3f4-a5b6-4c7d-9e8f-90a1b2c3d4e5',
+  parameterCode: 'HB',
+  status: 'draft',
+  createdAt: '2026-12-15T04:00:00Z',
+  version: 1,
+};
+
+export function analyzerDetails(
+  analyzer: Analyzer = haematologyAnalyzer,
+  mappings: AnalyzerMapping[] = [hgbMapping],
+): AnalyzerDetails {
+  return { analyzer, mappings };
+}
+
+/** A haemoglobin the analyzer sent for a sample ID with a typo, at 11:00 AM on 15 December 2026. */
+export const unmatchedHgb: UnmatchedResult = {
+  result: {
+    id: '6ce3f4a5-b6c7-4d8e-8f90-a1b2c3d4e5f6',
+    record: 1,
+    sampleId: '0000000031',
+    code: 'HGB',
+    value: '9.9',
+    units: 'g/dL',
+    referenceRange: '',
+    flags: 'L',
+    status: 'F',
+    completedAt: '2026-12-15T05:30:00Z',
+    instrument: '',
+    qc: false,
+    outcome: 'unmatched',
+  },
+  analyzerId: haematologyAnalyzer.id,
+  analyzerName: haematologyAnalyzer.name,
+  receivedAt: '2026-12-15T05:30:00Z',
+};

@@ -130,7 +130,10 @@ It keeps its key and certificate in `~/.lab-connect`, or in the folder `LAB_CONN
 PC is reached at its address on the lab's network, usually on port 9100. An analyzer added to it
 is reached over TCP, at its address or on a port the agent listens on; with no analyzer at hand,
 `./gradlew :lab-connect:agent:test` replays the recordings in `tools/replay/corpus/` through a
-real link.
+real link, and the results journey in `web/e2e/tests/results.spec.ts` sends a synthetic
+analyzer's results to the agent on the loopback. Add analyzers under **Analyzers** in the staff
+web; their values reach the bench under **Results** once a signatory approves the interface
+validation.
 
 ## Container image
 

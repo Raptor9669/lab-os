@@ -1,0 +1,69 @@
+package com.labos.results.internal.app
+
+import com.labos.catalog.TestVersionDetails
+import com.labos.catalog.Tests
+import com.labos.orders.VisitSummary
+import com.labos.orders.Visits
+import com.labos.platform.Policy
+import com.labos.platform.Purpose
+import com.labos.platform.ResourceNotFound
+import com.labos.platform.Sites
+import com.labos.results.TestResultId
+import com.labos.results.internal.ResultsPermissions
+import com.labos.results.internal.db.TestResultRepository
+import com.labos.results.internal.domain.TestResult
+import com.labos.results.internal.domain.TestResultStatus
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+
+/** A test result as the bench sees it: with the visit it is for, and the version of the test it is at. */
+internal data class TestResultRecord(
+    val test: TestResult,
+    val visit: VisitSummary,
+    val version: TestVersionDetails,
+)
+
+/** What the bench sees of results at their sites (REQ-RSLT-007). Reads check permission only. */
+@Service
+internal class FindResults(
+    private val policy: Policy,
+    private val sites: Sites,
+    private val visits: Visits,
+    private val tests: Tests,
+    private val results: TestResultRepository,
+) {
+    /** The tests in [status] at the staff member's sites, or those in process and to validate; oldest accepted first. */
+    @Transactional(readOnly = true)
+    fun worklist(status: TestResultStatus?): List<TestResultRecord> {
+        policy.require(ResultsPermissions.VIEW, Purpose.CARE)
+        val seen = sites.all().map { it.id }.filter { policy.allows(ResultsPermissions.VIEW, it) }
+        if (seen.isEmpty()) return emptyList()
+        val statuses = status?.let(::listOf) ?: listOf(TestResultStatus.IN_PROCESS, TestResultStatus.TO_VALIDATE)
+        return records(results.withStatus(statuses, seen, WORKLIST_SIZE))
+    }
+
+    @Transactional(readOnly = true)
+    fun testResult(id: TestResultId): TestResultRecord {
+        policy.require(ResultsPermissions.VIEW, Purpose.CARE)
+        val test = results.find(id)?.takeIf { policy.allows(ResultsPermissions.VIEW, it.siteId) } ?: throw ResourceNotFound("test-result")
+        return records(listOf(test)).single()
+    }
+
+    /** [found], each with its visit and version, read in one go each. */
+    fun records(found: List<TestResult>): List<TestResultRecord> {
+        if (found.isEmpty()) return emptyList()
+        val visitsById = visits.find(found.map { it.visitId }.toSet())
+        val versions = tests.versions(found.map { it.testVersionId }.toSet())
+        return found.map { test ->
+            TestResultRecord(
+                test,
+                checkNotNull(visitsById[test.visitId]) { "A test result's visit is the lab's" },
+                checkNotNull(versions[test.testVersionId]) { "A test result's version is the lab's" },
+            )
+        }
+    }
+
+    private companion object {
+        const val WORKLIST_SIZE = 200
+    }
+}
