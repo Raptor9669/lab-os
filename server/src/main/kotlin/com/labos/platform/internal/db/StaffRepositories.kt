@@ -51,6 +51,25 @@ internal class SiteRepository(
     fun findAll(): List<SiteRecord> = dsl.selectFrom(SITE).orderBy(SITE.CODE).fetch()
 
     fun findById(id: SiteId): SiteRecord? = dsl.selectFrom(SITE).where(SITE.ID.eq(id.value)).fetchOne()
+
+    /** Sets the details documents print about [id], if it is still at [expectedVersion]; false if not. */
+    fun updateDetails(
+        id: SiteId,
+        address: String?,
+        registrationNumber: String?,
+        expectedVersion: Int,
+        at: OffsetDateTime,
+        by: UUID?,
+    ): Boolean =
+        dsl
+            .update(SITE)
+            .set(SITE.ADDRESS, address)
+            .set(SITE.REGISTRATION_NUMBER, registrationNumber)
+            .set(SITE.UPDATED_AT, at)
+            .set(SITE.UPDATED_BY, by)
+            .set(SITE.VERSION, SITE.VERSION.plus(1))
+            .where(SITE.ID.eq(id.value).and(SITE.VERSION.eq(expectedVersion)))
+            .execute() == 1
 }
 
 /** Staff accounts of the current tenant. */

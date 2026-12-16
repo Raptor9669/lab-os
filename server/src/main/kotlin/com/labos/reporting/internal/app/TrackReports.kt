@@ -1,0 +1,74 @@
+package com.labos.reporting.internal.app
+
+import com.labos.orders.VisitId
+import com.labos.orders.Visits
+import com.labos.platform.AuditEntry
+import com.labos.platform.AuditLog
+import com.labos.platform.Ids
+import com.labos.platform.Purpose
+import com.labos.platform.TenantEventListener
+import com.labos.platform.nowMicros
+import com.labos.reporting.ReportId
+import com.labos.reporting.internal.db.ReportRepository
+import com.labos.reporting.internal.domain.Report
+import com.labos.reporting.internal.domain.ReportProgress
+import com.labos.reporting.internal.domain.ReportStatus
+import com.labos.results.TestResults
+import com.labos.results.events.ResultValidated
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Component
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+
+/**
+ * Keeps each visit's report in step with its tests, as the system (REQ-REPT-002): a draft from the
+ * first test validated, ready once every test of the visit is. Each validation is announced once
+ * and may be heard again, or out of order, so the report's progress is counted afresh each time,
+ * under the report's lock.
+ */
+@Service
+internal class TrackReports(
+    private val visits: Visits,
+    private val testResults: TestResults,
+    private val reports: ReportRepository,
+    private val auditLog: AuditLog,
+    private val clock: Clock,
+) {
+    @Transactional
+    fun validated(visitId: VisitId) {
+        val visit = visits.find(visitId) ?: return log.warn("Visit {} isn't the lab's", visitId)
+        if (visit.items.isEmpty()) return
+        val now = clock.nowMicros()
+        val started = reports.insertIfAbsent(ReportId(Ids.new()), visit.id, visit.siteId, visit.items.size, now)
+        val report = checkNotNull(reports.lockByVisit(visitId)) { "A visit's report exists once started" }
+        if (started) audit("reporting.report.drafted", report)
+
+        val progress = ReportProgress.of(visit, testResults.ofVisit(visitId))
+        if (progress == report.progress) return
+        val ready = progress.status == ReportStatus.READY
+        reports.update(report.id, progress, if (ready) report.readyAt ?: now else null, now, report.version)
+        if (ready && report.status != ReportStatus.READY) audit("reporting.report.ready", report)
+    }
+
+    private fun audit(
+        action: String,
+        report: Report,
+    ) {
+        auditLog.record(AuditEntry(action, ENTITY, report.id.value, Purpose.CARE, detail = mapOf("visit" to report.visitId.value)))
+    }
+
+    companion object {
+        const val ENTITY = "reporting.report"
+        private val log = LoggerFactory.getLogger(TrackReports::class.java)
+    }
+}
+
+/** Hears of validated results from results. */
+@Component
+internal class ReportingListener(
+    private val track: TrackReports,
+) {
+    @TenantEventListener
+    fun on(event: ResultValidated) = track.validated(event.visitId)
+}

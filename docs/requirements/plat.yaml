@@ -202,3 +202,39 @@
   source: [plan §6.5, guide §8.2, guide §22.3]
   risk: high
   verify: automated
+
+- id: REQ-PLAT-020
+  title: A published rule-pack version never changes
+  statement: >
+    Rule-packs are versioned files, each citing its sources. The server reads them strictly, and
+    won't start if one has a field it doesn't know, lacks one it needs, or sits at a path that
+    doesn't match its ID and version. It records each published version with a hash of its
+    content, and won't start if a published version's content differs from the hash recorded or
+    the version is missing from the files. A change is a new version; the app can't change a
+    recorded one.
+  source: [guide §5.7, plan §4.8, ADR-045]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-021
+  title: A site follows the newest rule-pack of its state, or the national rules where its state has none
+  statement: >
+    Behaviour that varies by state comes from the rule-pack a site follows, never from code. A site
+    follows the newest published version of its state's pack, by numeric version order, or of the
+    national pack where its state has no pack of its own. A state pack extends the national pack
+    and inherits what it doesn't set. Two packs never name the same state.
+  source: [guide §5.7, plan §4.6, plan §12.2 rule 7, ADR-045]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-022
+  title: The lab admin gives each site its address, and its registration number where its rule-pack names a law
+  statement: >
+    The lab admin sets a site's postal address, up to 4 lines and 300 characters, with each line
+    trimmed and blank lines dropped. Where the site's rule-pack names a registration law, the admin
+    also sets its registration number, of letters, digits, spaces and . / -; where it names none, a
+    number is refused. Each change is made against the version loaded, and audited without the
+    values themselves.
+  source: [plan §4.1, plan §4.6, guide §22.3, ADR-045]
+  risk: high
+  verify: automated

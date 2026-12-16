@@ -1,0 +1,64 @@
+{
+  "nav": {
+    "reports": "Reports"
+  },
+  "status": {
+    "draft": "Draft",
+    "ready": "Ready"
+  },
+  "queue": {
+    "title": "Reports",
+    "intro": "Each visit's report at your sites. A report is a draft from its first validated test, and ready once every test of the visit is validated.",
+    "show": "Show",
+    "views": {
+      "ready": "Ready",
+      "draft": "Drafts"
+    },
+    "empty": {
+      "ready": "No reports are ready.",
+      "draft": "No draft reports."
+    },
+    "columns": {
+      "patient": "Patient",
+      "visit": "Visit",
+      "tests": "Tests",
+      "status": "Status",
+      "updated": "Updated"
+    },
+    "validatedOf": "{{validated}} of {{tests}} validated",
+    "flagged_one": "{{count}} flagged",
+    "flagged_other": "{{count}} flagged"
+  },
+  "report": {
+    "title": "Report",
+    "heading": "Report for {{patient}}",
+    "details": {
+      "patient": "Patient",
+      "sexAndAge": "Sex, age",
+      "visit": "Visit",
+      "site": "Site",
+      "readyAt": "Ready"
+    },
+    "preview": "Preview the PDF",
+    "previewHint": "Opens in a new tab. Every page is marked as a preview, not a signed report: never give it to anyone.",
+    "missing": {
+      "title": "The report lacks details the site must print",
+      "site-address": "The site's address",
+      "registration-number": "The site's registration number ({{label}})",
+      "fix": "Add them on the site's page",
+      "ask": "Ask the lab admin to add them under Sites."
+    },
+    "validated": "Validated",
+    "pending": "Not yet validated",
+    "pendingBody": "Its values show here once the bench validates it.",
+    "sample": "Sample {{sampleId}} · collected {{collected}} · received {{received}}",
+    "method": "Method: {{method}}",
+    "columns": {
+      "parameter": "Parameter",
+      "result": "Result",
+      "flag": "Flag",
+      "unit": "Unit",
+      "range": "Reference interval"
+    }
+  }
+}

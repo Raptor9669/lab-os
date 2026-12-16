@@ -52,3 +52,10 @@ UnprocessableContent:
     application/problem+json:
       schema:
         $ref: 'schemas.yaml#/Problem'
+
+ServiceUnavailable:
+  description: A service the request needs isn't answering; try again shortly.
+  content:
+    application/problem+json:
+      schema:
+        $ref: 'schemas.yaml#/Problem'

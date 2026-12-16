@@ -1,0 +1,192 @@
+package com.labos.reporting.internal.web
+
+import com.jayway.jsonpath.JsonPath
+import com.labos.platform.StandardRole
+import com.labos.test.IntegrationTest
+import com.labos.test.ResultsLab
+import com.labos.test.TestInstruments
+import com.labos.test.TestLabs
+import com.labos.test.TestResults
+import com.labos.test.csrfToken
+import com.labos.test.golden.RenderedPdf
+import com.labos.testkit.Verifies
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import org.awaitility.Awaitility.await
+import org.hamcrest.Matchers.contains
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.put
+import org.springframework.test.web.servlet.request.RequestPostProcessor
+import tools.jackson.databind.json.JsonMapper
+import java.time.Duration
+import java.util.UUID
+
+/**
+ * Each visit's report, from its first validated test to a preview (ADR-046). Invented patients and
+ * values, placeholder ranges: not a medical report.
+ */
+@IntegrationTest
+internal class ReportsApiTest
+    @Autowired
+    constructor(
+        private val mvc: MockMvc,
+        private val labs: TestLabs,
+        private val instruments: TestInstruments,
+        private val results: TestResults,
+        private val json: JsonMapper,
+    ) {
+        @Test
+        @Verifies("REQ-REPT-002", "REQ-REPT-004")
+        fun `a visit's report is a draft from its first validated test, and ready for a signatory once every test is`() {
+            val lab = results.lab()
+            val tube = instruments.acceptedSample(lab.tenant, lab.cbc, lab.abo)
+            val tests = results.await(lab.bench, tube.sampleId, count = 2)
+            val signatory = labs.staff(lab.tenant, StandardRole.SIGNATORY)
+            validateCbc(lab, tests.getValue("CBC"))
+
+            val report = awaitReport(signatory, "draft") { JsonPath.read<Int>(it, "$.items[0].validatedCount") == 1 }
+            mvc.get("$REPORTS/$report") { with(signatory) }.andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("draft") }
+                jsonPath("$.testCount") { value(2) }
+                jsonPath("$.flaggedCount") { value(1) }
+                jsonPath("$.readyAt") { doesNotExist() }
+                jsonPath("$.patient.name") { value("Test Patient") }
+                jsonPath("$.patient.sex") { value("female") }
+                jsonPath("$.lab.siteName") { exists() }
+                jsonPath("$.lab.registration.label") { value("CE Registration No.") }
+                jsonPath("$.lab.registration.number") { doesNotExist() }
+                jsonPath("$.missing") { value(contains("site-address", "registration-number")) }
+                jsonPath("$.tests[0].testCode") { value("CBC") }
+                jsonPath("$.tests[0].validated") { value(true) }
+                jsonPath("$.tests[0].tube") { value("edta") }
+                jsonPath("$.tests[0].sampleId") { value(tube.sampleId) }
+                jsonPath("$.tests[0].values[0].parameterCode") { value("HB") }
+                jsonPath("$.tests[0].values[0].value") { value("9.8") }
+                jsonPath("$.tests[0].values[0].flag") { value("low") }
+                jsonPath("$.tests[0].values[0].range.low") { value("12.0") }
+                jsonPath("$.tests[1].testCode") { value("ABO") }
+                jsonPath("$.tests[1].validated") { value(false) }
+                jsonPath("$.tests[1].values.length()") { value(0) }
+            }
+            mvc.get(REPORTS) { with(signatory) }.andExpect { jsonPath("$.items.length()") { value(0) } }
+
+            val abo = tests.getValue("ABO")
+            results.enter(lab.bench, abo, "ABO", version = 1, value = "B").andExpect { status { isOk() } }
+            results.validate(lab.bench, abo, version = 2).andExpect { status { isOk() } }
+
+            awaitReport(signatory, "ready") { JsonPath.read<List<String>>(it, "$.items[*].id") == listOf(report.toString()) }
+            mvc.get(REPORTS) { with(signatory) }.andExpect {
+                jsonPath("$.items[0].status") { value("ready") }
+                jsonPath("$.items[0].validatedCount") { value(2) }
+                jsonPath("$.items[0].flaggedCount") { value(1) }
+                jsonPath("$.items[0].readyAt") { exists() }
+                jsonPath("$.items[0].patientName") { value("Test Patient") }
+            }
+            mvc.get("$REPORTS?status=draft") { with(signatory) }.andExpect { jsonPath("$.items.length()") { value(0) } }
+            mvc.get("$REPORTS/$report") { with(lab.bench) }.andExpect { jsonPath("$.tests[1].values[0].value") { value("B") } }
+
+            mvc.get(REPORTS) { with(labs.staff(lab.tenant, StandardRole.FRONT_DESK)) }.andExpect { status { isForbidden() } }
+            val elsewhere = labs.staff(lab.tenant, StandardRole.SIGNATORY, labs.addSite(lab.tenant, "SEC"))
+            mvc.get(REPORTS) { with(elsewhere) }.andExpect { jsonPath("$.items.length()") { value(0) } }
+            mvc.get("$REPORTS/$report") { with(elsewhere) }.andExpect { status { isNotFound() } }
+            mvc.get("$REPORTS/$report") { with(labs.staff(labs.tenants.create(), StandardRole.SIGNATORY)) }.andExpect {
+                status { isNotFound() }
+            }
+            mvc.get("$REPORTS/${UUID.randomUUID()}") { with(signatory) }.andExpect { status { isNotFound() } }
+            labs.audited(lab.tenant, "reporting") shouldContainExactly listOf("reporting.report.drafted", "reporting.report.ready")
+        }
+
+        @Test
+        @Verifies("REQ-REPT-003", "REQ-REPT-005")
+        fun `a preview renders the report through its template, as it stands, and every page says it is no report`() {
+            val lab = results.lab()
+            val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
+            validateCbc(lab, results.await(lab.bench, tube.sampleId, count = 1).getValue("CBC"))
+            val signatory = labs.staff(lab.tenant, StandardRole.SIGNATORY)
+            val report = awaitReport(signatory, "ready") { JsonPath.read<Int>(it, "$.items.length()") == 1 }
+
+            val before = preview(signatory, report)
+            before.pageTexts.size shouldBe 1
+            before.text shouldContain "Preview: not a signed report Page 1 of 1"
+            before.text shouldContain "Patient Test Patient"
+            before.text shouldContain "Test CBC"
+            before.text shouldContain "Sample: EDTA · Sample ID ${tube.sampleId}"
+            before.text shouldContain "Parameter HB 9.8 L g/dL 12.0–15.5"
+            before.text shouldContain "Parameter TLC 7.50 10³/µL 4.00–11.00"
+            before.text shouldContain "End of report"
+            before.text shouldNotContain "CE Registration No."
+
+            val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
+            mvc
+                .put("/api/v1/platform/sites/${lab.tenant.siteId.value}/details") {
+                    with(admin)
+                    with(csrfToken())
+                    header("If-Match", "\"1\"")
+                    contentType = MediaType.APPLICATION_JSON
+                    content =
+                        json.writeValueAsString(
+                            mapOf("address" to "12 Fixture Road\nGurugram 122001", "registrationNumber" to "HR/GGN/0001"),
+                        )
+                }.andExpect { status { isOk() } }
+
+            mvc.get("$REPORTS/$report") { with(signatory) }.andExpect { jsonPath("$.missing.length()") { value(0) } }
+            preview(signatory, report).text.let {
+                it shouldContain "CE Registration No. HR/GGN/0001"
+                it shouldContain "12 Fixture Road"
+            }
+            mvc.get("$REPORTS/$report/preview") { with(labs.staff(lab.tenant, StandardRole.FRONT_DESK)) }.andExpect {
+                status { isForbidden() }
+            }
+        }
+
+        /** [lab]'s bench enters a low haemoglobin and a normal count for CBC [test], and validates it. */
+        private fun validateCbc(
+            lab: ResultsLab,
+            test: UUID,
+        ) {
+            results.enter(lab.bench, test, "HB", version = 1, value = "9.8").andExpect { status { isOk() } }
+            results.enter(lab.bench, test, "TLC", version = 2, value = "7.50").andExpect { status { isOk() } }
+            results.validate(lab.bench, test, version = 3).andExpect { status { isOk() } }
+        }
+
+        private fun awaitReport(
+            staff: RequestPostProcessor,
+            status: String,
+            check: (String) -> Boolean,
+        ): UUID {
+            var body = ""
+            await().atMost(WAIT).until {
+                body = mvc.get("$REPORTS?status=$status") { with(staff) }.andReturn().response.contentAsString
+                JsonPath.read<Int>(body, "$.items.length()") > 0 && check(body)
+            }
+            return UUID.fromString(JsonPath.read(body, "$.items[0].id"))
+        }
+
+        private fun preview(
+            staff: RequestPostProcessor,
+            report: UUID,
+        ): RenderedPdf {
+            val response =
+                mvc
+                    .get("$REPORTS/$report/preview") { with(staff) }
+                    .andExpect {
+                        status { isOk() }
+                        content { contentType(MediaType.APPLICATION_PDF) }
+                        header { string("Cache-Control", "no-store") }
+                    }.andReturn()
+                    .response
+            return RenderedPdf.of(response.contentAsByteArray)
+        }
+
+        private companion object {
+            const val REPORTS = "/api/v1/reporting/reports"
+            val WAIT: Duration = Duration.ofSeconds(10)
+        }
+    }

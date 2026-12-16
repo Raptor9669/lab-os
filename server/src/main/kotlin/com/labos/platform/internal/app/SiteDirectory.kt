@@ -19,9 +19,13 @@ internal class SiteDirectory(
     @Transactional(readOnly = true)
     override fun all(): List<SiteDetails> = sites.findAll().map(::toDetails)
 
-    private fun toDetails(site: SiteRecord): SiteDetails = SiteDetails(SiteId(site.id), site.code, site.name, open = site.status == OPEN)
-
-    private companion object {
-        const val OPEN = "active"
-    }
+    private fun toDetails(site: SiteRecord): SiteDetails =
+        SiteDetails(
+            id = SiteId(site.id),
+            code = site.code,
+            name = site.name,
+            open = site.status == SiteRules.OPEN,
+            address = site.address,
+            registrationNumber = site.registrationNumber,
+        )
 }

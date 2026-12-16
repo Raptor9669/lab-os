@@ -12,6 +12,8 @@ import { AnalyzerPage } from '../features/analyzers/analyzer-page';
 import { AnalyzersPage } from '../features/analyzers/analyzers-page';
 import { UnmatchedPage } from '../features/analyzers/unmatched-page';
 import { DevicesPage } from '../features/lab-connect/devices-page';
+import { ReportPage } from '../features/reports/report-page';
+import { ReportQueuePage } from '../features/reports/report-queue-page';
 import { RecordRightsRequestPage } from '../features/rights-requests/record-request-page';
 import { RightsRequestPage } from '../features/rights-requests/request-page';
 import { RightsRequestQueuePage } from '../features/rights-requests/request-queue-page';
@@ -23,6 +25,8 @@ import { ImportPatientsPage } from '../features/patients/import-page';
 import { PatientPage } from '../features/patients/patient-page';
 import { RegisterPatientPage } from '../features/patients/register-page';
 import { PatientSearchPage } from '../features/patients/search-page';
+import { SitePage } from '../features/sites/site-page';
+import { SitesPage } from '../features/sites/sites-page';
 import { AddStaffPage } from '../features/staff/add-staff-page';
 import { StaffMemberPage } from '../features/staff/staff-member-page';
 import { StaffPage } from '../features/staff/staff-page';
@@ -193,6 +197,18 @@ export const testResultRoute = createRoute({
   component: TestResultPage,
 });
 
+const reportQueueRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/reports',
+  component: ReportQueuePage,
+});
+
+export const reportRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/reports/$reportId',
+  component: ReportPage,
+});
+
 const analyzersRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/analyzers',
@@ -265,6 +281,18 @@ const devicesRoute = createRoute({
   component: DevicesPage,
 });
 
+const sitesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/sites',
+  component: SitesPage,
+});
+
+export const siteRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/sites/$siteId',
+  component: SitePage,
+});
+
 const staffRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/staff',
@@ -310,6 +338,8 @@ const routeTree = rootRoute.addChildren([
   sampleReceiptRoute,
   worklistRoute,
   testResultRoute,
+  reportQueueRoute,
+  reportRoute,
   analyzersRoute,
   unmatchedRoute,
   analyzerRoute,
@@ -320,6 +350,8 @@ const routeTree = rootRoute.addChildren([
   processingRecordRoute,
   consentCoverageRoute,
   devicesRoute,
+  sitesRoute,
+  siteRoute,
   staffRoute,
   addStaffRoute,
   staffMemberRoute,

@@ -133,6 +133,13 @@ labos:
     # The India base catalogue, from catalog/base/ (implementation guide §22.9).
     base-catalogue: classpath:catalog/base/tests.csv
 
+  reporting:
+    # The report renderer: our Gotenberg image (infra/gotenberg), inside the private network only
+    # (ADR-013, ADR-029).
+    renderer:
+      url: ${LABOS_RENDERER_URL}
+      timeout: 30s
+
   integration:
     messaging:
       templates: classpath:integration/message-templates.yaml

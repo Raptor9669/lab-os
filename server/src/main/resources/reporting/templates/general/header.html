@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!--/* The general report template, version 1 (ADR-046): the running header on every page. Chromium lays
+     out a running header's top-level elements itself, so there is one, styled on its own (ADR-029). */-->
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <style>
+    .header { font-family: 'Noto Sans', sans-serif; font-size: 8pt; color: #111; width: 100%; padding: 0 15mm; box-sizing: border-box; }
+    .line { display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; padding-bottom: 1.5mm; border-bottom: 0.3mm solid #111; }
+    .lab { font-size: 12pt; font-weight: 700; }
+    .legal, .address { color: #333; }
+    .registration { text-align: right; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div class="header" th:with="lab=${report.lab}">
+    <div class="line">
+      <div>
+        <div class="lab" th:text="${lab.name}">Lab name</div>
+        <div class="legal" th:if="${lab.legalName != null}" th:text="${lab.legalName}">Legal name</div>
+        <div class="address">
+          <span th:text="${lab.site}">Site</span><th:block th:each="line : ${lab.address}"><span th:text="${' · ' + line}">Address line</span></th:block>
+        </div>
+      </div>
+      <div class="registration" th:if="${lab.registration != null}" th:text="${lab.registration}">Registration</div>
+    </div>
+  </div>
+</body>
+</html>

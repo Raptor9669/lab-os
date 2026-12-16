@@ -22,7 +22,8 @@ import type {
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
 import type { Bill } from '@labos/api-client/billing';
 import type { Visit } from '@labos/api-client/orders';
-import type { Site, StaffMember, StaffSession } from '@labos/api-client/platform';
+import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
+import type { ReportDetails, ReportSummary, ReportTest } from '@labos/api-client/reporting';
 import type { RateItem } from '@labos/api-client/pricing';
 import type { PlanEntitlements } from '@labos/api-client/saas';
 import type { LabelPrint, Specimen, SpecimenStatus } from '@labos/api-client/specimen';
@@ -89,6 +90,7 @@ export const lisEntitlements: PlanEntitlements = {
     'instruments.analyzers',
     'orders.visits',
     'pricing.rates',
+    'reporting.reports',
     'results.results',
     'specimen.samples',
   ],
@@ -180,12 +182,14 @@ export const adminSession: StaffSession = {
     'instruments.message.view',
     'orders.visit.create',
     'orders.visit.view',
+    'platform.site.manage',
     'platform.site.view',
     'platform.staff.manage',
     'platform.staff.view',
     'pricing.quote.view',
     'pricing.rate.manage',
     'pricing.rate.view',
+    'reporting.report.view',
     'results.result.view',
     'specimen.label.create',
     'specimen.sample.accept',
@@ -215,6 +219,7 @@ export const pathologistSession: StaffSession = {
     'instruments.result.resolve',
     'orders.visit.view',
     'pricing.rate.view',
+    'reporting.report.view',
     'results.result.record',
     'results.result.validate',
     'results.result.view',
@@ -815,6 +820,7 @@ export const technologistSession: StaffSession = {
     'instruments.result.resolve',
     'orders.visit.view',
     'platform.site.view',
+    'reporting.report.view',
     'results.result.record',
     'results.result.validate',
     'results.result.view',
@@ -1070,3 +1076,136 @@ export const unmatchedHgb: UnmatchedResult = {
   analyzerName: haematologyAnalyzer.name,
   receivedAt: '2026-12-15T05:30:00Z',
 };
+
+// Sites: the rules the invented sites follow (ADR-045). The law and label are the shipped packs'.
+
+/** What a site in a state without its own pack follows. */
+export const nationalRules: SiteRules = { id: 'in-national', version: '2027.1', name: 'National rules' };
+
+/** What a site in Haryana follows: its documents print a registration number. */
+export const haryanaRules: SiteRules = {
+  id: 'in-hr',
+  version: '2027.1',
+  name: 'Haryana',
+  establishmentRegistration: {
+    law: 'Clinical Establishments (Registration and Regulation) Act, 2010',
+    label: 'CE Registration No.',
+    showOn: ['report', 'bill'],
+  },
+};
+
+/** The main site, in Maharashtra, with no address given yet. */
+export const mainSiteDetails: SiteDetails = { ...mainSite, rules: nationalRules, version: 1 };
+
+/** An invented site in Gurugram, whose documents print a registration number, with neither given yet. */
+export const gurugramSite: SiteDetails = {
+  id: '7f8091a2-b3c4-4d5e-8f60-8192a3b4c506',
+  code: 'GGN',
+  name: 'Demo Diagnostics, Sector 14',
+  stateCode: 'IN-HR',
+  pincode: '122001',
+  status: 'active',
+  rules: haryanaRules,
+  version: 1,
+};
+
+// Reports: the CBC visit's report, with its blood count validated and a blood group still at the bench (ADR-046).
+
+export const REPORTS_PATH = '/api/v1/reporting/reports';
+
+const reportedCbc: ReportTest = {
+  orderItemId: cbcVisit.items[0]?.id ?? '',
+  testCode: 'CBC',
+  name: 'Complete blood count',
+  method: 'Fixture method',
+  tube: 'edta',
+  validated: true,
+  testResultId: cbcResult.id,
+  sampleId: cbcSample.sampleId,
+  collectedAt: cbcResult.collectedAt,
+  receivedAt: cbcResult.acceptedAt,
+  validatedAt: '2026-12-14T05:10:00Z',
+  values: [
+    { parameterCode: 'HB', name: 'Haemoglobin', value: '9.0', unit: 'g/dL', flag: 'low', range: HB_RANGE },
+    {
+      parameterCode: 'TLC',
+      name: 'Total leucocyte count',
+      value: '7.50',
+      unit: '10*3/uL',
+      flag: 'normal',
+      range: TLC_RANGE,
+    },
+  ],
+};
+
+const pendingAbo: ReportTest = {
+  orderItemId: 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e',
+  testCode: 'ABO',
+  name: 'ABO blood group',
+  tube: 'edta',
+  validated: false,
+  values: [],
+};
+
+/** The visit's report at the main site, a draft: the blood count validated, the blood group not yet, the address missing. */
+export const draftReport: ReportDetails = {
+  id: 'c3d4e5f6-a7b8-4c9d-8e0f-2a3b4c5d6e7f',
+  visitId: cbcVisit.id,
+  visitNumber: cbcVisit.number,
+  siteId: mainSite.id,
+  patientName: patient.fullName,
+  patientNumber: patient.patientNumber,
+  status: 'draft',
+  testCount: 2,
+  validatedCount: 1,
+  flaggedCount: 1,
+  updatedAt: '2026-12-14T05:10:00Z',
+  patient: {
+    name: patient.fullName,
+    number: patient.patientNumber,
+    sex: patient.sex,
+    birthDate: patient.birthDate.date,
+    birthDateApproximate: false,
+  },
+  lab: { name: 'Demo Diagnostics', legalName: 'Demo Diagnostics Private Limited', siteName: mainSite.name },
+  tests: [reportedCbc, pendingAbo],
+  missing: ['site-address'],
+};
+
+/** [draftReport] once the blood group is validated too: ready for a signatory. */
+export const readyReport: ReportDetails = {
+  ...draftReport,
+  status: 'ready',
+  validatedCount: 2,
+  updatedAt: '2026-12-14T05:40:00Z',
+  readyAt: '2026-12-14T05:40:00Z',
+  tests: [
+    reportedCbc,
+    {
+      ...pendingAbo,
+      validated: true,
+      sampleId: cbcSample.sampleId,
+      collectedAt: cbcResult.collectedAt,
+      receivedAt: cbcResult.acceptedAt,
+      validatedAt: '2026-12-14T05:40:00Z',
+      values: [{ parameterCode: 'ABO', name: 'Blood group', value: 'B' }],
+    },
+  ],
+};
+
+export function reportSummaryOf(report: ReportDetails): ReportSummary {
+  return {
+    id: report.id,
+    visitId: report.visitId,
+    visitNumber: report.visitNumber,
+    siteId: report.siteId,
+    patientName: report.patientName,
+    patientNumber: report.patientNumber,
+    status: report.status,
+    testCount: report.testCount,
+    validatedCount: report.validatedCount,
+    flaggedCount: report.flaggedCount,
+    updatedAt: report.updatedAt,
+    ...(report.readyAt === undefined ? {} : { readyAt: report.readyAt }),
+  };
+}

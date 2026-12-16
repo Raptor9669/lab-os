@@ -8,6 +8,10 @@ data class SiteDetails(
     val name: String,
     /** Whether the site is open; a closed one takes no new work. */
     val open: Boolean,
+    /** Its postal address as documents print it, in lines, or null until the lab admin sets it. */
+    val address: String?,
+    /** Its registration number under the law its rule-pack names ([RulePacks]), or null. */
+    val registrationNumber: String?,
 )
 
 /**

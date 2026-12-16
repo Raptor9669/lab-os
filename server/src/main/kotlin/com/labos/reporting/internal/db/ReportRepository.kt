@@ -1,0 +1,107 @@
+package com.labos.reporting.internal.db
+
+import com.labos.orders.VisitId
+import com.labos.platform.SiteId
+import com.labos.platform.TenantContext
+import com.labos.platform.atUtc
+import com.labos.reporting.ReportId
+import com.labos.reporting.internal.db.jooq.Tables.REPORT
+import com.labos.reporting.internal.db.jooq.tables.records.ReportRecord
+import com.labos.reporting.internal.domain.Report
+import com.labos.reporting.internal.domain.ReportProgress
+import com.labos.reporting.internal.domain.ReportStatus
+import org.jooq.DSLContext
+import org.springframework.stereotype.Repository
+import java.time.Instant
+
+/** The current lab's reports (ADR-046). Row-level security limits every query to that lab. */
+@Repository
+internal class ReportRepository(
+    private val dsl: DSLContext,
+) {
+    /** Starts [visit]'s report as a draft with none of its [tests] validated, unless it has one; whether it started one. */
+    fun insertIfAbsent(
+        id: ReportId,
+        visit: VisitId,
+        site: SiteId,
+        tests: Int,
+        at: Instant,
+    ): Boolean =
+        dsl
+            .insertInto(REPORT)
+            .set(REPORT.ID, id.value)
+            .set(REPORT.TENANT_ID, TenantContext.current().value)
+            .set(REPORT.VISIT_ID, visit.value)
+            .set(REPORT.SITE_ID, site.value)
+            .set(REPORT.STATUS, ReportStatus.DRAFT.code)
+            .set(REPORT.TESTS, tests)
+            .set(REPORT.VALIDATED, 0)
+            .set(REPORT.FLAGGED, 0)
+            .set(REPORT.CREATED_AT, at.atUtc())
+            .set(REPORT.UPDATED_AT, at.atUtc())
+            .set(REPORT.VERSION, 1)
+            .onConflict(REPORT.TENANT_ID, REPORT.VISIT_ID)
+            .doNothing()
+            .execute() == 1
+
+    /** [visit]'s report, locked until the transaction ends, so its progress moves one validation at a time. */
+    fun lockByVisit(visit: VisitId): Report? =
+        dsl
+            .selectFrom(REPORT)
+            .where(REPORT.VISIT_ID.eq(visit.value))
+            .forUpdate()
+            .fetchOne()
+            ?.let(::toReport)
+
+    fun find(id: ReportId): Report? = dsl.selectFrom(REPORT).where(REPORT.ID.eq(id.value)).fetchOne()?.let(::toReport)
+
+    /** Moves [id] on to [progress], if it is still at [expectedVersion]. */
+    fun update(
+        id: ReportId,
+        progress: ReportProgress,
+        readyAt: Instant?,
+        at: Instant,
+        expectedVersion: Int,
+    ) {
+        val updated =
+            dsl
+                .update(REPORT)
+                .set(REPORT.STATUS, progress.status.code)
+                .set(REPORT.TESTS, progress.tests)
+                .set(REPORT.VALIDATED, progress.validated)
+                .set(REPORT.FLAGGED, progress.flagged)
+                .set(REPORT.READY_AT, readyAt?.atUtc())
+                .set(REPORT.UPDATED_AT, at.atUtc())
+                .set(REPORT.VERSION, expectedVersion + 1)
+                .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
+                .execute()
+        check(updated == 1) { "Report $id changed while it was locked" }
+    }
+
+    /** The reports in [statuses] at [sites], longest waiting first, at most [limit]. */
+    fun withStatus(
+        statuses: Collection<ReportStatus>,
+        sites: Collection<SiteId>,
+        limit: Int,
+    ): List<Report> =
+        dsl
+            .selectFrom(REPORT)
+            .where(REPORT.STATUS.`in`(statuses.map { it.code }))
+            .and(REPORT.SITE_ID.`in`(sites.map { it.value }))
+            .orderBy(REPORT.UPDATED_AT, REPORT.ID)
+            .limit(limit)
+            .fetch(::toReport)
+
+    private fun toReport(record: ReportRecord): Report =
+        Report(
+            id = ReportId(record.id),
+            visitId = VisitId(record.visitId),
+            siteId = SiteId(record.siteId),
+            status = ReportStatus.fromCode(record.status),
+            progress = ReportProgress(record.tests, record.validated, record.flagged),
+            readyAt = record.readyAt?.toInstant(),
+            createdAt = record.createdAt.toInstant(),
+            updatedAt = record.updatedAt.toInstant(),
+            version = record.version,
+        )
+}

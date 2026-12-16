@@ -1,7 +1,6 @@
 # The containers for local development (implementation guide §4). Start them with `./dev up`.
 # Everything listens on 127.0.0.1 only, and every credential here is for these containers alone.
-# MinIO and Gotenberg, also in the guide's list, join with the first feature that stores files or
-# renders PDFs: nothing uses them yet.
+# MinIO, also in the guide's list, joins with the first feature that stores files: nothing does yet.
 name: labos
 
 services:
@@ -51,6 +50,21 @@ services:
     depends_on:
       mailpit:
         condition: service_started
+
+  # Renders reports to PDF: our own image, with the fonts reports are set in (infra/gotenberg,
+  # guide §10.3). The first `./dev up` builds it. LABOS_RENDERER_PORT moves it; set
+  # LABOS_RENDERER_URL for the server to follow.
+  gotenberg:
+    build: ../../infra/gotenberg
+    image: labos/gotenberg:dev
+    ports:
+      - 127.0.0.1:${LABOS_RENDERER_PORT:-3000}:3000
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, http://127.0.0.1:3000/health]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 5s
 
   # Catches all email, such as Keycloak's password resets, at http://localhost:8025.
   mailpit:

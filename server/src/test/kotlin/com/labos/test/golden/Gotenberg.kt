@@ -8,6 +8,7 @@ import org.springframework.web.client.RestClient
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.images.builder.ImageFromDockerfile
+import java.net.URI
 import java.nio.file.Path
 import java.time.Duration
 
@@ -55,9 +56,10 @@ object Gotenberg {
             .apply { start() }
     }
 
-    private val client: RestClient by lazy {
-        RestClient.create("http://${container.host}:${container.getMappedPort(PORT)}")
-    }
+    /** Where the started image listens, for the server's own renderer client in integration tests. */
+    val url: URI by lazy { URI.create("http://${container.host}:${container.getMappedPort(PORT)}") }
+
+    private val client: RestClient by lazy { RestClient.create(url.toString()) }
 
     /** Renders [report] to a PDF with Chromium's HTML route. */
     fun render(report: ReportFixture): ByteArray {

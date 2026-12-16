@@ -1,0 +1,315 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, reporting module
+  version: v1
+  description: >
+    Reporting (implementation guide §22.17, ADR-046). Each visit has a report, drafted as its tests
+    are validated and ready for a signatory once every one is. Until it is signed, a report's
+    content is read afresh from the visit, its results and the site each time it is shown, and its
+    preview is a PDF marked on every page as no report. Signing, verification and delivery follow.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: reports
+    description: Each visit's report, from draft to ready.
+paths:
+  /api/v1/reporting/reports:
+    get:
+      tags: [reports]
+      operationId: listReports
+      summary: List the report queue
+      description: >
+        The reports at the sites the staff member works at in the status asked for, or else those
+        ready, longest waiting first, up to 200.
+      x-permission: reporting.report.view
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ReportStatus'
+      responses:
+        '200':
+          description: The reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/reporting/reports/{reportId}:
+    get:
+      tags: [reports]
+      operationId: getReport
+      summary: Get a report
+      description: >
+        The report as it stands: the lab and site it is from, the patient as the visit recorded
+        them, each of the visit's tests with its values once validated, and the details the lab has
+        yet to give before reports can be signed.
+      x-permission: reporting.report.view
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportDetails'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/reporting/reports/{reportId}/preview:
+    get:
+      tags: [reports]
+      operationId: getReportPreview
+      summary: Preview a report as a PDF
+      description: >
+        The report rendered as it stands, through the template it will be signed with. Every page
+        says it is a preview and no report, and nothing of it is kept. Opened in the browser, not
+        through the API client.
+      x-permission: reporting.report.view
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: The preview.
+          headers:
+            Cache-Control:
+              description: Always `no-store`; a preview is never cached.
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '503':
+          $ref: '../common/responses.yaml#/ServiceUnavailable'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  parameters:
+    ReportId:
+      name: reportId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    ReportStatus:
+      type: string
+      enum: [draft, ready]
+      description: A draft until every test of the visit is validated; then ready for a signatory.
+    PatientSex:
+      type: string
+      enum: [female, male, other]
+    Tube:
+      type: string
+      enum: [edta, serum, fluoride, citrate, heparin, urine, stool, other]
+    Flag:
+      type: string
+      enum: [normal, low, high, no-range, not-numeric, unit-mismatch]
+      description: How a value compares with the range used, as results flagged it.
+    MissingDetail:
+      type: string
+      enum: [site-address, registration-number]
+      description: >
+        A detail the lab has yet to give: the site's address, or the registration number its
+        rule-pack requires on reports.
+    ReportList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportSummary'
+    ReportSummary:
+      type: object
+      required: [id, visitId, visitNumber, siteId, patientName, patientNumber, status, testCount, validatedCount, flaggedCount, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        visitId:
+          type: string
+          format: uuid
+        visitNumber:
+          type: string
+          example: GGN1-2612-0007
+        siteId:
+          type: string
+          format: uuid
+        patientName:
+          type: string
+        patientNumber:
+          type: string
+        status:
+          $ref: '#/components/schemas/ReportStatus'
+        testCount:
+          type: integer
+          format: int32
+          description: The visit's tests.
+        validatedCount:
+          type: integer
+          format: int32
+          description: Those validated.
+        flaggedCount:
+          type: integer
+          format: int32
+          description: The validated values outside their ranges.
+        updatedAt:
+          type: string
+          format: date-time
+        readyAt:
+          type: string
+          format: date-time
+          description: When the last of its tests was validated.
+    ReportDetails:
+      allOf:
+        - $ref: '#/components/schemas/ReportSummary'
+        - type: object
+          required: [patient, lab, tests, missing]
+          properties:
+            patient:
+              $ref: '#/components/schemas/ReportPatient'
+            lab:
+              $ref: '#/components/schemas/ReportLab'
+            tests:
+              type: array
+              description: The visit's tests, in its order.
+              items:
+                $ref: '#/components/schemas/ReportTest'
+            missing:
+              type: array
+              items:
+                $ref: '#/components/schemas/MissingDetail'
+    ReportPatient:
+      type: object
+      description: The patient as the visit recorded them.
+      required: [name, number, sex, birthDate, birthDateApproximate]
+      properties:
+        name:
+          type: string
+        number:
+          type: string
+        sex:
+          $ref: '#/components/schemas/PatientSex'
+        birthDate:
+          type: string
+          format: date
+        birthDateApproximate:
+          type: boolean
+          description: True when only an age was given, from which the date was worked out.
+    ReportLab:
+      type: object
+      required: [name, legalName, siteName]
+      properties:
+        name:
+          type: string
+          description: The name staff and patients know the lab by.
+        legalName:
+          type: string
+        siteName:
+          type: string
+        address:
+          type: string
+          description: The site's postal address, a line to each line of text.
+        registration:
+          $ref: '#/components/schemas/ReportRegistration'
+    ReportRegistration:
+      type: object
+      description: The registration the site's rule-pack requires on reports; absent where it requires none.
+      required: [label]
+      properties:
+        label:
+          type: string
+          example: CE Registration No.
+        number:
+          type: string
+          description: Absent until the lab admin gives it.
+    ReportTest:
+      type: object
+      required: [orderItemId, testCode, name, tube, validated, values]
+      properties:
+        orderItemId:
+          type: string
+          format: uuid
+        testCode:
+          type: string
+        name:
+          type: string
+        method:
+          type: string
+        tube:
+          $ref: '#/components/schemas/Tube'
+        validated:
+          type: boolean
+          description: Whether it goes on the report; any other test is pending.
+        testResultId:
+          type: string
+          format: uuid
+          description: Its result, once its sample was accepted.
+        sampleId:
+          type: string
+        collectedAt:
+          type: string
+          format: date-time
+        receivedAt:
+          type: string
+          format: date-time
+          description: When the lab accepted the sample.
+        validatedAt:
+          type: string
+          format: date-time
+        values:
+          type: array
+          description: Each parameter's value once validated, in report order; empty before then.
+          items:
+            $ref: '#/components/schemas/ReportValue'
+    ReportValue:
+      type: object
+      required: [parameterCode, name, value]
+      properties:
+        parameterCode:
+          type: string
+        name:
+          type: string
+        value:
+          type: string
+          description: As reported, to the parameter's decimals.
+        unit:
+          type: string
+          description: The UCUM unit; absent for a value reported as text.
+        flag:
+          $ref: '#/components/schemas/Flag'
+        range:
+          $ref: '#/components/schemas/ReportRange'
+    ReportRange:
+      type: object
+      description: The limits the value was flagged against; either may be open.
+      properties:
+        low:
+          type: string
+        high:
+          type: string

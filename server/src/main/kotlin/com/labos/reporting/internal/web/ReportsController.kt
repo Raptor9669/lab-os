@@ -1,0 +1,45 @@
+package com.labos.reporting.internal.web
+
+import com.labos.platform.Purpose
+import com.labos.platform.Requires
+import com.labos.reporting.ReportId
+import com.labos.reporting.internal.ReportingPermissions
+import com.labos.reporting.internal.app.FindReports
+import com.labos.reporting.internal.domain.ReportStatus
+import com.labos.reporting.internal.web.api.ReportsApi
+import com.labos.reporting.internal.web.api.model.ReportDetails
+import com.labos.reporting.internal.web.api.model.ReportList
+import org.springframework.core.io.ByteArrayResource
+import org.springframework.core.io.Resource
+import org.springframework.http.CacheControl
+import org.springframework.http.ContentDisposition
+import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.RestController
+import java.util.UUID
+import com.labos.reporting.internal.web.api.model.ReportStatus as ReportStatusView
+
+/** Each visit's report, from draft to ready (contract: contracts/openapi/reporting/reporting.yaml). */
+@RestController
+internal class ReportsController(
+    private val find: FindReports,
+) : ReportsApi {
+    @Requires(ReportingPermissions.VIEW, Purpose.CARE)
+    override fun listReports(status: ReportStatusView?): ResponseEntity<ReportList> =
+        ResponseEntity.ok(ReportList(items = find.queue(status?.let { ReportStatus.fromCode(it.value) }).map { it.toSummary() }))
+
+    @Requires(ReportingPermissions.VIEW, Purpose.CARE)
+    override fun getReport(reportId: UUID): ResponseEntity<ReportDetails> = ResponseEntity.ok(find.content(ReportId(reportId)).toDetails())
+
+    @Requires(ReportingPermissions.VIEW, Purpose.CARE)
+    override fun getReportPreview(reportId: UUID): ResponseEntity<Resource> {
+        val pdf = find.preview(ReportId(reportId))
+        return ResponseEntity
+            .ok()
+            .contentType(MediaType.APPLICATION_PDF)
+            .cacheControl(CacheControl.noStore())
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename("report-preview.pdf").build().toString())
+            .body(ByteArrayResource(pdf))
+    }
+}

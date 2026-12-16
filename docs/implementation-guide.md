@@ -210,8 +210,9 @@ com.labos.billing/
 
 ### 5.7 Compliance configuration: rule-packs and test flags
 
-- **Rule-packs** are versioned YAML files in `rulepacks/`. CI validates them against a JSON Schema, and each deployment loads them into `platform`. A published version is never edited: a change is a new version, reviewed in a PR and recorded in an ADR (plan §4.8).
-- Each site points to the rule-pack version for its state. Code asks `RulePacks.forSite(siteId)`, never for a state name (plan §12.2 rule 7).
+- **Rule-packs** are versioned YAML files in `rulepacks/<id>/<version>.yaml`. The server reads them strictly when it starts, and the test suite runs the same reader in CI: an unknown or missing field, a path that doesn't match, a pack without sources, or an inconsistent set stops it (ADR-045). Each version is recorded in `platform.rule_pack_version` with a hash of its content. A published version is never edited: a change is a new version, reviewed in a PR and recorded in an ADR (plan §4.8), and the server won't start if a recorded version changed or went missing.
+- A site follows the newest version of its state's pack, or of the national pack where its state has none; each site will point to its own version once the ops console moves sites between versions (ADR-045). Code asks `RulePacks.forSite(siteId)`, never for a state name (plan §12.2 rule 7).
+- A pack carries only the fields something reads. Iteration 1.4 reads `establishmentRegistration`; the other fields below arrive with the features that use them.
 
 ```yaml
 # rulepacks/in-hr/2027.1.yaml (illustrative)
@@ -1024,7 +1025,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** The shared base: tenants, organisations, sites, users and the staff registry; configuration and rule-packs; the audit chain; the policy layer; retention; files; notifications; idempotency keys and feature flags.
 
-- **Owns:** `tenant`, `organisation`, `site` (state, rule-pack version, bill-series prefix, sample-ID blocks), `app_user`, `staff_profile` (qualifications, council registrations, NCAHP numbers and expiry dates), `role`, `role_grant`, `device`, `rule_pack_version`, `audit_event`, `retention_rule`, `legal_hold`, `file_object`, `idempotency_key`, `feature_flag`
+- **Owns:** `tenant`, `organisation`, `site` (state, address and registration number, rule-pack version once sites are moved between versions, bill-series prefix, sample-ID blocks), `app_user`, `staff_profile` (qualifications, council registrations, NCAHP numbers and expiry dates), `role`, `role_grant`, `device`, `rule_pack_version`, `audit_event`, `retention_rule`, `legal_hold`, `file_object`, `idempotency_key`, `feature_flag`
 - **Must always hold:**
   - no request sees another tenant's rows (§6.3)
   - every tenant's audit chain verifies end to end (§6.6)
@@ -1237,14 +1238,14 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - reflex tests run only within sample stability, with approval and billing (plan §3.4)
 - **Publishes:** `ResultRecorded`, `ResultValidated`, `CriticalValueDetected`, `CriticalCallLogged`
 - **Listens to:** `InstrumentResultReceived`, `SpecimenAccepted`
-- **API:** worklists; manual entry; reruns; validation, one result or a batch; the critical-call log
+- **API:** worklists; manual entry; reruns; validation, one result or a batch; the critical-call log; `TestResults.ofVisit`, a visit's test results with their reported values, for `reporting` (ADR-046)
 
 ### 22.17 `reporting` (REPT)
 
 **Purpose.** Reports from draft to delivered: templates, the signatory engine, signing, versions, verification and delivery (§10).
 
 - **Owns:**
-  - `report`
+  - `report`: one a visit, from its first validated test; only its site and progress (tests, validated, flagged), Draft or Ready and when it became ready. Its content is read afresh from the modules that own it until a version is signed (ADR-046)
   - `report_version`: content hash; template ID, version and configuration hash; PDF location; SHA-256; status; signatory and signing time; amendment reason
   - `signatory_certificate`, `sign_batch`
   - `delivery`: channel, recipient, hash of the link token, status and times
@@ -1258,7 +1259,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - fetal sex never appears in any report, export or API (§10.2, plan §4.4)
 - **Publishes:** `ReportAuthorised`, `ReportReleased`, `ReportDelivered`, `ReportAmended`
 - **Listens to:** `ResultValidated`, to assemble drafts
-- **API:** the report queue; preview; authorise one report or a batch; amend; deliver and resend; the verification page; the patient link page
+- **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); authorise one report or a batch; amend; deliver and resend; the verification page; the patient link page
 
 ### 22.18 `analytics` (ANLY)
 

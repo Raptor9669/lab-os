@@ -1,0 +1,122 @@
+package com.labos.reporting.internal.domain
+
+import com.labos.catalog.TestVersionDetails
+import com.labos.catalog.Tube
+import com.labos.orders.VisitId
+import com.labos.orders.VisitSummary
+import com.labos.platform.LabDetails
+import com.labos.platform.RegistrationDocument
+import com.labos.platform.RulePack
+import com.labos.platform.SiteDetails
+import com.labos.platform.SiteId
+import com.labos.reporting.ReportId
+import com.labos.results.VisitTestResult
+import java.time.Instant
+
+/** How far a visit's report is (ADR-046). Signing, release and delivery follow in later iterations. */
+enum class ReportStatus(
+    val code: String,
+) {
+    /** Some of the visit's tests aren't validated yet. */
+    DRAFT("draft"),
+
+    /** Every test is validated: it waits for a signatory. */
+    READY("ready"),
+    ;
+
+    companion object {
+        fun fromCode(code: String): ReportStatus = entries.first { it.code == code }
+    }
+}
+
+/** A visit's report, and how far its tests are. */
+data class Report(
+    val id: ReportId,
+    val visitId: VisitId,
+    val siteId: SiteId,
+    val status: ReportStatus,
+    /** The visit's tests, those validated, and the validated values outside their ranges. */
+    val progress: ReportProgress,
+    val readyAt: Instant?,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+    val version: Int,
+)
+
+/** How many of a visit's tests are validated, and how many of their values lie outside their ranges. */
+data class ReportProgress(
+    val tests: Int,
+    val validated: Int,
+    val flagged: Int,
+) {
+    init {
+        require(tests > 0 && validated in 0..tests && flagged >= 0) { "A report's progress counts its visit's tests" }
+    }
+
+    val status: ReportStatus get() = if (validated == tests) ReportStatus.READY else ReportStatus.DRAFT
+
+    companion object {
+        /** The progress of [visit]'s report, from its test [results]. */
+        fun of(
+            visit: VisitSummary,
+            results: Collection<VisitTestResult>,
+        ): ReportProgress {
+            val items = visit.items.map { it.id }.toSet()
+            val validated = results.filter { it.validated && it.orderItemId in items }
+            return ReportProgress(
+                tests = items.size,
+                validated = validated.size,
+                flagged = validated.sumOf { result -> result.values.count { it.flag?.outOfRange == true } },
+            )
+        }
+    }
+}
+
+/** A detail the lab must give before its reports can be signed: none of them is a patient's. */
+enum class MissingDetail(
+    val code: String,
+) {
+    /** The site has no postal address. */
+    SITE_ADDRESS("site-address"),
+
+    /** The site's rule-pack requires a registration number on reports, and the site has none. */
+    REGISTRATION_NUMBER("registration-number"),
+}
+
+/**
+ * Everything a report shows, read together (ADR-046): the lab and the site with the rule-pack it
+ * follows, the visit and its patient as the visit recorded them, and each test in the visit's order
+ * with the version ordered, its tube, and its result once there is one.
+ */
+data class ReportContent(
+    val report: Report,
+    val lab: LabDetails,
+    val site: SiteDetails,
+    val rules: RulePack,
+    val visit: VisitSummary,
+    val tests: List<ReportTest>,
+) {
+    /** What the lab has yet to give before the report can be signed. */
+    val missing: List<MissingDetail>
+        get() =
+            listOfNotNull(
+                MissingDetail.SITE_ADDRESS.takeIf { site.address == null },
+                MissingDetail.REGISTRATION_NUMBER.takeIf {
+                    rules.showsRegistrationOn(RegistrationDocument.REPORT) && site.registrationNumber == null
+                },
+            )
+
+    override fun toString(): String = "ReportContent(${report.id})"
+}
+
+/** One of a visit's tests on its report. */
+data class ReportTest(
+    val item: VisitSummary.Item,
+    val version: TestVersionDetails,
+    val tube: Tube,
+    /** Its result, or null before its sample was accepted. */
+    val result: VisitTestResult?,
+) {
+    /** Whether it goes on the report: validated. Any other test is still pending. */
+    val validated: Boolean get() = result?.validated == true
+}

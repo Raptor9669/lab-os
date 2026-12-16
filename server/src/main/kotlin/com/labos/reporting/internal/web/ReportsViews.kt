@@ -1,0 +1,126 @@
+package com.labos.reporting.internal.web
+
+import com.labos.orders.VisitSummary
+import com.labos.platform.RegistrationDocument
+import com.labos.platform.atUtc
+import com.labos.reporting.internal.app.ReportRow
+import com.labos.reporting.internal.domain.Report
+import com.labos.reporting.internal.domain.ReportContent
+import com.labos.reporting.internal.domain.ReportFormat
+import com.labos.reporting.internal.domain.ReportStatus
+import com.labos.reporting.internal.domain.ReportTest
+import com.labos.reporting.internal.web.api.model.Flag
+import com.labos.reporting.internal.web.api.model.MissingDetail
+import com.labos.reporting.internal.web.api.model.PatientSex
+import com.labos.reporting.internal.web.api.model.ReportDetails
+import com.labos.reporting.internal.web.api.model.ReportLab
+import com.labos.reporting.internal.web.api.model.ReportPatient
+import com.labos.reporting.internal.web.api.model.ReportRange
+import com.labos.reporting.internal.web.api.model.ReportRegistration
+import com.labos.reporting.internal.web.api.model.ReportSummary
+import com.labos.reporting.internal.web.api.model.ReportValue
+import com.labos.reporting.internal.web.api.model.Tube
+import org.springframework.core.convert.converter.Converter
+import org.springframework.stereotype.Component
+import com.labos.reporting.internal.web.api.model.ReportStatus as ReportStatusView
+import com.labos.reporting.internal.web.api.model.ReportTest as ReportTestView
+
+internal fun ReportRow.toSummary(): ReportSummary = report.toSummary(visit)
+
+private fun Report.toSummary(visit: VisitSummary): ReportSummary =
+    ReportSummary(
+        id = id.value,
+        visitId = visitId.value,
+        visitNumber = visit.number,
+        siteId = siteId.value,
+        patientName = visit.patientName,
+        patientNumber = visit.patientNumber,
+        status = status.toView(),
+        testCount = progress.tests,
+        validatedCount = progress.validated,
+        flaggedCount = progress.flagged,
+        updatedAt = updatedAt.atUtc(),
+        readyAt = readyAt?.atUtc(),
+    )
+
+internal fun ReportContent.toDetails(): ReportDetails {
+    val summary = report.toSummary(visit)
+    val registration = rules.establishmentRegistration?.takeIf { rules.showsRegistrationOn(RegistrationDocument.REPORT) }
+    return ReportDetails(
+        id = summary.id,
+        visitId = summary.visitId,
+        visitNumber = summary.visitNumber,
+        siteId = summary.siteId,
+        patientName = summary.patientName,
+        patientNumber = summary.patientNumber,
+        status = summary.status,
+        testCount = summary.testCount,
+        validatedCount = summary.validatedCount,
+        flaggedCount = summary.flaggedCount,
+        updatedAt = summary.updatedAt,
+        readyAt = summary.readyAt,
+        patient =
+            ReportPatient(
+                name = visit.patientName,
+                number = visit.patientNumber,
+                sex = PatientSex.forValue(visit.patientSex.code),
+                birthDate = visit.patientBirthDate,
+                birthDateApproximate = visit.patientBirthDateApproximate,
+            ),
+        lab =
+            ReportLab(
+                name = lab.displayName,
+                legalName = lab.legalName,
+                siteName = site.name,
+                address = site.address,
+                registration = registration?.let { ReportRegistration(label = it.label, number = site.registrationNumber) },
+            ),
+        tests = tests.map { it.toView() },
+        missing = missing.map { MissingDetail.forValue(it.code) },
+    )
+}
+
+private fun ReportTest.toView(): ReportTestView {
+    val parameters = version.parameters.associateBy { it.code }
+    val shown = result?.takeIf { it.validated }
+    return ReportTestView(
+        orderItemId = item.id.value,
+        testCode = item.testCode,
+        name = version.name,
+        method = version.method,
+        tube = Tube.forValue(tube.code),
+        validated = validated,
+        testResultId = result?.id?.value,
+        sampleId = result?.sampleId,
+        collectedAt = result?.collectedAt?.atUtc(),
+        receivedAt = result?.acceptedAt?.atUtc(),
+        validatedAt = result?.validatedAt?.atUtc(),
+        propertyValues =
+            shown?.values.orEmpty().map { value ->
+                ReportValue(
+                    parameterCode = value.parameterCode,
+                    name = parameters[value.parameterCode]?.name ?: value.parameterCode,
+                    value = value.reported,
+                    unit = value.unit,
+                    flag = value.flag?.let { Flag.forValue(it.code) },
+                    range =
+                        if (value.rangeLow == null && value.rangeHigh == null) {
+                            null
+                        } else {
+                            ReportRange(
+                                low = value.rangeLow?.let { ReportFormat.limit(it, parameters[value.parameterCode]?.decimals) },
+                                high = value.rangeHigh?.let { ReportFormat.limit(it, parameters[value.parameterCode]?.decimals) },
+                            )
+                        },
+                )
+            },
+    )
+}
+
+private fun ReportStatus.toView(): ReportStatusView = ReportStatusView.forValue(code)
+
+/** Reads the queue's status filter as the contract writes it. */
+@Component
+internal class ReportStatusConverter : Converter<String, ReportStatusView> {
+    override fun convert(source: String): ReportStatusView = ReportStatusView.forValue(source)
+}

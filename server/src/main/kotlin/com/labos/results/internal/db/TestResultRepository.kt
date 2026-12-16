@@ -102,6 +102,9 @@ internal class TestResultRepository(
     fun findAll(ids: Collection<TestResultId>): Map<TestResultId, TestResult> =
         if (ids.isEmpty()) emptyMap() else where(TEST_RESULT.ID.`in`(ids.map { it.value })).associateBy { it.id }
 
+    /** Every test result on [visit]. */
+    fun findByVisit(visit: VisitId): List<TestResult> = where(TEST_RESULT.VISIT_ID.eq(visit.value))
+
     /** [id], locked until the transaction ends, so its values and validation change one at a time. */
     fun lockAndFind(id: TestResultId): TestResult? = locked(TEST_RESULT.ID.eq(id.value))
 

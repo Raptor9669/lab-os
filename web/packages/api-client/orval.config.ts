@@ -12,6 +12,7 @@ const modules = [
   'orders',
   'platform',
   'pricing',
+  'reporting',
   'results',
   'saas',
   'specimen',

@@ -43,6 +43,11 @@ labos:
   catalog:
     base-catalogue: file:tools/dev/demo-base-catalogue.csv
 
+  # The renderer from ./dev up, built from infra/gotenberg.
+  reporting:
+    renderer:
+      url: ${LABOS_RENDERER_URL:http://127.0.0.1:3000}
+
   # Sends no messages: shows each one in the local mailbox, http://localhost:8025.
   integration:
     messaging:

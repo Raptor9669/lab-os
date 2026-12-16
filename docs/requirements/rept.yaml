@@ -12,3 +12,51 @@
   source: [guide §10.3, guide §18 Phase 0.5, plan §11]
   risk: high
   verify: automated
+
+- id: REQ-REPT-002
+  title: A visit's report is a draft from its first validated test, and ready once every test is validated
+  statement: >
+    A visit has one report, started when the first of its tests is technically validated, however
+    often that is announced. It counts the visit's tests, those validated and the values flagged
+    out of range among them; it is a draft while any test waits, and ready, with the time it became
+    so, once every test of the visit is validated. Both steps are audited. The report keeps no copy
+    of the patient or the values: its content is read afresh from the modules that own it.
+  source: [guide §22.17, plan §3.5, ADR-046]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-003
+  title: A report's render model carries what the report must show, with every value formatted
+  statement: >
+    The render model is built once, with every value formatted for the template. It carries the
+    lab's name and legal name, the site's name and address, and the registration number with its
+    label where the site's rule-pack requires one on reports; the patient's name, ID, age at
+    collection and sex, and the visit number; and for each validated test, its name, method,
+    sample type and ID, collection and receipt times, and each value with its unit, reference
+    interval and flag. Tests not yet validated are listed by name only. What the site must print
+    and hasn't given is named, so it can be put right before signing.
+  source: [guide §10.2, plan §3.5, ISO 15189:2022 §7.4, ADR-046]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-004
+  title: The report queue shows the reports at the user's sites
+  statement: >
+    A signatory, technologist or lab admin sees the reports at the sites they work for, ready ones
+    or drafts, each with its patient, visit and progress. A report at another site or another lab
+    is not found. The front desk doesn't see reports.
+  source: [guide §22.17, guide §8.4, ADR-046]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-005
+  title: A preview is drawn from the report as it stands, marked on every page, and never kept
+  statement: >
+    A preview renders the report's current content through its template in our renderer image.
+    Every page carries a watermark and a footer saying it is a preview and not a signed report,
+    and the place for the signature says the signatory's details appear once it is signed. A
+    preview is never stored or cached, and is refused with a clear message when the renderer is
+    unavailable.
+  source: [guide §10.1, guide §10.3, ADR-046]
+  risk: high
+  verify: automated

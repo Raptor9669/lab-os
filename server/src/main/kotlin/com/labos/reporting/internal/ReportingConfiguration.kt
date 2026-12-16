@@ -1,0 +1,56 @@
+package com.labos.reporting.internal
+
+import com.labos.platform.EntitlementSet
+import com.labos.platform.FeatureDefinition
+import com.labos.platform.PermissionDefinition
+import com.labos.platform.PermissionSet
+import com.labos.platform.Purpose
+import com.labos.platform.StandardRole
+import com.labos.reporting.internal.render.RendererEndpoint
+import com.labos.reporting.internal.render.RendererProperties
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+
+@Configuration(proxyBeanMethods = false)
+internal class ReportingConfiguration {
+    /**
+     * Who sees reports (implementation guide §8.4, ADR-046): the signatories who will sign them, the
+     * bench whose results they carry, and the lab admin, who gives the details reports print.
+     */
+    @Bean
+    fun reportingPermissions(): PermissionSet =
+        PermissionSet(
+            "reporting",
+            listOf(
+                PermissionDefinition(
+                    ReportingPermissions.VIEW,
+                    setOf(Purpose.CARE),
+                    setOf(StandardRole.SIGNATORY, StandardRole.TECHNOLOGIST, StandardRole.LAB_ADMIN),
+                ),
+            ),
+        )
+
+    /** What plans include of reporting: every LIS plan includes [ReportingFeatures.REPORTS]. */
+    @Bean
+    fun reportingEntitlements(): EntitlementSet =
+        EntitlementSet(
+            "reporting",
+            features =
+                listOf(
+                    FeatureDefinition(ReportingFeatures.REPORTS, "Reports: drafts, previews and, from signing, the reports themselves"),
+                ),
+        )
+
+    /** The renderer configured for the deployment. Tests put their own first, started when one renders. */
+    @Bean
+    fun rendererEndpoint(properties: RendererProperties): RendererEndpoint = RendererEndpoint { properties.url }
+}
+
+/** The reporting module's features. Every LIS plan includes [REPORTS]; Comply doesn't. */
+internal object ReportingFeatures {
+    const val REPORTS = "reporting.reports"
+}
+
+internal object ReportingPermissions {
+    const val VIEW = "reporting.report.view"
+}

@@ -85,16 +85,17 @@ class TestLabs(
             },
         )
 
-    /** Another open site of [tenant], with [code]. */
+    /** Another open site of [tenant], with [code], in [stateCode]. */
     fun addSite(
         tenant: TestTenant,
         code: String,
+        stateCode: String = "IN-HR",
     ): SiteId {
         val site = UUID.randomUUID()
         TestDatabase.executeAsOwner(
             """
             insert into platform.site (id, tenant_id, code, name, state_code, pincode, status, created_at, updated_at, version)
-            values ('$site', '${tenant.tenantId}', '$code', 'Site $code', 'IN-HR', '122002', 'active', now(), now(), 1)
+            values ('$site', '${tenant.tenantId}', '$code', 'Site $code', '$stateCode', '122002', 'active', now(), now(), 1)
             """.trimIndent(),
         )
         return SiteId(site)

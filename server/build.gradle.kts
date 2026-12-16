@@ -134,6 +134,11 @@ tasks.processResources {
         into("catalog/base")
         include("*.csv", "NOTICE.md")
     }
+    // The state rule-packs, read and checked when the server starts (guide §5.7, ADR-045).
+    from(rootProject.layout.projectDirectory.dir("rulepacks")) {
+        into("rulepacks")
+        include("*/*.yaml")
+    }
     // The notice templates' README is for whoever adds a template, not for the server.
     exclude("consent/notices/README.md")
 }

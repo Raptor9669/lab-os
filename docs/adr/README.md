@@ -58,3 +58,5 @@ Number new records from the next free number.
 | [ADR-042](ADR-042-lab-connect-devices-channel-and-label-printing.md) | Lab Connect: devices, the channel, and printing a visit's labels | Proposed |
 | [ADR-043](ADR-043-analyzer-interfacing.md) | Analyzer interfacing: ASTM, the order cache, results kept until acknowledged, and approved mappings | Proposed |
 | [ADR-044](ADR-044-results-ranges-flags-and-technical-validation.md) | Results: values as revisions, the range used, flags, and technical validation | Proposed |
+| [ADR-045](ADR-045-rule-packs-and-site-details.md) | Rule-packs, and the details a site's documents print | Proposed |
+| [ADR-046](ADR-046-reports-drafts-the-render-model-and-previews.md) | Reports: drafts from validated results, the render model, and previews | Proposed |

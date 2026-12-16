@@ -1,6 +1,7 @@
 {
   "nav": {
-    "staff": "Staff"
+    "staff": "Staff",
+    "sites": "Sites"
   },
   "roles": {
     "front_desk": {
@@ -94,5 +95,39 @@
     "deactivated": "{{name}} is deactivated.",
     "reactivated": "{{name}} is active again.",
     "self": "This is your own account. Another lab admin can deactivate it."
+  },
+  "sites": {
+    "title": "Sites",
+    "intro": "The lab's sites, and the address and registration number their reports and bills print.",
+    "empty": "No sites.",
+    "columns": {
+      "site": "Site",
+      "state": "State",
+      "status": "Status"
+    },
+    "statuses": {
+      "active": "Open",
+      "closed": "Closed"
+    }
+  },
+  "site": {
+    "rules": "Rules",
+    "rulesBody": "Follows the {{name}} rule-pack, version {{version}}.",
+    "registrationLaw": "Its documents print a registration number under the {{law}}.",
+    "noRegistration": "No registration law applies in its state, so its documents print no registration number.",
+    "form": {
+      "title": "What its documents print",
+      "address": "Address",
+      "addressHint": "As documents print it: up to 4 lines and 300 characters.",
+      "registrationHint": "Under the {{law}}. Letters, digits, spaces and . / - only. Leave it empty to clear it.",
+      "submit": "Save",
+      "submitting": "Saving…",
+      "saved": "The site's details are saved. Reports drawn from now on print them."
+    },
+    "problems": {
+      "address": "Enter the address: up to 4 lines and 300 characters.",
+      "registrationNumber": "Use only letters, digits, spaces and . / -, starting with a letter or digit, up to 40 characters.",
+      "notApplicable": "This site's state has no registration law, so it takes no number."
+    }
   }
 }

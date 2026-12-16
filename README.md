@@ -107,6 +107,7 @@ dependency, secret, code and image scans (implementation guide §14.1).
 | Lab Connect channel | wss://localhost:8443/connect/v1/channel | The server's port for Lab Connect PCs, with mutual TLS |
 | Staff web, hot reload | http://localhost:5173 | `./dev web`; calls go through to the server |
 | Keycloak | http://localhost:8081 | Admin console: `admin` / `admin` |
+| Gotenberg | http://localhost:3000 | Renders report PDFs from `infra/gotenberg`; set `LABOS_RENDERER_PORT` to move it, and `LABOS_RENDERER_URL` for the server |
 | Mailpit | http://localhost:8025 | Catches all email, and every SMS and WhatsApp message |
 | PostgreSQL | `localhost:15432`, database `labos` | Set `LABOS_DB_PORT` to move it; `./dev psql` opens a shell |
 
@@ -134,6 +135,11 @@ real link, and the results journey in `web/e2e/tests/results.spec.ts` sends a sy
 analyzer's results to the agent on the loopback. Add analyzers under **Analyzers** in the staff
 web; their values reach the bench under **Results** once a signatory approves the interface
 validation.
+
+A visit's report appears under **Reports** once its first test is validated, and a preview of its
+PDF, watermarked on every page, comes from the local Gotenberg (ADR-046). The lab admin gives each
+site the address and registration number its reports print under **Sites**; whether a site needs a
+registration number comes from its state's rule-pack in `rulepacks/` (ADR-045).
 
 ## Container image
 

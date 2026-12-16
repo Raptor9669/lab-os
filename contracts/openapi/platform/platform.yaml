@@ -275,6 +275,75 @@ paths:
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
           $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/platform/sites/{siteId}:
+    get:
+      tags: [sites]
+      operationId: getSite
+      summary: Get a site, with the details its documents print
+      description: >
+        The site, its address and registration number, and the rule-pack it follows for its state,
+        which says whether its documents must carry a registration number, and under which law.
+      x-permission: platform.site.view
+      parameters:
+        - $ref: '#/components/parameters/SiteId'
+      responses:
+        '200':
+          description: The site.
+          headers:
+            ETag:
+              description: The site's version, to send back in If-Match.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteDetails'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/platform/sites/{siteId}/details:
+    put:
+      tags: [sites]
+      operationId: changeSiteDetails
+      summary: Change the details a site's documents print
+      description: >
+        Sets the site's postal address, and its registration number where its rule-pack names a
+        registration law. A registration number is refused for a site whose rule-pack names none.
+      x-permission: platform.site.manage
+      parameters:
+        - $ref: '#/components/parameters/SiteId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteDetailsForm'
+      responses:
+        '200':
+          description: The site, with its new details.
+          headers:
+            ETag:
+              description: The site's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteDetails'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
   /ops/v1/platform/session:
     get:
       tags: [operator-session]
@@ -293,6 +362,14 @@ paths:
           $ref: '../common/responses.yaml#/Unauthorized'
 components:
   parameters:
+    SiteId:
+      name: siteId
+      in: path
+      required: true
+      description: One of the lab's sites.
+      schema:
+        type: string
+        format: uuid
     UserId:
       name: userId
       in: path
@@ -487,6 +564,75 @@ components:
         status:
           type: string
           enum: [active, closed]
+    SiteDetails:
+      allOf:
+        - $ref: '#/components/schemas/Site'
+        - type: object
+          required: [rules, version]
+          properties:
+            address:
+              type: string
+              description: The postal address as documents print it, one line to each line of text.
+              example: "12 Main Road, Sector 14\nGurugram, Haryana 122001"
+            registrationNumber:
+              type: string
+              description: The site's registration number under the law its rule-pack names.
+              example: HR/GGN/2026/0142
+            rules:
+              $ref: '#/components/schemas/SiteRules'
+            version:
+              type: integer
+              description: The site's version, to send back in If-Match.
+    SiteRules:
+      type: object
+      description: The rule-pack the site follows for its state, at the version in force (ADR-045).
+      required: [id, version, name]
+      properties:
+        id:
+          type: string
+          example: in-hr
+        version:
+          type: string
+          example: '2027.1'
+        name:
+          type: string
+          example: Haryana
+        establishmentRegistration:
+          $ref: '#/components/schemas/EstablishmentRegistration'
+    EstablishmentRegistration:
+      type: object
+      description: The registration the state's law requires; absent where no such law is in force.
+      required: [law, label, showOn]
+      properties:
+        law:
+          type: string
+          example: Clinical Establishments (Registration and Regulation) Act, 2010
+        label:
+          type: string
+          description: What documents print before the number.
+          example: CE Registration No.
+        showOn:
+          type: array
+          items:
+            type: string
+            enum: [report, bill]
+    SiteDetailsForm:
+      type: object
+      required: [address]
+      properties:
+        address:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: >
+            The postal address, at most 4 lines and 300 characters. Each line is trimmed, and blank
+            lines are dropped.
+        registrationNumber:
+          type: string
+          maxLength: 40
+          description: >
+            Letters, digits, spaces and . / -, starting with a letter or digit. Only for a site whose
+            rule-pack names a registration law; leave it out to clear it.
     OperatorSession:
       type: object
       description: One of our team, signed in to the ops console.

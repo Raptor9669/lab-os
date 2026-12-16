@@ -1,0 +1,12 @@
+# The national rules (plan §4.3, §4.6, §4.8; implementation guide §5.7, ADR-045). Every state's pack
+# extends a version of it, and a site in a state that has no pack of its own follows it.
+#
+# A published version never changes: a change is a new version, reviewed in a pull request and
+# recorded in an ADR. The server refuses to start if a version it imported earlier differs here.
+id: in-national
+version: "2027.1"
+name: National rules
+# The national pack names no state.
+states: []
+sources:
+  - "plan §4.3: no national law requires an establishment registration on reports or bills"

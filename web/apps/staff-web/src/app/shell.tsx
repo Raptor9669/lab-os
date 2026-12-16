@@ -10,8 +10,10 @@ import { ConsentPermissions } from '../features/privacy-notice/permissions';
 import { PatientPermissions } from '../features/patients/permissions';
 import { focusPatientSearch } from '../features/patients/search-input';
 import { RATES_FEATURE, RatePermissions } from '../features/rates/permissions';
+import { REPORTS_FEATURE, ReportPermissions } from '../features/reports/permissions';
 import { RESULTS_FEATURE, ResultPermissions } from '../features/results/permissions';
 import { SAMPLES_FEATURE, SamplePermissions } from '../features/samples/permissions';
+import { SitePermissions } from '../features/sites/permissions';
 import { StaffPermissions } from '../features/staff/permissions';
 import { TestPermissions } from '../features/tests/permissions';
 import { LanguageSelect } from './language-select';
@@ -29,6 +31,7 @@ export function Shell() {
     'billing',
     'specimen',
     'results',
+    'reporting',
     'instruments',
     'consent',
     'connect',
@@ -51,6 +54,8 @@ export function Shell() {
   const canReceiveSamples = useCan(SamplePermissions.receive) && samplesIncluded;
   const resultsIncluded = useIncludes(RESULTS_FEATURE);
   const canViewResults = useCan(ResultPermissions.view) && resultsIncluded;
+  const reportsIncluded = useIncludes(REPORTS_FEATURE);
+  const canViewReports = useCan(ReportPermissions.view) && reportsIncluded;
   const analyzersIncluded = useIncludes(ANALYZERS_FEATURE);
   const canViewAnalyzers = useCan(AnalyzerPermissions.view) && analyzersIncluded;
   // The privacy kit is in every plan, so only the permission decides.
@@ -60,7 +65,8 @@ export function Shell() {
   const canManageBreaches = useCan(ConsentPermissions.manageBreaches);
   const devicesIncluded = useIncludes(DEVICES_FEATURE);
   const canViewDevices = useCan(ConnectPermissions.viewDevices) && devicesIncluded;
-  // Every plan has staff to manage, so only the permission decides.
+  // Every plan has sites and staff to manage, so only the permission decides.
+  const canManageSites = useCan(SitePermissions.manage);
   const canViewStaff = useCan(StaffPermissions.view);
 
   useShortcut(
@@ -107,6 +113,7 @@ export function Shell() {
               {canViewRates ? <NavItem to="/rates">{t('pricing:nav.rates')}</NavItem> : null}
               {canReceiveSamples ? <NavItem to="/samples">{t('specimen:nav.samples')}</NavItem> : null}
               {canViewResults ? <NavItem to="/results">{t('results:nav.worklist')}</NavItem> : null}
+              {canViewReports ? <NavItem to="/reports">{t('reporting:nav.reports')}</NavItem> : null}
               {canViewAnalyzers ? <NavItem to="/analyzers">{t('instruments:nav.analyzers')}</NavItem> : null}
               {canManageBillPrefixes ? <NavItem to="/bill-numbering">{t('billing:nav.billNumbering')}</NavItem> : null}
               {canViewNotice ? <NavItem to="/privacy-notice">{t('consent:nav.notice')}</NavItem> : null}
@@ -118,6 +125,7 @@ export function Shell() {
                 <NavItem to="/breaches/new">{t('consent:nav.reportBreach')}</NavItem>
               ) : null}
               {canViewDevices ? <NavItem to="/lab-connect">{t('connect:nav.devices')}</NavItem> : null}
+              {canManageSites ? <NavItem to="/sites">{t('platform:nav.sites')}</NavItem> : null}
               {canViewStaff ? <NavItem to="/staff">{t('platform:nav.staff')}</NavItem> : null}
             </ul>
           </nav>
@@ -156,12 +164,14 @@ interface NavItemProps {
     | '/bill-numbering'
     | '/samples'
     | '/results'
+    | '/reports'
     | '/analyzers'
     | '/privacy-notice'
     | '/rights-requests'
     | '/breaches'
     | '/breaches/new'
     | '/lab-connect'
+    | '/sites'
     | '/staff';
   shortcut?: Shortcut;
   children: ReactNode;

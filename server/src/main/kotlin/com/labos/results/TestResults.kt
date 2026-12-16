@@ -1,0 +1,75 @@
+package com.labos.results
+
+import com.labos.catalog.TestVersionId
+import com.labos.orders.OrderItemId
+import com.labos.orders.VisitId
+import com.labos.platform.UserId
+import java.math.BigDecimal
+import java.time.Instant
+
+/** How a value compares with the range used (ADR-044). */
+enum class ValueFlag(
+    val code: String,
+) {
+    NORMAL("normal"),
+    LOW("low"),
+    HIGH("high"),
+
+    /** No range of the test's version applies to the patient. */
+    NO_RANGE("no-range"),
+
+    /** The value isn't a plain number, so it isn't compared. */
+    NOT_NUMERIC("not-numeric"),
+
+    /** It came in another unit, so it isn't compared; such a test is never validated. */
+    UNIT_MISMATCH("unit-mismatch"),
+    ;
+
+    /** Whether the value lies outside its range. */
+    val outOfRange: Boolean get() = this == LOW || this == HIGH
+}
+
+/** A parameter's current value, as reported (ADR-044). */
+data class ReportedValue(
+    val parameterCode: String,
+    /** The value as reported, to the parameter's decimals, or as entered for one reported as text. */
+    val reported: String,
+    /** The UCUM unit; null for a value reported as text. */
+    val unit: String?,
+    /** Null for a value reported as text, which is never flagged. */
+    val flag: ValueFlag?,
+    /** The limits of the range the value was flagged against; either may be open, and both are null when none applied. */
+    val rangeLow: BigDecimal?,
+    val rangeHigh: BigDecimal?,
+)
+
+/** A test's result on a visit, as reports show it: its sample's times, and its current values in report order. */
+data class VisitTestResult(
+    val id: TestResultId,
+    val orderItemId: OrderItemId,
+    val testVersionId: TestVersionId,
+    val sampleId: String,
+    val collectedAt: Instant,
+    /** When the lab accepted the sample: its receipt, on the report. */
+    val acceptedAt: Instant,
+    /** The patient's age on the day of collection, in days, which chose the ranges. */
+    val ageDays: Int,
+    /** When a technologist validated it, or null before then. */
+    val validatedAt: Instant?,
+    val validatedBy: UserId?,
+    /** Each parameter's current value, in report order; a parameter with no value yet is left out. */
+    val values: List<ReportedValue>,
+) {
+    val validated: Boolean get() = validatedAt != null
+
+    override fun toString(): String = "VisitTestResult($id)"
+}
+
+/**
+ * The current lab's test results, for the modules that report them. It checks no permission: the
+ * use case or listener calling it has checked its own.
+ */
+interface TestResults {
+    /** Every test result on [visit], validated or not, in no particular order. */
+    fun ofVisit(visit: VisitId): List<VisitTestResult>
+}

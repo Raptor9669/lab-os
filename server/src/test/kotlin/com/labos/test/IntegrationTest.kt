@@ -16,5 +16,5 @@ import org.springframework.test.context.ActiveProfiles
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(TestDatabaseConfiguration::class)
+@Import(TestDatabaseConfiguration::class, TestRendererConfiguration::class)
 annotation class IntegrationTest

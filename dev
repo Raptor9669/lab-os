@@ -35,6 +35,7 @@ Ready.
                 or ./dev ops, then http://127.0.0.1:5174 (hot reload)
                 as operator, with the password "demo" and the same code
   Keycloak      http://localhost:8081 (admin / admin)
+  Renderer      http://localhost:3000/health (Gotenberg, for report PDFs)
   Email         http://localhost:8025
 DONE
 }
