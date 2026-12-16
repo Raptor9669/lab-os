@@ -11,7 +11,15 @@ import {
 } from './version-form';
 
 function version(...parameters: ParameterValues[]): VersionValues {
-  return { ...emptyVersion(), code: 'CBC', name: 'Complete blood count', tube: 'edta', routineHours: '6', parameters };
+  return {
+    ...emptyVersion(),
+    code: 'CBC',
+    name: 'Complete blood count',
+    department: 'haematology',
+    tube: 'edta',
+    routineHours: '6',
+    parameters,
+  };
 }
 
 function hb(...ranges: Partial<RangeValues>[]): ParameterValues {
@@ -57,6 +65,7 @@ describe('the form rules', () => {
 
     expect(parsed).toEqual({
       name: 'Complete blood count',
+      department: 'haematology',
       tube: 'edta',
       turnaroundHours: { routine: 6 },
       parameters: [{ code: 'ABO', name: 'Blood group', baseTest: 'ABO', ranges: [] }],
@@ -82,5 +91,9 @@ describe('the form rules', () => {
       'urgentHours aboveRoutine',
       'parameters.1.code duplicateCode',
     ]);
+  });
+
+  it("needs a department, which decides who may sign the test's reports", () => {
+    expect(problems({ ...version(hb({ high: '2' })), department: '' })).toEqual(['department required']);
   });
 });

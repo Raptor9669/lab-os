@@ -8,10 +8,14 @@ import { signIn } from './staff';
  * clinical content.
  */
 
-/** Fills in the new-test form: one parameter, haemoglobin from the base catalogue, with a range for women. */
+/**
+ * Fills in the new-test form: a haematology test with one parameter, haemoglobin from the base
+ * catalogue, with a range for women.
+ */
 export async function fillNewTest(page: Page, code: string, name: string): Promise<void> {
   await page.getByRole('textbox', { name: 'Test code' }).fill(code);
   await page.locator('input[name="name"]').fill(name);
+  await page.getByRole('combobox', { name: 'Department' }).selectOption({ label: 'Haematology' });
   await page.getByRole('combobox', { name: 'Tube' }).selectOption({ label: 'EDTA (lavender top)' });
   await page.getByRole('textbox', { name: 'Routine turnaround, in hours' }).fill('6');
 

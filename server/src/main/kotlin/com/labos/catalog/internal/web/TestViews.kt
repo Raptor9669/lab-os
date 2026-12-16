@@ -19,6 +19,7 @@ import com.labos.catalog.internal.web.api.model.TestVersionForm
 import com.labos.catalog.internal.web.api.model.Tube
 import com.labos.catalog.internal.web.api.model.TurnaroundTime
 import com.labos.platform.atUtc
+import com.labos.catalog.internal.web.api.model.Department as DepartmentView
 import com.labos.catalog.internal.web.api.model.ParameterForm as ParameterFormView
 import com.labos.catalog.internal.web.api.model.ReferenceRange as ReferenceRangeView
 import com.labos.catalog.internal.web.api.model.TestVersion as TestVersionView
@@ -28,6 +29,7 @@ import com.labos.catalog.internal.web.api.model.TestVersionSummary as TestVersio
 internal fun TestVersionForm.toForm(): TestContentForm =
     TestContentForm(
         name = name,
+        department = department.value,
         method = method,
         tube = tube.value,
         routineHours = turnaroundHours.routine,
@@ -58,6 +60,7 @@ internal fun TestVersion.toView(references: TestReferences): TestVersionView {
         number = number,
         status = status.toView(),
         name = content.name,
+        department = content.department?.let { DepartmentView.forValue(it.code) },
         tube = Tube.forValue(content.tube.code),
         turnaroundHours = TurnaroundTime(content.routineHours, content.urgentHours),
         parameters = content.parameters.map { it.toView(references) },

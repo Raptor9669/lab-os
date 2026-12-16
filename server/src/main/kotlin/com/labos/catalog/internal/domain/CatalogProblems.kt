@@ -25,4 +25,8 @@ class InvalidTest(
 
 class TestCodeTaken : BusinessRuleViolation("CATALOG_TEST_CODE_TAKEN", "The lab has a test with that code already")
 
+/** A draft saved before tests named their department; saving it again with one lets it be approved (ADR-047). */
+class TestNeedsDepartment :
+    StateConflict("CATALOG_TEST_DEPARTMENT_MISSING", "Save the draft with its department before it is approved")
+
 class TestDraftRejected : StateConflict("CATALOG_TEST_DRAFT_REJECTED", "Save the rejected draft again before it is reviewed")

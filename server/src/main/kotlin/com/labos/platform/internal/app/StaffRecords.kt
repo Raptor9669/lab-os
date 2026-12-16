@@ -3,11 +3,13 @@ package com.labos.platform.internal.app
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
 import com.labos.platform.Purpose
+import com.labos.platform.StaffProfile
 import com.labos.platform.StaleVersion
 import com.labos.platform.UserId
 import com.labos.platform.internal.db.ActiveGrant
 import com.labos.platform.internal.db.AppUserRepository
 import com.labos.platform.internal.db.RoleGrantRepository
+import com.labos.platform.internal.db.StaffProfileRepository
 import com.labos.platform.internal.db.UserStatus
 import org.springframework.stereotype.Component
 import java.time.OffsetDateTime
@@ -22,6 +24,7 @@ import java.util.UUID
 internal class StaffRecords(
     private val users: AppUserRepository,
     private val grants: RoleGrantRepository,
+    private val profiles: StaffProfileRepository,
     private val auditLog: AuditLog,
 ) {
     fun createAccount(
@@ -55,6 +58,24 @@ internal class StaffRecords(
     ) {
         grants.revoke(grantId, at, by)
         auditLog.record(AuditEntry("platform.role.revoked", GRANT, grantId, Purpose.STATUTORY, detail(userId, grant)))
+    }
+
+    /** Records [profile] in the staff registry (ADR-047), in place of any the staff member had. */
+    fun saveProfile(
+        profile: StaffProfile,
+        at: OffsetDateTime,
+        by: UUID?,
+    ) {
+        profiles.save(profile, at, by)
+        // Codes and dates only: the names and numbers themselves stay in the registry.
+        val registration = profile.councilRegistration
+        val detail =
+            mapOf(
+                "qualifications" to profile.qualifications.joinToString(",") { "${it.degree.code}:${it.subject.code}" },
+                "councilRegistration" to (registration != null),
+                "councilValidUntil" to registration?.validUntil?.toString(),
+            )
+        auditLog.record(AuditEntry("platform.user.profile-changed", ACCOUNT, profile.userId.value, Purpose.STATUTORY, detail))
     }
 
     /** Moves the account at [expectedVersion] to its next version, in [status] when it is given. */

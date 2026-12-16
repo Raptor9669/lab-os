@@ -78,6 +78,53 @@ describe('a report', () => {
     const preview = screen.getByRole('link', { name: 'Preview the PDF' });
     expect(preview).toHaveAttribute('href', `${DRAFT}/preview`);
     expect(preview).toHaveAttribute('target', '_blank');
+    // The server says whether one may sign only to a signatory at the report's site.
+    expect(screen.queryByRole('region', { name: 'Signing' })).toBeNull();
+  });
+
+  it('tells a signatory each thing that stops them signing, naming the test it concerns', async () => {
+    fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${DRAFT}`]: json({
+        ...draftReport,
+        signing: {
+          eligible: false,
+          blocks: [
+            { reason: 'report_not_ready' },
+            { reason: 'council_registration_expired' },
+            { reason: 'outside_subject', testCode: 'CBC', department: 'haematology' },
+          ],
+        },
+      }),
+    });
+    renderApp(`/reports/${draftReport.id}`);
+
+    const signing = await screen.findByRole('region', { name: 'Signing' });
+    expect(within(signing).getByText("You can't sign this report yet:")).toBeInTheDocument();
+    expect(within(signing).getByText('Some of its tests still wait for validation.')).toBeInTheDocument();
+    expect(within(signing).getByText(/Your council registration has passed its renewal date/)).toBeInTheDocument();
+    expect(
+      within(signing).getByText(
+        'Complete blood count is a Haematology test, outside the subjects of your qualifications.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('tells a signatory when nothing stops them signing', async () => {
+    fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${REPORTS_PATH}/${readyReport.id}`]: json({
+        ...readyReport,
+        missing: [],
+        signing: { eligible: true, blocks: [] },
+      }),
+    });
+    renderApp(`/reports/${readyReport.id}`);
+
+    const signing = await screen.findByRole('region', { name: 'Signing' });
+    expect(
+      within(signing).getByText('You may sign this report: the signatory engine finds nothing in the way.'),
+    ).toBeInTheDocument();
   });
 
   it('leads the lab admin to the site, to give what the report lacks', async () => {

@@ -14,6 +14,7 @@ import com.labos.catalog.internal.domain.TestRecord
 import com.labos.catalog.internal.domain.TestVersion
 import com.labos.catalog.internal.domain.TestVersionStatus
 import com.labos.catalog.internal.domain.TestVersionSummary
+import com.labos.platform.Department
 import com.labos.platform.TenantContext
 import com.labos.platform.atUtc
 import org.jooq.DSLContext
@@ -206,6 +207,7 @@ internal class TestRepository(
         return mapOf(
             TEST_VERSION.STATUS to version.status.code,
             TEST_VERSION.NAME to content.name,
+            TEST_VERSION.DEPARTMENT to content.department?.code,
             TEST_VERSION.METHOD to content.method,
             TEST_VERSION.TUBE to content.tube.code,
             TEST_VERSION.TAT_ROUTINE_HOURS to content.routineHours,
@@ -229,6 +231,7 @@ internal class TestRepository(
             content =
                 TestContent(
                     name = record.name,
+                    department = record.department?.let { checkNotNull(Department.fromCode(it)) },
                     method = record.method,
                     tube = checkNotNull(Tube.fromCode(record.tube)),
                     routineHours = record.tatRoutineHours,

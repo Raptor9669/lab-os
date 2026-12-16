@@ -238,3 +238,28 @@
   source: [plan §4.1, plan §4.6, guide §22.3, ADR-045]
   risk: high
   verify: automated
+
+- id: REQ-PLAT-023
+  title: The lab admin records each signatory's registered name, qualifications and council registration
+  statement: >
+    The staff registry keeps, for a staff member, the name their council registers them under, up
+    to six postgraduate qualifications (MD or DNB in pathology, microbiology or biochemistry),
+    and their council registration: the council, the registration number and, where it has one,
+    the date until which it is valid. Only the lab admin records it, against the version of the
+    account loaded. Each change is audited with codes only, never the name or the number, and a
+    save that changes nothing records nothing.
+  source: [plan §4.3, plan §11, guide §22.3, guide §10.4, ADR-047]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-024
+  title: A rule-pack says which departments each subject's postgraduates sign for
+  statement: >
+    A rule-pack may map each postgraduate subject to the departments its holders sign for. A state
+    pack inherits the mapping of the pack it extends. A mapping with no subject, a subject with no
+    departments, an unknown subject or department, or a department named twice stops the server.
+    Versions published before the mapping existed have none, and their recorded hashes don't
+    change.
+  source: [plan §4.3, plan §4.8, guide §5.7, ADR-045, ADR-047]
+  risk: high
+  verify: automated

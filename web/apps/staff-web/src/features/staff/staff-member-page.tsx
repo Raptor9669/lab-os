@@ -23,6 +23,7 @@ import { StaffPermissions } from './permissions';
 import { type GrantKey, grantsOf, keysOf, sameGrants } from './roles';
 import { RolesField } from './roles-field';
 import { RoleList } from './staff-page';
+import { StaffProfileCard } from './staff-profile';
 
 export function StaffMemberPage() {
   return (
@@ -72,6 +73,10 @@ function Member() {
         onSaved={setRolesSavedAs}
         onReload={reload}
       />
+      {/* Signatories are registered so the signatory engine can tell which reports they sign (ADR-047). */}
+      {current.profile !== undefined || current.roles.some((grant) => grant.role === 'signatory') ? (
+        <StaffProfileCard member={current} canManage={canManage} onReload={reload} />
+      ) : null}
       {canManage ? <Access member={current} onReload={reload} /> : null}
     </div>
   );

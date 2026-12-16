@@ -62,7 +62,7 @@ internal class ReportsApiTest
                 jsonPath("$.lab.siteName") { exists() }
                 jsonPath("$.lab.registration.label") { value("CE Registration No.") }
                 jsonPath("$.lab.registration.number") { doesNotExist() }
-                jsonPath("$.missing") { value(contains("site-address", "registration-number")) }
+                jsonPath("$.missing") { value(contains("site_address", "registration_number")) }
                 jsonPath("$.tests[0].testCode") { value("CBC") }
                 jsonPath("$.tests[0].validated") { value(true) }
                 jsonPath("$.tests[0].tube") { value("edta") }
@@ -123,18 +123,7 @@ internal class ReportsApiTest
             before.text shouldContain "End of report"
             before.text shouldNotContain "CE Registration No."
 
-            val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
-            mvc
-                .put("/api/v1/platform/sites/${lab.tenant.siteId.value}/details") {
-                    with(admin)
-                    with(csrfToken())
-                    header("If-Match", "\"1\"")
-                    contentType = MediaType.APPLICATION_JSON
-                    content =
-                        json.writeValueAsString(
-                            mapOf("address" to "12 Fixture Road\nGurugram 122001", "registrationNumber" to "HR/GGN/0001"),
-                        )
-                }.andExpect { status { isOk() } }
+            giveSiteDetails(lab)
 
             mvc.get("$REPORTS/$report") { with(signatory) }.andExpect { jsonPath("$.missing.length()") { value(0) } }
             preview(signatory, report).text.let {
@@ -144,6 +133,56 @@ internal class ReportsApiTest
             mvc.get("$REPORTS/$report/preview") { with(labs.staff(lab.tenant, StandardRole.FRONT_DESK)) }.andExpect {
                 status { isForbidden() }
             }
+        }
+
+        @Test
+        @Verifies("REQ-REPT-006")
+        fun `a signatory at the report's site sees whether they may sign it, and every block in the way`() {
+            val lab = results.lab()
+            val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
+            validateCbc(lab, results.await(lab.bench, tube.sampleId, count = 1).getValue("CBC"))
+            val unregistered = labs.staff(lab.tenant, StandardRole.SIGNATORY)
+            val report = awaitReport(unregistered, "ready") { JsonPath.read<Int>(it, "$.items.length()") == 1 }
+
+            mvc.get("$REPORTS/$report") { with(unregistered) }.andExpect {
+                jsonPath("$.signing.eligible") { value(false) }
+                jsonPath("$.signing.blocks[*].reason") {
+                    value(contains("site_details_missing", "no_council_registration", "no_qualification"))
+                }
+            }
+            mvc.get("$REPORTS/$report") { with(labs.registeredSignatory(lab.tenant, subject = "biochemistry")) }.andExpect {
+                jsonPath("$.signing.blocks[*].reason") { value(contains("site_details_missing", "outside_subject")) }
+                jsonPath("$.signing.blocks[1].testCode") { value("CBC") }
+                jsonPath("$.signing.blocks[1].department") { value("haematology") }
+            }
+
+            giveSiteDetails(lab)
+            mvc.get("$REPORTS/$report") { with(labs.registeredSignatory(lab.tenant)) }.andExpect {
+                jsonPath("$.signing.eligible") { value(true) }
+                jsonPath("$.signing.blocks.length()") { value(0) }
+            }
+            mvc.get("$REPORTS/$report") { with(labs.registeredSignatory(lab.tenant, validUntil = "2026-01-31")) }.andExpect {
+                jsonPath("$.signing.blocks[*].reason") { value(contains("council_registration_expired")) }
+            }
+            mvc.get("$REPORTS/$report") { with(lab.bench) }.andExpect {
+                status { isOk() }
+                jsonPath("$.signing") { doesNotExist() }
+            }
+        }
+
+        /** The lab admin gives [lab]'s site an invented address and registration number, from its first version. */
+        private fun giveSiteDetails(lab: ResultsLab) {
+            mvc
+                .put("/api/v1/platform/sites/${lab.tenant.siteId.value}/details") {
+                    with(labs.staff(lab.tenant, StandardRole.LAB_ADMIN))
+                    with(csrfToken())
+                    header("If-Match", "\"1\"")
+                    contentType = MediaType.APPLICATION_JSON
+                    content =
+                        json.writeValueAsString(
+                            mapOf("address" to "12 Fixture Road\nGurugram 122001", "registrationNumber" to "HR/GGN/0001"),
+                        )
+                }.andExpect { status { isOk() } }
         }
 
         /** [lab]'s bench enters a low haemoglobin and a normal count for CBC [test], and validates it. */

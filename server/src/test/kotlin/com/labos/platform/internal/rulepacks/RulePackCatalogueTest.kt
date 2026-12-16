@@ -1,11 +1,16 @@
 package com.labos.platform.internal.rulepacks
 
+import com.labos.platform.Degree
+import com.labos.platform.Department
 import com.labos.platform.EstablishmentRegistration
+import com.labos.platform.Qualification
 import com.labos.platform.RegistrationDocument
+import com.labos.platform.Subject
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
@@ -21,11 +26,11 @@ class RulePackCatalogueTest {
     @Verifies("REQ-PLAT-021")
     fun `a site follows its state's pack, or the national pack where its state has none`() {
         shipped.versions.map { it.key } shouldContainExactlyInAnyOrder
-            listOf("in-national/2027.1", "in-dl/2027.1", "in-hr/2027.1", "in-up/2027.1")
+            listOf("2027.1", "2027.2").flatMap { version -> listOf("in-national", "in-dl", "in-hr", "in-up").map { "$it/$version" } }
 
         shipped.forState("IN-HR").let {
             it.id shouldBe "in-hr"
-            it.version shouldBe "2027.1"
+            it.version shouldBe "2027.2"
             it.establishmentRegistration shouldBe
                 EstablishmentRegistration(
                     "Clinical Establishments (Registration and Regulation) Act, 2010",
@@ -40,6 +45,42 @@ class RulePackCatalogueTest {
             it.establishmentRegistration.shouldBeNull()
         }
         shipped.forState("IN-MH").id shouldBe "in-national"
+    }
+
+    @Test
+    @Verifies("REQ-PLAT-024")
+    fun `the national pack says which departments each subject's postgraduates sign for, and every state takes it`() {
+        val national = shipped.forState("IN-MH").signatories.shouldNotBeNull()
+
+        national.departmentsBySubject shouldBe
+            mapOf(
+                Subject.PATHOLOGY to
+                    setOf(Department.HAEMATOLOGY, Department.CLINICAL_PATHOLOGY, Department.HISTOPATHOLOGY, Department.CYTOPATHOLOGY),
+                Subject.MICROBIOLOGY to setOf(Department.MICROBIOLOGY),
+                Subject.BIOCHEMISTRY to setOf(Department.BIOCHEMISTRY),
+            )
+        listOf("IN-HR", "IN-UP", "IN-DL").forEach { shipped.forState(it).signatories shouldBe national }
+        national.departmentsFor(setOf(Qualification(Degree.DNB, Subject.MICROBIOLOGY))) shouldBe setOf(Department.MICROBIOLOGY)
+        // The versions published before packs said who signs which reports still say nothing of it.
+        shipped.versions.filter { it.version == "2027.1" }.forEach { shipped.effective(it).signatories.shouldBeNull() }
+    }
+
+    @Test
+    @Verifies("REQ-PLAT-024")
+    fun `signatory rules that name an unknown subject or department, or none, stop the server`(
+        @TempDir root: Path,
+    ) {
+        listOf(
+            "subjects: {radiology: [haematology]}" to "radiology is no subject",
+            "subjects: {pathology: [radiology]}" to "radiology is no department",
+            "subjects: {pathology: []}" to "pathology signs for no department",
+            "subjects: {pathology: [haematology, haematology]}" to "pathology names a department twice",
+            "subjects: {}" to "at least one subject",
+        ).forEachIndexed { index, (rules, mistake) ->
+            val directory = root.resolve("case$index").also(Files::createDirectories)
+            pack(directory, "in-national", "2027.1", "states: []\nsignatories: {$rules}")
+            shouldThrow<IllegalArgumentException> { RulePackFiles.readAll(location(directory)) }.message shouldContain mistake
+        }
     }
 
     @Test
@@ -102,12 +143,17 @@ class RulePackCatalogueTest {
     }
 
     @Test
-    fun `a version's content hash changes with anything it says`() {
-        val haryana = shipped.versions.first { it.key == "in-hr/2027.1" }
+    @Verifies("REQ-PLAT-020")
+    fun `a version's content hash changes with anything it says, and a field added later leaves earlier hashes as they were`() {
+        val haryana = shipped.versions.first { it.key == "in-hr/2027.2" }
+        val signatories = shipped.versions.first { it.key == "in-national/2027.2" }.signatories
 
         haryana.contentHash() shouldBe haryana.copy().contentHash()
         (haryana.copy(sources = haryana.sources + "Another").contentHash() == haryana.contentHash()) shouldBe false
         (haryana.copy(establishmentRegistration = null).contentHash() == haryana.contentHash()) shouldBe false
+        (haryana.copy(signatories = signatories).contentHash() == haryana.contentHash()) shouldBe false
+        // As the server stored it before packs could say who signs which reports.
+        shipped.versions.first { it.key == "in-hr/2027.1" }.contentHash() shouldBe HARYANA_2027_1_HASH
     }
 
     private fun pack(
@@ -141,5 +187,6 @@ class RulePackCatalogueTest {
 
     private companion object {
         const val SOURCES = """["A test"]"""
+        const val HARYANA_2027_1_HASH = "3bca38522311c2912e159eb3b866b49efbbaa1dff3bd09748c14b88c1f08990e"
     }
 }

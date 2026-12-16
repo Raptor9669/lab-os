@@ -258,6 +258,49 @@ paths:
           $ref: '../common/responses.yaml#/PreconditionFailed'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/platform/staff/{userId}/profile:
+    put:
+      tags: [staff]
+      operationId: changeStaffProfile
+      summary: Record a staff member's profile in the staff registry
+      description: >
+        Records the name the staff member's medical council registers them under, their
+        postgraduate qualifications and their council registration, in place of what was recorded
+        before (ADR-047). The signatory engine reads them to decide which reports a signatory may
+        sign, so record them as the registration certificate gives them, once checked against the
+        council's register.
+      x-permission: platform.staff.manage
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffProfile'
+      responses:
+        '200':
+          description: The staff member, with their new profile.
+          headers:
+            ETag:
+              description: The staff member's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMember'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
   /api/v1/platform/sites:
     get:
       tags: [sites]
@@ -471,12 +514,76 @@ components:
           description: The roles they hold, kept while they are deactivated.
           items:
             $ref: '#/components/schemas/RoleGrant'
+        profile:
+          $ref: '#/components/schemas/StaffProfile'
         addedAt:
           type: string
           format: date-time
         version:
           type: integer
           description: The account's version, to send back in If-Match.
+    StaffProfile:
+      type: object
+      description: >
+        What the lab has recorded of the staff member's professional standing, in the staff registry
+        (ADR-047). Absent until the lab admin records it.
+      required: [registeredName, qualifications]
+      properties:
+        registeredName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: >
+            Their name as their medical council registers it, which reports print. Trimmed, with
+            runs of spaces made one.
+          example: Dr Asha Verma
+        qualifications:
+          type: array
+          maxItems: 6
+          description: Their postgraduate medical qualifications, each once.
+          items:
+            $ref: '#/components/schemas/Qualification'
+        councilRegistration:
+          $ref: '#/components/schemas/CouncilRegistration'
+    Qualification:
+      type: object
+      required: [degree, subject]
+      properties:
+        degree:
+          $ref: '#/components/schemas/Degree'
+        subject:
+          $ref: '#/components/schemas/Subject'
+    Degree:
+      type: string
+      enum: [md, dnb]
+      description: '`md`: Doctor of Medicine. `dnb`: Diplomate of National Board.'
+    Subject:
+      type: string
+      enum: [pathology, microbiology, biochemistry]
+      description: The subject of a postgraduate medical degree whose holders sign laboratory reports.
+    CouncilRegistration:
+      type: object
+      description: Their registration with a medical council, as the certificate gives it.
+      required: [council, number]
+      properties:
+        council:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The council's name, at least 2 characters once trimmed.
+          example: Haryana Medical Council
+        number:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: >
+            Up to 40 letters, digits, spaces and . / -, starting with a letter or digit, once
+            trimmed.
+          example: HMC/2011/04512
+        validUntil:
+          type: string
+          format: date
+          description: The last day it is valid. Absent for a registration without a renewal date.
     StaffStatus:
       type: string
       enum: [active, deactivated]

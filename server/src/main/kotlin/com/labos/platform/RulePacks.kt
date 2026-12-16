@@ -24,6 +24,24 @@ data class EstablishmentRegistration(
 )
 
 /**
+ * Which departments' reports a registered postgraduate signs, by the subject of their degree: only
+ * within their own subject (plan §4.3, §11; ADR-047).
+ */
+data class SignatoryRules(
+    val departmentsBySubject: Map<Subject, Set<Department>>,
+) {
+    init {
+        require(departmentsBySubject.isNotEmpty() && departmentsBySubject.values.none { it.isEmpty() }) {
+            "Signatory rules name at least one subject, each with at least one department"
+        }
+    }
+
+    /** The departments someone holding [qualifications] signs for. */
+    fun departmentsFor(qualifications: Collection<Qualification>): Set<Department> =
+        qualifications.flatMapTo(HashSet()) { departmentsBySubject[it.subject].orEmpty() }
+}
+
+/**
  * The rules a site follows for its state (implementation guide §5.7, ADR-045), at one published
  * version, with what it takes from the packs it extends already applied. A version never changes,
  * so a document that names the version it followed can always be explained.
@@ -34,6 +52,8 @@ data class RulePack(
     val name: String,
     /** The registration the state's law requires, or null where no such law is in force. */
     val establishmentRegistration: EstablishmentRegistration?,
+    /** Who signs which reports, or null in a version published before packs said (ADR-047): then no one may. */
+    val signatories: SignatoryRules? = null,
 ) {
     /** Whether [document] must print the site's registration number. */
     fun showsRegistrationOn(document: RegistrationDocument): Boolean = establishmentRegistration?.showOn?.contains(document) == true

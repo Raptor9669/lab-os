@@ -2,17 +2,18 @@ import { expect, test } from '@playwright/test';
 
 import { expectAccessible } from './support/accessibility';
 import { inventedLabCode } from './support/demo-tenant';
-import { signIn } from './support/staff';
+import { demoStaff, signIn } from './support/staff';
 import { addOrderableTest, priceWalkIn } from './support/tests';
 import { makeWalkInVisit } from './support/visits';
 
 /*
- * A walk-in's test goes from the bench to the signatory's report queue, with a preview of its PDF.
- * The patient is invented and the value made up; the range is the placeholder support/tests.ts
- * gives. The site's address and registration number are demo data.
+ * A walk-in's test goes from the bench to the signatory's report queue, with a preview of its PDF,
+ * and the signatory engine finds nothing stopping the signatory from signing it. The patient is
+ * invented and the value made up; the range is the placeholder support/tests.ts gives. The site's
+ * address and registration number, and the signatory's council registration, are demo data.
  */
 test.describe('Reports', () => {
-  test("[REQ-PLAT-022] [REQ-REPT-002] [REQ-REPT-003] [REQ-REPT-004] [REQ-REPT-005] the admin gives the site the details its reports print, and a visit's report is ready for the signatory once its test is validated, with a watermarked preview", async ({
+  test("[REQ-PLAT-022] [REQ-PLAT-023] [REQ-PLAT-024] [REQ-CATL-006] [REQ-REPT-002] [REQ-REPT-003] [REQ-REPT-004] [REQ-REPT-005] [REQ-REPT-006] the admin gives the site the details its reports print and registers the signatory, and a visit's haematology report is ready for the signatory once its test is validated, with a watermarked preview, for them to sign", async ({
     browser,
   }) => {
     // Four people and a test made for the run: three times a journey's usual time.
@@ -33,6 +34,23 @@ test.describe('Reports', () => {
     await admin.getByRole('textbox', { name: 'CE Registration No.' }).fill('DEMO/GGN/0001');
     await admin.getByRole('button', { name: 'Save' }).click();
     await expect(admin.getByText("The site's details are saved. Reports drawn from now on print them.")).toBeVisible();
+    await expectAccessible(admin);
+
+    // The lab admin records the signatory's council registration and their MD in pathology.
+    await admin.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Staff' }).click();
+    await admin.getByRole('link', { name: demoStaff.signatory }).click();
+    const registration = admin.getByRole('form', { name: 'Signatory registration' });
+    await registration
+      .getByRole('textbox', { name: 'Name as registered with the council' })
+      .fill(`Dr ${demoStaff.signatory}`);
+    await registration.getByRole('checkbox', { name: 'MD Pathology' }).check();
+    await registration.getByRole('textbox', { name: 'Council', exact: true }).fill('Demo Medical Council');
+    await registration.getByRole('textbox', { name: 'Registration number' }).fill('DMC/2011/0001');
+    await registration.getByLabel('Valid until').fill('2030-03-31');
+    await registration.getByRole('button', { name: 'Save the registration' }).click();
+    await expect(
+      registration.getByText('The registration is saved. The signatory engine uses it from now on.'),
+    ).toBeVisible();
     await expectAccessible(admin);
     await adminBrowser.close();
 
@@ -101,6 +119,11 @@ test.describe('Reports', () => {
     await expect(report.getByText('Validated')).toBeVisible();
     await expect(report.getByRole('row', { name: 'Haemoglobin 9.8 Low g/dL 12.0–15.5' })).toBeVisible();
     await expect(signatory.getByText('The report lacks details the site must print')).toHaveCount(0);
+    await expect(
+      signatory
+        .getByRole('region', { name: 'Signing' })
+        .getByText('You may sign this report: the signatory engine finds nothing in the way.'),
+    ).toBeVisible();
     await expectAccessible(signatory);
     const preview = signatory.getByRole('link', { name: 'Preview the PDF' });
     await expect(preview).toHaveAttribute('target', '_blank');

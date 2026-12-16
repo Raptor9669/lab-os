@@ -114,6 +114,8 @@
     },
     "version": {
       "name": "Name",
+      "department": "Department",
+      "noDepartment": "Not set. Choose one in the next change; until then no one can sign this test's reports.",
       "method": "Method",
       "tube": "Tube",
       "turnaround": "Turnaround",
@@ -147,6 +149,14 @@
       "stool": "Stool container",
       "other": "Other"
     },
+    "departments": {
+      "haematology": "Haematology",
+      "clinical_pathology": "Clinical pathology",
+      "biochemistry": "Biochemistry",
+      "microbiology": "Microbiology",
+      "histopathology": "Histopathology",
+      "cytopathology": "Cytopathology"
+    },
     "sexes": {
       "any": "Any sex",
       "female": "Female",
@@ -177,6 +187,9 @@
       "code": "Test code",
       "codeHint": "Up to 16 letters, digits and hyphens, such as CBC. It never changes.",
       "name": "Name",
+      "department": "Department",
+      "departmentHint": "It decides who may sign the test's reports: a signatory signs only for the departments of their own subject.",
+      "chooseDepartment": "Choose a department",
       "method": "Method (optional)",
       "tube": "Tube",
       "chooseTube": "Choose a tube",

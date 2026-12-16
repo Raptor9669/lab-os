@@ -42,7 +42,7 @@ describe('sites', () => {
     expect(await screen.findByRole('row', { name: 'Demo Diagnostics, Sector 14 GGN IN-HR Open' })).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'Demo Diagnostics, Sector 14' }));
 
-    expect(await screen.findByText(/Follows the Haryana rule-pack, version 2027\.1\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Follows the Haryana rule-pack, version 2027\.2\./)).toBeInTheDocument();
     await user.type(
       screen.getByRole('textbox', { name: /Address/ }),
       ' 12 Fixture  Road, Sector 14 {Enter}Gurugram 122001',

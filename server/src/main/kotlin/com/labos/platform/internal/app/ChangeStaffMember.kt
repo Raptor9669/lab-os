@@ -92,6 +92,26 @@ internal class ChangeStaffMember(
         }
     }
 
+    /**
+     * Records [form] as the staff member's profile in the registry (ADR-047), in place of any they
+     * had. The signatory engine reads it, so a change takes effect on the reports they open next.
+     */
+    fun changeProfile(
+        id: UserId,
+        expectedVersion: Int,
+        form: StaffProfileForm,
+    ): StaffAccount {
+        policy.require(PlatformPermissions.MANAGE_STAFF, Purpose.STATUTORY)
+        val profile = StaffProfileRules.check(id, form)
+        return change(id, expectedVersion) { account ->
+            if (account.profile == profile) return@change
+            val now = clock.nowMicros().atUtc()
+            val by = ActorContext.current().userId?.value
+            records.saveProfile(profile, now, by)
+            records.update(id, expectedVersion, status = null, now, by)
+        }
+    }
+
     /** Runs [work] on the account at [expectedVersion], with the staff held still, and returns the result. */
     private fun change(
         id: UserId,

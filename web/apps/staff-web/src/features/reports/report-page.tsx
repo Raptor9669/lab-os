@@ -1,4 +1,11 @@
-import { getGetReportPreviewUrl, type ReportDetails, type ReportTest, useGetReport } from '@labos/api-client/reporting';
+import {
+  getGetReportPreviewUrl,
+  type ReportDetails,
+  type ReportSigning,
+  type ReportTest,
+  type SigningBlock,
+  useGetReport,
+} from '@labos/api-client/reporting';
 import { formatDateTime, todayInIst } from '@labos/i18n';
 import {
   Alert,
@@ -110,6 +117,7 @@ function ReportCard({ report }: { report: ReportDetails }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         <MissingDetails report={report} />
+        <SigningCheck report={report} signing={report.signing} />
         <div className="flex flex-col gap-1">
           <Button asChild variant="secondary" className="w-fit">
             <a href={getGetReportPreviewUrl(report.id)} target="_blank" rel="noopener noreferrer">
@@ -138,9 +146,9 @@ function MissingDetails({ report }: { report: ReportDetails }) {
       <ul className="list-disc pl-5">
         {report.missing.map((detail) => (
           <li key={detail}>
-            {detail === 'registration-number'
-              ? t('report.missing.registration-number', { label })
-              : t('report.missing.site-address')}
+            {detail === 'registration_number'
+              ? t('report.missing.registration_number', { label })
+              : t('report.missing.site_address')}
           </li>
         ))}
       </ul>
@@ -152,6 +160,41 @@ function MissingDetails({ report }: { report: ReportDetails }) {
         <p>{t('report.missing.ask')}</p>
       )}
     </Alert>
+  );
+}
+
+/**
+ * Whether you may sign the report today, by the signatory engine (ADR-047), and if not, each block
+ * in the way. Shown only to a signatory at the report's site.
+ */
+function SigningCheck({ report, signing }: { report: ReportDetails; signing: ReportSigning | undefined }) {
+  const { t } = useTranslation(['reporting', 'catalog']);
+  const headingId = useId();
+  if (signing === undefined) return null;
+  const names = new Map(report.tests.map((test) => [test.testCode, test.name]));
+  const describe = (block: SigningBlock) => {
+    const test = block.testCode === undefined ? '' : (names.get(block.testCode) ?? block.testCode);
+    const department = block.department === undefined ? '' : t(`catalog:tests.departments.${block.department}`);
+    return t(`report.signing.blocks.${block.reason}`, { test, department });
+  };
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+      <h2 id={headingId} className="font-medium">
+        {t('report.signing.title')}
+      </h2>
+      {signing.eligible ? (
+        <Alert tone="success">{t('report.signing.eligible')}</Alert>
+      ) : (
+        <Alert tone="warning" className="flex flex-col gap-2">
+          <p className="font-medium">{t('report.signing.blocked')}</p>
+          <ul className="list-disc pl-5">
+            {signing.blocks.map((block) => (
+              <li key={`${block.reason}-${block.testCode ?? ''}`}>{describe(block)}</li>
+            ))}
+          </ul>
+        </Alert>
+      )}
+    </section>
   );
 }
 

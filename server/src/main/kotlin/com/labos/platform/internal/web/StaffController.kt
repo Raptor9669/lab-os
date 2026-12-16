@@ -1,19 +1,25 @@
 package com.labos.platform.internal.web
 
+import com.labos.platform.Degree
 import com.labos.platform.ETags
 import com.labos.platform.IdempotentResponse
 import com.labos.platform.Purpose
+import com.labos.platform.Qualification
 import com.labos.platform.Requires
 import com.labos.platform.SiteId
+import com.labos.platform.StaffProfile
 import com.labos.platform.StandardRole
+import com.labos.platform.Subject
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.platform.internal.PlatformPermissions
 import com.labos.platform.internal.app.AddStaffMember
 import com.labos.platform.internal.app.ChangeStaffMember
+import com.labos.platform.internal.app.CouncilRegistrationForm
 import com.labos.platform.internal.app.InvalidStaffCursor
 import com.labos.platform.internal.app.StaffAccount
 import com.labos.platform.internal.app.StaffAddition
+import com.labos.platform.internal.app.StaffProfileForm
 import com.labos.platform.internal.app.StaffRoster
 import com.labos.platform.internal.db.ActiveGrant
 import com.labos.platform.internal.db.UserStatus
@@ -32,6 +38,11 @@ import java.net.URI
 import java.util.Base64
 import java.util.Locale
 import java.util.UUID
+import com.labos.platform.internal.web.api.model.CouncilRegistration as CouncilRegistrationView
+import com.labos.platform.internal.web.api.model.Degree as DegreeView
+import com.labos.platform.internal.web.api.model.Qualification as QualificationView
+import com.labos.platform.internal.web.api.model.StaffProfile as StaffProfileView
+import com.labos.platform.internal.web.api.model.Subject as SubjectView
 
 /** The lab's staff, as its lab admin manages them (contract: contracts/openapi/platform/platform.yaml). */
 @RestController
@@ -84,6 +95,13 @@ internal class StaffController(
     ): ResponseEntity<StaffMember> =
         respond(changes.changeStatus(UserId(userId), ETags.expectedVersion(ifMatch), UserStatus.fromCode(staffStatusChange.status.value)))
 
+    @Requires(PlatformPermissions.MANAGE_STAFF, Purpose.STATUTORY)
+    override fun changeStaffProfile(
+        userId: UUID,
+        ifMatch: String,
+        staffProfile: StaffProfileView,
+    ): ResponseEntity<StaffMember> = respond(changes.changeProfile(UserId(userId), ETags.expectedVersion(ifMatch), staffProfile.toForm()))
+
     private fun respond(account: StaffAccount): ResponseEntity<StaffMember> =
         ResponseEntity.ok().eTag(ETags.of(account.version)).body(account.toView())
 
@@ -92,6 +110,16 @@ internal class StaffController(
             displayName = displayName.trim(),
             email = email.trim().lowercase(Locale.ROOT),
             roles = roles.toGrants(),
+        )
+
+    private fun StaffProfileView.toForm() =
+        StaffProfileForm(
+            registeredName = registeredName,
+            qualifications =
+                qualifications.map {
+                    Qualification(checkNotNull(Degree.fromCode(it.degree.value)), checkNotNull(Subject.fromCode(it.subject.value)))
+                },
+            councilRegistration = councilRegistration?.let { CouncilRegistrationForm(it.council, it.number, it.validUntil) },
         )
 
     private fun List<RoleGrant>.toGrants(): Set<ActiveGrant> =
@@ -106,8 +134,20 @@ internal class StaffController(
             email = email,
             status = StaffStatus.forValue(status.code),
             roles = roles.map { RoleGrant(role = StaffRole.forValue(it.role.code), siteId = it.siteId?.value) },
+            profile = profile?.toView(),
             addedAt = addedAt.atUtc(),
             version = version,
+        )
+
+    private fun StaffProfile.toView() =
+        StaffProfileView(
+            registeredName = registeredName,
+            qualifications =
+                qualifications.map {
+                    QualificationView(degree = DegreeView.forValue(it.degree.code), subject = SubjectView.forValue(it.subject.code))
+                },
+            councilRegistration =
+                councilRegistration?.let { CouncilRegistrationView(council = it.council, number = it.number, validUntil = it.validUntil) },
         )
 
     private fun encodeCursor(after: UserId): String = Base64.getUrlEncoder().withoutPadding().encodeToString(after.toString().toByteArray())

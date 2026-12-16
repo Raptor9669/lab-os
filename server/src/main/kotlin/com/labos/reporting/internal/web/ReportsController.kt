@@ -30,7 +30,7 @@ internal class ReportsController(
         ResponseEntity.ok(ReportList(items = find.queue(status?.let { ReportStatus.fromCode(it.value) }).map { it.toSummary() }))
 
     @Requires(ReportingPermissions.VIEW, Purpose.CARE)
-    override fun getReport(reportId: UUID): ResponseEntity<ReportDetails> = ResponseEntity.ok(find.content(ReportId(reportId)).toDetails())
+    override fun getReport(reportId: UUID): ResponseEntity<ReportDetails> = ResponseEntity.ok(find.details(ReportId(reportId)).toDetails())
 
     @Requires(ReportingPermissions.VIEW, Purpose.CARE)
     override fun getReportPreview(reportId: UUID): ResponseEntity<Resource> {

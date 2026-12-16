@@ -1,8 +1,11 @@
 package com.labos.platform.internal.rulepacks
 
+import com.labos.platform.Department
 import com.labos.platform.EstablishmentRegistration
 import com.labos.platform.RegistrationDocument
 import com.labos.platform.RulePack
+import com.labos.platform.SignatoryRules
+import com.labos.platform.Subject
 import java.security.MessageDigest
 import java.util.HexFormat
 
@@ -22,16 +25,25 @@ internal data class RulePackVersion(
     /** Where each of its rules comes from. */
     val sources: List<String>,
     val establishmentRegistration: EstablishmentRegistration?,
+    val signatories: SignatoryRules? = null,
 ) {
     val key: String get() = "$id/$version"
 
+    /**
+     * A hash of everything the version says. A field added after versions were published joins the
+     * hash only when the version sets it, so the hash of every earlier version stays the same.
+     */
     fun contentHash(): String {
         val registration =
             establishmentRegistration?.let { registration ->
                 "${registration.law}|${registration.label}|${registration.showOn.map { it.code }.sorted().joinToString(",")}"
             }
+        val signatoryRules =
+            signatories?.departmentsBySubject?.entries?.sortedBy { it.key.code }?.joinToString(";") { (subject, departments) ->
+                "${subject.code}:${departments.map { it.code }.sorted().joinToString(",")}"
+            }
         val content =
-            listOf(
+            listOfNotNull(
                 "id=$id",
                 "version=$version",
                 "name=$name",
@@ -39,6 +51,7 @@ internal data class RulePackVersion(
                 "states=${states.sorted().joinToString(",")}",
                 "sources=${sources.joinToString("\u001f")}",
                 "establishmentRegistration=${registration.orEmpty()}",
+                signatoryRules?.let { "signatories=$it" },
             ).joinToString("\n")
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content.toByteArray()))
     }
@@ -99,6 +112,7 @@ internal class RulePackCatalogue(
             version = version.version,
             name = version.name,
             establishmentRegistration = version.establishmentRegistration ?: base?.establishmentRegistration,
+            signatories = version.signatories ?: base?.signatories,
         )
     }
 
@@ -120,5 +134,14 @@ internal class RulePackCatalogue(
             codes.map { code ->
                 requireNotNull(RegistrationDocument.fromCode(code)) { "$code is no document a registration is shown on" }
             }.toSet()
+
+        /** The departments each subject's signatories sign for, by their codes in the files. */
+        fun signatoryRules(subjects: Map<String, List<String>>): SignatoryRules =
+            SignatoryRules(
+                subjects.entries.associate { (subject, departments) ->
+                    requireNotNull(Subject.fromCode(subject)) { "$subject is no subject" } to
+                        departments.map { requireNotNull(Department.fromCode(it)) { "$it is no department" } }.toSet()
+                },
+            )
     }
 }

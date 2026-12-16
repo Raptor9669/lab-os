@@ -1,5 +1,6 @@
 import {
   type BaseTest,
+  Department,
   type NewTest,
   type ParameterForm,
   RangeSex,
@@ -76,6 +77,7 @@ export interface VersionValues {
   /** The test's code: entered for a new test, and fixed for a draft, whose form doesn't show it. */
   code: string;
   name: string;
+  department: Department | '';
   method: string;
   tube: Tube | '';
   routineHours: string;
@@ -100,6 +102,7 @@ export const emptyParameter = (): ParameterValues => ({ code: '', name: '', base
 export const emptyVersion = (): VersionValues => ({
   code: '',
   name: '',
+  department: '',
   method: '',
   tube: '',
   routineHours: '',
@@ -113,6 +116,8 @@ export function valuesOf(code: string, version: TestVersion): VersionValues {
   return {
     code,
     name: version.name,
+    // A version saved before tests named their department has none: the lab chooses one for the change.
+    department: version.department ?? '',
     method: version.method ?? '',
     tube: version.tube,
     routineHours: String(version.turnaroundHours.routine),
@@ -225,6 +230,7 @@ const parameterShape = z
 
 const versionShape = {
   name: required(limits.name),
+  department: z.union([z.enum(Department), z.literal('')]).refine((department) => department !== '', 'required'),
   method: text(limits.method),
   tube: z.union([z.enum(Tube), z.literal('')]).refine((tube) => tube !== '', 'required'),
   routineHours: z.string(),
@@ -263,6 +269,7 @@ function toForm(version: ParsedVersion): TestVersionForm {
   const urgent = version.urgentHours.trim();
   return {
     name: version.name,
+    department: version.department,
     tube: version.tube,
     turnaroundHours: {
       routine: Number(version.routineHours.trim()),

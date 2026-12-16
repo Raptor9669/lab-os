@@ -40,6 +40,7 @@ internal class TestDirectory(
                     testId = TestId(version.testId),
                     testCode = code,
                     name = version.content.name,
+                    department = version.content.department,
                     method = version.content.method,
                     parameters =
                         version.content.parameters.map { parameter ->

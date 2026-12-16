@@ -60,3 +60,17 @@
   source: [guide §10.1, guide §10.3, ADR-046]
   risk: high
   verify: automated
+
+- id: REQ-REPT-006
+  title: The signatory engine says whether a signatory may sign a report, and each reason they may not
+  statement: >
+    For a signatory at the report's site, the report shows whether they may sign it. They may not
+    while the report isn't ready, the site lacks details its reports must print, they have no
+    council registration or it lapsed before today's date in IST, they have no postgraduate
+    qualification, the site's rule-pack has no signatory rules, or a test has no department or
+    one outside the subjects of their qualifications. Each reason is named, with the test it
+    concerns. The check is deterministic and reads only the registry, the report and the site's
+    rule-pack. Others who see the report are not told.
+  source: [plan §4.3, plan §11, guide §10.4, guide §22.17, ADR-047]
+  risk: high
+  verify: automated

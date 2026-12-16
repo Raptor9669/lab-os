@@ -132,7 +132,7 @@ components:
       description: How a value compares with the range used, as results flagged it.
     MissingDetail:
       type: string
-      enum: [site-address, registration-number]
+      enum: [site_address, registration_number]
       description: >
         A detail the lab has yet to give: the site's address, or the registration number its
         rule-pack requires on reports.
@@ -204,6 +204,54 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/MissingDetail'
+            signing:
+              $ref: '#/components/schemas/ReportSigning'
+    ReportSigning:
+      type: object
+      description: >
+        Whether you may sign the report today, by the signatory engine (ADR-047), and if not, every
+        block in the way. Present only when you are a signatory at the report's site.
+      required: [eligible, blocks]
+      properties:
+        eligible:
+          type: boolean
+        blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/SigningBlock'
+    SigningBlock:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          $ref: '#/components/schemas/SigningBlockReason'
+        testCode:
+          type: string
+          description: The test it concerns, for `department_not_set` and `outside_subject`.
+        department:
+          $ref: '#/components/schemas/Department'
+    SigningBlockReason:
+      type: string
+      enum:
+        - report_not_ready
+        - site_details_missing
+        - no_qualification
+        - no_council_registration
+        - council_registration_expired
+        - no_signatory_rules
+        - department_not_set
+        - outside_subject
+      description: >
+        `report_not_ready`: a test waits for validation. `site_details_missing`: the site lacks a
+        detail its reports print. `no_qualification` and `no_council_registration`: the staff
+        registry records none for you. `council_registration_expired`: your registration's renewal
+        date has passed. `no_signatory_rules`: the site's rule-pack doesn't say who signs which
+        reports. `department_not_set`: the test's version names no department.
+        `outside_subject`: the test's department is outside the subjects of your qualifications.
+    Department:
+      type: string
+      enum: [haematology, clinical_pathology, biochemistry, microbiology, histopathology, cytopathology]
+      description: The laboratory department a test belongs to (ADR-047).
     ReportPatient:
       type: object
       description: The patient as the visit recorded them.

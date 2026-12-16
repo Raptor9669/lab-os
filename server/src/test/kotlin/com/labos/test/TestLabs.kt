@@ -8,7 +8,9 @@ import org.jooq.DSLContext
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.json.JsonMapper
@@ -44,6 +46,40 @@ class TestLabs(
         role: StandardRole,
         site: SiteId? = null,
     ): RequestPostProcessor = signIn.asStaff(tenant, tenants.addStaff(tenant, role, site = site))
+
+    /**
+     * A signatory at [site], or at every site, whom the lab admin has registered (ADR-047): an MD in
+     * [subject], with an invented council registration valid until [validUntil], or with no renewal
+     * date when it is null.
+     */
+    fun registeredSignatory(
+        tenant: TestTenant,
+        site: SiteId? = null,
+        subject: String = "pathology",
+        validUntil: String? = "2030-03-31",
+    ): RequestPostProcessor {
+        val member = tenants.addStaff(tenant, StandardRole.SIGNATORY, site = site)
+        val admin = staff(tenant, StandardRole.LAB_ADMIN)
+        val staffMember = "/api/v1/platform/staff/${member.userId.value}"
+        val version = JsonPath.read<Int>(mvc.get(staffMember) { with(admin) }.andReturn().response.contentAsString, "$.version")
+        val registration = mapOf("council" to "Fixture Medical Council", "number" to "FMC/0001", "validUntil" to validUntil)
+        mvc
+            .put("$staffMember/profile") {
+                with(admin)
+                with(csrfToken())
+                header("If-Match", "\"$version\"")
+                contentType = MediaType.APPLICATION_JSON
+                content =
+                    json.writeValueAsString(
+                        mapOf(
+                            "registeredName" to "Dr Fixture Signatory",
+                            "qualifications" to listOf(mapOf("degree" to "md", "subject" to subject)),
+                            "councilRegistration" to registration.filterValues { it != null },
+                        ),
+                    )
+            }.andExpect { status { isOk() } }
+        return signIn.asStaff(tenant, member)
+    }
 
     /** A patient registered by [desk]: a woman born in [BIRTH_YEAR], who gave the year only. */
     fun patient(desk: RequestPostProcessor): UUID =

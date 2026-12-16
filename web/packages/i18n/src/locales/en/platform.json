@@ -96,6 +96,46 @@
     "reactivated": "{{name}} is active again.",
     "self": "This is your own account. Another lab admin can deactivate it."
   },
+  "profile": {
+    "title": "Signatory registration",
+    "intro": "The signatory engine reads this to decide which reports they may sign. Record it as their council's certificate gives it, once you have checked it on the council's register.",
+    "none": "Nothing is recorded yet. Until the lab admin records it, they can't sign reports.",
+    "registeredName": "Name as registered with the council",
+    "registeredNameHint": "Reports print it with their qualification and registration number.",
+    "qualifications": "Postgraduate qualifications",
+    "qualificationsHint": "Tick each they hold. They sign only for the departments of their subjects.",
+    "noQualifications": "None recorded",
+    "qualification": {
+      "md": {
+        "pathology": "MD Pathology",
+        "microbiology": "MD Microbiology",
+        "biochemistry": "MD Biochemistry"
+      },
+      "dnb": {
+        "pathology": "DNB Pathology",
+        "microbiology": "DNB Microbiology",
+        "biochemistry": "DNB Biochemistry"
+      }
+    },
+    "councilRegistration": "Council registration",
+    "council": "Council",
+    "councilHint": "As the certificate names it.",
+    "number": "Registration number",
+    "validUntil": "Valid until",
+    "validUntilHint": "Leave it empty if the registration has no renewal date.",
+    "noRegistration": "None recorded",
+    "registration": "{{council}}, {{number}}",
+    "registrationUntil": "{{council}}, {{number}}, valid until {{date}}",
+    "save": "Save the registration",
+    "saving": "Saving…",
+    "saved": "The registration is saved. The signatory engine uses it from now on.",
+    "problems": {
+      "registeredName": "Enter their name as registered, up to 100 characters.",
+      "qualifications": "Tick each qualification once.",
+      "council": "Enter the council's name, 2 to 100 characters, with the registration number.",
+      "number": "Enter the registration number: up to 40 letters, digits, spaces and . / -, starting with a letter or digit."
+    }
+  },
   "sites": {
     "title": "Sites",
     "intro": "The lab's sites, and the address and registration number their reports and bills print.",

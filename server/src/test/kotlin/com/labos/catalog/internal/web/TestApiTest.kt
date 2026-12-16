@@ -242,6 +242,31 @@ internal class TestApiTest
             }.sqlState shouldBe INSUFFICIENT_PRIVILEGE
         }
 
+        @Test
+        @Verifies("REQ-CATL-006")
+        fun `every version names its department, and a draft saved before tests named one is saved with one before approval`() {
+            val lab = tenants.create()
+            val admin = staff(lab, StandardRole.LAB_ADMIN)
+            val pathologist = staff(lab, StandardRole.SIGNATORY)
+
+            create(admin, "CBC", cbc() - "department").andExpect { status { isBadRequest() } }
+            create(admin, "CBC", cbc() + ("department" to "radiology")).andExpect { status { isBadRequest() } }
+            val test = create(admin, "CBC", cbc()).andExpect { jsonPath("$.draft.department") { value("haematology") } }.id()
+
+            // A draft saved before tests named their department, as one from before this version holds.
+            TestDatabase.executeAsOwner("update catalog.test_version set department = null where test_id = '$test'")
+            mvc.get("$TESTS/$test") { with(admin) }.andExpect { jsonPath("$.draft.department") { doesNotExist() } }
+            review(pathologist, test, 1, "approve").andExpect {
+                status { isConflict() }
+                jsonPath("$.code") { value("CATALOG_TEST_DEPARTMENT_MISSING") }
+            }
+            saveDraft(admin, test, 1, cbc() + ("department" to "clinical_pathology")).andExpect { status { isOk() } }
+            review(pathologist, test, 2, "approve").andExpect {
+                status { isOk() }
+                jsonPath("$.active.department") { value("clinical_pathology") }
+            }
+        }
+
         private fun staff(
             lab: TestTenant,
             role: StandardRole,
@@ -305,6 +330,7 @@ internal class TestApiTest
         ): Map<String, Any?> =
             mapOf(
                 "name" to name,
+                "department" to "haematology",
                 "method" to "Automated cell counter",
                 "tube" to "edta",
                 "turnaroundHours" to mapOf("routine" to routine, "urgent" to 2),

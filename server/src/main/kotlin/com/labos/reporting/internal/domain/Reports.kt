@@ -77,10 +77,10 @@ enum class MissingDetail(
     val code: String,
 ) {
     /** The site has no postal address. */
-    SITE_ADDRESS("site-address"),
+    SITE_ADDRESS("site_address"),
 
     /** The site's rule-pack requires a registration number on reports, and the site has none. */
-    REGISTRATION_NUMBER("registration-number"),
+    REGISTRATION_NUMBER("registration_number"),
 }
 
 /**

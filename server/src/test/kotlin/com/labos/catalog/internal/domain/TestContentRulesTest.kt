@@ -99,12 +99,13 @@ internal class TestContentRulesTest {
 
     @Test
     @Verifies("REQ-CATL-004")
-    fun `a version has a name, a known tube, turnaround times and parameters`() {
-        val form = form().copy(name = " ", tube = "bottle", routineHours = 0, urgentHours = 800)
+    fun `a version has a name, a known department and tube, turnaround times and parameters`() {
+        val form = form().copy(name = " ", department = "radiology", tube = "bottle", routineHours = 0, urgentHours = 800)
 
         errors(form) shouldContainExactly
             listOf(
                 "name" to "Required",
+                "department" to "Unknown",
                 "tube" to "Unknown",
                 "turnaroundHours.routine" to "Range",
                 "turnaroundHours.urgent" to "Range",
@@ -128,6 +129,7 @@ internal class TestContentRulesTest {
     private fun form(vararg parameters: ParameterForm) =
         TestContentForm(
             name = " Complete blood count ",
+            department = "haematology",
             method = "Automated cell counter",
             tube = "edta",
             routineHours = 6,

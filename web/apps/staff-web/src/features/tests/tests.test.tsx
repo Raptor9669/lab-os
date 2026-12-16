@@ -41,6 +41,7 @@ function group(name: string) {
 async function fillCbc(user: UserEvent) {
   await user.type(await screen.findByLabelText(/^Test code/), 'cbc');
   await user.type(screen.getByLabelText(/^Name/, { selector: 'input[name="name"]' }), 'Complete blood count');
+  await user.selectOptions(screen.getByLabelText(/^Department/), 'Haematology');
   await user.selectOptions(screen.getByLabelText(/^Tube/), 'EDTA (lavender top)');
   await user.type(screen.getByLabelText(/^Routine turnaround/), '6');
   await user.type(screen.getByLabelText(/^Urgent turnaround/), '2');
@@ -114,6 +115,7 @@ describe('adding a test', () => {
       code: 'CBC',
       version: {
         name: 'Complete blood count',
+        department: 'haematology',
         tube: 'edta',
         turnaroundHours: { routine: 6, urgent: 2 },
         parameters: [

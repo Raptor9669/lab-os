@@ -15,7 +15,8 @@ import org.springframework.context.annotation.Configuration
 internal class ReportingConfiguration {
     /**
      * Who sees reports (implementation guide §8.4, ADR-046): the signatories who will sign them, the
-     * bench whose results they carry, and the lab admin, who gives the details reports print.
+     * bench whose results they carry, and the lab admin, who gives the details reports print. Only
+     * signatories authorise them, and only those the signatory engine finds them eligible for (ADR-047).
      */
     @Bean
     fun reportingPermissions(): PermissionSet =
@@ -27,6 +28,7 @@ internal class ReportingConfiguration {
                     setOf(Purpose.CARE),
                     setOf(StandardRole.SIGNATORY, StandardRole.TECHNOLOGIST, StandardRole.LAB_ADMIN),
                 ),
+                PermissionDefinition(ReportingPermissions.AUTHORISE, setOf(Purpose.CARE), setOf(StandardRole.SIGNATORY)),
             ),
         )
 
@@ -53,4 +55,5 @@ internal object ReportingFeatures {
 
 internal object ReportingPermissions {
     const val VIEW = "reporting.report.view"
+    const val AUTHORISE = "reporting.report.authorise"
 }

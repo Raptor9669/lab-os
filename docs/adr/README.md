@@ -60,3 +60,4 @@ Number new records from the next free number.
 | [ADR-044](ADR-044-results-ranges-flags-and-technical-validation.md) | Results: values as revisions, the range used, flags, and technical validation | Proposed |
 | [ADR-045](ADR-045-rule-packs-and-site-details.md) | Rule-packs, and the details a site's documents print | Proposed |
 | [ADR-046](ADR-046-reports-drafts-the-render-model-and-previews.md) | Reports: drafts from validated results, the render model, and previews | Proposed |
+| [ADR-047](ADR-047-signatory-registry-departments-and-the-signatory-engine.md) | The signatory registry, departments and the signatory engine | Proposed |

@@ -2,6 +2,7 @@ package com.labos.catalog.internal.domain
 
 import com.labos.catalog.RangeSex
 import com.labos.catalog.Tube
+import com.labos.platform.Department
 import com.labos.platform.FieldError
 import java.math.BigDecimal
 import java.time.Instant
@@ -55,9 +56,11 @@ internal data class TestParameter(
     val ranges: List<ReferenceRange>,
 )
 
-/** Everything a version of a test says, checked (REQ-CATL-004, REQ-CATL-005). */
+/** Everything a version of a test says, checked (REQ-CATL-004, REQ-CATL-005, REQ-CATL-006). */
 internal data class TestContent(
     val name: String,
+    /** The department, which decides who signs its reports (ADR-047); null only in a version saved before tests named one. */
+    val department: Department?,
     val method: String?,
     val tube: Tube,
     val routineHours: Int,
@@ -121,6 +124,7 @@ internal data class TestVersion(
     ): TestVersion {
         if (status == TestVersionStatus.REJECTED) throw TestDraftRejected()
         check(status == TestVersionStatus.DRAFT) { "Only a draft is approved" }
+        if (content.department == null) throw TestNeedsDepartment()
         return copy(status = TestVersionStatus.APPROVED, reviewedAt = at, reviewedBy = by, reviewNote = note)
     }
 

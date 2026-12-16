@@ -26,6 +26,12 @@ export function VersionView({ version }: { version: TestVersion }) {
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
         <dt className="text-muted-foreground">{t('tests.version.name')}</dt>
         <dd>{version.name}</dd>
+        <dt className="text-muted-foreground">{t('tests.version.department')}</dt>
+        <dd>
+          {version.department === undefined
+            ? t('tests.version.noDepartment')
+            : t(`tests.departments.${version.department}`)}
+        </dd>
         {version.method === undefined ? null : (
           <>
             <dt className="text-muted-foreground">{t('tests.version.method')}</dt>

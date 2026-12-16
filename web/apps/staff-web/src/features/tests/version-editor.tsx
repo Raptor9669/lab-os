@@ -1,5 +1,5 @@
 import type { ApiProblem } from '@labos/api-client';
-import { RangeSex, Tube } from '@labos/api-client/catalog';
+import { Department, RangeSex, Tube } from '@labos/api-client/catalog';
 import { Button, Field, Input, Select, Textarea } from '@labos/ui';
 import { useId, useState } from 'react';
 import { Controller, type FieldError, useFieldArray, type UseFormReturn, useWatch } from 'react-hook-form';
@@ -58,6 +58,24 @@ export function VersionFields<Output>({ form, problem, disabled }: VersionFields
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id={`${id}-name`} label={t('tests.editor.name')} error={message(errors.name, 'name')} required>
           {(control) => <Input {...control} {...register('name')} maxLength={limits.name} autoComplete="off" />}
+        </Field>
+        <Field
+          id={`${id}-department`}
+          label={t('tests.editor.department')}
+          hint={t('tests.editor.departmentHint')}
+          error={message(errors.department, 'department')}
+          required
+        >
+          {(control) => (
+            <Select {...control} {...register('department')}>
+              <option value="">{t('tests.editor.chooseDepartment')}</option>
+              {Object.values(Department).map((department) => (
+                <option key={department} value={department}>
+                  {t(`tests.departments.${department}`)}
+                </option>
+              ))}
+            </Select>
+          )}
         </Field>
         <Field id={`${id}-method`} label={t('tests.editor.method')} error={message(errors.method, 'method')}>
           {(control) => <Input {...control} {...register('method')} maxLength={limits.method} autoComplete="off" />}

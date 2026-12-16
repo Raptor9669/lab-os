@@ -43,10 +43,25 @@
     "previewHint": "Opens in a new tab. Every page is marked as a preview, not a signed report: never give it to anyone.",
     "missing": {
       "title": "The report lacks details the site must print",
-      "site-address": "The site's address",
-      "registration-number": "The site's registration number ({{label}})",
+      "site_address": "The site's address",
+      "registration_number": "The site's registration number ({{label}})",
       "fix": "Add them on the site's page",
       "ask": "Ask the lab admin to add them under Sites."
+    },
+    "signing": {
+      "title": "Signing",
+      "eligible": "You may sign this report: the signatory engine finds nothing in the way.",
+      "blocked": "You can't sign this report yet:",
+      "blocks": {
+        "report_not_ready": "Some of its tests still wait for validation.",
+        "site_details_missing": "The site lacks details its reports must print.",
+        "no_qualification": "The staff registry records no postgraduate qualification for you. Ask the lab admin to record it.",
+        "no_council_registration": "The staff registry records no council registration for you. Ask the lab admin to record it.",
+        "council_registration_expired": "Your council registration has passed its renewal date. Ask the lab admin to record the renewed one.",
+        "no_signatory_rules": "The site's rule-pack doesn't say who signs which reports, so no one can sign them yet.",
+        "department_not_set": "{{test}} has no department. Choose one in a new version of the test, for the pathologist to approve.",
+        "outside_subject": "{{test}} is a {{department}} test, outside the subjects of your qualifications."
+      }
     },
     "validated": "Validated",
     "pending": "Not yet validated",

@@ -1,6 +1,8 @@
 package com.labos.platform.internal.rulepacks
 
+import com.labos.platform.Department
 import com.labos.platform.EstablishmentRegistration
+import com.labos.platform.Subject
 import org.springframework.core.io.Resource
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver
 import tools.jackson.databind.DeserializationFeature
@@ -61,6 +63,7 @@ internal object RulePackFiles {
                         showOn = RulePackCatalogue.documents(registration.showOn),
                     )
                 },
+            signatories = document.signatories?.let { RulePackCatalogue.signatoryRules(it.subjects) },
         )
     }
 
@@ -72,6 +75,7 @@ internal object RulePackFiles {
         val states: List<String>,
         val sources: List<String>,
         val establishmentRegistration: RegistrationDocumentBlock? = null,
+        val signatories: SignatoriesBlock? = null,
     ) {
         fun mistakes(): List<String> =
             buildList {
@@ -82,10 +86,8 @@ internal object RulePackFiles {
                 states.filterNot(RulePackCatalogue.STATE::matches).forEach { add("state $it isn't an ISO 3166-2:IN code") }
                 if (states.toSet().size != states.size) add("A state is named twice")
                 if (sources.isEmpty() || sources.any { it.isBlank() }) add("Every pack cites its sources")
-                establishmentRegistration?.let { registration ->
-                    if (registration.law.isBlank() || registration.label.isBlank()) add("A registration names its law and label")
-                    if (registration.showOn.isEmpty()) add("A registration is shown on a document")
-                }
+                establishmentRegistration?.let { addAll(it.mistakes()) }
+                signatories?.let { addAll(it.mistakes()) }
             }
     }
 
@@ -93,7 +95,29 @@ internal object RulePackFiles {
         val law: String,
         val label: String,
         val showOn: List<String>,
-    )
+    ) {
+        fun mistakes(): List<String> =
+            buildList {
+                if (law.isBlank() || label.isBlank()) add("A registration names its law and label")
+                if (showOn.isEmpty()) add("A registration is shown on a document")
+            }
+    }
+
+    /** Which departments each subject's postgraduates sign for, by their codes. */
+    private data class SignatoriesBlock(
+        val subjects: Map<String, List<String>>,
+    ) {
+        fun mistakes(): List<String> =
+            buildList {
+                if (subjects.isEmpty()) add("Signatory rules name at least one subject")
+                subjects.forEach { (subject, departments) ->
+                    if (Subject.fromCode(subject) == null) add("signatories: $subject is no subject")
+                    if (departments.isEmpty()) add("signatories: $subject signs for no department")
+                    if (departments.toSet().size != departments.size) add("signatories: $subject names a department twice")
+                    departments.filter { Department.fromCode(it) == null }.forEach { add("signatories: $it is no department") }
+                }
+            }
+    }
 
     private val EXTENDS = Regex("^in-[a-z0-9]+(-[a-z0-9]+)*/[0-9]{4}\\.[0-9]{1,3}$")
 }

@@ -212,7 +212,7 @@ com.labos.billing/
 
 - **Rule-packs** are versioned YAML files in `rulepacks/<id>/<version>.yaml`. The server reads them strictly when it starts, and the test suite runs the same reader in CI: an unknown or missing field, a path that doesn't match, a pack without sources, or an inconsistent set stops it (ADR-045). Each version is recorded in `platform.rule_pack_version` with a hash of its content. A published version is never edited: a change is a new version, reviewed in a PR and recorded in an ADR (plan §4.8), and the server won't start if a recorded version changed or went missing.
 - A site follows the newest version of its state's pack, or of the national pack where its state has none; each site will point to its own version once the ops console moves sites between versions (ADR-045). Code asks `RulePacks.forSite(siteId)`, never for a state name (plan §12.2 rule 7).
-- A pack carries only the fields something reads. Iteration 1.4 reads `establishmentRegistration`; the other fields below arrive with the features that use them.
+- A pack carries only the fields something reads. Iteration 1.4 reads `establishmentRegistration` and `signatories`, which maps each postgraduate subject to the departments its holders sign for (ADR-047); the other fields below arrive with the features that use them.
 
 ```yaml
 # rulepacks/in-hr/2027.1.yaml (illustrative)
@@ -228,7 +228,11 @@ priceRanges: none                  # Rule 9(ii) ranges not notified (plan §4.1)
 wasteAuthority: HSPCB
 noticeLanguages: [en, hi]
 notifiableDiseases: state-list/hr/2027.1
-signatoryRules: in-national/signatory/2027.1
+signatories:                       # usually inherited from the national pack (ADR-047)
+  subjects:
+    pathology: [haematology, clinical_pathology, histopathology, cytopathology]
+    microbiology: [microbiology]
+    biochemistry: [biochemistry]
 ```
 
 - **Test flags** (`pcpndt`, `hiv`, `notifiable`, `nablScope(site, validity)`, `consentForm`, `releasePolicy`) live on catalogue test versions (§22.9). Code reads them through `catalog` and never hard-codes them.
@@ -1025,14 +1029,14 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** The shared base: tenants, organisations, sites, users and the staff registry; configuration and rule-packs; the audit chain; the policy layer; retention; files; notifications; idempotency keys and feature flags.
 
-- **Owns:** `tenant`, `organisation`, `site` (state, address and registration number, rule-pack version once sites are moved between versions, bill-series prefix, sample-ID blocks), `app_user`, `staff_profile` (qualifications, council registrations, NCAHP numbers and expiry dates), `role`, `role_grant`, `device`, `rule_pack_version`, `audit_event`, `retention_rule`, `legal_hold`, `file_object`, `idempotency_key`, `feature_flag`
+- **Owns:** `tenant`, `organisation`, `site` (state, address and registration number, rule-pack version once sites are moved between versions, bill-series prefix, sample-ID blocks), `app_user`, `staff_profile` (the name the council registers, postgraduate qualifications, and the council registration with its validity date (ADR-047); NCAHP numbers and expiry warnings come later), `role`, `role_grant`, `device`, `rule_pack_version`, `audit_event`, `retention_rule`, `legal_hold`, `file_object`, `idempotency_key`, `feature_flag`
 - **Must always hold:**
   - no request sees another tenant's rows (§6.3)
   - every tenant's audit chain verifies end to end (§6.6)
   - a record under legal hold is never deleted
   - behaviour that varies by state comes from the site's rule-pack version, never from code (§5.7)
 - **Publishes:** `TenantCreated`, `SiteCreated`, `UserDeactivated`, `StaffRegistrationExpiring`, `RulePackActivated`
-- **API:** admin of tenants, sites and users; the staff registry; `RulePacks.forSite`; `AuditLog.record`; `Policy.require`; `Files.store` and `Files.read` (S3 with the tenant's key); `Retention.classify`
+- **API:** admin of tenants, sites and users; the staff registry (`StaffRegistry.profile`); the department vocabulary (`Department`); `RulePacks.forSite`; `AuditLog.record`; `Policy.require`; `Files.store` and `Files.read` (S3 with the tenant's key); `Retention.classify`
 - **Interfaces that higher modules implement:** `Entitlements` and `UsageMeter`, both implemented by `saas`
 - **Compliance:** rule-packs (plan §4.8), the audit trail (plan §6.1 principle 8), the retention schedule (plan §4.7), and warnings before NCAHP registrations expire (plan §4.3)
 
@@ -1121,7 +1125,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 - **Owns:**
   - global: `base_test` (LOINC code, UCUM unit, specimen type in SNOMED CT, typical methods)
-  - for each tenant: `test` and `test_version` (effective-dated: name, method, units, decimals, TAT by priority, stability limits, tube type, patient preparation), `panel`, `package`, `reference_range` (by sex, age band in days, pregnancy trimester and method; versioned), `critical_limit`, `formula`, `delta_rule`, `reflex_rule`
+  - for each tenant: `test` and `test_version` (effective-dated: name, department (ADR-047), method, units, decimals, TAT by priority, stability limits, tube type, patient preparation), `panel`, `package`, `reference_range` (by sex, age band in days, pregnancy trimester and method; versioned), `critical_limit`, `formula`, `delta_rule`, `reflex_rule`
   - the test flags (plan §4.8): `pcpndt`, `hiv`, `notifiable` with its disease code, `nablScope` for each site with validity dates, `consentForm` and `releasePolicy`
   - display units and their conversions, such as lakhs/cumm (plan §3.8)
 - **Must always hold:**
@@ -1251,7 +1255,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - `delivery`: channel, recipient, hash of the link token, status and times
 - **Version status:** Draft → Ready → Authorised (signed) → Released → Delivered. An amendment creates a new version and marks the old one Superseded.
 - **Must always hold:**
-  - only an eligible signatory signs: their qualification matches the department, their council registration is valid, the presence rule is met, and they use their own DSC or eSign (plan §4.3, plan §11)
+  - only an eligible signatory signs: their qualification matches the department, their council registration is valid, the presence rule is met, and they use their own DSC or eSign (plan §4.3, plan §11). The signatory engine (ADR-047) checks the qualification, the registration and the report's completeness; the presence rule and the certificate are checked at signing
   - normal reports can be authorised in batches, but a report with flagged results needs individual review (plan §3.5)
   - a signed PDF never changes; a correction is a new version with a reason, and everyone who received the earlier version is told (plan §3.5)
   - sensitive tests follow their release policy, with no automatic WhatsApp or SMS (plan §3.5, plan §4.4)
@@ -1259,7 +1263,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - fetal sex never appears in any report, export or API (§10.2, plan §4.4)
 - **Publishes:** `ReportAuthorised`, `ReportReleased`, `ReportDelivered`, `ReportAmended`
 - **Listens to:** `ResultValidated`, to assemble drafts
-- **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); authorise one report or a batch; amend; deliver and resend; the verification page; the patient link page
+- **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); whether the signatory may sign, in the report's details, for holders of `reporting.report.authorise` (ADR-047); authorise one report or a batch; amend; deliver and resend; the verification page; the patient link page
 
 ### 22.18 `analytics` (ANLY)
 

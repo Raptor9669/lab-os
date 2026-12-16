@@ -356,7 +356,8 @@ paths:
       description: >
         The pathologist's decision. An approved version is active from now and never changes; a
         rejection needs a reason, and leaves the draft open to change. CATALOG_TEST_DRAFT_REJECTED
-        when the draft was rejected and hasn't been saved since.
+        when the draft was rejected and hasn't been saved since; CATALOG_TEST_DEPARTMENT_MISSING
+        when it was saved before tests named their department, and must be saved again with one.
       x-permission: catalog.test.approve
       parameters:
         - $ref: '#/components/parameters/TestId'
@@ -453,6 +454,13 @@ components:
       type: string
       enum: [edta, serum, fluoride, citrate, heparin, urine, stool, other]
       description: What the specimen is collected in.
+    Department:
+      type: string
+      enum: [haematology, clinical_pathology, biochemistry, microbiology, histopathology, cytopathology]
+      description: >
+        The laboratory department the test belongs to, which decides who may sign its reports: a
+        signatory signs only for the departments of their own subject (ADR-047). A version saved
+        before tests named their department has none, and can't be approved until it is saved with one.
     RangeSex:
       type: string
       enum: [any, female, male]
@@ -557,13 +565,15 @@ components:
           description: Hours for an urgent sample, at most the routine time.
     TestVersionForm:
       type: object
-      required: [name, tube, turnaroundHours, parameters]
+      required: [name, department, tube, turnaroundHours, parameters]
       properties:
         name:
           type: string
           minLength: 1
           maxLength: 100
           example: Complete blood count
+        department:
+          $ref: '#/components/schemas/Department'
         method:
           type: string
           maxLength: 100
@@ -608,6 +618,8 @@ components:
           $ref: '#/components/schemas/TestVersionStatus'
         name:
           type: string
+        department:
+          $ref: '#/components/schemas/Department'
         method:
           type: string
         tube:

@@ -219,6 +219,7 @@ export const pathologistSession: StaffSession = {
     'instruments.result.resolve',
     'orders.visit.view',
     'pricing.rate.view',
+    'reporting.report.authorise',
     'reporting.report.view',
     'results.result.record',
     'results.result.validate',
@@ -290,6 +291,7 @@ export const bloodGroup: BaseTest = {
 /** What both versions of the CBC say, without their number, status or review. */
 const cbcContent = {
   name: 'Complete blood count',
+  department: 'haematology',
   method: 'Automated cell counter',
   tube: 'edta',
   turnaroundHours: { routine: 6, urgent: 2 },
@@ -726,6 +728,28 @@ export const deskMember: StaffMember = {
   version: 3,
 };
 
+/** A signatory the lab admin hasn't registered yet (ADR-047). */
+export const signatoryMember: StaffMember = {
+  id: '7f8091a2-b3c4-4d5e-8f60-8192a3b4c5d6',
+  displayName: 'Dr Invented Signatory',
+  email: 'signatory@demo.example',
+  status: 'active',
+  roles: [{ role: 'signatory' }],
+  addedAt: '2026-12-10T05:30:00Z',
+  version: 2,
+};
+
+/** [signatoryMember] registered: an MD in pathology with an invented council registration. */
+export const registeredSignatory: StaffMember = {
+  ...signatoryMember,
+  version: 3,
+  profile: {
+    registeredName: 'Dr Invented Signatory',
+    qualifications: [{ degree: 'md', subject: 'pathology' }],
+    councilRegistration: { council: 'Invented Medical Council', number: 'IMC/2011/0451', validUntil: '2030-03-31' },
+  },
+};
+
 // Visits: an invented visit of the invented patient.
 
 export const VISITS_PATH = '/api/v1/orders/visits';
@@ -1080,12 +1104,12 @@ export const unmatchedHgb: UnmatchedResult = {
 // Sites: the rules the invented sites follow (ADR-045). The law and label are the shipped packs'.
 
 /** What a site in a state without its own pack follows. */
-export const nationalRules: SiteRules = { id: 'in-national', version: '2027.1', name: 'National rules' };
+export const nationalRules: SiteRules = { id: 'in-national', version: '2027.2', name: 'National rules' };
 
 /** What a site in Haryana follows: its documents print a registration number. */
 export const haryanaRules: SiteRules = {
   id: 'in-hr',
-  version: '2027.1',
+  version: '2027.2',
   name: 'Haryana',
   establishmentRegistration: {
     law: 'Clinical Establishments (Registration and Regulation) Act, 2010',
@@ -1169,7 +1193,7 @@ export const draftReport: ReportDetails = {
   },
   lab: { name: 'Demo Diagnostics', legalName: 'Demo Diagnostics Private Limited', siteName: mainSite.name },
   tests: [reportedCbc, pendingAbo],
-  missing: ['site-address'],
+  missing: ['site_address'],
 };
 
 /** [draftReport] once the blood group is validated too: ready for a signatory. */

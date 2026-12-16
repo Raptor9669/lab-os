@@ -139,7 +139,10 @@ validation.
 A visit's report appears under **Reports** once its first test is validated, and a preview of its
 PDF, watermarked on every page, comes from the local Gotenberg (ADR-046). The lab admin gives each
 site the address and registration number its reports print under **Sites**; whether a site needs a
-registration number comes from its state's rule-pack in `rulepacks/` (ADR-045).
+registration number comes from its state's rule-pack in `rulepacks/` (ADR-045). On a signatory's
+page under **Staff**, the lab admin records their registered name, qualifications and council
+registration; the report then tells the signatory whether they may sign it, by the subjects their
+qualifications cover and each test's department (ADR-047).
 
 ## Container image
 

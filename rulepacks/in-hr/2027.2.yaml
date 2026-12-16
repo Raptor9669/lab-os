@@ -1,0 +1,17 @@
+# Haryana (plan §4.3, §4.6; ADR-045), which adopted the Clinical Establishments Act 2010: the
+# registration number goes on reports and bills.
+# To confirm with the registering authority before a site goes live (plan §4.6).
+#
+# 2027.2 starts from national 2027.2, for its signatory rules (ADR-047); nothing of Haryana's own changes.
+id: in-hr
+version: "2027.2"
+name: Haryana
+extends: in-national/2027.2
+states: [IN-HR]
+establishmentRegistration:
+  law: Clinical Establishments (Registration and Regulation) Act, 2010
+  label: CE Registration No.
+  showOn: [report, bill]
+sources:
+  - "plan §4.3: Haryana adopted the Clinical Establishments Act 2010; registration details go on reports and bills"
+  - "plan §4.6: Gurugram and Faridabad show the registration number on reports and bills"

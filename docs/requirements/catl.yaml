@@ -59,3 +59,15 @@
   source: [guide §22.9, ADR-037, CLAUDE.md "Clinical logic needs a source and pathologist approval"]
   risk: high
   verify: automated
+
+- id: REQ-CATL-006
+  title: Every test version names its department, and a draft without one is not approved
+  statement: >
+    Each version of a lab test names one department: haematology, clinical pathology,
+    biochemistry, microbiology, histopathology or cytopathology. The department decides which
+    signatories may sign the test's reports. A draft without a department, such as one carried
+    over from a version approved before tests named theirs, is refused approval until it names
+    one.
+  source: [guide §22.9, guide §22.17, plan §4.3, plan §11, ADR-047]
+  risk: high
+  verify: automated

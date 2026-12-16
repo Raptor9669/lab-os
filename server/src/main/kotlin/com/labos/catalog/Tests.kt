@@ -1,5 +1,6 @@
 package com.labos.catalog
 
+import com.labos.platform.Department
 import java.math.BigDecimal
 
 /** A test the lab can order: one with an active version, which an order points at (ADR-037). */
@@ -39,6 +40,8 @@ data class TestVersionDetails(
     val testId: TestId,
     val testCode: String,
     val name: String,
+    /** The department, which decides who signs its reports (ADR-047); null in a version approved before tests named one. */
+    val department: Department?,
     val method: String?,
     val parameters: List<Parameter>,
 ) {

@@ -4,11 +4,14 @@ import com.labos.orders.VisitSummary
 import com.labos.platform.RegistrationDocument
 import com.labos.platform.atUtc
 import com.labos.reporting.internal.app.ReportRow
+import com.labos.reporting.internal.app.ReportView
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
 import com.labos.reporting.internal.domain.ReportFormat
 import com.labos.reporting.internal.domain.ReportStatus
 import com.labos.reporting.internal.domain.ReportTest
+import com.labos.reporting.internal.domain.SigningEligibility
+import com.labos.reporting.internal.web.api.model.Department
 import com.labos.reporting.internal.web.api.model.Flag
 import com.labos.reporting.internal.web.api.model.MissingDetail
 import com.labos.reporting.internal.web.api.model.PatientSex
@@ -17,13 +20,16 @@ import com.labos.reporting.internal.web.api.model.ReportLab
 import com.labos.reporting.internal.web.api.model.ReportPatient
 import com.labos.reporting.internal.web.api.model.ReportRange
 import com.labos.reporting.internal.web.api.model.ReportRegistration
+import com.labos.reporting.internal.web.api.model.ReportSigning
 import com.labos.reporting.internal.web.api.model.ReportSummary
 import com.labos.reporting.internal.web.api.model.ReportValue
+import com.labos.reporting.internal.web.api.model.SigningBlockReason
 import com.labos.reporting.internal.web.api.model.Tube
 import org.springframework.core.convert.converter.Converter
 import org.springframework.stereotype.Component
 import com.labos.reporting.internal.web.api.model.ReportStatus as ReportStatusView
 import com.labos.reporting.internal.web.api.model.ReportTest as ReportTestView
+import com.labos.reporting.internal.web.api.model.SigningBlock as SigningBlockView
 
 internal fun ReportRow.toSummary(): ReportSummary = report.toSummary(visit)
 
@@ -43,7 +49,9 @@ private fun Report.toSummary(visit: VisitSummary): ReportSummary =
         readyAt = readyAt?.atUtc(),
     )
 
-internal fun ReportContent.toDetails(): ReportDetails {
+internal fun ReportView.toDetails(): ReportDetails = content.toDetails(signing)
+
+private fun ReportContent.toDetails(signing: SigningEligibility?): ReportDetails {
     val summary = report.toSummary(visit)
     val registration = rules.establishmentRegistration?.takeIf { rules.showsRegistrationOn(RegistrationDocument.REPORT) }
     return ReportDetails(
@@ -77,8 +85,22 @@ internal fun ReportContent.toDetails(): ReportDetails {
             ),
         tests = tests.map { it.toView() },
         missing = missing.map { MissingDetail.forValue(it.code) },
+        signing = signing?.toView(),
     )
 }
+
+private fun SigningEligibility.toView(): ReportSigning =
+    ReportSigning(
+        eligible = eligible,
+        blocks =
+            blocks.map { block ->
+                SigningBlockView(
+                    reason = SigningBlockReason.forValue(block.reason.code),
+                    testCode = block.testCode,
+                    department = block.department?.let { Department.forValue(it.code) },
+                )
+            },
+    )
 
 private fun ReportTest.toView(): ReportTestView {
     val parameters = version.parameters.associateBy { it.code }

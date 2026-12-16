@@ -1,11 +1,13 @@
 import type { StaffMember } from '@labos/api-client/platform';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
 import {
   adminAccount,
   adminSession,
   deskMember,
   mainSite,
+  registeredSignatory,
+  signatoryMember,
   signedIn,
   SITES_PATH,
   STAFF_PATH,
@@ -94,5 +96,103 @@ describe('a staff member', () => {
 
     expect(await screen.findByText('This is your own account. Another lab admin can deactivate it.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Deactivate' })).toBeNull();
+  });
+
+  it("records a signatory's registration, as the server keeps it, for the signatory engine", async () => {
+    const path = `${STAFF_PATH}/${signatoryMember.id}`;
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      ...oneSite,
+      [`GET ${path}`]: json(signatoryMember),
+      [`PUT ${path}/profile`]: json(registeredSignatory),
+    });
+
+    const { user } = renderApp(`/staff/${signatoryMember.id}`);
+    const form = await screen.findByRole('form', { name: 'Signatory registration' });
+    await user.type(
+      within(form).getByRole('textbox', { name: 'Name as registered with the council' }),
+      ' Dr  Invented Signatory',
+    );
+    await user.click(within(form).getByRole('checkbox', { name: 'MD Pathology' }));
+    await user.type(within(form).getByRole('textbox', { name: 'Council' }), 'Invented Medical Council');
+    await user.type(within(form).getByRole('textbox', { name: 'Registration number' }), 'IMC/2011/0451');
+    await user.type(within(form).getByLabelText('Valid until'), '2030-03-31');
+    await user.click(within(form).getByRole('button', { name: 'Save the registration' }));
+
+    // The saved profile is a new version of the account, so the form starts afresh from it.
+    expect(
+      await screen.findByText('The registration is saved. The signatory engine uses it from now on.'),
+    ).toBeVisible();
+    const saved = screen.getByRole('form', { name: 'Signatory registration' });
+    expect(within(saved).getByRole('textbox', { name: 'Name as registered with the council' })).toHaveValue(
+      'Dr Invented Signatory',
+    );
+    const [sent] = api.sentTo(`PUT ${path}/profile`);
+    expect(sent?.headers.get('If-Match')).toBe('"2"');
+    expect(sent?.body).toEqual({
+      registeredName: ' Dr  Invented Signatory',
+      qualifications: [{ degree: 'md', subject: 'pathology' }],
+      councilRegistration: { council: 'Invented Medical Council', number: 'IMC/2011/0451', validUntil: '2030-03-31' },
+    });
+  });
+
+  it('refuses a council without its registration number before sending, and a name the server refuses', async () => {
+    const path = `${STAFF_PATH}/${signatoryMember.id}`;
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      ...oneSite,
+      [`GET ${path}`]: json(signatoryMember),
+      [`PUT ${path}/profile`]: problem(400, 'PLATFORM_STAFF_PROFILE_INVALID', [
+        { field: 'registeredName', code: 'Size' },
+      ]),
+    });
+
+    const { user } = renderApp(`/staff/${signatoryMember.id}`);
+    const form = await screen.findByRole('form', { name: 'Signatory registration' });
+    await user.type(within(form).getByRole('textbox', { name: 'Name as registered with the council' }), 'Dr Invented');
+    await user.type(within(form).getByRole('textbox', { name: 'Council' }), 'Invented Medical Council');
+    await user.click(within(form).getByRole('button', { name: 'Save the registration' }));
+
+    expect(within(form).getByText(/Enter the registration number/)).toBeVisible();
+    expect(api.sentTo(`PUT ${path}/profile`)).toHaveLength(0);
+    await user.type(within(form).getByRole('textbox', { name: 'Registration number' }), 'IMC/0451');
+    await user.click(within(form).getByRole('button', { name: 'Save the registration' }));
+
+    expect(await within(form).findByText('Enter their name as registered, up to 100 characters.')).toBeVisible();
+  });
+
+  it('starts the registration afresh when someone else changed the account first', async () => {
+    const path = `${STAFF_PATH}/${signatoryMember.id}`;
+    fakeApi({
+      ...signedIn(adminSession),
+      ...oneSite,
+      [`GET ${path}`]: [json(signatoryMember), json(registeredSignatory)],
+      [`PUT ${path}/profile`]: problem(412, 'PLATFORM_STALE_VERSION'),
+    });
+
+    const { user } = renderApp(`/staff/${signatoryMember.id}`);
+    const form = await screen.findByRole('form', { name: 'Signatory registration' });
+    await user.type(within(form).getByRole('textbox', { name: 'Name as registered with the council' }), 'Dr Other');
+    await user.click(within(form).getByRole('button', { name: 'Save the registration' }));
+    await user.click(await within(form).findByRole('button', { name: 'Try again' }));
+
+    const reloaded = await screen.findByRole('form', { name: 'Signatory registration' });
+    expect(await within(reloaded).findByRole('textbox', { name: 'Name as registered with the council' })).toHaveValue(
+      'Dr Invented Signatory',
+    );
+    expect(within(reloaded).getByRole('checkbox', { name: 'MD Pathology' })).toBeChecked();
+  });
+
+  it('shows the registration only of signatories, or of whoever has one', async () => {
+    fakeApi({
+      ...signedIn(adminSession),
+      ...oneSite,
+      [`GET ${MEMBER_PATH}`]: json(deskMember),
+    });
+
+    renderApp(`/staff/${deskMember.id}`);
+
+    expect(await screen.findByRole('button', { name: 'Save the roles' })).toBeVisible();
+    expect(screen.queryByRole('form', { name: 'Signatory registration' })).toBeNull();
   });
 });

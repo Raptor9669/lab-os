@@ -2,6 +2,7 @@ package com.labos.catalog.internal.domain
 
 import com.labos.catalog.RangeSex
 import com.labos.catalog.Tube
+import com.labos.platform.Department
 import com.labos.platform.FieldError
 import java.math.BigDecimal
 import java.util.Locale
@@ -9,6 +10,7 @@ import java.util.Locale
 /** A version of a test as staff wrote it, before [TestContentRules] checks it. */
 internal data class TestContentForm(
     val name: String,
+    val department: String,
     val method: String?,
     val tube: String,
     val routineHours: Int,
@@ -65,6 +67,7 @@ internal object TestContentRules {
     ): TestContent {
         val errors = mutableListOf<FieldError>()
         val name = text(form.name, "name", MAX_NAME, errors)
+        val department = Department.fromCode(form.department) ?: null.also { errors += FieldError("department", "Unknown") }
         val method = optionalText(form.method, "method", MAX_METHOD, errors)
         val preparation = optionalText(form.preparation, "preparation", MAX_PREPARATION, errors)
         val tube = Tube.fromCode(form.tube) ?: null.also { errors += FieldError("tube", "Unknown") }
@@ -88,6 +91,7 @@ internal object TestContentRules {
         if (errors.isNotEmpty()) throw InvalidTest(errors)
         return TestContent(
             name = checkNotNull(name),
+            department = checkNotNull(department),
             method = method,
             tube = checkNotNull(tube),
             routineHours = form.routineHours,

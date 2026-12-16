@@ -103,6 +103,7 @@ class TestCatalog(
     ): Map<String, Any> =
         mapOf(
             "name" to name,
+            "department" to "haematology",
             "tube" to tube,
             "turnaroundHours" to mapOf("routine" to 6),
             "parameters" to parameters,
