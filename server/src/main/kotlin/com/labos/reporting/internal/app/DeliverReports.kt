@@ -72,9 +72,10 @@ internal data class DeliverySent(
     val sentBy: String?,
 )
 
-/** A report's deliveries, and what the desk may send it by now. */
+/** A report's deliveries, and what the desk may send it by now; empty while the visit has no report. */
 internal data class DeliveryOptions(
-    val report: Report,
+    /** The visit's report; null until it has one, or when the staff member can't see its site. */
+    val report: Report?,
     /** Whether a test of the visit is sensitive, so its report never goes out on its own (plan §3.5). */
     val sensitive: Boolean,
     /** The numbers on the patient's record, in its order; staff see their last four digits only. */
@@ -115,10 +116,15 @@ internal class DeliverReports(
     private val auditLog: AuditLog,
     private val clock: Clock,
 ) {
-    /** The deliveries of [visitId]'s report, with the numbers and channels the desk may send it by. */
+    /**
+     * The deliveries of [visitId]'s report, with the numbers and channels the desk may send it by, or
+     * none while the visit has no report the staff member can see: the visit's screen asks before
+     * any report exists, and that is no error.
+     */
     @Transactional(readOnly = true)
     fun options(visitId: VisitId): DeliveryOptions {
-        val report = seen(visitId)
+        policy.require(ReportingPermissions.DELIVER, Purpose.CARE)
+        val report = visible(visitId) ?: return noReport()
         val visit = visits.find(report.visitId) ?: throw ResourceNotFound("report")
         val patient = visit.patientId
         val found = deliveries.ofReport(report.id)
@@ -372,9 +378,24 @@ internal class DeliverReports(
 
     private fun seen(visitId: VisitId): Report {
         policy.require(ReportingPermissions.DELIVER, Purpose.CARE)
-        return reports.findByVisit(visitId)?.takeIf { policy.allows(ReportingPermissions.DELIVER, it.siteId) }
-            ?: throw ResourceNotFound("report")
+        return visible(visitId) ?: throw ResourceNotFound("report")
     }
+
+    /** [visitId]'s report, if it has one at a site the staff member may deliver from. */
+    private fun visible(visitId: VisitId): Report? =
+        reports.findByVisit(visitId)?.takeIf { policy.allows(ReportingPermissions.DELIVER, it.siteId) }
+
+    private fun noReport(): DeliveryOptions =
+        DeliveryOptions(
+            report = null,
+            sensitive = false,
+            mobiles = emptyList(),
+            channels = emptyList(),
+            language = LANGUAGES.first(),
+            deliveries = emptyList(),
+            versionNumbers = emptyMap(),
+            senders = emptyMap(),
+        )
 
     companion object {
         const val ENTITY = "reporting.delivery"

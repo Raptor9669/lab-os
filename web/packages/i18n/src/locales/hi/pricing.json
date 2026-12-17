@@ -24,7 +24,10 @@
     "comesOff": "{{date}} से हटेगी",
     "withdraw": "हटाएँ",
     "withdrawOf": "{{code}} को इस कार्ड से हटाएँ",
-    "packages": "पैकेज"
+    "packages": "पैकेज",
+    "find": "जाँच या पैकेज खोजें",
+    "findHint": "कोड या नाम से।",
+    "noMatch": "कोई जाँच या पैकेज मेल नहीं खाता।"
   },
   "price": {
     "title": "{{code}} का नया मूल्य",

@@ -62,7 +62,43 @@ describe('ChoiceGroup', () => {
 
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('radio', { name: 'Male' })).toBeChecked();
-    expect(screen.getByRole('group', { name: 'Sex' })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Sex' })).toBeInTheDocument();
+  });
+
+  it('is marked invalid only once its error shows, though it is required', () => {
+    const choices = [
+      { value: 'female', label: 'Female' },
+      { value: 'male', label: 'Male' },
+    ] as const;
+    const { rerender } = render(
+      <ChoiceGroup name="sex" legend="Sex" value={undefined} onChange={() => undefined} choices={choices} required />,
+    );
+    const group = screen.getByRole('radiogroup', { name: 'Sex' });
+    expect(group).toBeRequired();
+    expect(group).not.toBeInvalid();
+    expect(screen.getByRole('radio', { name: 'Female' })).not.toBeInvalid();
+
+    rerender(
+      <ChoiceGroup
+        name="sex"
+        legend="Sex"
+        value={undefined}
+        onChange={() => undefined}
+        choices={choices}
+        error="Choose the patient's sex."
+        required
+      />,
+    );
+    expect(screen.getByRole('radiogroup', { name: 'Sex' })).toBeInvalid();
+    expect(screen.getByRole('radiogroup', { name: 'Sex' })).toHaveAccessibleDescription("Choose the patient's sex.");
+  });
+
+  it('takes a click anywhere on a choice', async () => {
+    const user = userEvent.setup();
+    render(<Sex />);
+
+    await user.click(screen.getByRole('radio', { name: 'Male' }));
+    expect(screen.getByRole('radio', { name: 'Male' })).toBeChecked();
   });
 });
 

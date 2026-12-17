@@ -72,8 +72,8 @@ internal class DeliveriesController(
 
     private fun DeliveryOptions.toView(): ReportDeliveries =
         ReportDeliveries(
-            reportId = report.id.value,
-            reportStatus = ReportStatus.forValue(report.status.code),
+            reportId = report?.id?.value,
+            reportStatus = report?.let { ReportStatus.forValue(it.status.code) },
             sensitive = sensitive,
             mobiles = mobiles.mapIndexed { index, mobile -> DeliveryMobile(index, mobile.lastFour, mobile.relationship) },
             channels = channels.map { DeliveryChannel.forValue(it.code) },

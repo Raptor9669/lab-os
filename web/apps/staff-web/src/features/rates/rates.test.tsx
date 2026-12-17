@@ -64,6 +64,36 @@ describe('the walk-in rates', () => {
     expect(screen.queryByRole('button', { name: /^Change price/ })).not.toBeInTheDocument();
   });
 
+  it('finds a test or package by code or name, among many', async () => {
+    fakeApi({
+      ...signedIn(deskSession),
+      [CARDS]: json({ items: [] }),
+      [RATES]: json({ items: [aboRate, cbcRate], packages: [hcPackageRate] }),
+    });
+    const { user } = renderApp('/rates');
+
+    const finder = await screen.findByRole('searchbox', { name: 'Find a test or package' });
+    await user.type(finder, 'blood g');
+    expect(screen.getByRole('row', { name: /^ABO / })).toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /^CBC / })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Packages' })).not.toBeInTheDocument();
+    await user.clear(finder);
+    await user.type(finder, 'abo');
+    expect(screen.getByRole('row', { name: /^ABO / })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Packages' })).getByRole('row', { name: /^HC / }),
+    ).toBeInTheDocument();
+    await user.clear(finder);
+    await user.type(finder, 'health');
+    expect(screen.queryByRole('row', { name: /^ABO / })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Packages' })).getByRole('row', { name: /^HC / }),
+    ).toBeInTheDocument();
+    await user.clear(finder);
+    await user.type(finder, 'nothing like it');
+    expect(screen.getByText('No test or package matches.')).toBeInTheDocument();
+  });
+
   it('lets the admin set a price from now', async () => {
     const api = fakeApi({
       ...signedIn(adminSession),
@@ -284,7 +314,7 @@ describe('rate cards', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Change card' }));
     const form = within(screen.getByRole('form', { name: 'Change Fixture Scheme' }));
-    expect(form.queryByRole('group', { name: 'Kind' })).not.toBeInTheDocument();
+    expect(form.queryByRole('radiogroup', { name: 'Kind' })).not.toBeInTheDocument();
     await user.click(form.getByLabelText('Retired: no new visits on it'));
     await user.click(form.getByRole('button', { name: 'Save' }));
 

@@ -250,11 +250,12 @@ paths:
       description: >
         Each time the visit's signed report was sent to the patient, with what the desk may send it
         by now: the numbers on the patient's record and the channels they have agreed to receive
-        reports by. 404 until the visit has a report.
+        reports by. Until the visit has a report the staff member can see, no report and empty
+        lists: the visit's screen asks before any report exists, and that is no error.
       x-permission: reporting.report.deliver
       responses:
         '200':
-          description: The report's deliveries.
+          description: The report's deliveries, or none yet.
           content:
             application/json:
               schema:
@@ -263,8 +264,6 @@ paths:
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
           $ref: '../common/responses.yaml#/Forbidden'
-        '404':
-          $ref: '../common/responses.yaml#/NotFound'
     post:
       tags: [delivery]
       operationId: deliverReport
@@ -400,11 +399,12 @@ components:
         out. Delivered and read follow when the provider reports them.
     ReportDeliveries:
       type: object
-      required: [reportId, reportStatus, sensitive, mobiles, channels, language, items]
+      required: [sensitive, mobiles, channels, language, items]
       properties:
         reportId:
           type: string
           format: uuid
+          description: Absent until the visit has a report; the lists are empty then.
         reportStatus:
           $ref: '#/components/schemas/ReportStatus'
         sensitive:

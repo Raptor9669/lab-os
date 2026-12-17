@@ -208,7 +208,7 @@ describe('making a visit', () => {
     const { user } = renderApp(NEW_VISIT);
 
     await user.type(await screen.findByRole('searchbox', { name: 'Find a test or package' }), 'CBC{Enter}');
-    expect(screen.queryByRole('group', { name: 'Pregnant?' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'Pregnant?' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Make visit' }));
 
     expect(await screen.findByText('The site is closed. Choose another site for the visit.')).toBeInTheDocument();

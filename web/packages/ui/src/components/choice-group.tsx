@@ -22,7 +22,9 @@ export interface ChoiceGroupProps<T extends string> {
 
 /**
  * Side-by-side choices for a few options, such as sex. They are native radio buttons, so arrow
- * keys move between them and Tab moves past the group.
+ * keys move between them and Tab moves past the group. Each button covers its whole choice, so a
+ * tap anywhere on it chooses it. The group, not each button, says it is required and when it is
+ * invalid: a required radio button is reported invalid before anyone has chosen, which misleads.
  */
 export function ChoiceGroup<T extends string>({
   name,
@@ -37,9 +39,20 @@ export function ChoiceGroup<T extends string>({
   inputRef,
 }: ChoiceGroupProps<T>) {
   const errorId = error === undefined ? undefined : `${name}-error`;
+  const legendId = `${name}-legend`;
   return (
-    <fieldset className={cn('flex flex-col gap-1.5', className)} aria-describedby={errorId} disabled={disabled}>
-      <legend className="mb-1.5 text-sm font-medium">{legend}</legend>
+    <div
+      role="radiogroup"
+      aria-labelledby={legendId}
+      aria-describedby={errorId}
+      aria-required={required}
+      aria-invalid={error !== undefined}
+      aria-disabled={disabled || undefined}
+      className={cn('flex flex-col gap-1.5', className)}
+    >
+      <span id={legendId} className="mb-1.5 text-sm font-medium">
+        {legend}
+      </span>
       <div
         className={cn(
           'inline-flex w-fit overflow-hidden rounded-md border border-input bg-surface',
@@ -59,11 +72,11 @@ export function ChoiceGroup<T extends string>({
             <input
               ref={index === 0 ? inputRef : undefined}
               type="radio"
-              className="sr-only"
+              className="absolute inset-0 m-0 cursor-pointer opacity-0 disabled:cursor-not-allowed"
               name={name}
               value={choice.value}
-              required={required}
               checked={value === choice.value}
+              disabled={disabled}
               onChange={() => {
                 onChange(choice.value);
               }}
@@ -77,6 +90,6 @@ export function ChoiceGroup<T extends string>({
           {error}
         </p>
       )}
-    </fieldset>
+    </div>
   );
 }

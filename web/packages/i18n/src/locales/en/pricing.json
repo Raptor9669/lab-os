@@ -24,7 +24,10 @@
     "comesOff": "Comes off from {{date}}",
     "withdraw": "Take off",
     "withdrawOf": "Take off {{code}} from this card",
-    "packages": "Packages"
+    "packages": "Packages",
+    "find": "Find a test or package",
+    "findHint": "By its code or name.",
+    "noMatch": "No test or package matches."
   },
   "price": {
     "title": "New price of {{code}}",

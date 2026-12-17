@@ -30,7 +30,7 @@ import {
 } from '@labos/ui';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { Fragment, useEffect, useId, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import { useForm, type UseFormRegisterReturn, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { ProblemAlert } from '../../app/problem-alert';
@@ -489,35 +489,58 @@ interface PriceTablesProps {
   onNotice: (message: string | undefined) => void;
 }
 
-/** A card's tests, then its packages when the lab has any (ADR-052). */
+/** Whether [row] matches what was typed: by code, name, or a package's tests. */
+function matches(row: RateRow, words: string): boolean {
+  if (words === '') return true;
+  return [row.code, row.name, row.detail ?? ''].some((text) => text.toLowerCase().includes(words));
+}
+
+/**
+ * A card's tests, then its packages when the lab has any (ADR-052), with a search over both by code
+ * or name, since a lab's list runs to hundreds of tests.
+ */
 export function PriceTables({ card, canManage, cardId, onNotice }: PriceTablesProps) {
   const { t } = useTranslation('pricing');
   const id = useId();
+  const [query, setQuery] = useState('');
+  const words = query.trim().toLowerCase();
+  const tests = useMemo(() => card.items.map(testRow).filter((row) => matches(row, words)), [card.items, words]);
+  const packages = useMemo(
+    () => card.packages.map(packageRow).filter((row) => matches(row, words)),
+    [card.packages, words],
+  );
+  if (card.items.length === 0 && card.packages.length === 0) {
+    return <p className="text-muted-foreground">{t('rates.empty')}</p>;
+  }
   return (
     <>
-      {card.items.length === 0 ? (
-        <p className="text-muted-foreground">{t('rates.empty')}</p>
-      ) : (
-        <RateTable
-          kind="test"
-          rows={card.items.map(testRow)}
-          canManage={canManage}
-          cardId={cardId}
-          onNotice={onNotice}
-        />
+      <Field id={`${id}-find`} label={t('rates.find')} hint={t('rates.findHint')} className="max-w-md">
+        {(control) => (
+          <Input
+            {...control}
+            type="search"
+            autoComplete="off"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
+          />
+        )}
+      </Field>
+      {tests.length === 0 && packages.length === 0 ? (
+        <p className="text-muted-foreground" aria-live="polite">
+          {t('rates.noMatch')}
+        </p>
+      ) : null}
+      {tests.length === 0 ? null : (
+        <RateTable kind="test" rows={tests} canManage={canManage} cardId={cardId} onNotice={onNotice} />
       )}
-      {card.packages.length === 0 ? null : (
+      {packages.length === 0 ? null : (
         <section aria-labelledby={`${id}-packages`} className="flex flex-col gap-2">
           <h2 id={`${id}-packages`} className="text-lg font-semibold">
             {t('rates.packages')}
           </h2>
-          <RateTable
-            kind="package"
-            rows={card.packages.map(packageRow)}
-            canManage={canManage}
-            cardId={cardId}
-            onNotice={onNotice}
-          />
+          <RateTable kind="package" rows={packages} canManage={canManage} cardId={cardId} onNotice={onNotice} />
         </section>
       )}
     </>

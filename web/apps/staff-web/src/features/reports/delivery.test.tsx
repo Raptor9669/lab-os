@@ -179,7 +179,13 @@ describe("the visit's report, for the desk", () => {
     fakeApi({
       ...signedIn(desk),
       ...visitReplies,
-      [`GET ${deliveriesPath(cbcVisit.id)}`]: problem(404, 'PLATFORM_NOT_FOUND'),
+      [`GET ${deliveriesPath(cbcVisit.id)}`]: json({
+        sensitive: false,
+        mobiles: [],
+        channels: [],
+        language: 'en',
+        items: [],
+      }),
     });
     const { unmount } = renderApp(`/visits/${cbcVisit.id}`);
     expect(

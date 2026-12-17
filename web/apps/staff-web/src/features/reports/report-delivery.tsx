@@ -1,4 +1,4 @@
-import { ApiProblem, newIdempotencyKey } from '@labos/api-client';
+import { newIdempotencyKey } from '@labos/api-client';
 import {
   type Delivery,
   type DeliveryChannel,
@@ -33,7 +33,6 @@ import { DELIVERY_STATUS_TONES } from './report-format';
 
 /** How often the list asks again while a message waits for the provider, so its status shows as it changes. */
 const FOLLOW_MS = 5000;
-const NOT_FOUND = 404;
 
 /**
  * Where a visit's signed report has gone, and sending it to the patient (REQ-REPT-012, ADR-050): a
@@ -50,12 +49,7 @@ export function ReportDelivery({ visitId }: { visitId: string }) {
     },
   });
   if (deliveries.isError) {
-    const none = deliveries.error instanceof ApiProblem && deliveries.error.status === NOT_FOUND;
-    return none ? (
-      <p className="text-muted-foreground">{t('delivery.noReport')}</p>
-    ) : (
-      <ProblemAlert problem={deliveries.error} onRetry={() => void deliveries.refetch()} />
-    );
+    return <ProblemAlert problem={deliveries.error} onRetry={() => void deliveries.refetch()} />;
   }
   if (deliveries.isPending)
     return (
@@ -64,6 +58,7 @@ export function ReportDelivery({ visitId }: { visitId: string }) {
       </p>
     );
   const data = deliveries.data;
+  if (data.reportStatus === undefined) return <p className="text-muted-foreground">{t('delivery.noReport')}</p>;
   if (data.reportStatus !== 'authorised') return <p className="text-muted-foreground">{t('delivery.notSigned')}</p>;
   return (
     <div className="flex flex-col gap-4">

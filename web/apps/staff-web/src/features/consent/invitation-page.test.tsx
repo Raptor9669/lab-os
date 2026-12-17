@@ -60,7 +60,7 @@ describe('consent on the patient’s phone', () => {
     await user.click(await screen.findByRole('radio', { name: 'Send a link' }));
     expect(screen.getByRole('radio', { name: "98765 43210 (Patient's own)" })).toBeChecked();
     await user.click(screen.getByRole('radio', { name: 'WhatsApp' }));
-    await user.click(within(screen.getByRole('group', { name: 'In' })).getByRole('radio', { name: 'हिन्दी' }));
+    await user.click(within(screen.getByRole('radiogroup', { name: 'In' })).getByRole('radio', { name: 'हिन्दी' }));
     await user.click(screen.getByRole('button', { name: 'Send the link' }));
 
     expect(

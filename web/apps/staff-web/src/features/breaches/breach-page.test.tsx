@@ -72,12 +72,12 @@ describe('working an incident', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save as version 1' }));
     expect(await screen.findAllByText('Choose yes or no.')).toHaveLength(2);
-    const personal = screen.getByRole('group', { name: 'Is it a personal data breach?' });
+    const personal = screen.getByRole('radiogroup', { name: 'Is it a personal data breach?' });
     expect(within(personal).getByRole('radio', { name: 'Yes' })).toHaveFocus();
 
     await user.click(within(personal).getByRole('radio', { name: 'Yes' }));
     await user.click(
-      within(screen.getByRole('group', { name: 'Must CERT-In be told?' })).getByRole('radio', { name: 'No' }),
+      within(screen.getByRole('radiogroup', { name: 'Must CERT-In be told?' })).getByRole('radio', { name: 'No' }),
     );
     await user.selectOptions(screen.getByRole('combobox', { name: 'What kind of breach' }), 'Lost or stolen device');
     await user.click(screen.getByRole('button', { name: 'Save as version 1' }));
@@ -112,7 +112,7 @@ describe('working an incident', () => {
       impact: 'Patients could get unwanted calls.',
     });
     // CERT-In needn't be told, so only the Board's duties are left to record.
-    const duty = within(screen.getByRole('group', { name: 'Duty done' }));
+    const duty = within(screen.getByRole('radiogroup', { name: 'Duty done' }));
     expect(duty.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual([
       'Board: intimation',
       'Board: report',
@@ -138,7 +138,7 @@ describe('working an incident', () => {
     expect(screen.getByText('पैसे माँगने वाले कॉल से सावधान रहें।')).toBeInTheDocument();
 
     await user.click(
-      within(screen.getByRole('group', { name: 'Notice' })).getByRole('radio', { name: 'Board: intimation' }),
+      within(screen.getByRole('radiogroup', { name: 'Notice' })).getByRole('radio', { name: 'Board: intimation' }),
     );
     expect(await screen.findByRole('heading', { name: 'Intimation of a personal data breach' })).toBeInTheDocument();
     expect(screen.getByText('About 40 Data Principals may be affected.')).toBeInTheDocument();
@@ -168,7 +168,7 @@ describe('working an incident', () => {
     });
     const { user } = renderApp(`/breaches/${reportedBreach.id}`);
 
-    const duty = within(await screen.findByRole('group', { name: 'Duty done' }));
+    const duty = within(await screen.findByRole('radiogroup', { name: 'Duty done' }));
     await user.click(duty.getByRole('radio', { name: 'Board: report' }));
     expect(
       screen.getByText(

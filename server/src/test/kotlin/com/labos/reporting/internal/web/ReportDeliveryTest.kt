@@ -290,6 +290,25 @@ internal class ReportDeliveryTest
         }
 
         @Test
+        @Verifies("REQ-REPT-012")
+        fun `a visit with no report yet has no deliveries, and that is no error`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val visit = labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc)
+
+            mvc.get("$VISITS/$visit/deliveries") { with(desk) }.andExpect {
+                status { isOk() }
+                jsonPath("$.reportId") { doesNotExist() }
+                jsonPath("$.reportStatus") { doesNotExist() }
+                jsonPath("$.items.length()") { value(0) }
+                jsonPath("$.mobiles.length()") { value(0) }
+            }
+            mvc
+                .post("$VISITS/$visit/deliveries") { json(desk, mapOf("channel" to "whatsapp", "mobile" to 0, "language" to "en")) }
+                .andExpect { status { isNotFound() } }
+        }
+
+        @Test
         @Verifies("REQ-REPT-013")
         fun `a link that names no delivery opens nothing`() {
             Phone("/d/${"A".repeat(TOKEN_LENGTH)}").get().andExpect {
