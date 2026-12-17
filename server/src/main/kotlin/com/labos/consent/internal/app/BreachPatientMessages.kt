@@ -7,10 +7,10 @@ import com.github.kagkarlsson.scheduler.task.helper.Tasks
 import com.labos.consent.internal.db.BreachRecipientRepository
 import com.labos.consent.internal.db.CaptureRepository
 import com.labos.consent.internal.db.NoticeRepository
-import com.labos.consent.internal.domain.MessageNames
 import com.labos.consent.internal.domain.PatientNotice
 import com.labos.identity.Patients
 import com.labos.integration.MessageChannel
+import com.labos.integration.MessageNames
 import com.labos.integration.Messaging
 import com.labos.integration.OutboundMessage
 import com.labos.platform.Actor

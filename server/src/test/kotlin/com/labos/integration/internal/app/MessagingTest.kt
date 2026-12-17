@@ -4,6 +4,8 @@ import com.labos.integration.MessageChannel
 import com.labos.integration.MessageId
 import com.labos.integration.Messaging
 import com.labos.integration.OutboundMessage
+import com.labos.integration.events.MessageFailed
+import com.labos.integration.events.MessageSent
 import com.labos.integration.internal.adapters.MessageSender
 import com.labos.integration.internal.adapters.RenderedMessage
 import com.labos.integration.internal.adapters.fake.FakeMessageSender
@@ -24,12 +26,16 @@ import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.context.ApplicationEventPublisher
+import org.springframework.test.context.event.ApplicationEvents
+import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.transaction.IllegalTransactionStateException
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 
 @IntegrationTest
+@RecordApplicationEvents
 @Verifies("REQ-INTG-001")
 internal class MessagingTest
     @Autowired
@@ -44,10 +50,15 @@ internal class MessagingTest
         private val transactionManager: PlatformTransactionManager,
         private val dsl: DSLContext,
         private val clock: Clock,
+        private val publisher: ApplicationEventPublisher,
     ) {
+        @Autowired
+        private lateinit var events: ApplicationEvents
+
         private val people = SyntheticPeople().people().iterator()
 
         @Test
+        @Verifies("REQ-INTG-001", "REQ-INTG-002")
         fun `a message is delivered after its transaction commits, once, and a code is erased once sent`() {
             val lab = tenants.create()
             val mobile = people.next().mobile
@@ -66,6 +77,8 @@ internal class MessagingTest
             stored.status shouldBe MessageStatus.SENT
             stored.attempts shouldBe 1
             stored.parameters.shouldBeNull()
+            events.stream(MessageSent::class.java).filter { it.messageId == id }.toList().map { it.channel } shouldBe
+                listOf(MessageChannel.SMS)
         }
 
         @Test
@@ -90,11 +103,12 @@ internal class MessagingTest
         }
 
         @Test
+        @Verifies("REQ-INTG-001", "REQ-INTG-002")
         fun `a failed attempt is counted and retried, until the message fails for good and its code is erased`() {
             val lab = tenants.create()
             val mobile = people.next().mobile
             val id = lab.asSystem { transactions.execute { messaging.send(code(mobile, "771100")) } }
-            val unreachable = DeliverMessage(messages, templates, Unreachable(), clock, transactionManager)
+            val unreachable = DeliverMessage(messages, templates, Unreachable(), publisher, clock, transactionManager)
 
             shouldThrow<MessageNotSent> { unreachable.deliver(lab.tenantId, id) }.message shouldBe
                 "Message $id was not sent: ${ProviderDown::class.java.name}"
@@ -114,6 +128,8 @@ internal class MessagingTest
             }
             fake.sent(id) shouldHaveSize 0
             lastError(lab, id) shouldBe ProviderDown::class.java.name
+            events.stream(MessageFailed::class.java).filter { it.messageId == id }.count() shouldBe 1
+            events.stream(MessageSent::class.java).filter { it.messageId == id }.count() shouldBe 0
         }
 
         @Test

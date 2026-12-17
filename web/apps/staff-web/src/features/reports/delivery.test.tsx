@@ -1,0 +1,247 @@
+import type { Delivery, ReportDeliveries, ReportDetails } from '@labos/api-client/reporting';
+import { screen, within } from '@testing-library/react';
+import { fakeApi, json, problem } from '../../test/fake-api';
+import {
+  adminSession,
+  BILLS_PATH,
+  cbcVisit,
+  deskSession,
+  pathologistSession,
+  readyReport,
+  REPORTS_PATH,
+  signedIn,
+  SPECIMENS_PATH,
+  VISITS_PATH,
+} from '../../test/fixtures';
+import { renderApp } from '../../test/render-app';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const SETTINGS = '/api/v1/reporting/delivery-settings';
+const deliveriesPath = (visitId: string) => `/api/v1/reporting/visits/${visitId}/deliveries`;
+
+/** The desk and the signatory, who send signed reports to patients (ADR-050). */
+const desk = { ...deskSession, permissions: [...deskSession.permissions, 'reporting.report.deliver'] };
+const signatory = {
+  ...pathologistSession,
+  permissions: [...pathologistSession.permissions, 'reporting.report.deliver'],
+};
+const admin = { ...adminSession, permissions: [...adminSession.permissions, 'reporting.delivery.configure'] };
+
+const signedReport: ReportDetails = {
+  ...readyReport,
+  status: 'authorised',
+  authorisedAt: '2026-12-14T06:10:00Z',
+  versions: [
+    {
+      id: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+      number: 1,
+      status: 'authorised',
+      signedBy: 'Dr Pathologist Tester',
+      signedAt: '2026-12-14T06:10:00Z',
+      sha256: 'ab'.repeat(32),
+      verificationUrl: 'https://verify.example.invalid/r/reference',
+    },
+  ],
+};
+
+const automatic: Delivery = {
+  id: '1b2c3d4e-5f60-4718-9a2b-3c4d5e6f7081',
+  versionNumber: 1,
+  channel: 'whatsapp',
+  lastFour: '3210',
+  relationship: 'self',
+  language: 'hi',
+  status: 'sent',
+  automatic: true,
+  queuedAt: '2026-12-14T06:10:05Z',
+  sentAt: '2026-12-14T06:10:09Z',
+  expiresAt: '2027-01-13T18:30:00Z',
+};
+
+const deliveries: ReportDeliveries = {
+  reportId: signedReport.id,
+  reportStatus: 'authorised',
+  sensitive: false,
+  mobiles: [
+    { index: 0, lastFour: '1234', relationship: 'parent' },
+    { index: 1, lastFour: '3210', relationship: 'self' },
+  ],
+  channels: ['whatsapp', 'sms'],
+  language: 'hi',
+  items: [automatic],
+};
+
+describe("a signed report's delivery", () => {
+  it('shows where its link has gone, and sends it again by a channel the patient agreed to', async () => {
+    const sent: Delivery = {
+      ...automatic,
+      id: '2c3d4e5f-6071-4829-8a3b-4c5d6e7f8092',
+      channel: 'sms',
+      language: 'en',
+      status: 'queued',
+      automatic: false,
+      sentBy: 'Pathologist Tester',
+    };
+    const api = fakeApi({
+      ...signedIn(signatory),
+      [`GET ${REPORTS_PATH}/${signedReport.id}`]: json(signedReport),
+      [`GET ${deliveriesPath(signedReport.visitId)}`]: [
+        json(deliveries),
+        json({ ...deliveries, items: [automatic, sent] }),
+      ],
+      [`POST ${deliveriesPath(signedReport.visitId)}`]: json(sent, 201),
+    });
+    const { user } = renderApp(`/reports/${signedReport.id}`);
+
+    const delivery = await screen.findByRole('region', { name: 'Sending to the patient' });
+    expect(
+      await within(delivery).findByRole('row', {
+        name: /WhatsApp to the number ending 3210 \(Patient's own\) ?Sent ?Not opened.*On its own, once signed/,
+      }),
+    ).toBeInTheDocument();
+    // The patient's own number is chosen first, and the language they read the notice in.
+    expect(within(delivery).getByRole('radio', { name: "Number ending 3210 (Patient's own)" })).toBeChecked();
+    await user.click(within(delivery).getByRole('radio', { name: 'SMS' }));
+    await user.click(within(delivery).getByRole('radio', { name: 'English' }));
+    await user.click(within(delivery).getByRole('button', { name: 'Send the link' }));
+
+    expect(
+      await within(delivery).findByText("The report's link was sent by SMS to the number ending 3210."),
+    ).toBeInTheDocument();
+    const [request] = api.sentTo(`POST ${deliveriesPath(signedReport.visitId)}`);
+    expect(request?.body).toEqual({ channel: 'sms', mobile: 1, language: 'en' });
+    expect(request?.headers.get('Idempotency-Key')).toMatch(UUID);
+    expect(
+      await within(delivery).findByRole('row', {
+        name: /SMS to the number ending 3210 \(Patient's own\) ?Queued.*Pathologist Tester/,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('says why nothing can be sent: no consent to either channel, or a sensitive test', async () => {
+    fakeApi({
+      ...signedIn(signatory),
+      [`GET ${REPORTS_PATH}/${signedReport.id}`]: json(signedReport),
+      [`GET ${deliveriesPath(signedReport.visitId)}`]: json({
+        ...deliveries,
+        channels: [],
+        sensitive: true,
+        items: [],
+      }),
+    });
+    renderApp(`/reports/${signedReport.id}`);
+
+    const delivery = await screen.findByRole('region', { name: 'Sending to the patient' });
+    expect(await within(delivery).findByText(/A test of this visit is sensitive/)).toBeInTheDocument();
+    expect(within(delivery).getByText("The report's link hasn't been sent yet.")).toBeInTheDocument();
+    expect(within(delivery).getByText(/hasn't agreed to receive reports by WhatsApp or SMS/)).toBeInTheDocument();
+    expect(within(delivery).queryByRole('button', { name: 'Send the link' })).toBeNull();
+  });
+
+  it("shows the server's reason when it refuses, such as consent withdrawn since the page loaded", async () => {
+    fakeApi({
+      ...signedIn(signatory),
+      [`GET ${REPORTS_PATH}/${signedReport.id}`]: json(signedReport),
+      [`GET ${deliveriesPath(signedReport.visitId)}`]: json(deliveries),
+      [`POST ${deliveriesPath(signedReport.visitId)}`]: problem(422, 'REPORTING_NO_CHANNEL_CONSENT'),
+    });
+    const { user } = renderApp(`/reports/${signedReport.id}`);
+
+    const delivery = await screen.findByRole('region', { name: 'Sending to the patient' });
+    await user.click(await within(delivery).findByRole('button', { name: 'Send the link' }));
+    expect(
+      await within(delivery).findByText(/The patient hasn't agreed to receive reports this way/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("the visit's report, for the desk", () => {
+  const visitReplies = {
+    [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
+    [`GET ${BILLS_PATH}`]: json({ items: [] }),
+    [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+  };
+
+  it('shows where the signed report went, on the visit page', async () => {
+    fakeApi({
+      ...signedIn(desk),
+      ...visitReplies,
+      [`GET ${deliveriesPath(cbcVisit.id)}`]: json(deliveries),
+    });
+    renderApp(`/visits/${cbcVisit.id}`);
+
+    const report = await screen.findByRole('region', { name: 'Report' });
+    expect(await within(report).findByRole('row', { name: /WhatsApp to the number ending 3210/ })).toBeInTheDocument();
+    expect(within(report).getByRole('button', { name: 'Send the link' })).toBeEnabled();
+  });
+
+  it("says the visit has no report yet, or that it isn't signed", async () => {
+    fakeApi({
+      ...signedIn(desk),
+      ...visitReplies,
+      [`GET ${deliveriesPath(cbcVisit.id)}`]: problem(404, 'PLATFORM_NOT_FOUND'),
+    });
+    const { unmount } = renderApp(`/visits/${cbcVisit.id}`);
+    expect(
+      await within(await screen.findByRole('region', { name: 'Report' })).findByText(/The visit has no report yet/),
+    ).toBeInTheDocument();
+    unmount();
+
+    fakeApi({
+      ...signedIn(desk),
+      ...visitReplies,
+      [`GET ${deliveriesPath(cbcVisit.id)}`]: json({ ...deliveries, reportStatus: 'ready', items: [] }),
+    });
+    renderApp(`/visits/${cbcVisit.id}`);
+    const report = await screen.findByRole('region', { name: 'Report' });
+    expect(await within(report).findByText(/The report isn't signed yet/)).toBeInTheDocument();
+    expect(within(report).queryByRole('button', { name: 'Send the link' })).toBeNull();
+  });
+
+  it("isn't on the visit page without the permission to send reports", async () => {
+    const api = fakeApi({ ...signedIn(deskSession), ...visitReplies });
+    renderApp(`/visits/${cbcVisit.id}`);
+
+    expect(await screen.findByRole('heading', { name: `Visit ${cbcVisit.number}` })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Report' })).toBeNull();
+    expect(api.sentTo(`GET ${deliveriesPath(cbcVisit.id)}`)).toHaveLength(0);
+  });
+});
+
+describe('the delivery settings', () => {
+  it('let the lab admin stop reports going out on their own, and set how long links open', async () => {
+    const api = fakeApi({
+      ...signedIn(admin),
+      [`GET ${SETTINGS}`]: json({ automatic: true, linkDays: 30, version: 0 }),
+      [`PUT ${SETTINGS}`]: json({ automatic: false, linkDays: 7, version: 1 }),
+    });
+    const { user } = renderApp('/');
+
+    await user.click(await screen.findByRole('link', { name: 'Report delivery' }));
+    expect(await screen.findByRole('radio', { name: 'On its own' })).toBeChecked();
+    const days = screen.getByRole('textbox', { name: 'Days a link opens for' });
+    await user.clear(days);
+    await user.type(days, '91');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Enter a number of days from 1 to 90.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${SETTINGS}`)).toHaveLength(0);
+
+    await user.click(screen.getByRole('radio', { name: 'Only when the desk sends it' }));
+    await user.clear(days);
+    await user.type(days, '7');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('The delivery settings are saved.')).toBeInTheDocument();
+    const [sent] = api.sentTo(`PUT ${SETTINGS}`);
+    expect(sent?.body).toEqual({ automatic: false, linkDays: 7 });
+    expect(sent?.headers.get('If-Match')).toBe('"0"');
+  });
+
+  it("aren't in the navigation of anyone but the lab admin", async () => {
+    fakeApi(signedIn(signatory));
+    renderApp('/');
+
+    expect(await screen.findByRole('link', { name: 'Reports' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Report delivery' })).toBeNull();
+  });
+});

@@ -1,12 +1,15 @@
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+import { type APIRequestContext, type Browser, devices, expect, type Page, test } from '@playwright/test';
 
 import { expectAccessible } from './support/accessibility';
-import { inventedLabCode } from './support/demo-tenant';
+import { inventedLabCode, inventedMobile } from './support/demo-tenant';
 import { choose } from './support/forms';
 import { Agent, enrolPc, SigningHelper } from './support/lab-connect';
+import { messageTo } from './support/messages';
 import { demoStaff, signIn } from './support/staff';
 import { addOrderableTest, priceWalkIn } from './support/tests';
-import { makeWalkInVisit } from './support/visits';
+import { makeVisit, makeWalkInVisit, registerWalkIn } from './support/visits';
 
 /*
  * A walk-in's test goes from the bench to the signatory's report queue, with a preview of its PDF,
@@ -79,9 +82,10 @@ test.describe('Reports', () => {
     await signatoryBrowser.close();
   });
 
-  test("[REQ-CONN-008] [REQ-CONN-009] [REQ-REPT-007] [REQ-REPT-008] [REQ-REPT-010] [REQ-REPT-011] the signatory pairs a signing helper on a PC at the site, and authorises a report by entering their token's PIN in it", async ({
+  test("[REQ-CONN-008] [REQ-CONN-009] [REQ-REPT-007] [REQ-REPT-008] [REQ-REPT-010] [REQ-REPT-011] [REQ-REPT-012] [REQ-REPT-013] [REQ-INTG-002] the signatory pairs a signing helper on a PC at the site and authorises a report by entering their token's PIN in it, and the patient gets its link by WhatsApp and opens it with a code sent to their number", async ({
     browser,
     baseURL,
+    request,
   }) => {
     // Four people, an agent and a signing helper that each start their own JVM: three times a journey's usual time.
     test.slow();
@@ -89,6 +93,7 @@ test.describe('Reports', () => {
     const name = `Blood count ${code}`;
     const pc = `Reporting room PC ${code}`;
     const helperName = `Pathology room PC ${code}`;
+    const mobile = inventedMobile();
     const agent = new Agent();
     const helper = new SigningHelper();
     try {
@@ -103,7 +108,7 @@ test.describe('Reports', () => {
       await registerSignatory(admin);
       await enrolPc(admin, agent, baseURL ?? '', pc);
 
-      const visitNumber = await validatedVisit(browser, code, name);
+      const visitNumber = await validatedVisit(browser, code, name, { request, mobile });
 
       // The signatory pairs the signing helper with the code it prints, and it registers the token's certificate.
       const signatoryBrowser = await browser.newContext();
@@ -147,6 +152,18 @@ test.describe('Reports', () => {
       const signed = signatory.getByText(new RegExp(`^Version 1, signed by ${REGISTERED_NAME} on `));
       await expect(signed).toBeVisible({ timeout: 30_000 });
       await expect(signatory.getByRole('link', { name: 'Open the signed PDF' })).toBeVisible();
+      await expectAccessible(signatory);
+
+      await openReportLink(browser, request, mobile);
+
+      // The signatory sees where the report went, and that the patient opened it.
+      await signatory.reload();
+      const delivered = signatory
+        .getByRole('region', { name: 'Sending to the patient' })
+        .getByRole('row', { name: new RegExp(`WhatsApp to the number ending ${mobile.slice(-4)} `) });
+      await expect(delivered).toContainText('Sent');
+      await expect(delivered).toContainText('On its own, once signed');
+      await expect(delivered).not.toContainText('Not opened');
       await expectAccessible(signatory);
 
       await signatory.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Reports' }).click();
@@ -194,15 +211,62 @@ async function registerSignatory(admin: Page): Promise<void> {
 }
 
 /**
- * The desk makes a walk-in visit for the test [code] and collects its tube, and the bench enters a
- * low haemoglobin and validates the test [name]. Returns the visit's number.
+ * The patient opens, on their phone, the link to their signed report that came by WhatsApp: their
+ * record has only an age, so a code sent to their [mobile] opens it. They download the signed PDF.
  */
-async function validatedVisit(browser: Browser, code: string, name: string): Promise<string> {
+async function openReportLink(browser: Browser, request: APIRequestContext, mobile: string): Promise<void> {
+  const ready = await messageTo(request, mobile, 'reporting.report-ready', 'whatsapp');
+  expect(ready).toContain('is ready. To open it, go to');
+  const link = /https?:\/\/\S+\/d\/[A-Za-z0-9_-]{43}/.exec(ready)?.[0];
+  if (link === undefined) throw new Error(`No link in “${ready}”`);
+  const phoneBrowser = await browser.newContext({ ...devices['Pixel 7'], acceptDownloads: true });
+  const phone = await phoneBrowser.newPage();
+  await phone.goto(link);
+  await expect(phone.getByRole('heading', { level: 1, name: 'Your lab report' })).toBeVisible();
+  await expectAccessible(phone);
+  await phone.getByRole('button', { name: 'Send code' }).click();
+  await expect(
+    phone.getByText(`A code was sent to the number ending ${mobile.slice(-4)} by WhatsApp.`, { exact: false }),
+  ).toBeVisible();
+
+  const message = await messageTo(request, mobile, 'reporting.report-code', 'whatsapp');
+  const code = /\d{6}/.exec(message)?.[0];
+  if (code === undefined) throw new Error(`No code in “${message}”`);
+  await phone.getByRole('textbox', { name: 'Code from the message' }).fill(code);
+  await phone.getByRole('button', { name: 'Open my report' }).click();
+
+  await expect(phone.getByRole('heading', { name: 'Your report is ready' })).toBeVisible();
+  await expectAccessible(phone);
+  const download = phone.waitForEvent('download');
+  await phone.getByRole('button', { name: 'Download the report (PDF)' }).click();
+  const pdf = await readFile(await (await download).path());
+  expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  // The page keeps nothing on the phone: the check passed travels with each form, not in a cookie.
+  expect((await phoneBrowser.cookies()).length).toBe(0);
+  await phoneBrowser.close();
+}
+
+/**
+ * The desk makes a walk-in visit for the test [code] and collects its tube, and the bench enters a
+ * low haemoglobin and validates the test [name]. Returns the visit's number. With [consenting], the
+ * patient has that mobile on their record, and agrees at the desk to have their reports by WhatsApp.
+ */
+async function validatedVisit(
+  browser: Browser,
+  code: string,
+  name: string,
+  consenting?: { request: APIRequestContext; mobile: string },
+): Promise<string> {
   // The desk makes the visit, labels its tube and collects it.
   const deskBrowser = await browser.newContext();
   const desk = await deskBrowser.newPage();
   await signIn(desk, 'desk', '/');
-  await makeWalkInVisit(desk, code);
+  if (consenting === undefined) await makeWalkInVisit(desk, code);
+  else {
+    await registerWalkIn(desk, consenting.mobile);
+    await agreeToReportsByWhatsApp(desk, consenting.request, consenting.mobile);
+    await makeVisit(desk, code);
+  }
   const made = (await desk.getByText(/^Visit MAIN-\d{6}-\d{4,} made\./).textContent()) ?? '';
   const visitNumber = /MAIN-\d{6}-\d{4,}/.exec(made)?.[0] ?? '';
   const samples = desk.getByRole('region', { name: 'Samples' });
@@ -243,4 +307,18 @@ async function validatedVisit(browser: Browser, code: string, name: string): Pro
   await expect(result.getByText('Test validated.')).toBeVisible();
   await benchBrowser.close();
   return visitNumber;
+}
+
+/** The patient on [desk]'s record agrees to testing and to reports by WhatsApp, confirmed by a code sent to [mobile]. */
+async function agreeToReportsByWhatsApp(desk: Page, request: APIRequestContext, mobile: string): Promise<void> {
+  await desk.getByRole('region', { name: 'Privacy choices' }).getByRole('link', { name: 'Ask for consent' }).click();
+  for (const purpose of ['Testing your samples and reporting the results', 'Reports by WhatsApp'])
+    await desk.getByRole('checkbox', { name: `I agree to: ${purpose}` }).check();
+  await desk.getByRole('button', { name: 'Send code' }).click();
+  const code = /\d{6}/.exec(await messageTo(request, mobile, 'consent.mobile-check'))?.[0];
+  if (code === undefined) throw new Error('No code in the message');
+  await desk.getByRole('textbox', { name: 'Code from the message' }).fill(code);
+  await desk.getByRole('button', { name: 'Record choices' }).click();
+  await expect(desk.getByText(/^Choices recorded on /)).toBeFocused();
+  await desk.getByRole('link', { name: 'Back to the record' }).click();
 }

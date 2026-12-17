@@ -60,8 +60,8 @@ internal class FindConsents(
 }
 
 /**
- * Answers other modules: whether a patient consents to a purpose now, and a link to their privacy
- * page for a message to them. It checks no permission of its own; the use case asking checks its own.
+ * Answers other modules: whether a patient consents to a purpose now, a link to their privacy page
+ * for a message to them, and the language they read the notice in. It checks no permission of its own; the use case asking checks its own.
  */
 @Service
 internal class ConsentLedger(
@@ -76,4 +76,7 @@ internal class ConsentLedger(
 
     @Transactional
     override fun privacyLink(patient: PatientId): String = privacyLinks.issue(patient)
+
+    @Transactional(readOnly = true)
+    override fun language(patient: PatientId): String? = captures.latestLanguages(listOf(patient))[patient]
 }

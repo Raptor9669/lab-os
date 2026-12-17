@@ -18,8 +18,17 @@ import java.util.Locale
 object ReportFormat {
     private val DATE_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm", Locale.ROOT)
 
+    private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.ROOT)
+    private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+
     /** [at] in India's time, as `16-12-2026 09:12`. */
     fun dateTime(at: Instant): String = DATE_TIME.format(at.atZone(IST))
+
+    /** The day of [at] in India, as `16-12-2026`. */
+    fun date(at: Instant): String = DATE.format(at.atZone(IST))
+
+    /** The time of [at] in India, as `09:12`. */
+    fun time(at: Instant): String = TIME.format(at.atZone(IST))
 
     /** A postgraduate qualification as reports print it, such as `MD (Pathology)`. */
     fun qualification(qualification: Qualification): String =

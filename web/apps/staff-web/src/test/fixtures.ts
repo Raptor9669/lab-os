@@ -291,6 +291,7 @@ export const bloodGroup: BaseTest = {
 
 /** What both versions of the CBC say, without their number, status or review. */
 const cbcContent = {
+  sensitive: false,
   name: 'Complete blood count',
   department: 'haematology',
   method: 'Automated cell counter',

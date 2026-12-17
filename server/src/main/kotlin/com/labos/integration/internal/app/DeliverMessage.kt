@@ -1,6 +1,8 @@
 package com.labos.integration.internal.app
 
 import com.labos.integration.MessageId
+import com.labos.integration.events.MessageFailed
+import com.labos.integration.events.MessageSent
 import com.labos.integration.internal.adapters.MessageSender
 import com.labos.integration.internal.adapters.RenderedMessage
 import com.labos.integration.internal.db.OutboundMessageRepository
@@ -8,10 +10,12 @@ import com.labos.integration.internal.domain.MessageStatus
 import com.labos.integration.internal.domain.StoredMessage
 import com.labos.platform.Actor
 import com.labos.platform.ActorContext
+import com.labos.platform.Ids
 import com.labos.platform.TenantContext
 import com.labos.platform.TenantId
 import com.labos.platform.nowMicros
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -26,6 +30,7 @@ internal class DeliverMessage(
     private val messages: OutboundMessageRepository,
     private val templates: MessageTemplates,
     private val sender: MessageSender,
+    private val events: ApplicationEventPublisher,
     private val clock: Clock,
     transactionManager: PlatformTransactionManager,
 ) {
@@ -50,7 +55,12 @@ internal class DeliverMessage(
                     transactions.executeWithoutResult { messages.recordFailedAttempt(message, e.javaClass.name) }
                     throw MessageNotSent(message, e)
                 }
-            transactions.executeWithoutResult { messages.markSent(message, providerId, clock.nowMicros(), erase = stored.sensitive) }
+            transactions.executeWithoutResult {
+                val now = clock.nowMicros()
+                if (messages.markSent(message, providerId, now, erase = stored.sensitive)) {
+                    events.publishEvent(MessageSent(Ids.new(), tenant, now, message, stored.channel))
+                }
+            }
         }
     }
 
@@ -62,7 +72,12 @@ internal class DeliverMessage(
         val stored = transactions.execute { messages.find(message) }
         val failed =
             stored?.status == MessageStatus.QUEUED &&
-                transactions.execute { messages.markFailed(message, clock.nowMicros(), erase = stored.sensitive) } == true
+                transactions.execute {
+                    val now = clock.nowMicros()
+                    messages.markFailed(message, now, erase = stored.sensitive).also { marked ->
+                        if (marked) events.publishEvent(MessageFailed(Ids.new(), tenant, now, message, stored.channel))
+                    }
+                } == true
         if (failed) log.warn("Message {} failed for good after {} attempts", message, stored.attempts)
     }
 

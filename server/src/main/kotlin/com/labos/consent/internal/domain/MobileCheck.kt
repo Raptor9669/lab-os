@@ -2,11 +2,8 @@ package com.labos.consent.internal.domain
 
 import com.labos.identity.PatientId
 import com.labos.integration.MessageChannel
-import java.security.MessageDigest
-import java.security.SecureRandom
-import java.time.Duration
+import com.labos.platform.OneTimeCode
 import java.time.Instant
-import java.util.HexFormat
 import java.util.UUID
 
 /**
@@ -78,34 +75,6 @@ internal enum class CodeAttempt {
 
     /** A capture cites the check already. */
     USED,
-}
-
-/**
- * Six-digit codes, valid for ten minutes, with five tries (implementation guide §8.7, §15). Only
- * a hash is kept: SHA-256 of the check's ID and the code, so the same code on two checks hashes
- * differently. A short-lived, single-use code needs nothing slower.
- */
-internal object OneTimeCode {
-    const val DIGITS = 6
-    const val MAX_FAILED_ATTEMPTS = 5
-    val VALIDITY: Duration = Duration.ofMinutes(10)
-    val FORMAT = Regex("^[0-9]{6}$")
-    private const val BOUND = 1_000_000
-    private val random = SecureRandom()
-
-    fun generate(): String = random.nextInt(BOUND).toString().padStart(DIGITS, '0')
-
-    fun hash(
-        checkId: UUID,
-        code: String,
-    ): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest("$checkId:$code".toByteArray()))
-
-    /** Whether [code] is the one [hash] was made from, compared in constant time. */
-    fun matches(
-        checkId: UUID,
-        code: String,
-        hash: String,
-    ): Boolean = MessageDigest.isEqual(hash(checkId, code).toByteArray(), hash.toByteArray())
 }
 
 /** Where a code was asked for: at the desk, through an invitation, or on the privacy page (ADR-033). */

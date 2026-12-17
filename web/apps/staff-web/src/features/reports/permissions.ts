@@ -3,6 +3,10 @@ export const ReportPermissions = {
   view: 'reporting.report.view',
   /** Held by signatories: the signatory engine then says, on each report, whether they may sign it (ADR-047). */
   authorise: 'reporting.report.authorise',
+  /** Held by the desk, signatories and the lab admin: sending a signed report's link to the patient (ADR-050). */
+  deliver: 'reporting.report.deliver',
+  /** Held by the lab admin: whether reports go out on their own, and how long links open. */
+  configureDelivery: 'reporting.delivery.configure',
 } as const;
 
 /** The plan feature of reports (server: ReportingFeatures). Every LIS plan includes it. */

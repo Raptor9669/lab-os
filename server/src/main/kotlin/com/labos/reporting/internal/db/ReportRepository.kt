@@ -55,6 +55,8 @@ internal class ReportRepository(
 
     fun find(id: ReportId): Report? = dsl.selectFrom(REPORT).where(REPORT.ID.eq(id.value)).fetchOne()?.let(::toReport)
 
+    fun findByVisit(visit: VisitId): Report? = dsl.selectFrom(REPORT).where(REPORT.VISIT_ID.eq(visit.value)).fetchOne()?.let(::toReport)
+
     /** Moves [id] on to [progress], if it is still at [expectedVersion]. */
     fun update(
         id: ReportId,

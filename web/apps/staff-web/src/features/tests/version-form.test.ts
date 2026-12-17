@@ -68,6 +68,7 @@ describe('the form rules', () => {
       department: 'haematology',
       tube: 'edta',
       turnaroundHours: { routine: 6 },
+      sensitive: false,
       parameters: [{ code: 'ABO', name: 'Blood group', baseTest: 'ABO', ranges: [] }],
     });
   });

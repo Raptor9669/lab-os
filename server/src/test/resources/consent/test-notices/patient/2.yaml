@@ -9,6 +9,7 @@ purposes:
   - testing-and-reporting
   - report-by-sms
   - reminders
+  - report-by-whatsapp
 text:
   en:
     title: Privacy notice
@@ -27,6 +28,10 @@ text:
         title: Reminders
         description: [To remind you of a repeat test.]
         data: [Your mobile number, The test that is due]
+      report-by-whatsapp:
+        title: Reports by WhatsApp
+        description: [To send your report's link by WhatsApp when it is ready.]
+        data: [Your mobile number]
     sections:
       - heading: Withdrawing your consent
         paragraphs: ["Write to {contactEmail} or call {contactPhone}."]
@@ -47,6 +52,10 @@ text:
         title: याद दिलाना
         description: [दोबारा जाँच की याद।]
         data: [आपका मोबाइल नंबर, कौन-सी जाँच होनी है]
+      report-by-whatsapp:
+        title: व्हाट्सऐप से रिपोर्ट
+        description: [रिपोर्ट तैयार होने पर उसका लिंक व्हाट्सऐप से भेजना।]
+        data: [आपका मोबाइल नंबर]
     sections:
       - heading: अपनी सहमति वापस लेना
         paragraphs: ["{contactEmail} पर लिखें या {contactPhone} पर फ़ोन करें।"]

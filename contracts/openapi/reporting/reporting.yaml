@@ -9,8 +9,8 @@ info:
     preview is a PDF marked on every page as no report. A signatory's signature makes a version of
     it (ADR-048): a PAdES-B-LTA PDF kept unchanged, whose QR code leads to a public verification
     page. A signatory signs through their signing helper (ADR-049): they choose reports to
-    authorise, the batch goes to the helper, and they enter their token's PIN there. Delivery
-    follows.
+    authorise, the batch goes to the helper, and they enter their token's PIN there. A signed
+    report reaches the patient as a link by WhatsApp or SMS (ADR-050), never as a file.
 servers:
   - url: /
 security:
@@ -20,6 +20,8 @@ tags:
     description: Each visit's report, from draft to authorised.
   - name: signing
     description: Signing reports through the signatory's signing helper.
+  - name: delivery
+    description: Sending signed reports to patients as links, and how the lab does it.
 paths:
   /api/v1/reporting/reports:
     get:
@@ -238,6 +240,129 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/reporting/visits/{visitId}/deliveries:
+    parameters:
+      - $ref: '#/components/parameters/VisitId'
+    get:
+      tags: [delivery]
+      operationId: listDeliveries
+      summary: The visit's report, and where its links have gone
+      description: >
+        Each time the visit's signed report was sent to the patient, with what the desk may send it
+        by now: the numbers on the patient's record and the channels they have agreed to receive
+        reports by. 404 until the visit has a report.
+      x-permission: reporting.report.deliver
+      responses:
+        '200':
+          description: The report's deliveries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportDeliveries'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+    post:
+      tags: [delivery]
+      operationId: deliverReport
+      summary: Send the signed report's link to the patient
+      description: >
+        Sends a new link to the report's current version, by WhatsApp or SMS, to a number on the
+        patient's record. The link opens behind the patient's date of birth, or a code for a record
+        with only an age. REPORTING_REPORT_NOT_AUTHORISED until the report is signed;
+        REPORTING_NO_CHANNEL_CONSENT when the patient hasn't agreed to reports that way;
+        REPORTING_MOBILE_NOT_ON_RECORD when the number has left the record;
+        REPORTING_DELIVERY_INVALID for an unknown language.
+      x-permission: reporting.report.deliver
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewDelivery'
+      responses:
+        '201':
+          description: The delivery, queued with the provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delivery'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/reporting/delivery-settings:
+    get:
+      tags: [delivery]
+      operationId: getDeliverySettings
+      summary: How the lab sends its reports
+      description: Whether a report's link goes out on its own once it is signed, and how long a link opens for.
+      x-permission: reporting.delivery.configure
+      responses:
+        '200':
+          description: The settings.
+          headers:
+            ETag:
+              description: The settings' version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliverySettings'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    put:
+      tags: [delivery]
+      operationId: changeDeliverySettings
+      summary: Change how the lab sends its reports
+      description: >
+        A new link period applies to links sent from now on. REPORTING_DELIVERY_SETTINGS_INVALID
+        for a period outside 1 to 90 days.
+      x-permission: reporting.delivery.configure
+      parameters:
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliverySettingsChange'
+      responses:
+        '200':
+          description: The settings as changed.
+          headers:
+            ETag:
+              description: The settings' new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliverySettings'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
 components:
   securitySchemes:
     session:
@@ -252,7 +377,153 @@ components:
       schema:
         type: string
         format: uuid
+    VisitId:
+      name: visitId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   schemas:
+    DeliveryChannel:
+      type: string
+      enum: [whatsapp, sms]
+    DeliveryLanguage:
+      type: string
+      enum: [en, hi]
+      description: The language of the message and of the page its link opens.
+    DeliveryStatus:
+      type: string
+      enum: [queued, sent, failed]
+      description: >
+        Queued with the provider; sent, once the provider took it; or failed, once its retries ran
+        out. Delivered and read follow when the provider reports them.
+    ReportDeliveries:
+      type: object
+      required: [reportId, reportStatus, sensitive, mobiles, channels, language, items]
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        reportStatus:
+          $ref: '#/components/schemas/ReportStatus'
+        sensitive:
+          type: boolean
+          description: A test of the visit is sensitive, so the report never goes out on its own.
+        mobiles:
+          type: array
+          description: The numbers on the patient's record, in its order.
+          items:
+            $ref: '#/components/schemas/DeliveryMobile'
+        channels:
+          type: array
+          description: The channels the patient has agreed to receive reports by, now.
+          items:
+            $ref: '#/components/schemas/DeliveryChannel'
+        language:
+          $ref: '#/components/schemas/DeliveryLanguage'
+        items:
+          type: array
+          description: Each delivery, the first first.
+          items:
+            $ref: '#/components/schemas/Delivery'
+    DeliveryMobile:
+      type: object
+      required: [index, lastFour, relationship]
+      properties:
+        index:
+          type: integer
+          format: int32
+          description: Its place on the record, from 0, to send to.
+        lastFour:
+          type: string
+          example: '4321'
+        relationship:
+          type: string
+          example: self
+    Delivery:
+      type: object
+      required: [id, versionNumber, channel, lastFour, relationship, language, status, automatic, queuedAt, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        versionNumber:
+          type: integer
+          format: int32
+        channel:
+          $ref: '#/components/schemas/DeliveryChannel'
+        lastFour:
+          type: string
+          description: The last four digits of the number it went to.
+        relationship:
+          type: string
+        language:
+          $ref: '#/components/schemas/DeliveryLanguage'
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+        automatic:
+          type: boolean
+          description: It went out on its own once the report was signed.
+        sentBy:
+          type: string
+          description: The member of staff who sent it, unless it went out on its own.
+        queuedAt:
+          type: string
+          format: date-time
+        sentAt:
+          type: string
+          format: date-time
+        failedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the link stops opening.
+        openedAt:
+          type: string
+          format: date-time
+          description: When the patient last opened the report from it.
+    NewDelivery:
+      type: object
+      required: [channel, mobile, language]
+      properties:
+        channel:
+          $ref: '#/components/schemas/DeliveryChannel'
+        mobile:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 9
+          description: The number's place on the patient's record, as listed.
+        language:
+          $ref: '#/components/schemas/DeliveryLanguage'
+    DeliverySettings:
+      allOf:
+        - $ref: '#/components/schemas/DeliverySettingsChange'
+        - type: object
+          required: [version]
+          properties:
+            version:
+              type: integer
+              format: int32
+              description: Zero until the lab first changes them; send it back in If-Match.
+    DeliverySettingsChange:
+      type: object
+      required: [automatic, linkDays]
+      properties:
+        automatic:
+          type: boolean
+          description: >
+            A report's link goes to the patient on its own once it is signed, by WhatsApp if they
+            agreed to it, else SMS; never for a sensitive test.
+        linkDays:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 90
+          description: For how many days a link opens, to the end of the last day.
     ReportStatus:
       type: string
       enum: [draft, ready, authorised]

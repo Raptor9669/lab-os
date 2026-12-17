@@ -8,7 +8,6 @@ import com.labos.consent.internal.domain.InvalidInvitation
 import com.labos.consent.internal.domain.Invitation
 import com.labos.consent.internal.domain.InvitationChannel
 import com.labos.consent.internal.domain.InvitationEnd
-import com.labos.consent.internal.domain.MessageNames
 import com.labos.consent.internal.domain.MobileNotOnRecord
 import com.labos.consent.internal.domain.NoMobileOnRecord
 import com.labos.consent.internal.domain.NoticeNotPublished
@@ -20,6 +19,7 @@ import com.labos.identity.PatientMobile
 import com.labos.identity.Patients
 import com.labos.integration.MessageChannel
 import com.labos.integration.MessageId
+import com.labos.integration.MessageNames
 import com.labos.integration.Messaging
 import com.labos.integration.OutboundMessage
 import com.labos.platform.ActorContext

@@ -83,6 +83,8 @@ export interface VersionValues {
   routineHours: string;
   urgentHours: string;
   preparation: string;
+  /** A sensitive test, such as HIV or a genetic test: its report never goes out by WhatsApp or SMS on its own (plan §3.5). */
+  sensitive: boolean;
   parameters: ParameterValues[];
 }
 
@@ -108,6 +110,7 @@ export const emptyVersion = (): VersionValues => ({
   routineHours: '',
   urgentHours: '',
   preparation: '',
+  sensitive: false,
   parameters: [emptyParameter()],
 });
 
@@ -123,6 +126,7 @@ export function valuesOf(code: string, version: TestVersion): VersionValues {
     routineHours: String(version.turnaroundHours.routine),
     urgentHours: version.turnaroundHours.urgent === undefined ? '' : String(version.turnaroundHours.urgent),
     preparation: version.preparation ?? '',
+    sensitive: version.sensitive,
     parameters: version.parameters.map((parameter) => ({
       code: parameter.code,
       name: parameter.name,
@@ -236,6 +240,7 @@ const versionShape = {
   routineHours: z.string(),
   urgentHours: z.string(),
   preparation: text(limits.preparation),
+  sensitive: z.boolean(),
   parameters: z.array(parameterShape).min(1, 'parametersRequired').max(limits.parameters, 'tooManyParameters'),
 };
 
@@ -277,6 +282,7 @@ function toForm(version: ParsedVersion): TestVersionForm {
     },
     ...(version.method === '' ? {} : { method: version.method }),
     ...(version.preparation === '' ? {} : { preparation: version.preparation }),
+    sensitive: version.sensitive,
     parameters: version.parameters.map(toParameterForm),
   };
 }

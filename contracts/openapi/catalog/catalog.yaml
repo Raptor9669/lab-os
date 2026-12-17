@@ -593,6 +593,12 @@ components:
           description: In the order the report shows them.
           items:
             $ref: '#/components/schemas/ParameterForm'
+        sensitive:
+          type: boolean
+          default: false
+          description: >
+            A sensitive test, such as HIV, a genetic test or one PCPNDT flags: its report is never
+            sent by WhatsApp or SMS on its own (plan §3.5).
     NewTest:
       type: object
       required: [code, version]
@@ -609,7 +615,7 @@ components:
         it is saved again. `approved`: never changes.
     TestVersion:
       type: object
-      required: [number, status, name, tube, turnaroundHours, parameters, updatedAt]
+      required: [number, status, name, tube, turnaroundHours, parameters, sensitive, updatedAt]
       properties:
         number:
           type: integer
@@ -632,6 +638,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Parameter'
+        sensitive:
+          type: boolean
+          description: Whether its report is never sent by WhatsApp or SMS on its own (plan §3.5).
         updatedAt:
           type: string
           format: date-time

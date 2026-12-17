@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<!--/*
+  The page a report's link opens (REQ-REPT-013, implementation guide §10.6, ADR-050). It works
+  without JavaScript: the patient enters their date of birth, or asks for a code and enters it, and
+  the report's summary shows with its signed PDF to download. Its model, `page`, is
+  ReportLinkPageView, with every value formatted already; this template only branches (ADR-013).
+*/-->
+<html th:replace="~{patient-pages/layout :: page(title=#{reporting.link.page-title(${page.labName})}, content=~{::main})}"
+      xmlns:th="http://www.thymeleaf.org">
+  <main id="main" tabindex="-1" class="page">
+    <header class="stack">
+      <p class="lab" th:text="${page.labName}">Demo Diagnostics</p>
+      <h1 th:text="#{reporting.link.title}">Your lab report</h1>
+      <p th:text="#{reporting.link.for(${page.initials})}">For R. K.</p>
+      <nav th:aria-label="#{reporting.link.language}">
+        <ul class="languages">
+          <li th:if="${page.state != 'report'}">
+            <a th:href="@{${page.otherLanguageHref}}" th:lang="${page.otherLanguage}"
+               th:text="#{|reporting.link.language.${page.otherLanguage}|}">हिन्दी</a>
+          </li>
+          <li th:if="${page.state == 'report'}">
+            <form method="post" th:action="@{|${page.path}/report|}">
+              <input type="hidden" name="opening" th:value="${page.report.opening}">
+              <input type="hidden" name="lang" th:value="${page.otherLanguage}">
+              <button class="link" type="submit" th:lang="${page.otherLanguage}"
+                      th:text="#{|reporting.link.language.${page.otherLanguage}|}">हिन्दी</button>
+            </form>
+          </li>
+        </ul>
+      </nav>
+    </header>
+
+    <section th:if="${page.state == 'locked'}" class="alert error stack" role="alert" aria-labelledby="locked-title">
+      <h2 id="locked-title" th:text="#{reporting.link.locked.title}">The link is locked for an hour</h2>
+      <p th:text="#{reporting.link.locked.text}">There were five wrong tries in a row. Try again in an hour, or ask the lab.</p>
+    </section>
+
+    <th:block th:if="${page.state == 'check'}">
+      <div th:if="${page.error != null or page.alert != null}" class="alert error stack" role="alert" aria-labelledby="problem-title">
+        <h2 id="problem-title" th:text="#{reporting.link.errors.title}">There is a problem</h2>
+        <p th:if="${page.alert != null}" th:text="#{|reporting.link.${page.alert}|}">The code can no longer be used.</p>
+        <ul th:if="${page.error != null}">
+          <li><a th:href="|#${page.error.field}|" th:text="#{|reporting.link.${page.error.message}|}">The date of birth doesn't match.</a></li>
+        </ul>
+      </div>
+
+      <form th:if="${page.check == 'birth-date'}" class="stack" method="post" th:action="@{|${page.path}/birth-date|}" novalidate
+            th:with="error=${page.errorFor('day')}">
+        <input type="hidden" name="lang" th:value="${page.language}">
+        <p th:text="#{reporting.link.birth-date.intro}">To open your report, enter your date of birth.</p>
+        <fieldset class="field" th:aria-describedby="${error != null} ? 'birth-date-hint birth-date-error' : 'birth-date-hint'">
+          <legend th:text="#{reporting.link.birth-date.legend}">Date of birth</legend>
+          <p id="birth-date-hint" class="muted" th:text="#{reporting.link.birth-date.hint}">For example, 27 3 1985</p>
+          <p id="birth-date-error" class="field-error" th:if="${error != null}" th:text="#{|reporting.link.${error}|}">The date of birth doesn't match.</p>
+          <div class="date-input">
+            <div class="field">
+              <label for="day" th:text="#{reporting.link.birth-date.day}">Day</label>
+              <input id="day" name="day" type="text" inputmode="numeric" maxlength="2" size="2" autocomplete="bday-day"
+                     th:value="${page.form.day}" th:aria-invalid="${error != null} ? 'true' : null">
+            </div>
+            <div class="field">
+              <label for="month" th:text="#{reporting.link.birth-date.month}">Month</label>
+              <input id="month" name="month" type="text" inputmode="numeric" maxlength="2" size="2" autocomplete="bday-month"
+                     th:value="${page.form.month}" th:aria-invalid="${error != null} ? 'true' : null">
+            </div>
+            <div class="field">
+              <label for="year" th:text="#{reporting.link.birth-date.year}">Year</label>
+              <input id="year" name="year" type="text" inputmode="numeric" maxlength="4" size="4" autocomplete="bday-year"
+                     th:value="${page.form.year}" th:aria-invalid="${error != null} ? 'true' : null">
+            </div>
+          </div>
+        </fieldset>
+        <button class="button" type="submit" th:text="#{reporting.link.open}">Open my report</button>
+      </form>
+
+      <th:block th:if="${page.check == 'code'}">
+        <form th:if="${page.sentId == null}" class="stack" method="post" th:action="@{|${page.path}/code|}">
+          <input type="hidden" name="lang" th:value="${page.language}">
+          <p th:text="${#messages.msg('reporting.link.code.intro', page.lastFour,
+                       #messages.msg('reporting.link.channel.' + page.channel))}">We'll send a code to the number ending 4321.</p>
+          <button class="button" type="submit" th:text="#{reporting.link.code.send}">Send code</button>
+        </form>
+
+        <th:block th:if="${page.sentId != null}">
+          <form id="code-form" class="stack" method="post" th:action="@{|${page.path}/open|}" novalidate
+                th:with="error=${page.errorFor('code')}">
+            <input type="hidden" name="lang" th:value="${page.language}">
+            <input type="hidden" name="sent" th:value="${page.sentId}">
+            <p class="alert" role="status"
+               th:text="${#messages.msg('reporting.link.code.sent', page.lastFour,
+                         #messages.msg('reporting.link.channel.' + page.channel), page.codeUntil)}">A code was sent.</p>
+            <div class="field">
+              <label for="code" th:text="#{reporting.link.code.label}">Code from the message</label>
+              <p id="code-hint" class="muted" th:text="#{reporting.link.code.hint}">Six digits</p>
+              <p id="code-error" class="field-error" th:if="${error != null}" th:text="#{|reporting.link.${error}|}">The code is wrong.</p>
+              <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                     th:aria-describedby="${error != null} ? 'code-hint code-error' : 'code-hint'"
+                     th:aria-invalid="${error != null} ? 'true' : null">
+            </div>
+            <button class="button" type="submit" th:text="#{reporting.link.open}">Open my report</button>
+          </form>
+          <form method="post" th:action="@{|${page.path}/code|}">
+            <input type="hidden" name="lang" th:value="${page.language}">
+            <button class="button secondary" type="submit" th:text="#{reporting.link.code.send-again}">Send a new code</button>
+          </form>
+        </th:block>
+      </th:block>
+      <p class="muted" th:text="#{reporting.link.expires(${page.linkExpires})}">This link works until 16-01-2027.</p>
+    </th:block>
+
+    <th:block th:if="${page.state == 'report'}">
+      <section class="alert success stack" aria-labelledby="ready-title">
+        <h2 id="ready-title" th:text="#{reporting.link.report.title}">Your report is ready</h2>
+        <p th:text="#{reporting.link.report.open-until(${page.report.openUntil})}">This page stays open until 09:27.</p>
+      </section>
+      <dl class="stack">
+        <div><dt th:text="#{reporting.link.report.lab}">Lab</dt><dd th:text="|${page.labName}, ${page.report.siteName}|">Demo Diagnostics, Main</dd></div>
+        <div><dt th:text="#{reporting.link.report.patient}">Patient</dt><dd th:text="${page.report.patient}">R. K., 41 years, Female</dd></div>
+        <div>
+          <dt th:text="#{reporting.link.report.tests}">Tests</dt>
+          <dd><ul><li th:each="test : ${page.report.tests}" th:text="${test}">Complete blood count</li></ul></dd>
+        </div>
+        <div><dt th:text="#{reporting.link.report.signatory}">Signed by</dt><dd th:text="${page.report.signatory}">Signatory</dd></div>
+        <div><dt th:text="#{reporting.link.report.authorised}">Authorised</dt><dd th:text="|${page.report.authorisedAt} IST|">16-12-2026 14:05</dd></div>
+        <div><dt th:text="#{reporting.link.report.version}">Version</dt><dd th:text="${page.report.versionNumber}">1</dd></div>
+      </dl>
+      <form method="post" th:action="@{|${page.path}/report.pdf|}">
+        <input type="hidden" name="opening" th:value="${page.report.opening}">
+        <button class="button" type="submit" th:text="#{reporting.link.report.download}">Download the report (PDF)</button>
+      </form>
+      <p class="muted" th:text="#{reporting.link.report.signed}">The PDF carries the lab's digital signature and a QR code to check it.</p>
+    </th:block>
+  </main>
+</html>

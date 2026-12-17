@@ -123,7 +123,8 @@ ol {
 }
 
 .languages a,
-.languages span {
+.languages span,
+.languages button {
   display: inline-block;
   min-height: 2.75rem;
   padding: 0.5rem 1rem;
@@ -131,6 +132,12 @@ ol {
   border-radius: var(--radius);
   color: var(--primary);
   text-decoration: none;
+}
+
+.languages button {
+  background: none;
+  font: inherit;
+  cursor: pointer;
 }
 
 .languages [aria-current="true"] {
@@ -252,6 +259,21 @@ legend {
   font: inherit;
   font-size: 1.25rem;
   letter-spacing: 0.2em;
+}
+
+/* A date as three fields, day, month and year, which a phone's number pad fills without a picker. */
+.date-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.date-input .field input {
+  max-width: 4.5rem;
+}
+
+.date-input .field:last-child input {
+  max-width: 6.5rem;
 }
 
 .field input[aria-invalid="true"] {

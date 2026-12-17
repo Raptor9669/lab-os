@@ -21,4 +21,23 @@ interface Consents {
      * template's `links`, and mark the message sensitive: the link is the patient's credential.
      */
     fun privacyLink(patient: PatientId): String
+
+    /**
+     * The language [patient] last read the lab's notice in, such as `hi`, for messages to them;
+     * null when they have never recorded their choices.
+     */
+    fun language(patient: PatientId): String?
+}
+
+/**
+ * The purposes other modules act on, by the codes every patient notice template uses for them
+ * (resources/consent/notices/README.md). A template version that drops or renames one stops what
+ * depends on it, so a change to them is a change to this list too.
+ */
+object ConsentPurposes {
+    /** Reports sent as a link in a WhatsApp message (plan §11). */
+    const val REPORT_BY_WHATSAPP = "report-by-whatsapp"
+
+    /** Reports sent as a link in a text message. */
+    const val REPORT_BY_SMS = "report-by-sms"
 }

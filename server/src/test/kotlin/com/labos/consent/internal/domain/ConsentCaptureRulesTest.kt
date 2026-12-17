@@ -2,6 +2,8 @@ package com.labos.consent.internal.domain
 
 import com.labos.identity.PatientId
 import com.labos.integration.MessageChannel
+import com.labos.integration.MessageNames
+import com.labos.platform.OneTimeCode
 import com.labos.testkit.Verifies
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe

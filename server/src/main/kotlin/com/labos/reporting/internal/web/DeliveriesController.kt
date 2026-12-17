@@ -1,0 +1,112 @@
+package com.labos.reporting.internal.web
+
+import com.labos.integration.MessageChannel
+import com.labos.orders.VisitId
+import com.labos.platform.ETags
+import com.labos.platform.Idempotency
+import com.labos.platform.IdempotentResponse
+import com.labos.platform.Purpose
+import com.labos.platform.Requires
+import com.labos.platform.atUtc
+import com.labos.platform.execute
+import com.labos.reporting.internal.ReportingPermissions
+import com.labos.reporting.internal.app.DeliverReports
+import com.labos.reporting.internal.app.DeliveryOptions
+import com.labos.reporting.internal.app.DeliveryRequest
+import com.labos.reporting.internal.domain.Delivery
+import com.labos.reporting.internal.domain.DeliverySettings
+import com.labos.reporting.internal.web.api.DeliveryApi
+import com.labos.reporting.internal.web.api.model.DeliveryChannel
+import com.labos.reporting.internal.web.api.model.DeliveryLanguage
+import com.labos.reporting.internal.web.api.model.DeliveryMobile
+import com.labos.reporting.internal.web.api.model.DeliverySettingsChange
+import com.labos.reporting.internal.web.api.model.DeliveryStatus
+import com.labos.reporting.internal.web.api.model.NewDelivery
+import com.labos.reporting.internal.web.api.model.ReportDeliveries
+import com.labos.reporting.internal.web.api.model.ReportStatus
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.RestController
+import java.util.UUID
+import com.labos.reporting.internal.web.api.model.Delivery as DeliveryView
+import com.labos.reporting.internal.web.api.model.DeliverySettings as DeliverySettingsView
+
+/** Sending signed reports to patients as links (contract: contracts/openapi/reporting/reporting.yaml, ADR-050). */
+@RestController
+internal class DeliveriesController(
+    private val deliver: DeliverReports,
+    private val idempotency: Idempotency,
+) : DeliveryApi {
+    @Requires(ReportingPermissions.DELIVER, Purpose.CARE)
+    override fun listDeliveries(
+        visitId: UUID,
+    ): ResponseEntity<ReportDeliveries> = ResponseEntity.ok(deliver.options(VisitId(visitId)).toView())
+
+    @Requires(ReportingPermissions.DELIVER, Purpose.CARE)
+    override fun deliverReport(
+        visitId: UUID,
+        idempotencyKey: UUID,
+        newDelivery: NewDelivery,
+    ): ResponseEntity<DeliveryView> =
+        idempotency
+            .execute(idempotencyKey, DELIVER, mapOf("visit" to visitId, "delivery" to newDelivery)) {
+                val request =
+                    DeliveryRequest(MessageChannel.fromCode(newDelivery.channel.value), newDelivery.mobile, newDelivery.language.value)
+                val sent = deliver.send(VisitId(visitId), request)
+                IdempotentResponse.created(sent.delivery.toView(sent.versionNumber, sent.sentBy))
+            }.toResponseEntity()
+
+    @Requires(ReportingPermissions.CONFIGURE_DELIVERY, Purpose.CARE)
+    override fun getDeliverySettings(): ResponseEntity<DeliverySettingsView> = respond(deliver.settings())
+
+    @Requires(ReportingPermissions.CONFIGURE_DELIVERY, Purpose.CARE)
+    override fun changeDeliverySettings(
+        ifMatch: String,
+        deliverySettingsChange: DeliverySettingsChange,
+    ): ResponseEntity<DeliverySettingsView> =
+        respond(deliver.changeSettings(ETags.expectedVersion(ifMatch), deliverySettingsChange.automatic, deliverySettingsChange.linkDays))
+
+    private fun respond(settings: DeliverySettings): ResponseEntity<DeliverySettingsView> =
+        ResponseEntity.ok().eTag(
+            ETags.of(settings.version),
+        ).body(DeliverySettingsView(settings.automatic, settings.linkDays, settings.version))
+
+    private fun DeliveryOptions.toView(): ReportDeliveries =
+        ReportDeliveries(
+            reportId = report.id.value,
+            reportStatus = ReportStatus.forValue(report.status.code),
+            sensitive = sensitive,
+            mobiles = mobiles.mapIndexed { index, mobile -> DeliveryMobile(index, mobile.lastFour, mobile.relationship) },
+            channels = channels.map { DeliveryChannel.forValue(it.code) },
+            language = DeliveryLanguage.forValue(language),
+            items =
+                deliveries.map { delivery ->
+                    delivery.toView(versionNumbers.getValue(delivery.versionId), delivery.requestedBy?.let { senders[it] })
+                },
+        )
+
+    private fun Delivery.toView(
+        versionNumber: Int,
+        sentBy: String?,
+    ): DeliveryView =
+        DeliveryView(
+            id = id,
+            versionNumber = versionNumber,
+            channel = DeliveryChannel.forValue(channel.code),
+            lastFour = recipient.takeLast(LAST_DIGITS),
+            relationship = relationship,
+            language = DeliveryLanguage.forValue(language),
+            status = DeliveryStatus.forValue(status.code),
+            automatic = automatic,
+            queuedAt = queuedAt.atUtc(),
+            expiresAt = expiresAt.atUtc(),
+            sentBy = sentBy,
+            sentAt = sentAt?.atUtc(),
+            failedAt = failedAt?.atUtc(),
+            openedAt = openedAt?.atUtc(),
+        )
+
+    private companion object {
+        const val DELIVER = "reporting.deliveries.create"
+        const val LAST_DIGITS = 4
+    }
+}

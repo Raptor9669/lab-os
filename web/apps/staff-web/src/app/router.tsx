@@ -13,6 +13,7 @@ import { AnalyzersPage } from '../features/analyzers/analyzers-page';
 import { UnmatchedPage } from '../features/analyzers/unmatched-page';
 import { DevicesPage } from '../features/lab-connect/devices-page';
 import { SigningHelperPage } from '../features/signing-helper/signing-helper-page';
+import { DeliverySettingsPage } from '../features/reports/delivery-settings-page';
 import { ReportPage } from '../features/reports/report-page';
 import { ReportQueuePage } from '../features/reports/report-queue-page';
 import { RecordRightsRequestPage } from '../features/rights-requests/record-request-page';
@@ -288,6 +289,12 @@ const signingHelperRoute = createRoute({
   component: SigningHelperPage,
 });
 
+const deliverySettingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/report-delivery',
+  component: DeliverySettingsPage,
+});
+
 const sitesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/sites',
@@ -358,6 +365,7 @@ const routeTree = rootRoute.addChildren([
   consentCoverageRoute,
   devicesRoute,
   signingHelperRoute,
+  deliverySettingsRoute,
   sitesRoute,
   siteRoute,
   staffRoute,

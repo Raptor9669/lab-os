@@ -39,6 +39,7 @@ import { VisitPermissions } from '../visits/permissions';
 import { ageOn } from '../visits/visit-format';
 import { Authorise } from './authorise';
 import { REPORTS_FEATURE, ReportPermissions } from './permissions';
+import { ReportDelivery } from './report-delivery';
 import { REPORT_STATUS_TONES } from './report-format';
 
 /** How often the screen asks again while the report is a draft, so tests show as the bench validates them. */
@@ -81,6 +82,7 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
   const clock = useLabClock();
   const format = usePatientFormat();
   const canViewVisit = useCan(VisitPermissions.view);
+  const canDeliver = useCan(ReportPermissions.deliver);
   const firstCollected = report.tests
     .flatMap((test) => (test.collectedAt === undefined ? [] : [test.collectedAt]))
     .sort()
@@ -125,7 +127,10 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {report.status === 'authorised' ? (
-          <SignedVersions report={report} />
+          <>
+            <SignedVersions report={report} />
+            {canDeliver ? <DeliverySection visitId={report.visitId} /> : null}
+          </>
         ) : (
           <>
             <MissingDetails report={report} />
@@ -145,6 +150,20 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
         ))}
       </CardContent>
     </Card>
+  );
+}
+
+/** Sending the signed report to the patient, for those who may (ADR-050). */
+function DeliverySection({ visitId }: { visitId: string }) {
+  const { t } = useTranslation('reporting');
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+      <h2 id={headingId} className="font-medium">
+        {t('delivery.title')}
+      </h2>
+      <ReportDelivery visitId={visitId} />
+    </section>
   );
 }
 

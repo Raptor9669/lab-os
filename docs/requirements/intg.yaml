@@ -16,3 +16,14 @@
   source: [guide §22.5, guide §12.1, guide §12.2, guide §12.3, plan §4.5]
   risk: high
   verify: automated
+
+- id: REQ-INTG-002
+  title: Integration announces when a message is sent and when it fails for good
+  statement: >
+    When the provider takes a queued message, integration publishes that it was sent, once, with
+    the message's ID and channel; when its retries run out, that it failed for good. A module that
+    queued a message, such as reporting's deliveries, follows its status from these. Delivered and
+    read follow from the provider's status webhooks once a provider is chosen.
+  source: [guide §12.2, guide §22.5, ADR-050]
+  risk: medium
+  verify: automated

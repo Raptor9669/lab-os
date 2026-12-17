@@ -67,6 +67,11 @@ internal data class TestContent(
     val urgentHours: Int?,
     val preparation: String?,
     val parameters: List<TestParameter>,
+    /**
+     * A sensitive test, such as HIV, a genetic test or one PCPNDT flags: its report is never sent by
+     * WhatsApp or SMS on its own (plan §3.5, ADR-050). The pathologist approves it with the version.
+     */
+    val sensitive: Boolean = false,
 )
 
 /** The status of a version: open as a [DRAFT] or [REJECTED] draft, or [APPROVED], when it never changes. */

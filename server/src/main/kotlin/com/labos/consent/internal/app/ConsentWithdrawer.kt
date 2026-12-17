@@ -6,7 +6,6 @@ import com.labos.consent.internal.db.MobileCheckRepository
 import com.labos.consent.internal.db.NoticeRepository
 import com.labos.consent.internal.db.WithdrawalRepository
 import com.labos.consent.internal.domain.InvalidWithdrawal
-import com.labos.consent.internal.domain.MessageNames
 import com.labos.consent.internal.domain.PatientNotice
 import com.labos.consent.internal.domain.PrivacyLink
 import com.labos.consent.internal.domain.Withdrawal
@@ -14,6 +13,7 @@ import com.labos.consent.internal.domain.WithdrawalChannel
 import com.labos.identity.PatientId
 import com.labos.identity.Patients
 import com.labos.integration.MessageId
+import com.labos.integration.MessageNames
 import com.labos.integration.Messaging
 import com.labos.integration.OutboundMessage
 import com.labos.platform.ActorContext

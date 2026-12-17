@@ -9,7 +9,6 @@ import com.labos.consent.internal.domain.CaptureChannel
 import com.labos.consent.internal.domain.CodeUsed
 import com.labos.consent.internal.domain.ConsentEnd
 import com.labos.consent.internal.domain.InvalidCapture
-import com.labos.consent.internal.domain.MessageNames
 import com.labos.consent.internal.domain.MobileCheck
 import com.labos.consent.internal.domain.NoticeNotPublished
 import com.labos.consent.internal.domain.NoticeVersion
@@ -18,6 +17,7 @@ import com.labos.consent.internal.domain.NoticeVersionSuperseded
 import com.labos.consent.internal.domain.PatientNotice
 import com.labos.consent.internal.domain.PurposeChoice
 import com.labos.identity.PatientId
+import com.labos.integration.MessageNames
 import com.labos.integration.Messaging
 import com.labos.integration.OutboundMessage
 import com.labos.platform.ActorContext

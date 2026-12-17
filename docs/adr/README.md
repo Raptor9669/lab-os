@@ -63,3 +63,4 @@ Number new records from the next free number.
 | [ADR-047](ADR-047-signatory-registry-departments-and-the-signatory-engine.md) | The signatory registry, departments and the signatory engine | Proposed |
 | [ADR-048](ADR-048-signed-report-versions-certificates-files-and-verification.md) | Signed report versions, signatories' certificates, write-once files and verification | Proposed |
 | [ADR-049](ADR-049-signing-helper-pairing-sign-requests-and-presence.md) | The signing helper, pairing, sign requests over the channel, and the presence rule | Proposed |
+| [ADR-050](ADR-050-report-delivery-and-the-patient-report-page.md) | Report delivery by WhatsApp and SMS, and the patient report page | Proposed |

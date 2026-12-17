@@ -146,3 +146,36 @@
   source: [plan §11, guide §10.4, ADR-049]
   risk: high
   verify: automated
+
+- id: REQ-REPT-012
+  title: A signed report reaches the patient as a link of its own, by a channel they agreed to, never as a file
+  statement: >
+    Once a report is signed, its link goes to the patient on its own by WhatsApp if they agreed to
+    reports by WhatsApp, else by SMS if they agreed to that, to their own number on the record, else
+    its first, in the language they read the notice in. Nothing goes out on its own when the lab has
+    turned that off, a test of the visit is sensitive, or the patient agreed to neither channel,
+    and the withholding is audited; a signing heard twice sends once. The desk, a signatory or the
+    lab admin can send the current version again, by a channel the patient agreed to and to a
+    number on their record, never otherwise. Each delivery has a link of its own, whose token is
+    kept only as a hash, expiring at the end of the lab's period (30 days unless it sets 1 to 90).
+    The message carries the patient's privacy link, and its values are erased once sent. Staff see
+    each delivery's channel, last four digits, status and when the patient opened it.
+  source: [plan §3.5, plan §11, guide §10.6, guide §12.2, guide §22.17, ADR-050]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-013
+  title: A report's link opens only for the patient, behind their date of birth or a code, and five wrong tries lock it
+  statement: >
+    The link's page asks for the patient's date of birth when their record has an exact one, and
+    otherwise sends a six-digit code, valid ten minutes with five tries, to the number and by the
+    channel the link went to; at most five codes an hour. Five wrong dates of birth or codes in a
+    row lock the link for an hour. A passed check shows the lab and site, the patient's initials
+    with age and sex, the tests, the signatory, when it was authorised and the version, and offers
+    the signed PDF exactly as kept, for fifteen minutes, carried in the page's forms since the page
+    sets no cookie. An expired link, or one no delivery has, opens nothing. Every opening, wrong
+    try, code and download is audited. The page works without JavaScript, is rate-limited by
+    address and by link, and comes in English and Hindi.
+  source: [guide §8.7, guide §10.6, ADR-031, ADR-050]
+  risk: high
+  verify: automated

@@ -24,6 +24,8 @@ import { useCan, useIncludes } from '../../app/session';
 import { BILLS_FEATURE, BillPermissions } from '../bills/permissions';
 import { VisitBill } from '../bills/visit-bill';
 import { usePatientFormat } from '../patients/format';
+import { REPORTS_FEATURE, ReportPermissions } from '../reports/permissions';
+import { VisitReport } from '../reports/visit-report';
 import { SAMPLES_FEATURE, SamplePermissions } from '../samples/permissions';
 import { VisitSamples } from '../samples/visit-samples';
 import { VISITS_FEATURE, VisitPermissions } from './permissions';
@@ -46,6 +48,8 @@ function VisitRecord({ visitId }: { visitId: string }) {
   const canViewBills = useCan(BillPermissions.view) && billsIncluded;
   const samplesIncluded = useIncludes(SAMPLES_FEATURE);
   const canViewSamples = useCan(SamplePermissions.view) && samplesIncluded;
+  const reportsIncluded = useIncludes(REPORTS_FEATURE);
+  const canDeliverReports = useCan(ReportPermissions.deliver) && reportsIncluded;
   useDocumentTitle(visit.data?.number ?? t('common:status.loading'));
 
   return visit.isError ? (
@@ -60,6 +64,7 @@ function VisitRecord({ visitId }: { visitId: string }) {
       <VisitDetails visit={visit.data} />
       {canViewSamples ? <VisitSamples visitId={visit.data.id} siteId={visit.data.site.id} /> : null}
       {canViewBills ? <VisitBill visitId={visit.data.id} /> : null}
+      {canDeliverReports ? <VisitReport visitId={visit.data.id} /> : null}
     </div>
   );
 }

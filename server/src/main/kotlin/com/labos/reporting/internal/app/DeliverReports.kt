@@ -1,0 +1,428 @@
+package com.labos.reporting.internal.app
+
+import com.labos.catalog.TestVersionId
+import com.labos.catalog.Tests
+import com.labos.consent.ConsentPurposes
+import com.labos.consent.Consents
+import com.labos.identity.PatientId
+import com.labos.identity.PatientMobile
+import com.labos.identity.Patients
+import com.labos.integration.MessageChannel
+import com.labos.integration.MessageId
+import com.labos.integration.MessageNames
+import com.labos.integration.Messaging
+import com.labos.integration.OutboundMessage
+import com.labos.integration.events.MessageFailed
+import com.labos.integration.events.MessageSent
+import com.labos.orders.VisitId
+import com.labos.orders.Visits
+import com.labos.platform.ActorContext
+import com.labos.platform.AuditEntry
+import com.labos.platform.AuditLog
+import com.labos.platform.FieldError
+import com.labos.platform.IST
+import com.labos.platform.Ids
+import com.labos.platform.PatientLinkToken
+import com.labos.platform.PatientPages
+import com.labos.platform.Policy
+import com.labos.platform.Purpose
+import com.labos.platform.ResourceNotFound
+import com.labos.platform.StaffNames
+import com.labos.platform.StaleVersion
+import com.labos.platform.TenantContext
+import com.labos.platform.TenantEventListener
+import com.labos.platform.UserId
+import com.labos.platform.nowMicros
+import com.labos.reporting.ReportVersionId
+import com.labos.reporting.events.ReportAuthorised
+import com.labos.reporting.internal.ReportingPermissions
+import com.labos.reporting.internal.db.DeliveryRepository
+import com.labos.reporting.internal.db.DeliverySettingsRepository
+import com.labos.reporting.internal.db.ReportRepository
+import com.labos.reporting.internal.db.ReportVersionRepository
+import com.labos.reporting.internal.domain.Delivery
+import com.labos.reporting.internal.domain.DeliveryMobileNotOnRecord
+import com.labos.reporting.internal.domain.DeliverySettings
+import com.labos.reporting.internal.domain.DeliveryStatus
+import com.labos.reporting.internal.domain.InvalidDelivery
+import com.labos.reporting.internal.domain.InvalidDeliverySettings
+import com.labos.reporting.internal.domain.NoChannelConsent
+import com.labos.reporting.internal.domain.Report
+import com.labos.reporting.internal.domain.ReportNotAuthorised
+import com.labos.reporting.internal.domain.ReportStatus
+import com.labos.reporting.internal.domain.ReportVersion
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Component
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.Instant
+
+/** What the desk asks for: the version's link, to the number at [mobileIndex] of the patient's record, by [channel], in [language]. */
+internal data class DeliveryRequest(
+    val channel: MessageChannel,
+    val mobileIndex: Int,
+    val language: String,
+)
+
+/** A delivery the desk asked for, with its version's number and the sender's name. */
+internal data class DeliverySent(
+    val delivery: Delivery,
+    val versionNumber: Int,
+    val sentBy: String?,
+)
+
+/** A report's deliveries, and what the desk may send it by now. */
+internal data class DeliveryOptions(
+    val report: Report,
+    /** Whether a test of the visit is sensitive, so its report never goes out on its own (plan §3.5). */
+    val sensitive: Boolean,
+    /** The numbers on the patient's record, in its order; staff see their last four digits only. */
+    val mobiles: List<PatientMobile>,
+    /** The channels the patient has agreed to receive reports by, now. */
+    val channels: List<MessageChannel>,
+    /** The language the patient read the notice in, to send in unless the desk chooses another. */
+    val language: String,
+    val deliveries: List<Delivery>,
+    /** The number of each version [deliveries] sent. */
+    val versionNumbers: Map<ReportVersionId, Int>,
+    /** The names of the staff who sent [deliveries]. */
+    val senders: Map<UserId, String>,
+)
+
+/**
+ * Sends a signed report's link to the patient (REQ-REPT-012, implementation guide §10.6, §12.2,
+ * ADR-050): never the PDF, only a link of its own, behind a check of the patient's date of birth or a
+ * code. It goes by WhatsApp or SMS only if the patient agreed to reports that way, and to a number on
+ * their record. Once a report is signed it goes out on its own, unless the lab turned that off or a
+ * test is sensitive; the desk can send it again, by another channel or to another number.
+ */
+@Service
+internal class DeliverReports(
+    private val policy: Policy,
+    private val reports: ReportRepository,
+    private val versions: ReportVersionRepository,
+    private val deliveries: DeliveryRepository,
+    private val settings: DeliverySettingsRepository,
+    private val visits: Visits,
+    private val tests: Tests,
+    private val patients: Patients,
+    private val consents: Consents,
+    private val messaging: Messaging,
+    private val pages: PatientPages,
+    private val links: ReportLinks,
+    private val staffNames: StaffNames,
+    private val auditLog: AuditLog,
+    private val clock: Clock,
+) {
+    /** The deliveries of [visitId]'s report, with the numbers and channels the desk may send it by. */
+    @Transactional(readOnly = true)
+    fun options(visitId: VisitId): DeliveryOptions {
+        val report = seen(visitId)
+        val visit = visits.find(report.visitId) ?: throw ResourceNotFound("report")
+        val patient = visit.patientId
+        val found = deliveries.ofReport(report.id)
+        return DeliveryOptions(
+            report = report,
+            sensitive = sensitive(visit.items.map { it.testVersionId }),
+            mobiles = patients.mobiles(patient).orEmpty(),
+            channels = consentedChannels(patient),
+            language = languageOf(patient),
+            deliveries = found,
+            versionNumbers = versions.ofReport(report.id).associate { it.id to it.number },
+            senders = staffNames.of(found.mapNotNull { it.requestedBy }.toSet()),
+        )
+    }
+
+    /**
+     * Sends the current version of [visitId]'s report as [request] asks (REQ-REPT-012); a sensitive
+     * report too, since the desk chose to.
+     */
+    @Transactional
+    fun send(
+        visitId: VisitId,
+        request: DeliveryRequest,
+    ): DeliverySent {
+        policy.require(ReportingPermissions.DELIVER, Purpose.CARE)
+        if (request.language !in LANGUAGES) throw InvalidDelivery(listOf(FieldError("language", "Unknown")))
+        val report = seen(visitId)
+        val version = signedVersion(report)
+        val patient = visits.find(report.visitId)?.patientId ?: throw ResourceNotFound("report")
+        val recipient = askedFor(patient, request)
+        val requester = checkNotNull(ActorContext.current().userId) { "Staff send reports" }
+        val delivery = checkNotNull(issue(report, version, patient, recipient, requester))
+        return DeliverySent(delivery, version.number, staffNames.of(setOf(requester))[requester])
+    }
+
+    /** [report]'s current signed version, which is the one a patient gets. */
+    private fun signedVersion(report: Report): ReportVersion {
+        if (report.status != ReportStatus.AUTHORISED) throw ReportNotAuthorised()
+        return versions.ofReport(report.id).lastOrNull() ?: throw ReportNotAuthorised()
+    }
+
+    /** Who [request] sends to: a number on [patient]'s record, by a channel they agreed to. */
+    private fun askedFor(
+        patient: PatientId,
+        request: DeliveryRequest,
+    ): Recipient {
+        if (!consents.has(patient, purposeOf(request.channel))) throw NoChannelConsent()
+        val mobile = patients.mobiles(patient)?.getOrNull(request.mobileIndex) ?: throw DeliveryMobileNotOnRecord()
+        return Recipient(request.channel, mobile, request.language)
+    }
+
+    /**
+     * Sends [report]'s signed version on its own, as the system, once it is signed (REQ-REPT-012):
+     * by WhatsApp if the patient agreed to it, else by SMS if they agreed to that, to their own number
+     * if the record has one, else its first. Nothing goes out when the lab turned this off, a test is
+     * sensitive, or the patient agreed to neither; the desk sends it then. Heard more than once, it sends once.
+     */
+    @Transactional
+    fun automatically(event: ReportAuthorised) {
+        if (!settings.current().automatic || deliveries.hasAutomatic(event.versionId)) return
+        val report = reports.find(event.reportId) ?: return log.warn("Report {} isn't the lab's", event.reportId)
+        val version = versions.find(event.versionId) ?: return log.warn("Version {} isn't the lab's", event.versionId)
+        val visit = visits.find(report.visitId) ?: return log.warn("Report {}'s visit isn't the lab's", report.id)
+        when (val target = automaticTarget(visit.patientId, visit.items.map { it.testVersionId })) {
+            is Recipient -> {
+                issue(report, version, visit.patientId, target, requester = null)
+            }
+
+            is Withheld -> {
+                auditLog.record(
+                    AuditEntry(
+                        "reporting.delivery.withheld",
+                        ENTITY,
+                        null,
+                        Purpose.CARE,
+                        mapOf("report" to report.id.value, "version" to version.id.value, "reason" to target.reason),
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * Who a report of [patient]'s tests at [testVersions] goes to on its own: by WhatsApp if they agreed
+     * to it, else SMS, to their own number if the record has one, else its first; or why it doesn't go.
+     */
+    private fun automaticTarget(
+        patient: PatientId,
+        testVersions: List<TestVersionId>,
+    ): AutomaticTarget {
+        if (sensitive(testVersions)) return Withheld("sensitive")
+        val channel = consentedChannels(patient).firstOrNull() ?: return Withheld("no-consent")
+        val mobiles = patients.mobiles(patient).orEmpty()
+        val mobile = mobiles.firstOrNull { it.relationship == SELF } ?: mobiles.firstOrNull() ?: return Withheld("no-mobile")
+        return Recipient(channel, mobile, languageOf(patient))
+    }
+
+    /** Hears from integration that a delivery's message was sent, or failed for good. */
+    @Transactional
+    fun messageSent(event: MessageSent) {
+        if (deliveries.markSent(event.messageId, event.occurredAt)) log.debug("Delivery message {} sent", event.messageId)
+    }
+
+    @Transactional
+    fun messageFailed(event: MessageFailed) {
+        if (deliveries.markFailed(event.messageId, event.occurredAt)) {
+            auditLog.record(
+                AuditEntry("reporting.delivery.failed", ENTITY, null, Purpose.CARE, mapOf("messageId" to event.messageId.value)),
+            )
+        }
+    }
+
+    /** The lab's delivery settings. */
+    @Transactional(readOnly = true)
+    fun settings(): DeliverySettings {
+        policy.require(ReportingPermissions.CONFIGURE_DELIVERY, Purpose.CARE)
+        return settings.current()
+    }
+
+    /** Changes the lab's delivery settings, if they are still at [expectedVersion]. */
+    @Transactional
+    fun changeSettings(
+        expectedVersion: Int,
+        automatic: Boolean,
+        linkDays: Int,
+    ): DeliverySettings {
+        policy.require(ReportingPermissions.CONFIGURE_DELIVERY, Purpose.CARE)
+        if (linkDays !in DeliverySettings.LINK_DAYS) throw InvalidDeliverySettings(listOf(FieldError("linkDays", "OutOfRange")))
+        val changed = DeliverySettings(automatic, linkDays, expectedVersion + 1)
+        val user = checkNotNull(ActorContext.current().userId) { "Staff change the settings" }
+        if (!settings.save(changed, expectedVersion, clock.nowMicros(), user)) throw StaleVersion()
+        auditLog.record(
+            AuditEntry(
+                "reporting.delivery-settings.changed",
+                "reporting.delivery-settings",
+                TenantContext.current().value,
+                Purpose.CARE,
+                mapOf("automatic" to automatic, "linkDays" to linkDays),
+            ),
+        )
+        return changed
+    }
+
+    private sealed interface AutomaticTarget
+
+    private data class Recipient(
+        val channel: MessageChannel,
+        val mobile: PatientMobile,
+        val language: String,
+    ) : AutomaticTarget
+
+    /** Why a report didn't go out on its own: sensitive, no-consent or no-mobile. */
+    private data class Withheld(
+        val reason: String,
+    ) : AutomaticTarget
+
+    /** Queues the message with a new link to [version], and records the delivery; null if the version went out on its own already. */
+    private fun issue(
+        report: Report,
+        version: ReportVersion,
+        patient: PatientId,
+        recipient: Recipient,
+        requester: UserId?,
+    ): Delivery? {
+        val now = clock.nowMicros()
+        val token = PatientLinkToken.issue(TenantContext.current())
+        val message = queueMessage(version, patient, recipient, token)
+        val delivery =
+            Delivery(
+                id = Ids.new(),
+                reportId = report.id,
+                versionId = version.id,
+                patientId = patient,
+                channel = recipient.channel,
+                recipient = recipient.mobile.digits,
+                relationship = recipient.mobile.relationship,
+                language = recipient.language,
+                tokenHash = token.hash,
+                messageId = message,
+                status = DeliveryStatus.QUEUED,
+                requestedBy = requester,
+                queuedAt = now,
+                sentAt = null,
+                failedAt = null,
+                expiresAt = expiryFrom(now),
+                failedChecks = 0,
+                lockedUntil = null,
+                opening = null,
+                openedAt = null,
+            )
+        // Two hearings of one signing race only on the automatic delivery; the loser's message is rolled back with it.
+        if (!deliveries.insert(delivery)) {
+            check(requester == null) { "A delivery the desk asked for is always new" }
+            throw AutomaticDeliveryRaced()
+        }
+        auditLog.record(
+            AuditEntry(
+                "reporting.delivery.queued",
+                ENTITY,
+                delivery.id,
+                Purpose.CARE,
+                mapOf(
+                    "report" to report.id.value,
+                    "version" to version.id.value,
+                    "channel" to recipient.channel.code,
+                    "relationship" to recipient.mobile.relationship,
+                    "messageId" to message.value,
+                    "automatic" to (requester == null),
+                ),
+            ),
+        )
+        return delivery
+    }
+
+    /** Queues the message that carries [token]'s link to [recipient], with [patient]'s privacy page. */
+    private fun queueMessage(
+        version: ReportVersion,
+        patient: PatientId,
+        recipient: Recipient,
+        token: PatientLinkToken,
+    ): MessageId =
+        messaging.send(
+            OutboundMessage(
+                channel = recipient.channel,
+                mobile = recipient.mobile.digits,
+                template = TEMPLATE,
+                language = recipient.language,
+                parameters =
+                    mapOf(
+                        "labName" to MessageNames.labName(version.summary.labName),
+                        "link" to pages.link(links, token),
+                        "privacy" to consents.privacyLink(patient),
+                    ),
+                sensitive = true,
+            ),
+        )
+
+    /** When a link sent at [now] stops opening: the lab's period of days later, at the end of that day in IST. */
+    private fun expiryFrom(now: Instant): Instant {
+        val lastDay = now.atZone(IST).toLocalDate().plus(settings.current().linkLifetime)
+        return lastDay.plusDays(1).atStartOfDay(IST).toInstant()
+    }
+
+    private fun sensitive(testVersions: Collection<TestVersionId>): Boolean =
+        tests.versions(testVersions.toSet()).values.any { it.sensitive }
+
+    private fun consentedChannels(patient: PatientId): List<MessageChannel> =
+        CHANNELS.filter { consents.has(patient, purposeOf(it)) }
+
+    private fun languageOf(patient: PatientId): String = consents.language(patient)?.takeIf { it in LANGUAGES } ?: LANGUAGES.first()
+
+    private fun seen(visitId: VisitId): Report {
+        policy.require(ReportingPermissions.DELIVER, Purpose.CARE)
+        return reports.findByVisit(visitId)?.takeIf { policy.allows(ReportingPermissions.DELIVER, it.siteId) }
+            ?: throw ResourceNotFound("report")
+    }
+
+    companion object {
+        const val ENTITY = "reporting.delivery"
+        const val TEMPLATE = "reporting.report-ready"
+        const val SELF = "self"
+
+        /** The languages the report's messages and page are written in. */
+        val LANGUAGES = listOf("en", "hi")
+
+        /** WhatsApp first: the main channel (plan §11). */
+        private val CHANNELS = listOf(MessageChannel.WHATSAPP, MessageChannel.SMS)
+        private val log = LoggerFactory.getLogger(DeliverReports::class.java)
+
+        fun purposeOf(channel: MessageChannel): String =
+            when (channel) {
+                MessageChannel.WHATSAPP -> ConsentPurposes.REPORT_BY_WHATSAPP
+                MessageChannel.SMS -> ConsentPurposes.REPORT_BY_SMS
+            }
+    }
+}
+
+/**
+ * Another hearing of the same signing recorded its automatic delivery first. The listener's
+ * transaction rolls back, with its message; the event counts as handled.
+ */
+internal class AutomaticDeliveryRaced : RuntimeException("The version's automatic delivery was recorded by another hearing")
+
+/** Hears of signed reports and of delivery messages sent or failed. */
+@Component
+internal class DeliveryListener(
+    private val deliver: DeliverReports,
+) {
+    @TenantEventListener
+    fun on(event: ReportAuthorised) {
+        try {
+            deliver.automatically(event)
+        } catch (_: AutomaticDeliveryRaced) {
+            log.info("Report {}'s version {} went out on its own already", event.reportId, event.versionId)
+        }
+    }
+
+    @TenantEventListener
+    fun on(event: MessageSent) = deliver.messageSent(event)
+
+    @TenantEventListener
+    fun on(event: MessageFailed) = deliver.messageFailed(event)
+
+    private companion object {
+        val log = LoggerFactory.getLogger(DeliveryListener::class.java)
+    }
+}

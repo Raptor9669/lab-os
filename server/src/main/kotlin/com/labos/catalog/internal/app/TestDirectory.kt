@@ -42,6 +42,7 @@ internal class TestDirectory(
                     name = version.content.name,
                     department = version.content.department,
                     method = version.content.method,
+                    sensitive = version.content.sensitive,
                     parameters =
                         version.content.parameters.map { parameter ->
                             TestVersionDetails.Parameter(

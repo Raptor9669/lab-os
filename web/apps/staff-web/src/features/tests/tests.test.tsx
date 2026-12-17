@@ -118,6 +118,7 @@ describe('adding a test', () => {
         department: 'haematology',
         tube: 'edta',
         turnaroundHours: { routine: 6, urgent: 2 },
+        sensitive: false,
         parameters: [
           {
             code: 'HB',

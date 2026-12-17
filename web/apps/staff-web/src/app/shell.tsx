@@ -56,6 +56,7 @@ export function Shell() {
   const canViewResults = useCan(ResultPermissions.view) && resultsIncluded;
   const reportsIncluded = useIncludes(REPORTS_FEATURE);
   const canViewReports = useCan(ReportPermissions.view) && reportsIncluded;
+  const canConfigureDelivery = useCan(ReportPermissions.configureDelivery) && reportsIncluded;
   const analyzersIncluded = useIncludes(ANALYZERS_FEATURE);
   const canViewAnalyzers = useCan(AnalyzerPermissions.view) && analyzersIncluded;
   // The privacy kit is in every plan, so only the permission decides.
@@ -115,6 +116,7 @@ export function Shell() {
               {canReceiveSamples ? <NavItem to="/samples">{t('specimen:nav.samples')}</NavItem> : null}
               {canViewResults ? <NavItem to="/results">{t('results:nav.worklist')}</NavItem> : null}
               {canViewReports ? <NavItem to="/reports">{t('reporting:nav.reports')}</NavItem> : null}
+              {canConfigureDelivery ? <NavItem to="/report-delivery">{t('reporting:nav.delivery')}</NavItem> : null}
               {canViewAnalyzers ? <NavItem to="/analyzers">{t('instruments:nav.analyzers')}</NavItem> : null}
               {canManageBillPrefixes ? <NavItem to="/bill-numbering">{t('billing:nav.billNumbering')}</NavItem> : null}
               {canViewNotice ? <NavItem to="/privacy-notice">{t('consent:nav.notice')}</NavItem> : null}
@@ -174,6 +176,7 @@ interface NavItemProps {
     | '/breaches/new'
     | '/lab-connect'
     | '/signing-helper'
+    | '/report-delivery'
     | '/sites'
     | '/staff';
   shortcut?: Shortcut;

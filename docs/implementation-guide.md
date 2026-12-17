@@ -544,8 +544,8 @@ validated results → render model (JSON) → Thymeleaf template → HTML
 - **Hashes.** Each report version stores the SHA-256 of its signed PDF.
 - **The QR code** links to `verify.<domain>/r/<reference>`, where the reference is the lab's ID and the version's ID as 43 base64url characters, so the page sets the lab before it reads (ADR-048). The page needs no sign-in, sets no cookie and is rate-limited. It shows the lab, the report time, the patient's initials with age and sex, the test names, the signatory and the status: Valid, Amended or Superseded.
 - **Checking a file.** Visitors can drop the PDF onto the verification page. The browser hashes it and compares the result, so the file is never uploaded. The page explains that only the original file matches, and that a copy an app has re-saved won't.
-- **Patient links** (`r.<domain>/<token>`) use a random 128-bit token, not the report ID, and only the token's hash is stored. Links expire after a period each tenant sets, 30 days by default.
-- **Opening a link** needs the date of birth, or an OTP for patients registered with an age only. Five failures lock the link for an hour.
+- **Patient links** (`<patient pages>/d/<token>`) use a random 256-bit token, not the report ID, and only the token's hash is stored. Each delivery has its own. Links expire at the end of the day a period each tenant sets has passed, 30 days by default, 1 to 90 (ADR-050).
+- **Opening a link** needs the date of birth, or an OTP sent by the delivery's channel for patients registered with an age only. Five failures lock the link for an hour. A passed check opens the report for 15 minutes, carried in the page's forms because patient pages set no cookie (ADR-031, ADR-050).
 - **Amendments.** The old version's page says "Superseded" and links to the new one, and everyone who received the old version is told (plan §3.5).
 
 ### 10.7 Labels
@@ -643,7 +643,7 @@ Labels are rendered in the cloud as printer commands (ZPL or TSPL) from each ten
 
 - Each lab sends from its own WhatsApp Business account and number. It connects them through our provider's embedded sign-up, with us acting as the technology provider.
 - Messages use each lab's approved utility templates ("Your report from {lab} is ready: {link}"). They never carry a PDF, only a secure link (plan §11).
-- Delivery statuses (sent, delivered, read, failed) update the delivery record.
+- Delivery statuses (sent, delivered, read, failed) update the delivery record. Sent and failed come from the outbox (ADR-050); delivered and read come with the provider's webhooks.
 
 ### 12.3 SMS
 
@@ -1064,7 +1064,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - no outbound call happens inside a user's transaction, except an idempotent payment request
   - every webhook is verified and processed at most once
   - every provider is on the sub-processor list
-- **Publishes:** `MessageDelivered`, `MessageFailed`, `PaymentConfirmed`
+- **Publishes:** `MessageSent` and `MessageFailed` (ADR-050), `MessageDelivered` once providers' webhooks arrive, `PaymentConfirmed`
 - **API:** the ports (`Messaging`, `Payments`, `ESign`, `Timestamps`), and `Fhir.toBundle(...)`
 
 ### 22.6 `connect` (CONN)
@@ -1109,7 +1109,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 **Purpose.** DPDP notices, consent by purpose, withdrawal, rights requests, the breach register and records of processing.
 
 - **Owns:** `notice`, `notice_version` (language, purposes, approval), `consent_record` (patient, purpose, notice version, channel, the times consent was given and withdrawn, evidence), `rights_request` (type, status, deadline, identity check, outcome), `breach_incident` (timeline, assessment, notifications), `processing_record`, `registration` (each patient registered, as heard from identity, for the consent-coverage report)
-- **Purposes** come from the notice the lawyer approves (plan §4.2). Examples are testing and reporting, each delivery channel, reminders, ABDM sharing, and sharing with the future super app (plan §10).
+- **Purposes** come from the notice the lawyer approves (plan §4.2). Examples are testing and reporting, each delivery channel, reminders, ABDM sharing, and sharing with the future super app (plan §10). The delivery channels' codes are fixed, `report-by-whatsapp` and `report-by-sms`, because `reporting` looks them up (ADR-050).
 - **Must always hold:**
   - consent is per purpose, and tied to the exact notice version shown
   - withdrawing takes no more steps than giving
@@ -1118,7 +1118,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - an incident's timeline shows the CERT-In 6-hour deadline and the Board deadlines (plan §6.5)
 - **Publishes:** `ConsentGiven`, `ConsentWithdrawn`, `RightsRequestOpened`, `RightsRequestClosed`, `BreachRecorded`
 - **Listens to:** `PatientRegistered`, to count registrations against consent. Patients imported from a lab's LIS are not registrations (ADR-036).
-- **API:** capture at the desk, by QR code or on the web; `Consents.has(patient, purpose)`; withdraw; rights requests; the breach register; the consent-coverage report (registrations with consent, by day and channel, and who has none)
+- **API:** capture at the desk, by QR code or on the web; `Consents.has(patient, purpose)`; the language the patient last read the notice in; withdraw; rights requests; the breach register; the consent-coverage report (registrations with consent, by day and channel, and who has none)
 
 ### 22.9 `catalog` (CATL)
 
@@ -1127,7 +1127,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 - **Owns:**
   - global: `base_test` (LOINC code, UCUM unit, specimen type in SNOMED CT, typical methods)
   - for each tenant: `test` and `test_version` (effective-dated: name, department (ADR-047), method, units, decimals, TAT by priority, stability limits, tube type, patient preparation), `panel`, `package`, `reference_range` (by sex, age band in days, pregnancy trimester and method; versioned), `critical_limit`, `formula`, `delta_rule`, `reflex_rule`
-  - the test flags (plan §4.8): `pcpndt`, `hiv`, `notifiable` with its disease code, `nablScope` for each site with validity dates, `consentForm` and `releasePolicy`
+  - the test flags (plan §4.8): `pcpndt`, `hiv`, `notifiable` with its disease code, `nablScope` for each site with validity dates, `consentForm` and `releasePolicy`. The first, `sensitive`, is on the test version: its reports never go out by WhatsApp or SMS on their own (ADR-050)
   - display units and their conversions, such as lakhs/cumm (plan §3.8)
 - **Must always hold:**
   - a change never alters a past result, because each result points to the versions it used (plan §3.4)
@@ -1255,18 +1255,19 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - `report_version`: content hash; template ID, version and configuration hash; PDF location; SHA-256; status; signatory, certificate and signing time; retention date; the summary its verification page shows; amendment reason (from September)
   - `signing_certificate` (one in use per signatory, checked against the CCA's rules and their registered name), `sign_batch` and its items, which keep each PDF only until the batch completes or lapses (ADR-048)
   - a batch's helper, and its reason when declined or failed; each item's, and each version's, presence rule and evidence (ADR-049)
-  - `delivery`: channel, recipient, hash of the link token, status and times
+  - `delivery`: the version, channel, recipient and their relationship, language, hash of the link token, who sent it (none when automatic), status and times, failed checks and lock, the current opening's hash, and when it was first opened; `delivery_code`, each one-time code sent for a link; `delivery_settings`, whether reports go out on their own and how long links open (ADR-050)
 - **Version status:** Draft → Ready → Authorised (signed) → Released → Delivered. An amendment creates a new version and marks the old one Superseded.
 - **Must always hold:**
   - only an eligible signatory signs: their qualification matches the department, their council registration is valid, the presence rule is met, and they use their own DSC or eSign (plan §4.3, plan §11). The signatory engine (ADR-047) checks the qualification, the registration and the report's completeness; the presence rule and the certificate are checked at signing
   - normal reports can be authorised in batches, but a report with flagged results needs individual review (plan §3.5)
   - a signed PDF never changes; a correction is a new version with a reason, and everyone who received the earlier version is told (plan §3.5)
   - sensitive tests follow their release policy, with no automatic WhatsApp or SMS (plan §3.5, plan §4.4)
+  - a report goes by WhatsApp or SMS only to a number on the patient's record, and only by a channel they agreed to, checked when it is sent (ADR-050)
   - a report may be held for dues, but critical results never are (plan §3.5)
   - fetal sex never appears in any report, export or API (§10.2, plan §4.4)
 - **Publishes:** `ReportAuthorised`, `ReportReleased`, `ReportDelivered`, `ReportAmended`
-- **Listens to:** `ResultValidated`, to assemble drafts
-- **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); whether the signatory may sign, in the report's details, for holders of `reporting.report.authorise` (ADR-047); each signed version and its PDF; registering a signatory's certificate, and preparing and completing a sign batch, which the signing helper drives (ADR-048); authorising reports through the signatory's helper, and the batch's progress (ADR-049); amend; deliver and resend; the verification page (ADR-048); the patient link page
+- **Listens to:** `ResultValidated`, to assemble drafts; its own `ReportAuthorised`, to send the link on its own; `MessageSent` and `MessageFailed`, for each delivery's status (ADR-050)
+- **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); whether the signatory may sign, in the report's details, for holders of `reporting.report.authorise` (ADR-047); each signed version and its PDF; registering a signatory's certificate, and preparing and completing a sign batch, which the signing helper drives (ADR-048); authorising reports through the signatory's helper, and the batch's progress (ADR-049); amend; a visit's deliveries, sending a signed report's link, and the delivery settings (ADR-050); the verification page (ADR-048); the patient link page (ADR-050)
 
 ### 22.18 `analytics` (ANLY)
 

@@ -137,7 +137,10 @@
       "rejectedBy": "Rejected by {{name}} on {{date}}",
       "note": "Pathologist's note: {{note}}",
       "reason": "Reason: {{reason}}",
-      "updatedAt": "Last saved {{date}}"
+      "updatedAt": "Last saved {{date}}",
+      "sensitive": "Sensitive",
+      "sensitiveYes": "Yes: reports are never sent on their own",
+      "sensitiveNo": "No"
     },
     "tubes": {
       "edta": "EDTA (lavender top)",
@@ -228,7 +231,9 @@
       "addRange": "Add range",
       "removeRange": "Remove range {{number}}",
       "save": "Save draft",
-      "saving": "Saving…"
+      "saving": "Saving…",
+      "sensitive": "Sensitive test",
+      "sensitiveHint": "Such as HIV, a genetic test or one PCPNDT covers. Its reports never go to the patient by WhatsApp or SMS on their own: the desk sends them only if the patient asks."
     },
     "review": {
       "approve": "Approve",

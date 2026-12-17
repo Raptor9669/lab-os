@@ -117,6 +117,13 @@ export function VersionFields<Output>({ form, problem, disabled }: VersionFields
         >
           {(control) => <Textarea {...control} {...register('preparation')} rows={2} maxLength={limits.preparation} />}
         </Field>
+        <div className="flex flex-col gap-1 sm:col-span-2">
+          <label className="flex w-fit cursor-pointer items-center gap-3 font-medium">
+            <input type="checkbox" className="size-5 shrink-0 accent-primary" {...register('sensitive')} />
+            {t('tests.editor.sensitive')}
+          </label>
+          <p className="text-xs text-muted-foreground">{t('tests.editor.sensitiveHint')}</p>
+        </div>
       </div>
 
       <fieldset className="flex flex-col gap-4">

@@ -96,14 +96,15 @@ class TestInstruments(
             }.andExpect { status { isOk() } }
     }
 
-    /** A sample of a visit for [tests] at the lab's main site, labelled, collected, received and accepted. */
+    /** A sample of a visit for [tests] at the lab's main site, for [patient] or a new one, labelled, collected, received and accepted. */
     fun acceptedSample(
         tenant: TestTenant,
         vararg tests: UUID,
+        patient: UUID? = null,
     ): AcceptedTube {
         val desk = labs.staff(tenant, StandardRole.FRONT_DESK)
         val bench = labs.staff(tenant, StandardRole.TECHNOLOGIST)
-        val visit = labs.visit(desk, labs.patient(desk), tenant.siteId, *tests)
+        val visit = labs.visit(desk, patient ?: labs.patient(desk), tenant.siteId, *tests)
         val labels =
             mvc
                 .post(SPECIMENS) { sendJson(desk, mapOf("visitId" to visit)) }

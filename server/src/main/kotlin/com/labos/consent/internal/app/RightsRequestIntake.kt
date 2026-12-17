@@ -9,7 +9,6 @@ import com.labos.consent.internal.domain.CodeScope
 import com.labos.consent.internal.domain.IdentityCheck
 import com.labos.consent.internal.domain.IdentityDocument
 import com.labos.consent.internal.domain.InvalidRightsRequest
-import com.labos.consent.internal.domain.MessageNames
 import com.labos.consent.internal.domain.NoticeNotPublished
 import com.labos.consent.internal.domain.PatientNotice
 import com.labos.consent.internal.domain.PrivacyLink
@@ -20,6 +19,7 @@ import com.labos.identity.PatientId
 import com.labos.identity.Patients
 import com.labos.integration.MessageChannel
 import com.labos.integration.MessageId
+import com.labos.integration.MessageNames
 import com.labos.integration.Messaging
 import com.labos.integration.OutboundMessage
 import com.labos.platform.ActorContext

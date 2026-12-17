@@ -17,6 +17,7 @@ internal data class TestContentForm(
     val urgentHours: Int?,
     val preparation: String?,
     val parameters: List<ParameterForm>,
+    val sensitive: Boolean = false,
 )
 
 internal data class ParameterForm(
@@ -98,6 +99,7 @@ internal object TestContentRules {
             urgentHours = form.urgentHours,
             preparation = preparation,
             parameters = parameters,
+            sensitive = form.sensitive,
         )
     }
 

@@ -9,11 +9,11 @@ import com.labos.consent.internal.domain.CodeLocked
 import com.labos.consent.internal.domain.CodeUsed
 import com.labos.consent.internal.domain.InvalidRightsRequest
 import com.labos.consent.internal.domain.MobileNotOnRecord
-import com.labos.consent.internal.domain.OneTimeCode
 import com.labos.consent.internal.domain.RightsRequestType
 import com.labos.consent.internal.domain.TooManyCodes
 import com.labos.consent.internal.domain.WrongCode
 import com.labos.platform.ApplicationProblem
+import com.labos.platform.OneTimeCode
 import com.labos.platform.PatientLinkToken
 import com.labos.platform.PatientPage
 import com.labos.platform.PatientPages

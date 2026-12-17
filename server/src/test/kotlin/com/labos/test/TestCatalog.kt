@@ -32,8 +32,9 @@ class TestCatalog(
         name: String = "Test $code",
         tube: String = "edta",
         parameters: List<Map<String, Any>> = listOf(HAEMOGLOBIN),
+        sensitive: Boolean = false,
     ): UUID {
-        val test = draft(lab, code, name, tube, parameters)
+        val test = draft(lab, code, name, tube, parameters, sensitive)
         approve(lab, test, testVersion = 1)
         return test
     }
@@ -66,6 +67,7 @@ class TestCatalog(
         name: String = "Test $code",
         tube: String = "edta",
         parameters: List<Map<String, Any>> = listOf(HAEMOGLOBIN),
+        sensitive: Boolean = false,
     ): UUID {
         val body =
             mvc
@@ -74,7 +76,7 @@ class TestCatalog(
                     with(csrfToken())
                     header("Idempotency-Key", UUID.randomUUID())
                     contentType = MediaType.APPLICATION_JSON
-                    content = json.writeValueAsString(mapOf("code" to code, "version" to version(name, tube, parameters)))
+                    content = json.writeValueAsString(mapOf("code" to code, "version" to version(name, tube, parameters, sensitive)))
                 }.andExpect { status { isCreated() } }
                 .andReturn()
                 .response.contentAsString
@@ -100,6 +102,7 @@ class TestCatalog(
         name: String,
         tube: String = "edta",
         parameters: List<Map<String, Any>> = listOf(HAEMOGLOBIN),
+        sensitive: Boolean = false,
     ): Map<String, Any> =
         mapOf(
             "name" to name,
@@ -107,6 +110,7 @@ class TestCatalog(
             "tube" to tube,
             "turnaroundHours" to mapOf("routine" to 6),
             "parameters" to parameters,
+            "sensitive" to sensitive,
         )
 
     companion object {

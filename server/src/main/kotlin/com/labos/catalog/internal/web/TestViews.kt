@@ -36,6 +36,7 @@ internal fun TestVersionForm.toForm(): TestContentForm =
         urgentHours = turnaroundHours.urgent,
         preparation = preparation,
         parameters = parameters.map { it.toForm() },
+        sensitive = sensitive ?: false,
     )
 
 private fun ParameterFormView.toForm(): ParameterForm = ParameterForm(code, name, baseTest, decimals, ranges.map { it.toForm() })
@@ -67,6 +68,7 @@ internal fun TestVersion.toView(references: TestReferences): TestVersionView {
         updatedAt = updatedAt.atUtc(),
         method = content.method,
         preparation = content.preparation,
+        sensitive = content.sensitive,
         approvedAt = reviewedAt?.takeIf { approved }?.atUtc(),
         approvedBy = reviewer?.takeIf { approved },
         reviewNote = reviewNote,

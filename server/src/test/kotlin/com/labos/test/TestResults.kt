@@ -30,8 +30,11 @@ class TestResults(
     private val json: JsonMapper,
 ) {
     /** A lab on an LIS plan with a blood count ([TestCatalog.BLOOD_COUNT]) and a blood group, priced. */
-    fun lab(tenant: TestTenant = labs.tenants.create()): ResultsLab {
-        val cbc = labs.pricedTest(tenant, "CBC", CBC_PAISE, parameters = TestCatalog.BLOOD_COUNT)
+    fun lab(
+        tenant: TestTenant = labs.tenants.create(),
+        sensitiveCbc: Boolean = false,
+    ): ResultsLab {
+        val cbc = labs.pricedTest(tenant, "CBC", CBC_PAISE, parameters = TestCatalog.BLOOD_COUNT, sensitive = sensitiveCbc)
         val abo = labs.pricedTest(tenant, "ABO", ABO_PAISE, parameters = TestCatalog.BLOOD_GROUP)
         return ResultsLab(tenant, cbc, abo, labs.staff(tenant, StandardRole.TECHNOLOGIST))
     }

@@ -1,9 +1,7 @@
-package com.labos.consent.internal.domain
-
-import com.labos.integration.OutboundMessage
+package com.labos.integration
 
 /** How the lab is named in a text message, where a template variable holds at most 30 characters. */
-internal object MessageNames {
+object MessageNames {
     const val MAX_LENGTH = 30
     private val LEGAL_FORM = Regex("""[\s,]+(private limited|pvt\.? ?ltd\.?|limited|ltd\.?|llp)$""", RegexOption.IGNORE_CASE)
     private const val ELLIPSIS = "…"

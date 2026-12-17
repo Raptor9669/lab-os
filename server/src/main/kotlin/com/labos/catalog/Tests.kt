@@ -44,6 +44,8 @@ data class TestVersionDetails(
     val department: Department?,
     val method: String?,
     val parameters: List<Parameter>,
+    /** A sensitive test, whose report is never sent by WhatsApp or SMS on its own (plan §3.5, ADR-050). */
+    val sensitive: Boolean = false,
 ) {
     /** One analyte the version measures, by its code within the test. */
     data class Parameter(

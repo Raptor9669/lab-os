@@ -48,6 +48,8 @@ export function VersionView({ version }: { version: TestVersion }) {
             <dd className="whitespace-pre-line">{version.preparation}</dd>
           </>
         )}
+        <dt className="text-muted-foreground">{t('tests.version.sensitive')}</dt>
+        <dd>{version.sensitive ? t('tests.version.sensitiveYes') : t('tests.version.sensitiveNo')}</dd>
       </dl>
       <Table aria-label={t('tests.version.parameters')}>
         <TableHead>
