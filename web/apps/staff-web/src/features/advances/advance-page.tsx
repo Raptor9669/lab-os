@@ -1,4 +1,4 @@
-import { type Advance, useGetAdvance } from '@labos/api-client/billing';
+import { type Advance, useGetAdvance, useListRefunds } from '@labos/api-client/billing';
 import { formatDateTime, formatRupees } from '@labos/i18n';
 import { Alert, Button, Card, CardContent, CardHeader } from '@labos/ui';
 import { Link, useParams, useRouterState } from '@tanstack/react-router';
@@ -9,7 +9,10 @@ import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
+import { useCan } from '../../app/session';
 import { BILLS_FEATURE, BillPermissions } from '../bills/permissions';
+import { RefundPermissions } from '../refunds/permissions';
+import { RefundPanel } from '../refunds/refund-panel';
 
 export function AdvancePage() {
   const { advanceId } = useParams({ from: '/advances/$advanceId' });
@@ -59,7 +62,29 @@ function AdvanceRecord({ advanceId }: { advanceId: string }) {
         </div>
       </div>
       <Receipt advance={advance.data} />
+      <AdvanceRefunds advance={advance.data} />
     </div>
+  );
+}
+
+/** The advance's refunds, and the way to give back what is left of it (ADR-055). */
+function AdvanceRefunds({ advance }: { advance: Advance }) {
+  const refunds = useListRefunds({ advanceId: advance.id });
+  const canRequest = useCan(RefundPermissions.request);
+  if (refunds.isError) return <ProblemAlert problem={refunds.error} onRetry={() => void refunds.refetch()} />;
+  // An empty card says nothing: no refunds, and none the staff member may ask for.
+  if (refunds.isPending || (refunds.data.items.length === 0 && (!canRequest || advance.leftPaise === 0))) return null;
+  return (
+    <Card className="print:hidden">
+      <CardContent className="pt-6">
+        <RefundPanel
+          subject={{ advanceId: advance.id }}
+          number={advance.number}
+          refunds={refunds.data.items}
+          actions={advance.leftPaise > 0 ? [{ kind: 'advance', returnablePaise: advance.leftPaise }] : []}
+        />
+      </CardContent>
+    </Card>
   );
 }
 
@@ -116,6 +141,14 @@ function Receipt({ advance }: { advance: Advance }) {
                 {' '}
                 <span className="text-sm text-muted-foreground">
                   {t('advance.spent', { amount: formatRupees(advance.spentPaise) })}
+                </span>
+              </>
+            )}
+            {advance.refundedPaise === 0 ? null : (
+              <>
+                {' '}
+                <span className="text-sm text-muted-foreground">
+                  {t('advance.refunded', { amount: formatRupees(advance.refundedPaise) })}
                 </span>
               </>
             )}

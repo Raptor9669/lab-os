@@ -6,6 +6,7 @@ import com.labos.billing.internal.BillingFeatures
 import com.labos.billing.internal.BillingPermissions
 import com.labos.billing.internal.db.AdvanceRepository
 import com.labos.billing.internal.db.BillRepository
+import com.labos.billing.internal.db.RefundRepository
 import com.labos.billing.internal.domain.Bill
 import com.labos.billing.internal.domain.Payment
 import com.labos.orders.VisitId
@@ -34,10 +35,15 @@ internal data class BillDetails(
     val staffNames: Map<UserId, String>,
     /** The receipt number of each advance the bill's payments came from (ADR-054). */
     val advanceNumbers: Map<AdvanceId, String> = emptyMap(),
+    /** What its issued refunds gave back (ADR-055). */
+    val refunded: Paise = Paise.ZERO,
+    /** Whether a refund cancelled it. */
+    val cancelled: Boolean = false,
 ) {
     val paid: Paise get() = payments.map { it.amount }.total()
 
-    val due: Paise get() = bill.total - paid
+    /** What is left to pay: refunds lower the charge as much as what was paid, and a cancelled bill owes nothing. */
+    val due: Paise get() = if (cancelled) Paise.ZERO else bill.total - paid
 }
 
 /** The current lab's bills, at the sites the staff member works at: a bill elsewhere is no bill to them. */
@@ -50,6 +56,7 @@ internal class FindBills(
     private val labs: Labs,
     private val names: StaffNames,
     private val advances: AdvanceRepository,
+    private val refunds: RefundRepository,
 ) {
     @Transactional(readOnly = true)
     fun get(id: BillId): BillDetails {
@@ -76,8 +83,20 @@ internal class FindBills(
         val staffNames = names.of(staff)
         val supplier = labs.current()
         val advanceNumbers = advances.numbers(payments.values.flatten().mapNotNull { it.advanceId }.toSet())
+        val ids = bills.map { it.id }
+        val refunded = refunds.refunded(ids)
+        val cancelled = refunds.cancelled(ids)
         return bills.map {
-            BillDetails(it, payments[it.id].orEmpty(), supplier, siteDetails.getValue(it.siteId), staffNames, advanceNumbers)
+            BillDetails(
+                bill = it,
+                payments = payments[it.id].orEmpty(),
+                supplier = supplier,
+                site = siteDetails.getValue(it.siteId),
+                staffNames = staffNames,
+                advanceNumbers = advanceNumbers,
+                refunded = refunded[it.id] ?: Paise.ZERO,
+                cancelled = it.id in cancelled,
+            )
         }
     }
 

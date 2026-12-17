@@ -5,6 +5,7 @@ import com.labos.billing.internal.BillingFeatures
 import com.labos.billing.internal.BillingPermissions
 import com.labos.billing.internal.db.AdvanceRepository
 import com.labos.billing.internal.db.BillRepository
+import com.labos.billing.internal.db.RefundRepository
 import com.labos.billing.internal.domain.Advance
 import com.labos.billing.internal.domain.AdvanceForm
 import com.labos.billing.internal.domain.AdvanceNumbers
@@ -40,11 +41,13 @@ import java.time.Clock
 internal data class AdvanceDetails(
     val advance: Advance,
     val spent: Paise,
+    /** What its refunds gave back, or wait to (ADR-055). */
+    val refunded: Paise,
     val supplier: LabDetails,
     val site: SiteDetails,
     val staffNames: Map<UserId, String>,
 ) {
-    val left: Paise get() = advance.amount - spent
+    val left: Paise get() = advance.amount - spent - refunded
 }
 
 /**
@@ -62,6 +65,7 @@ internal class Advances(
     private val prefixes: SitePrefixes,
     private val bills: BillRepository,
     private val advances: AdvanceRepository,
+    private val refunds: RefundRepository,
     private val money: DeskMoney,
     private val names: StaffNames,
     private val auditLog: AuditLog,
@@ -138,11 +142,19 @@ internal class Advances(
     private fun details(advances: List<Advance>): List<AdvanceDetails> {
         if (advances.isEmpty()) return emptyList()
         val spent = this.advances.spent(advances.map { it.id })
+        val refunded = refunds.reserved(advances.map { it.id })
         val siteDetails = advances.map { it.siteId }.distinct().associateWith { checkNotNull(sites.find(it)) { "No site $it" } }
         val staffNames = names.of(advances.mapNotNull { it.receivedBy }.toSet())
         val supplier = labs.current()
         return advances.map {
-            AdvanceDetails(it, spent[it.id] ?: Paise.ZERO, supplier, siteDetails.getValue(it.siteId), staffNames)
+            AdvanceDetails(
+                advance = it,
+                spent = spent[it.id] ?: Paise.ZERO,
+                refunded = refunded[it.id] ?: Paise.ZERO,
+                supplier = supplier,
+                site = siteDetails.getValue(it.siteId),
+                staffNames = staffNames,
+            )
         }
     }
 

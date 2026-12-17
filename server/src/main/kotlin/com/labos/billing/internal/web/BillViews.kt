@@ -6,6 +6,7 @@ import com.labos.billing.internal.app.SitePrefix
 import com.labos.billing.internal.domain.Payment
 import com.labos.billing.internal.domain.PaymentForm
 import com.labos.billing.internal.domain.PaymentMethod
+import com.labos.billing.internal.web.api.model.BillStatus
 import com.labos.billing.internal.web.api.model.NewPayment
 import com.labos.platform.Paise
 import com.labos.platform.UserId
@@ -51,7 +52,9 @@ internal fun BillDetails.toView(): BillView =
         discount = bill.discount?.let { BillDiscountView(amountPaise = it.amount.value, reason = it.reason) },
         totalPaise = bill.total.value,
         paidPaise = paid.value,
+        refundedPaise = refunded.value,
         duePaise = due.value,
+        status = if (cancelled) BillStatus.CANCELLED else BillStatus.ISSUED,
         payments = payments.map { it.toView(staffNames, advanceNumbers) },
         rateCard =
             bill.rateCard?.let {

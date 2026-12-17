@@ -71,6 +71,11 @@ internal class DueRepository(
         check(updated == 1) { "Bill $bill has less than $paid due" }
     }
 
+    /** Clears what is due on [bill], when it is cancelled (ADR-055). */
+    fun clear(bill: BillId) {
+        dsl.update(BILL_DUE).set(BILL_DUE.DUE_PAISE, 0L).where(BILL_DUE.BILL_ID.eq(bill.value)).execute()
+    }
+
     /** The oldest of the bills due at [sites] and, when given, for [patient]; at most [limit]. */
     fun oldest(
         sites: Collection<SiteId>,

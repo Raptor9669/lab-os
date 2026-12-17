@@ -79,5 +79,6 @@ private fun AdvanceDetails.toView(): AdvanceView =
         amountPaise = advance.amount.value,
         reference = advance.reference,
         spentPaise = spent.value,
+        refundedPaise = refunded.value,
         leftPaise = left.value,
     )

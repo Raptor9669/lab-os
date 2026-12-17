@@ -11,8 +11,10 @@ import {
   type NewPayment,
   type PaymentMethod,
   useCreatePayment,
+  type Refund,
   useGetBill,
   useListPatientAdvances,
+  useListRefunds,
 } from '@labos/api-client/billing';
 import { formatDateTime, formatRupees } from '@labos/i18n';
 import {
@@ -50,6 +52,7 @@ import {
   type PaymentValues,
   serverFieldError,
 } from './payment-form';
+import { type RefundAction, RefundPanel } from '../refunds/refund-panel';
 import { groupByPackage } from '../visits/package-groups';
 import { BILLS_FEATURE, BillPermissions } from './permissions';
 import { PaymentStatus } from './visit-bill';
@@ -66,6 +69,7 @@ export function BillPage() {
 function BillRecord({ billId }: { billId: string }) {
   const { t } = useTranslation(['billing', 'pricing', 'common']);
   const bill = useGetBill(billId);
+  const refunds = useListRefunds({ billId });
   const issued = useRouterState({ select: (state) => state.location.state.billIssued });
   const canTakePayment = useCan(BillPermissions.takePayment);
   const [received, setReceived] = useState<string>();
@@ -97,14 +101,32 @@ function BillRecord({ billId }: { billId: string }) {
           {t('bill.print')}
         </Button>
       </div>
-      <BillOfSupply bill={bill.data} />
-      {canTakePayment && bill.data.duePaise > 0 ? <TakePayment bill={bill.data} onReceived={setReceived} /> : null}
+      <BillOfSupply bill={bill.data} refunds={refunds.data?.items ?? []} />
+      {/* While its cancellation waits, the bill takes no payment (ADR-055). */}
+      {canTakePayment && bill.data.duePaise > 0 && !cancelling(refunds.data?.items) ? (
+        <TakePayment bill={bill.data} onReceived={setReceived} />
+      ) : null}
     </div>
   );
 }
 
+/** Whether a cancellation of the bill waits for approval. */
+function cancelling(refunds: readonly Refund[] | undefined): boolean {
+  return refunds?.some((refund) => refund.cancelsBill && refund.status === 'pending') ?? false;
+}
+
+/** The refunds the desk may ask for on [bill]: its cancellation, and part of it once paid in full. */
+function refundActions(bill: Bill): RefundAction[] {
+  if (bill.status === 'cancelled') return [];
+  const returnablePaise = bill.paidPaise - bill.refundedPaise;
+  return [
+    { kind: 'cancel', returnablePaise },
+    ...(bill.duePaise === 0 && returnablePaise > 0 ? [{ kind: 'bill' as const, returnablePaise }] : []),
+  ];
+}
+
 /** The bill as it was issued, with what has been paid against it: on screen, and printed. */
-function BillOfSupply({ bill }: { bill: Bill }) {
+function BillOfSupply({ bill, refunds }: { bill: Bill; refunds: readonly Refund[] }) {
   const { t } = useTranslation(['billing', 'pricing', 'common']);
   const grouped = groupByPackage(bill.lines, bill.packages);
   const clock = useLabClock();
@@ -123,6 +145,11 @@ function BillOfSupply({ bill }: { bill: Bill }) {
         <h1 ref={heading} tabIndex={-1} className="mt-2 text-xl font-semibold outline-none">
           {t('bill.title')}
         </h1>
+        {bill.status === 'cancelled' ? (
+          <p>
+            <Badge tone="danger">{t('bill.cancelled')}</Badge>
+          </p>
+        ) : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
@@ -196,11 +223,18 @@ function BillOfSupply({ bill }: { bill: Bill }) {
             )}
             <Sum label={t('bill.total')} paise={bill.totalPaise} />
             <Sum label={t('bill.paid')} paise={bill.paidPaise} />
+            {bill.refundedPaise === 0 ? null : <Sum label={t('bill.refunded')} paise={bill.refundedPaise} />}
             <Sum label={t('bill.due')} paise={bill.duePaise} />
           </TableBody>
         </Table>
         <PaymentStatus bill={bill} />
         <Payments bill={bill} />
+        <RefundPanel
+          subject={{ billId: bill.id }}
+          number={bill.number}
+          refunds={refunds}
+          actions={refundActions(bill)}
+        />
       </CardContent>
     </Card>
   );

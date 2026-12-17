@@ -43,6 +43,8 @@ import { TestVersionPage } from '../features/tests/version-page';
 import { BillPage } from '../features/bills/bill-page';
 import { AdvancePage } from '../features/advances/advance-page';
 import { DuesPage } from '../features/advances/dues-page';
+import { RefundPage } from '../features/refunds/refund-page';
+import { RefundsPage } from '../features/refunds/refunds-page';
 import { BillPrefixesPage } from '../features/bills/bill-prefixes-page';
 import { DiscountLimitsPage } from '../features/discounts/discount-limits-page';
 import { DiscountsPage } from '../features/discounts/discounts-page';
@@ -192,6 +194,18 @@ const advanceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/advances/$advanceId',
   component: AdvancePage,
+});
+
+const refundsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/refunds',
+  component: RefundsPage,
+});
+
+const refundRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/refunds/$refundId',
+  component: RefundPage,
 });
 
 const duesRoute = createRoute({
@@ -417,6 +431,8 @@ const routeTree = rootRoute.addChildren([
   billPrefixesRoute,
   advanceRoute,
   duesRoute,
+  refundsRoute,
+  refundRoute,
   discountsRoute,
   discountLimitsRoute,
   sampleReceiptRoute,

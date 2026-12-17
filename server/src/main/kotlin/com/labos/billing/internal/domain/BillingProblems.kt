@@ -53,3 +53,23 @@ internal class OwnDiscount : BusinessRuleViolation("BILLING_DISCOUNT_OWN", "You 
 internal class InvalidAdvance(
     errors: List<FieldError>,
 ) : InvalidInput("BILLING_ADVANCE_INVALID", "The advance can't be taken as asked", errors)
+
+/** A refund that can't be asked for as it is, each reason at the field it concerns. */
+internal class InvalidRefund(
+    errors: List<FieldError>,
+) : InvalidInput("BILLING_REFUND_INVALID", "The refund can't be asked for as it is", errors)
+
+/** The bill or advance already has a refund waiting; while a cancellation waits, the bill takes no payment. */
+internal class RefundPending : BusinessRuleViolation("BILLING_REFUND_PENDING", "A refund waits for approval")
+
+/** The refund was issued, refused or withdrawn already. */
+internal class RefundDecided : BusinessRuleViolation("BILLING_REFUND_DECIDED", "The refund was already decided")
+
+/** The approver asked for the refund themselves; someone else approves it. */
+internal class OwnRefund : BusinessRuleViolation("BILLING_REFUND_OWN", "You asked for this refund, so someone else approves it")
+
+/** The bill was cancelled, so it takes no payment and no further refund. */
+internal class BillCancelled : BusinessRuleViolation("BILLING_BILL_CANCELLED", "The bill is cancelled")
+
+/** Part of a bill with something due is refunded; it is cancelled instead, or paid first. */
+internal class BillDue : BusinessRuleViolation("BILLING_BILL_DUE", "The bill has something due, so it is cancelled instead")

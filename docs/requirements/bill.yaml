@@ -115,3 +115,15 @@
   source: [plan §3.7, plan §3.8, ADR-054]
   risk: medium
   verify: automated
+
+- id: REQ-BILL-012
+  title: A bill is cancelled, or money given back, by a refund with a reason and approval
+  statement: >
+    A biller asks for a refund with a reason: cancelling a bill and giving back what was paid on it,
+    part of a bill paid in full, or what is left of an advance. Someone who approves refunds issues
+    it, at once when they asked themselves, otherwise when someone else approves it; an issued refund
+    with money in it is numbered per site and financial year, and a cancelled bill keeps its number,
+    owes nothing and takes no payment.
+  source: [guide §22.12, guide §6.4, ADR-055]
+  risk: high
+  verify: automated

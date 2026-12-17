@@ -141,6 +141,19 @@ internal class BillRepository(
 
     fun find(id: BillId): Bill? = one(BILL.ID.eq(id.value))
 
+    /** The number of each of [bills], with the patient as it recorded them. */
+    fun vouchers(bills: Collection<BillId>): Map<BillId, Voucher> =
+        if (bills.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .select(BILL.ID, BILL.NUMBER, BILL.PATIENT_NUMBER, BILL.PATIENT_NAME)
+                .from(BILL)
+                .where(BILL.ID.`in`(bills.map { it.value }))
+                .fetch()
+                .associate { (id, number, patientNumber, patientName) -> BillId(id) to Voucher(number, patientNumber, patientName) }
+        }
+
     fun ofVisit(visit: VisitId): Bill? = one(BILL.VISIT_ID.eq(visit.value))
 
     fun insert(payment: Payment) {

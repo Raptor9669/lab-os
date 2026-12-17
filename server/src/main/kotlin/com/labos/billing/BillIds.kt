@@ -33,3 +33,11 @@ value class AdvanceId(
 ) {
     override fun toString(): String = value.toString()
 }
+
+/** Money given back for a bill or an advance, which may cancel its bill (ADR-055). */
+@JvmInline
+value class RefundId(
+    val value: UUID,
+) {
+    override fun toString(): String = value.toString()
+}

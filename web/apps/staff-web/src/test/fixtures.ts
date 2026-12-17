@@ -20,7 +20,7 @@ import type {
   Withdrawal,
 } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
-import type { Advance, Bill, Discount, Due } from '@labos/api-client/billing';
+import type { Advance, Bill, Discount, Due, Refund } from '@labos/api-client/billing';
 import type { Visit } from '@labos/api-client/orders';
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
@@ -60,6 +60,7 @@ export const deskSession: StaffSession = {
     'billing.bill.view',
     'billing.discount.request',
     'billing.payment.create',
+    'billing.refund.request',
     'connect.printer.view',
     'consent.breach.report',
     'consent.notice.view',
@@ -158,6 +159,8 @@ export const adminSession: StaffSession = {
     'billing.discount.request',
     'billing.payment.create',
     'billing.prefix.manage',
+    'billing.refund.approve',
+    'billing.refund.request',
     'catalog.mapping.import',
     'catalog.mapping.propose',
     'catalog.mapping.view',
@@ -894,11 +897,13 @@ export const BILLS_PATH = '/api/v1/billing/bills';
 export const DISCOUNTS_PATH = '/api/v1/billing/discounts';
 export const ADVANCES_PATH = '/api/v1/billing/advances';
 export const DUES_PATH = '/api/v1/billing/dues';
+export const REFUNDS_PATH = '/api/v1/billing/refunds';
 
 /** The CBC visit's Bill of Supply, issued at 10:05 AM on 14 December 2026 and not yet paid. */
 export const cbcBill: Bill = {
   id: 'b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e',
   number: 'MAIN/2627/000001',
+  status: 'issued',
   issuedAt: '2026-12-14T04:35:00Z',
   issuedBy: 'Desk Tester',
   supplier: { legalName: 'Demo Diagnostics Private Limited' },
@@ -910,6 +915,7 @@ export const cbcBill: Bill = {
   subtotalPaise: 45000,
   totalPaise: 45000,
   paidPaise: 0,
+  refundedPaise: 0,
   duePaise: 45000,
   payments: [],
 };
@@ -951,7 +957,37 @@ export const cashAdvance: Advance = {
   method: 'cash',
   amountPaise: 50000,
   spentPaise: 20000,
+  refundedPaise: 0,
   leftPaise: 30000,
+};
+
+/** The desk's request at 11:00 AM to cancel [cbcBill], paid ₹100 in cash, giving it back in cash; waiting. */
+export const pendingCancellation: Refund = {
+  id: 'a7b8c9d0-e1f2-4a3b-8c4d-5e6f7a8b9ca3',
+  supplier: cbcBill.supplier,
+  site: cbcBill.site,
+  patient: cbcBill.patient,
+  bill: { id: cbcBill.id, number: cbcBill.number },
+  cancelsBill: true,
+  method: 'cash',
+  amountPaise: 10000,
+  reason: 'Visit called off',
+  status: 'pending',
+  requestedAt: '2026-12-14T05:30:00Z',
+  requestedBy: 'Desk Tester',
+  approvable: true,
+  version: 1,
+};
+
+/** [pendingCancellation], approved by the admin at 11:05 AM, with its receipt number. */
+export const issuedCancellation: Refund = {
+  ...pendingCancellation,
+  number: 'MAIN/2627/R00001',
+  status: 'issued',
+  decidedAt: '2026-12-14T05:35:00Z',
+  decidedBy: 'Admin Tester',
+  approvable: false,
+  version: 2,
 };
 
 /** [cbcBill] with ₹50 paid, as the dues list it. */

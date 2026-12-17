@@ -101,6 +101,19 @@ internal class AdvanceRepository(
                 .associate { (id, number) -> AdvanceId(id) to number }
         }
 
+    /** The receipt number of each of [advances], with the patient as it recorded them. */
+    fun vouchers(advances: Collection<AdvanceId>): Map<AdvanceId, Voucher> =
+        if (advances.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .select(ADVANCE.ID, ADVANCE.NUMBER, ADVANCE.PATIENT_NUMBER, ADVANCE.PATIENT_NAME)
+                .from(ADVANCE)
+                .where(ADVANCE.ID.`in`(advances.map { it.value }))
+                .fetch()
+                .associate { (id, number, patientNumber, patientName) -> AdvanceId(id) to Voucher(number, patientNumber, patientName) }
+        }
+
     /** Whether an advance with this UPI reference is already recorded. */
     fun isRecorded(reference: String): Boolean = dsl.fetchExists(ADVANCE, ADVANCE.REFERENCE.eq(reference))
 

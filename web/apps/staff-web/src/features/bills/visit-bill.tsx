@@ -111,6 +111,7 @@ function BillSummary({ bill }: { bill: Bill }) {
 /** Whether the bill is paid, or how much is still due. */
 export function PaymentStatus({ bill }: { bill: Bill }) {
   const { t } = useTranslation('billing');
+  if (bill.status === 'cancelled') return <Badge tone="danger">{t('bill.cancelled')}</Badge>;
   return bill.duePaise === 0 ? (
     <Badge tone="success">{t('status.paid')}</Badge>
   ) : (

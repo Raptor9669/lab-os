@@ -2,7 +2,8 @@
   "nav": {
     "billNumbering": "Bill numbering",
     "discounts": "Discounts to approve",
-    "dues": "Dues"
+    "dues": "Dues",
+    "refunds": "Refunds to approve"
   },
   "visitBill": {
     "title": "Bill",
@@ -49,7 +50,9 @@
     "package": "Package",
     "inPackage": "In package",
     "subtotal": "Subtotal",
-    "discount": "Discount: {{reason}}"
+    "discount": "Discount: {{reason}}",
+    "cancelled": "Cancelled",
+    "refunded": "Refunded"
   },
   "method": {
     "cash": "Cash",
@@ -218,7 +221,8 @@
     "amount": "Amount received",
     "left": "Left to spend",
     "spent": "({{amount}} spent on bills)",
-    "note": "Received in advance. It is spent on this patient's bills at any of the lab's sites."
+    "note": "Received in advance. It is spent on this patient's bills at any of the lab's sites.",
+    "refunded": "({{amount}} given back)"
   },
   "dues": {
     "title": "Dues",
@@ -239,5 +243,104 @@
       "total": "Total",
       "due": "Due"
     }
+  },
+  "refundStatus": {
+    "pending": "Waiting for approval",
+    "issued": "Issued",
+    "refused": "Refused",
+    "withdrawn": "Withdrawn"
+  },
+  "refunds": {
+    "title": "Refunds",
+    "ask": {
+      "cancel": "Cancel bill",
+      "bill": "Give money back",
+      "advance": "Give back what is left"
+    },
+    "cancellation": "Cancellation",
+    "refund": "Refund",
+    "refusedBecause": "Refused: {{note}}",
+    "withdraw": "Withdraw",
+    "withdrawn": "Refund withdrawn.",
+    "sent": "Sent for approval. Someone who approves refunds issues it.",
+    "cancelled": "Bill cancelled.",
+    "cancelledWith": "Bill cancelled. Refund {{number}} of {{amount}} issued.",
+    "issued": "Refund {{number}} of {{amount}} issued.",
+    "columns": {
+      "asked": "Asked",
+      "what": "What",
+      "reason": "Reason",
+      "status": "Status",
+      "amount": "Amount"
+    },
+    "form": {
+      "cancel": "Cancel bill {{number}}",
+      "bill": "Give money back on bill {{number}}",
+      "advance": "Give back what is left of advance {{number}}",
+      "nothingPaid": "Nothing was paid on it, so nothing is given back.",
+      "allPaid": "Everything paid on it, {{amount}}, is given back.",
+      "amountHint": "At most {{amount}}.",
+      "method": "Paid back by",
+      "reason": "Reason",
+      "reasonHint": "Up to 200 characters. The approver and the receipt show it.",
+      "submit": {
+        "cancel": "Ask to cancel",
+        "bill": "Ask for refund",
+        "advance": "Ask for refund"
+      },
+      "sending": "Sending…",
+      "dismiss": "Cancel"
+    },
+    "validation": {
+      "amountRequired": "Enter the amount.",
+      "amountInvalid": "Enter an amount in rupees, such as 150 or 150.50.",
+      "amountZero": "Enter an amount more than nothing.",
+      "amountMoreThanRefundable": "That is more than can be given back.",
+      "reasonRequired": "Enter the reason.",
+      "reasonTooLong": "Keep the reason to 200 characters."
+    }
+  },
+  "refundApprovals": {
+    "title": "Refunds to approve",
+    "intro": "Refunds and cancellations the desk asked for at your sites, oldest first. Issuing one numbers its receipt; a cancellation also cancels the bill.",
+    "none": "No refunds are waiting.",
+    "columns": {
+      "for": "For",
+      "patient": "Patient",
+      "asked": "Asked",
+      "amount": "Amount",
+      "reason": "Reason",
+      "actions": "Actions"
+    },
+    "approve": "Approve",
+    "approveFor": "Approve refund for {{number}}",
+    "refuse": "Refuse",
+    "refuseFor": "Refuse refund for {{number}}",
+    "notYours": "You asked for it",
+    "approved": "Refund for {{number}} issued.",
+    "refused": "Refund for {{number}} refused.",
+    "refusal": {
+      "title": "Refuse refund for {{number}}",
+      "note": "Why",
+      "noteHint": "The desk sees it.",
+      "noteRequired": "Enter why.",
+      "submit": "Refuse refund",
+      "refusing": "Refusing…",
+      "cancel": "Cancel"
+    }
+  },
+  "refund": {
+    "title": "Refund receipt",
+    "print": "Print receipt",
+    "toBill": "Back to the bill",
+    "toAdvance": "Back to the advance",
+    "number": "Receipt number",
+    "issuedAt": "Date",
+    "forBill": "For bill",
+    "forAdvance": "For advance",
+    "billCancelled": "(cancelled)",
+    "amount": "Amount given back",
+    "reason": "Reason",
+    "signature": "Received by the patient: ______________________"
   }
 }

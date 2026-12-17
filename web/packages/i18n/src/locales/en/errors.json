@@ -1,5 +1,7 @@
 {
   "BILLING_ADVANCE_INVALID": "The advance can't be recorded as it is. Check the UPI reference.",
+  "BILLING_BILL_CANCELLED": "This bill is cancelled. It owes nothing and takes no payment or refund.",
+  "BILLING_BILL_DUE": "This bill still has something due. Cancel it instead, or take the payment first.",
   "BILLING_CASH_LIMIT": "Cash of ₹2 lakh or more can't be taken for one bill, or from one patient in a day. Take the rest by UPI.",
   "BILLING_DISCOUNT_DECIDED": "The discount was already approved, refused or withdrawn. Open the visit again to see it.",
   "BILLING_DISCOUNT_EXISTS": "The visit already has a discount. Withdraw it first to ask for another.",
@@ -11,6 +13,10 @@
   "BILLING_PREFIX_FIXED": "The site has issued a bill, so its prefix can no longer change.",
   "BILLING_PREFIX_INVALID": "The prefix can't be used. Enter a letter, then up to three letters or digits, that no other site uses.",
   "BILLING_PREFIX_REQUIRED": "The site has no bill prefix yet. Ask the lab admin to set one under Bill numbering.",
+  "BILLING_REFUND_DECIDED": "This refund was already decided. Reload to see it.",
+  "BILLING_REFUND_INVALID": "The refund can't be asked for as it is. Check the highlighted fields.",
+  "BILLING_REFUND_OWN": "You asked for this refund, so someone else approves it.",
+  "BILLING_REFUND_PENDING": "A refund for this already waits for approval. Withdraw it or wait for the decision.",
   "BILLING_SERIES_FULL": "The site has used every bill number for this financial year. Contact support.",
   "BILLING_VISIT_BILLED": "The visit already has a bill.",
   "CATALOG_BASE_TEST_UNKNOWN": "That test isn't in the base catalogue. Search the base catalogue and pick a test from it.",

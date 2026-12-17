@@ -11,11 +11,12 @@ import org.springframework.modulith.PackageInfo
  * A visit's discount is settled before its bill: approved at once within the requester's limit,
  * and otherwise by someone else whose limit covers it; the bill takes it (ADR-053). A patient pays
  * an advance at a site, with a receipt numbered for it, and spends it on their bills; the bills
- * still due are listed by site or patient (ADR-054). Neither a bill, a payment nor an advance
- * changes.
+ * still due are listed by site or patient (ADR-054). Money goes back by a refund with a reason and
+ * approval, numbered when issued; one may cancel its bill, which keeps its number and owes nothing
+ * (ADR-055). Neither a bill, a payment nor an advance changes.
  *
- * Still to come, in Phase 1: cancellations, refunds, the payment gateway's UPI QR, the day-end
- * close, payment receipts and tax invoices.
+ * Still to come, in Phase 1: the payment gateway's UPI QR, the day-end close, payment receipts and
+ * tax invoices.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

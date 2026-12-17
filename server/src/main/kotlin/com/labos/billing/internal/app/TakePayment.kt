@@ -8,11 +8,14 @@ import com.labos.billing.internal.BillingPermissions
 import com.labos.billing.internal.db.AdvanceRepository
 import com.labos.billing.internal.db.BillRepository
 import com.labos.billing.internal.db.DueRepository
+import com.labos.billing.internal.db.RefundRepository
 import com.labos.billing.internal.domain.Bill
+import com.labos.billing.internal.domain.BillCancelled
 import com.labos.billing.internal.domain.InvalidPayment
 import com.labos.billing.internal.domain.Payment
 import com.labos.billing.internal.domain.PaymentForm
 import com.labos.billing.internal.domain.PaymentMethod
+import com.labos.billing.internal.domain.RefundPending
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -42,6 +45,7 @@ internal class TakePayment(
     private val bills: BillRepository,
     private val advances: AdvanceRepository,
     private val dues: DueRepository,
+    private val refunds: RefundRepository,
     private val money: DeskMoney,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
@@ -59,6 +63,8 @@ internal class TakePayment(
         // What is due, what is left of an advance, and the cash taken, are read under the patient's
         // lock, so they stay true until this payment is recorded.
         bills.lockPayer(bill.patientId)
+        if (refunds.cancelled(listOf(bill.id)).isNotEmpty()) throw BillCancelled()
+        if (refunds.isCancellationWaiting(bill.id)) throw RefundPending()
         val due = bill.total - bills.paid(bill.id)
         val reference = checked(bill, form, due)
         val now = clock.nowMicros()
@@ -109,7 +115,8 @@ internal class TakePayment(
         val advance =
             form.advanceId?.let(advances::find) ?: return FieldError(ADVANCE, if (form.advanceId == null) "Required" else "Unknown")
         if (advance.patientId != bill.patientId) return FieldError(ADVANCE, "Unknown")
-        val left = advance.amount - (advances.spent(listOf(advance.id))[advance.id] ?: Paise.ZERO)
+        val spent = advances.spent(listOf(advance.id))[advance.id] ?: Paise.ZERO
+        val left = advance.amount - spent - (refunds.reserved(listOf(advance.id))[advance.id] ?: Paise.ZERO)
         return if (form.amount > left) FieldError(AMOUNT, "MoreThanLeft") else null
     }
 

@@ -20,6 +20,10 @@ tags:
     description: Money a patient pays before a bill, with its receipt, spent later on their bills.
   - name: dues
     description: Bills with something left to pay.
+  - name: refunds
+    description: >
+      Money given back for a bill or an advance, with a reason, asked for by a biller and issued by
+      someone who approves refunds; a refund may cancel its bill.
   - name: discounts
     description: >
       A visit's discount, asked for before its bill: approved at once within the requester's
@@ -147,6 +151,257 @@ paths:
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
           $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/billing/refunds:
+    get:
+      tags: [refunds]
+      operationId: listRefunds
+      summary: List a bill's or an advance's refunds
+      description: >
+        Every refund asked for on the bill or the advance, newest first, when the staff member works
+        at its site. BILLING_REFUND_INVALID unless exactly one of billId (Required) and advanceId (NotAllowed) is given.
+      x-permission: billing.bill.view
+      parameters:
+        - name: billId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: advanceId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The refunds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefundList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [refunds]
+      operationId: createRefund
+      summary: Ask for a refund
+      description: >
+        Asks to give money back for a bill or an advance, with a reason: cancelling the bill and
+        giving back everything paid on it (`cancelBill`), part of a bill paid in full, or what is
+        left of an advance. Issued at once when the staff member approves refunds at its site, and
+        otherwise waiting. 404 when the lab has no such bill or advance at a site the staff member
+        bills at. BILLING_REFUND_INVALID names `billId` when neither it nor `advanceId` is given
+        (Required), `advanceId` when both are (NotAllowed), `cancelBill` for an advance
+        (NotAllowed), `amountPaise` when missing (Required), given to cancel (NotAllowed), nothing
+        (Size) or more than may be given back (MoreThanRefundable), `method` when missing with money
+        to give back (Required) or given without (NotAllowed), and `reason` when blank (Required) or
+        longer than 200 characters (Size). BILLING_REFUND_PENDING when the bill or advance has a
+        refund waiting; BILLING_BILL_CANCELLED when the bill is cancelled; BILLING_BILL_DUE when a
+        bill with something due is refunded without cancelling it. Issuing it may also answer
+        BILLING_PREFIX_REQUIRED or BILLING_SERIES_FULL.
+      x-permission: billing.refund.request
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewRefund'
+      responses:
+        '201':
+          description: The refund, issued or waiting.
+          headers:
+            ETag:
+              description: The refund's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/pending-refunds:
+    get:
+      tags: [refunds]
+      operationId: listPendingRefunds
+      summary: List the refunds waiting for approval
+      description: >
+        The refunds waiting at the sites the staff member approves refunds at, oldest first, each
+        marked when they may approve it.
+      x-permission: billing.refund.approve
+      responses:
+        '200':
+          description: The refunds waiting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefundList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/billing/refunds/{refundId}:
+    get:
+      tags: [refunds]
+      operationId: getRefund
+      summary: Get a refund, as its receipt
+      x-permission: billing.bill.view
+      parameters:
+        - $ref: '#/components/parameters/RefundId'
+      responses:
+        '200':
+          description: The refund.
+          headers:
+            ETag:
+              description: The refund's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/billing/refunds/{refundId}/approval:
+    post:
+      tags: [refunds]
+      operationId: approveRefund
+      summary: Approve a refund
+      description: >
+        Issues a waiting refund, numbering its receipt, and cancels its bill when it asks to.
+        BILLING_REFUND_OWN when the staff member asked for it; BILLING_REFUND_DECIDED when it no
+        longer waits; BILLING_REFUND_INVALID naming `amountPaise` (MoreThanRefundable) when less may
+        be given back now. 404 when the lab has no such refund at a site the staff member approves
+        refunds at.
+      x-permission: billing.refund.approve
+      parameters:
+        - $ref: '#/components/parameters/RefundId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      responses:
+        '200':
+          description: The refund.
+          headers:
+            ETag:
+              description: The refund's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/refunds/{refundId}/refusal:
+    post:
+      tags: [refunds]
+      operationId: refuseRefund
+      summary: Refuse a refund
+      description: >
+        Refuses a waiting refund with a note. BILLING_REFUND_DECIDED when it no longer waits. 404
+        when the lab has no such refund at a site the staff member approves refunds at.
+      x-permission: billing.refund.approve
+      parameters:
+        - $ref: '#/components/parameters/RefundId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundRefusal'
+      responses:
+        '200':
+          description: The refund.
+          headers:
+            ETag:
+              description: The refund's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/refunds/{refundId}/withdrawal:
+    post:
+      tags: [refunds]
+      operationId: withdrawRefund
+      summary: Withdraw a refund
+      description: >
+        Withdraws a waiting refund. BILLING_REFUND_DECIDED when it no longer waits. 404 when the
+        lab has no such refund at a site the staff member asks for refunds at.
+      x-permission: billing.refund.request
+      parameters:
+        - $ref: '#/components/parameters/RefundId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      responses:
+        '200':
+          description: The refund.
+          headers:
+            ETag:
+              description: The refund's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/billing/discounts:
     get:
       tags: [discounts]
@@ -458,6 +713,8 @@ paths:
         or not the patient's (Unknown); or `reference` missing for UPI (Required), given for cash (NotAllowed), not
         6 to 35 letters or digits (Format) or already recorded (Used). BILLING_CASH_LIMIT when the
         cash for the bill, or from the patient that day in IST, would reach ₹2 lakh.
+        BILLING_BILL_CANCELLED when the bill is cancelled; BILLING_REFUND_PENDING while its
+        cancellation waits for approval.
       x-permission: billing.payment.create
       parameters:
         - $ref: '#/components/parameters/BillId'
@@ -561,6 +818,13 @@ components:
       schema:
         type: string
         format: uuid
+    RefundId:
+      name: refundId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     DiscountId:
       name: discountId
       in: path
@@ -635,7 +899,7 @@ components:
     Advance:
       type: object
       description: An advance, as its receipt voucher shows it, with what is left of it.
-      required: [id, number, receivedAt, supplier, site, patient, method, amountPaise, spentPaise, leftPaise]
+      required: [id, number, receivedAt, supplier, site, patient, method, amountPaise, spentPaise, refundedPaise, leftPaise]
       properties:
         id:
           type: string
@@ -667,10 +931,14 @@ components:
           allOf:
             - $ref: '#/components/schemas/Paise'
           description: What it has paid of the patient's bills.
+        refundedPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: What its refunds gave back, or wait to (ADR-055).
         leftPaise:
           allOf:
             - $ref: '#/components/schemas/Paise'
-          description: What is left of it to spend.
+          description: What is left of it to spend or give back.
     AdvanceList:
       type: object
       required: [items, leftPaise]
@@ -828,11 +1096,15 @@ components:
         receivedBy:
           type: string
           description: The display name of who took it.
+    BillStatus:
+      type: string
+      enum: [issued, cancelled]
+      description: Issued, or cancelled by a refund; a cancelled bill keeps its number and owes nothing.
     Bill:
       type: object
       description: A Bill of Supply, with what has been paid against it.
       required:
-        [id, number, issuedAt, supplier, site, visit, patient, lines, packages, subtotalPaise, totalPaise, paidPaise, duePaise, payments]
+        [id, number, status, issuedAt, supplier, site, visit, patient, lines, packages, subtotalPaise, totalPaise, paidPaise, refundedPaise, duePaise, payments]
       properties:
         id:
           type: string
@@ -841,6 +1113,8 @@ components:
           type: string
           description: Per site per financial year, at most 16 characters (guide §6.4).
           example: GGN1/2627/000123
+        status:
+          $ref: '#/components/schemas/BillStatus'
         issuedAt:
           type: string
           format: date-time
@@ -876,8 +1150,14 @@ components:
           description: The subtotal less the discount.
         paidPaise:
           $ref: '#/components/schemas/Paise'
+        refundedPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: What its issued refunds gave back (ADR-055).
         duePaise:
-          $ref: '#/components/schemas/Paise'
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: What is left to pay; nothing once it is cancelled.
         payments:
           type: array
           description: Oldest first.
@@ -933,6 +1213,117 @@ components:
           description: At most the visit's total.
         reason:
           $ref: '#/components/schemas/DiscountNote'
+    NewRefund:
+      type: object
+      required: [reason]
+      properties:
+        billId:
+          type: string
+          format: uuid
+          description: The bill it gives money back for; or give advanceId.
+        advanceId:
+          type: string
+          format: uuid
+          description: The advance it gives back what is left of; or give billId.
+        cancelBill:
+          type: boolean
+          description: Whether it cancels the bill, giving back everything paid on it; then give no amount.
+        amountPaise:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100000000
+        method:
+          $ref: '#/components/schemas/MoneyMethod'
+        reason:
+          $ref: '#/components/schemas/DiscountNote'
+    RefundRefusal:
+      type: object
+      required: [note]
+      properties:
+        note:
+          $ref: '#/components/schemas/DiscountNote'
+    RefundStatus:
+      type: string
+      enum: [pending, issued, refused, withdrawn]
+      description: Waiting for approval, issued, refused, or withdrawn by the requester.
+    RefundOf:
+      type: object
+      description: The bill or the advance a refund is for.
+      required: [id, number]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+          example: GGN1/2627/000123
+    Refund:
+      type: object
+      description: A refund, as its receipt shows it once issued.
+      required:
+        [id, supplier, site, patient, cancelsBill, amountPaise, reason, status, requestedAt, approvable, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+          description: Its receipt number once issued with money in it, at most 16 characters.
+          example: GGN1/2627/R00042
+        supplier:
+          $ref: '#/components/schemas/BillSupplier'
+        site:
+          $ref: '#/components/schemas/BillSite'
+        patient:
+          $ref: '#/components/schemas/BillPatient'
+        bill:
+          $ref: '#/components/schemas/RefundOf'
+        advance:
+          $ref: '#/components/schemas/RefundOf'
+        cancelsBill:
+          type: boolean
+        method:
+          $ref: '#/components/schemas/MoneyMethod'
+        amountPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: What is given back; nothing for a cancellation of a bill with nothing paid.
+        reason:
+          type: string
+        status:
+          $ref: '#/components/schemas/RefundStatus'
+        requestedAt:
+          type: string
+          format: date-time
+        requestedBy:
+          type: string
+          description: The display name of who asked for it.
+        decidedAt:
+          type: string
+          format: date-time
+          description: When it was issued, refused or withdrawn; absent while it waits.
+        decidedBy:
+          type: string
+          description: The display name of who issued, refused or withdrew it.
+        note:
+          type: string
+          description: Why it was refused.
+        approvable:
+          type: boolean
+          description: Whether the staff member may approve it now. It waits, someone else asked, and they approve refunds at its site.
+        version:
+          type: integer
+          format: int32
+          description: The refund's version, for If-Match.
+    RefundList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Refund'
     DiscountRefusal:
       type: object
       required: [note]

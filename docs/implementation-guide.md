@@ -299,7 +299,7 @@ create policy tenant_isolation on billing.bill
 | Visit number | Per site per day: `GGN1-271015-0042` | What the desk calls out and writes on paper forms |
 | Sample ID (barcode) | 10 digits in Code 128: 9 from the site's block plus a check digit | The cloud reserves blocks of IDs for each site, plus a separate downtime block for pre-printed labels (plan §3.9). Confirm the maximum length and barcode types with the pilot's analyzers in Phase 0 |
 | Bill number | Per site per financial year: `GGN1/2627/000123` | At most 16 characters, using only letters, digits, `-` and `/` (CGST Rule 49). No gaps. Cancelled bills keep their numbers. Paper bills during downtime use a separate pre-printed series for each site |
-| Refund receipt | Its own series per site per financial year | The same rules as bills |
+| Refund receipt | Its own series per site per financial year: `GGN1/2627/R00042` | The same rules as bills. Numbered when the refund is issued; a cancellation with nothing to give back gets none (ADR-055) |
 
 Bill numbers come from a counter row that the bill's own transaction locks. Two bills can never get the same number, and a bill that rolls back leaves no gap:
 
@@ -1170,12 +1170,12 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 - **Owns:**
   - `bill_series` (site, financial year, prefix, next value)
-  - `bill` (number, visit, lines, packages, totals in paise, and a copy of the visit's rate card and reference; Draft → Issued → Cancelled). A package is one line at its price with its tests beneath (ADR-052). A bill copies its visit's approved discount and shows its subtotal, the discount and the total (ADR-053).
+  - `bill` (number, visit, lines, packages, totals in paise, and a copy of the visit's rate card and reference; Issued → Cancelled, the cancellation being the issued refund that cancels it, ADR-055). A package is one line at its price with its tests beneath (ADR-052). A bill copies its visit's approved discount and shows its subtotal, the discount and the total (ADR-053).
   - `discount` (a visit's discount, asked for before its bill as a percent or an amount with a reason: approved at once within the requester's limit, and otherwise waiting until someone else whose limit covers it approves or refuses it; a visit has at most one waiting or approved, and isn't billed while one waits; ADR-053)
   - `payment` (cash, UPI through the gateway, UPI recorded by hand with its reference, card, or part of one of the patient's advances; who received it)
   - `advance` (money a patient pays at a site before a bill, by cash or UPI, acknowledged with a receipt numbered per site and financial year from the site's bill prefix, such as `GGN1/2627/A00042`; spent on the patient's bills at any site, never beyond what is left; its cash counts toward the patient's cash of the day; ADR-054)
   - `bill_due` (what is left to pay on each bill, kept as it is paid, so dues are listed and totalled by site or patient without adding up every payment; ADR-054)
-  - `refund`
+  - `refund` (money given back for a bill or an advance, by cash or UPI, with a reason: cancelling a bill and giving back all paid on it, part of a bill paid in full, or what is left of an advance; asked for by a biller and issued by someone who approves refunds, at once when they asked; numbered when issued; ADR-055)
   - `day_end_close` (for each counter and user: the expected and counted amounts, and the reason for any difference)
 - **Must always hold:**
   - bill numbers are gapless per site and financial year, and at most 16 characters (§6.4)
@@ -1185,7 +1185,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - exempt diagnostic services go on a Bill of Supply, and taxable lines go separately (plan §4.5)
 - **Publishes:** `BillIssued`, `PaymentReceived`, `BillCancelled`, `RefundIssued`, `DayEndClosed`
 - **Listens to:** `PaymentConfirmed`, from `integration`
-- **API:** create a bill from a visit (idempotent); ask for, approve, refuse and withdraw a visit's discount; take a payment; take an advance (idempotent) and list a patient's; cancel or refund with approval; dues, by site or patient; the day-end close. The Tally export comes in Phase 2.
+- **API:** create a bill from a visit (idempotent); ask for, approve, refuse and withdraw a visit's discount; take a payment; take an advance (idempotent) and list a patient's; ask for a refund or a cancellation (idempotent), and approve, refuse or withdraw it; dues, by site or patient; the day-end close. The Tally export comes in Phase 2.
 
 ### 22.13 `specimen` (SPEC)
 
