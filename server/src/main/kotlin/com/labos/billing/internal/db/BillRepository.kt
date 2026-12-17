@@ -33,6 +33,7 @@ import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Repository
 import java.time.Instant
+import java.time.LocalDate
 
 /** The current lab's bills, their lines and payments, which are only ever added, and its bill series. */
 @Repository
@@ -47,6 +48,16 @@ internal class BillRepository(
 
     /** Holds [patient]'s payments still until the transaction ends, so cash from them is counted whole. */
     fun lockPayer(patient: PatientId) = advisoryLock("billing.payer:${TenantContext.current()}:$patient")
+
+    /**
+     * Locks one person's till at [site] on [date]: their close of the day, and the money they take
+     * there that day, wait for each other (ADR-056). Taken after the site's and the payer's locks.
+     */
+    fun lockTill(
+        site: SiteId,
+        user: UserId,
+        date: LocalDate,
+    ) = advisoryLock("billing.till:${TenantContext.current()}:$site:$user:$date")
 
     /**
      * The next bill of [year] at [site], from 1. It locks the site's series for the year until the

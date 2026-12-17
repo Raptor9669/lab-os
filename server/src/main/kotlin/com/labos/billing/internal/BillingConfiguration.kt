@@ -15,7 +15,8 @@ internal class BillingConfiguration {
      * Who bills (implementation guide §8.4, ADR-040, ADR-053). Those who quote bill visits, take
      * payments, see bills and ask for discounts: the desk, accounts and the admin. Accounts and the
      * admin approve discounts above others' limits, within their own. Billers ask for refunds;
-     * accounts and the admin approve them (ADR-055). Only the admin sets bill prefixes.
+     * accounts and the admin approve them (ADR-055). Whoever takes payments closes their own day;
+     * accounts and the admin see every close (ADR-056). Only the admin sets bill prefixes.
      */
     @Bean
     fun billingPermissions(): PermissionSet {
@@ -34,6 +35,11 @@ internal class BillingConfiguration {
                     setOf(StandardRole.ACCOUNTS, StandardRole.LAB_ADMIN),
                 ),
                 PermissionDefinition(BillingPermissions.REQUEST_REFUNDS, setOf(Purpose.BILLING), billers),
+                PermissionDefinition(
+                    BillingPermissions.VIEW_CLOSES,
+                    setOf(Purpose.BILLING),
+                    setOf(StandardRole.ACCOUNTS, StandardRole.LAB_ADMIN),
+                ),
                 PermissionDefinition(
                     BillingPermissions.APPROVE_REFUNDS,
                     setOf(Purpose.BILLING),
@@ -66,4 +72,5 @@ internal object BillingPermissions {
     const val APPROVE_DISCOUNTS = "billing.discount.approve"
     const val REQUEST_REFUNDS = "billing.refund.request"
     const val APPROVE_REFUNDS = "billing.refund.approve"
+    const val VIEW_CLOSES = "billing.close.view"
 }

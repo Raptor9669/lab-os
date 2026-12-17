@@ -59,6 +59,14 @@ export function formatRupees(paise: number): string {
 }
 
 /**
+ * An amount in paise that may be below nothing, such as a shortfall, as rupees: -5000 as −₹50, with
+ * the minus sign, and 5000 as ₹50.
+ */
+export function formatSignedRupees(paise: number): string {
+  return paise < 0 ? `\u2212${formatRupees(-paise)}` : formatRupees(paise);
+}
+
+/**
  * Rupees typed as 450, 450.5, 1,00,000 or ₹450.50, as paise. Undefined unless it is a whole number
  * of paise.
  */

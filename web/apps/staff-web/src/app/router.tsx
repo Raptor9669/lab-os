@@ -43,6 +43,9 @@ import { TestVersionPage } from '../features/tests/version-page';
 import { BillPage } from '../features/bills/bill-page';
 import { AdvancePage } from '../features/advances/advance-page';
 import { DuesPage } from '../features/advances/dues-page';
+import { PaymentReceiptPage } from '../features/bills/payment-receipt-page';
+import { DayClosePage } from '../features/day-close/day-close-page';
+import { DayClosesPage } from '../features/day-close/day-closes-page';
 import { RefundPage } from '../features/refunds/refund-page';
 import { RefundsPage } from '../features/refunds/refunds-page';
 import { BillPrefixesPage } from '../features/bills/bill-prefixes-page';
@@ -182,6 +185,24 @@ const billRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/bills/$billId',
   component: BillPage,
+});
+
+const paymentReceiptRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/bills/$billId/payments/$paymentId',
+  component: PaymentReceiptPage,
+});
+
+const dayCloseRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/day-close',
+  component: DayClosePage,
+});
+
+const dayClosesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/day-closes',
+  component: DayClosesPage,
 });
 
 const billPrefixesRoute = createRoute({
@@ -428,11 +449,14 @@ const routeTree = rootRoute.addChildren([
   newVisitRoute,
   visitRoute,
   billRoute,
+  paymentReceiptRoute,
   billPrefixesRoute,
   advanceRoute,
   duesRoute,
   refundsRoute,
   refundRoute,
+  dayCloseRoute,
+  dayClosesRoute,
   discountsRoute,
   discountLimitsRoute,
   sampleReceiptRoute,

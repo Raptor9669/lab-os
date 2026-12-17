@@ -8,7 +8,7 @@ import { makeWalkInVisit } from './support/visits';
 
 /* Each run adds a test with a code of its own, an invented price and an invented patient. */
 test.describe('Refunds', () => {
-  test('[REQ-BILL-012] the desk asks to cancel a paid bill; the admin approves it; the bill is cancelled with a numbered refund', async ({
+  test('[REQ-BILL-012] [REQ-BILL-014] the desk takes a payment with a receipt, asks to cancel the bill; the admin approves it; the bill is cancelled with a numbered refund', async ({
     browser,
   }) => {
     const code = inventedLabCode();
@@ -29,6 +29,12 @@ test.describe('Refunds', () => {
     await desk.getByRole('textbox', { name: 'Amount (₹)' }).fill('500');
     await desk.getByRole('button', { name: 'Record payment' }).click();
     await expect(desk.getByText('₹500 received in cash.')).toBeVisible();
+    await desk.getByRole('link', { name: /^Receipt for ₹500 received/ }).click();
+    await expect(desk.getByRole('heading', { level: 1, name: 'Payment receipt' })).toBeVisible();
+    await expect(desk.getByText('₹500 of ₹900')).toBeVisible();
+    await expect(desk.getByText('(₹400 still due)')).toBeVisible();
+    await expectAccessible(desk);
+    await desk.getByRole('link', { name: 'Back to the bill' }).click();
 
     const refunds = desk.getByRole('region', { name: 'Refunds' });
     await refunds.getByRole('button', { name: 'Cancel bill' }).click();

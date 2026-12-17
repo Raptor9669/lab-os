@@ -3,6 +3,8 @@
   "BILLING_BILL_CANCELLED": "This bill is cancelled. It owes nothing and takes no payment or refund.",
   "BILLING_BILL_DUE": "This bill still has something due. Cancel it instead, or take the payment first.",
   "BILLING_CASH_LIMIT": "Cash of ₹2 lakh or more can't be taken for one bill, or from one patient in a day. Take the rest by UPI.",
+  "BILLING_DAY_CLOSED": "This day is closed at this site, so it takes no more money from you here. Take it tomorrow.",
+  "BILLING_DAY_CLOSE_INVALID": "The day can't be closed as it is. Check the highlighted fields.",
   "BILLING_DISCOUNT_DECIDED": "The discount was already approved, refused or withdrawn. Open the visit again to see it.",
   "BILLING_DISCOUNT_EXISTS": "The visit already has a discount. Withdraw it first to ask for another.",
   "BILLING_DISCOUNT_INVALID": "The discount can't be taken as it is. Check the amount and the reason.",

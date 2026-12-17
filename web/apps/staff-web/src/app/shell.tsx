@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BILLS_FEATURE, BillPermissions } from '../features/bills/permissions';
 import { DiscountPermissions } from '../features/discounts/permissions';
+import { DayClosePermissions } from '../features/day-close/permissions';
 import { RefundPermissions } from '../features/refunds/permissions';
 import { CatalogPermissions, TESTS_FEATURE } from '../features/catalogue/permissions';
 import { ANALYZERS_FEATURE, AnalyzerPermissions } from '../features/analyzers/permissions';
@@ -55,6 +56,8 @@ export function Shell() {
   const canApproveDiscounts = useCan(DiscountPermissions.approve) && billsIncluded;
   const canViewDues = useCan(BillPermissions.view) && billsIncluded;
   const canApproveRefunds = useCan(RefundPermissions.approve) && billsIncluded;
+  const canCloseDay = useCan(DayClosePermissions.close) && billsIncluded;
+  const canViewCloses = useCan(DayClosePermissions.view) && billsIncluded;
   const canManageRates = useCan(RatePermissions.manage) && ratesIncluded;
   const samplesIncluded = useIncludes(SAMPLES_FEATURE);
   const canReceiveSamples = useCan(SamplePermissions.receive) && samplesIncluded;
@@ -128,6 +131,8 @@ export function Shell() {
               {canViewDues ? <NavItem to="/dues">{t('billing:nav.dues')}</NavItem> : null}
               {canApproveDiscounts ? <NavItem to="/discounts">{t('billing:nav.discounts')}</NavItem> : null}
               {canApproveRefunds ? <NavItem to="/refunds">{t('billing:nav.refunds')}</NavItem> : null}
+              {canCloseDay ? <NavItem to="/day-close">{t('billing:nav.dayClose')}</NavItem> : null}
+              {canViewCloses ? <NavItem to="/day-closes">{t('billing:nav.dayCloses')}</NavItem> : null}
               {canManageBillPrefixes ? <NavItem to="/bill-numbering">{t('billing:nav.billNumbering')}</NavItem> : null}
               {canManageRates ? <NavItem to="/discount-limits">{t('pricing:nav.discountLimits')}</NavItem> : null}
               {canViewNotice ? <NavItem to="/privacy-notice">{t('consent:nav.notice')}</NavItem> : null}
@@ -181,6 +186,8 @@ interface NavItemProps {
     | '/discounts'
     | '/dues'
     | '/refunds'
+    | '/day-close'
+    | '/day-closes'
     | '/discount-limits'
     | '/samples'
     | '/results'

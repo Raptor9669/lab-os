@@ -84,6 +84,7 @@ internal class Advances(
         val (reference, problem) = money.reference(form.method, form.reference)
         if (problem != null) throw InvalidAdvance(listOf(FieldError("reference", problem)))
         val now = clock.nowMicros()
+        money.checkDayOpen(site.id, ActorContext.current().userId, now)
         if (form.method == PaymentMethod.CASH) money.checkCashLimit(form.patientId, Paise.ZERO, form.amount, now)
         val prefix = prefixes.forBilling(site)
         val year = FinancialYear.of(now.atZone(IST).toLocalDate())

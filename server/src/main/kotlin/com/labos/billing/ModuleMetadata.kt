@@ -13,10 +13,11 @@ import org.springframework.modulith.PackageInfo
  * an advance at a site, with a receipt numbered for it, and spends it on their bills; the bills
  * still due are listed by site or patient (ADR-054). Money goes back by a refund with a reason and
  * approval, numbered when issued; one may cancel its bill, which keeps its number and owes nothing
- * (ADR-055). Neither a bill, a payment nor an advance changes.
+ * (ADR-055). Each staff member closes their day at a site against the records, with a reason for any
+ * difference, and a closed day takes no more of their money there (ADR-056). Neither a bill, a
+ * payment nor an advance changes.
  *
- * Still to come, in Phase 1: the payment gateway's UPI QR, the day-end close, payment receipts and
- * tax invoices.
+ * Still to come: the payment gateway's UPI QR and tax invoices.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

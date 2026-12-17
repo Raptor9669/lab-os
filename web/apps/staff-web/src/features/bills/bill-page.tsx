@@ -293,6 +293,9 @@ function Payments({ bill }: { bill: Bill }) {
               <TableHeader>{t('bill.paymentColumns.reference')}</TableHeader>
               <TableHeader>{t('bill.paymentColumns.receivedBy')}</TableHeader>
               <TableHeader className="text-right">{t('bill.paymentColumns.amount')}</TableHeader>
+              <TableHeader className="print:hidden">
+                <span className="sr-only">{t('bill.paymentColumns.receipt')}</span>
+              </TableHeader>
             </tr>
           </TableHead>
           <TableBody>
@@ -303,6 +306,19 @@ function Payments({ bill }: { bill: Bill }) {
                 <TableCell className="font-mono">{payment.reference ?? payment.advance ?? '—'}</TableCell>
                 <TableCell>{payment.receivedBy ?? '—'}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatRupees(payment.amountPaise)}</TableCell>
+                <TableCell className="print:hidden">
+                  <Link
+                    to="/bills/$billId/payments/$paymentId"
+                    params={{ billId: bill.id, paymentId: payment.id }}
+                    className="text-primary underline-offset-4 hover:underline"
+                    aria-label={t('bill.receiptFor', {
+                      amount: formatRupees(payment.amountPaise),
+                      time: formatDateTime(payment.receivedAt, clock),
+                    })}
+                  >
+                    {t('bill.paymentColumns.receipt')}
+                  </Link>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

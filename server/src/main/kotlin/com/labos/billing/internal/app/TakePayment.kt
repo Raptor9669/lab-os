@@ -68,6 +68,7 @@ internal class TakePayment(
         val due = bill.total - bills.paid(bill.id)
         val reference = checked(bill, form, due)
         val now = clock.nowMicros()
+        money.checkDayOpen(bill.siteId, ActorContext.current().userId, now)
         if (form.method == PaymentMethod.CASH) money.checkCashLimit(bill.patientId, bills.cashFor(bill.id), form.amount, now)
         val payment =
             Payment(

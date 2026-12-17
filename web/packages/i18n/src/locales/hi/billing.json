@@ -3,7 +3,9 @@
     "billNumbering": "बिल नंबरिंग",
     "discounts": "स्वीकृति के लिए छूट",
     "dues": "बकाया",
-    "refunds": "मंज़ूरी के लिए रिफ़ंड"
+    "refunds": "मंज़ूरी के लिए रिफ़ंड",
+    "dayClose": "मेरा दिन बंद करें",
+    "dayCloses": "दिन के अंत का मिलान"
   },
   "visitBill": {
     "title": "बिल",
@@ -42,7 +44,8 @@
       "method": "तरीका",
       "reference": "रेफ़रेंस",
       "receivedBy": "किसने लिया",
-      "amount": "राशि"
+      "amount": "राशि",
+      "receipt": "रसीद"
     },
     "rateCard": "रेट कार्ड",
     "onCard": "{{name}} ({{kind}})",
@@ -52,7 +55,8 @@
     "subtotal": "उप-योग",
     "discount": "छूट: {{reason}}",
     "cancelled": "रद्द",
-    "refunded": "रिफ़ंड किया"
+    "refunded": "रिफ़ंड किया",
+    "receiptFor": "{{time}} को मिले {{amount}} की रसीद"
   },
   "method": {
     "cash": "नकद",
@@ -342,5 +346,74 @@
     "amount": "लौटाई गई राशि",
     "reason": "कारण",
     "signature": "मरीज़ ने प्राप्त किया: ______________________"
+  },
+  "paymentReceipt": {
+    "title": "भुगतान रसीद",
+    "toBill": "बिल पर वापस",
+    "unknown": "इस बिल पर ऐसा कोई भुगतान नहीं है।",
+    "bill": "बिल संख्या",
+    "standing": "बिल पर भुगतान",
+    "paidOf": "{{total}} में से {{paid}}",
+    "paidInFull": "(पूरा भुगतान)",
+    "due": "({{amount}} बाकी)",
+    "note": "ऊपर के बिल पर भुगतान की पावती। कर दस्तावेज़ बिल ही है।"
+  },
+  "dayClose": {
+    "title": "मेरा दिन बंद करें",
+    "site": "साइट",
+    "date": "दिन",
+    "takings": {
+      "expectedCash": "अपेक्षित नकद",
+      "expectedUpi": "अपेक्षित UPI",
+      "inOut": "({{in}} आए, {{out}} लौटाए)",
+      "bills": "बनाए गए बिल",
+      "billed_one": "{{count}} बिल, {{amount}}",
+      "billed_other": "{{count}} बिल, कुल {{amount}}",
+      "discounts": "उन पर छूट",
+      "dues": "उन पर बाकी",
+      "fromAdvances": "अग्रिम से भुगतान",
+      "refunds": "लौटाए गए रिफ़ंड"
+    },
+    "difference": {
+      "none": "मेल खाता है",
+      "short": "{{amount}} कम",
+      "over": "{{amount}} ज़्यादा"
+    },
+    "form": {
+      "title": "आपने कितना गिना",
+      "hint": "अपनी दराज़ का नकद गिनें, और उस दिन आपके UPI ऐप में मिला UPI देखें।",
+      "cash": "गिना गया नकद (₹)",
+      "upi": "मिला UPI (₹)",
+      "reason": "अंतर क्यों है",
+      "reasonHint": "अधिकतम 200 अक्षर।",
+      "submit": "दिन बंद करें",
+      "closing": "बंद हो रहा है…"
+    },
+    "validation": {
+      "cashRequired": "गिना गया नकद दर्ज करें।",
+      "cashInvalid": "रुपये दर्ज करें, जैसे 1250 या 1250.50।",
+      "upiRequired": "मिला UPI दर्ज करें, या 0।",
+      "upiInvalid": "रुपये दर्ज करें, जैसे 1250 या 1250.50।",
+      "reasonRequired": "बताएँ कि गिनती में अंतर क्यों है।",
+      "reasonTooLong": "कारण 200 अक्षरों तक रखें।"
+    },
+    "closed": "दिन {{time}} पर बंद हुआ। इस साइट पर अब आपसे और पैसे नहीं लिए जाएँगे।",
+    "print": "मिलान प्रिंट करें"
+  },
+  "dayCloses": {
+    "title": "दिन के अंत का मिलान",
+    "closed": "बंद किए गए",
+    "noneClosed": "अभी किसी ने यह दिन बंद नहीं किया।",
+    "unclosed": "पैसे लिए पर दिन बंद नहीं किया",
+    "allClosed": "उस दिन पैसे लेने वाले सभी ने दिन बंद कर दिया।",
+    "counted": "{{counted}} गिना, {{expected}} अपेक्षित",
+    "columns": {
+      "person": "स्टाफ़",
+      "site": "साइट",
+      "cash": "नकद",
+      "upi": "UPI",
+      "reason": "कारण",
+      "closedAt": "बंद किया"
+    }
   }
 }

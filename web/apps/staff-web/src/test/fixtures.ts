@@ -20,7 +20,7 @@ import type {
   Withdrawal,
 } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
-import type { Advance, Bill, Discount, Due, Refund } from '@labos/api-client/billing';
+import type { Advance, Bill, DayClose, DayTakings, Discount, Due, Refund } from '@labos/api-client/billing';
 import type { Visit } from '@labos/api-client/orders';
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
@@ -155,6 +155,7 @@ export const adminSession: StaffSession = {
   permissions: [
     'billing.bill.create',
     'billing.bill.view',
+    'billing.close.view',
     'billing.discount.approve',
     'billing.discount.request',
     'billing.payment.create',
@@ -898,6 +899,39 @@ export const DISCOUNTS_PATH = '/api/v1/billing/discounts';
 export const ADVANCES_PATH = '/api/v1/billing/advances';
 export const DUES_PATH = '/api/v1/billing/dues';
 export const REFUNDS_PATH = '/api/v1/billing/refunds';
+export const DAY_CLOSE_PATH = '/api/v1/billing/day-close';
+export const DAY_CLOSES_PATH = '/api/v1/billing/day-closes';
+
+/** The desk's day at the main site: ₹300 cash and ₹50.50 UPI taken, ₹50 cash given back, one bill. */
+export const deskTakings: DayTakings = {
+  cashInPaise: 30000,
+  cashOutPaise: 5000,
+  upiInPaise: 5050,
+  upiOutPaise: 0,
+  expectedCashPaise: 25000,
+  expectedUpiPaise: 5050,
+  billsCount: 1,
+  billedPaise: 45000,
+  discountsPaise: 0,
+  duesPaise: 10000,
+  fromAdvancesPaise: 0,
+  refundsCount: 1,
+};
+
+/** The desk's close of [deskTakings] at 7:30 PM on 14 December 2026, ₹10 short in cash. */
+export const deskClose: DayClose = {
+  id: 'd1a2b3c4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
+  site: { id: cbcVisit.site.id, code: 'MAIN', name: cbcVisit.site.name },
+  date: '2026-12-14',
+  closedAt: '2026-12-14T14:00:00Z',
+  closedBy: 'Desk Tester',
+  takings: deskTakings,
+  countedCashPaise: 24000,
+  countedUpiPaise: 5050,
+  cashDifferencePaise: -1000,
+  upiDifferencePaise: 0,
+  reason: 'Change given short',
+};
 
 /** The CBC visit's Bill of Supply, issued at 10:05 AM on 14 December 2026 and not yet paid. */
 export const cbcBill: Bill = {

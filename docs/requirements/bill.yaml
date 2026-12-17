@@ -127,3 +127,23 @@
   source: [guide §22.12, guide §6.4, ADR-055]
   risk: high
   verify: automated
+
+- id: REQ-BILL-013
+  title: Each staff member closes their day at a site against the records, with a reason for any difference
+  statement: >
+    A staff member who takes payments closes their own day at a site once: the cash and UPI expected
+    from what they took and gave back that day, beside what they counted, with the bills, discounts,
+    dues and refunds of the day. A difference needs a reason; a closed day takes no more of their
+    money there; supervisors see every close and who hasn't closed.
+  source: [plan §3.7, guide §12.5, guide §22.12, ADR-056]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-014
+  title: Each payment has a printable receipt
+  statement: >
+    Each payment has a receipt showing the lab, the site, the bill, the patient, the amount, the
+    method and reference, who received it, and what was paid and is still due on the bill after it.
+  source: [guide §20.2, ADR-056]
+  risk: low
+  verify: automated

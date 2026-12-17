@@ -41,3 +41,11 @@ value class RefundId(
 ) {
     override fun toString(): String = value.toString()
 }
+
+/** One staff member's close of their day at a site (ADR-056). */
+@JvmInline
+value class DayCloseId(
+    val value: UUID,
+) {
+    override fun toString(): String = value.toString()
+}

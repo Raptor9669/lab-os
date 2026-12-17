@@ -73,3 +73,11 @@ internal class BillCancelled : BusinessRuleViolation("BILLING_BILL_CANCELLED", "
 
 /** Part of a bill with something due is refunded; it is cancelled instead, or paid first. */
 internal class BillDue : BusinessRuleViolation("BILLING_BILL_DUE", "The bill has something due, so it is cancelled instead")
+
+/** A close that can't be made as asked, each reason at the field it concerns. */
+internal class InvalidDayClose(
+    errors: List<FieldError>,
+) : InvalidInput("BILLING_DAY_CLOSE_INVALID", "The day can't be closed as asked", errors)
+
+/** The staff member closed their day at the site, so it takes no more of their money. */
+internal class DayClosed : BusinessRuleViolation("BILLING_DAY_CLOSED", "The day is closed at this site")

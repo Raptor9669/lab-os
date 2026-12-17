@@ -225,6 +225,7 @@ class SessionApiTest
                 arrayOf(
                     "billing.bill.create",
                     "billing.bill.view",
+                    "billing.close.view",
                     "billing.discount.approve",
                     "billing.discount.request",
                     "billing.payment.create",

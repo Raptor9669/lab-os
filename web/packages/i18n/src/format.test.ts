@@ -4,6 +4,7 @@ import {
   formatDateTimeInput,
   formatNumber,
   formatRupees,
+  formatSignedRupees,
   formatShare,
   parseDate,
   parseDateTime,
@@ -31,6 +32,12 @@ describe('formats', () => {
     expect(formatRupees(0)).toBe('₹0');
     expect(() => formatRupees(-1)).toThrow(RangeError);
     expect(() => formatRupees(1.5)).toThrow(RangeError);
+  });
+
+  it('writes an amount below nothing with the minus sign', () => {
+    expect(formatSignedRupees(-5050)).toBe('\u2212₹50.50');
+    expect(formatSignedRupees(5000)).toBe('₹50');
+    expect(formatSignedRupees(0)).toBe('₹0');
   });
 
   it.each([

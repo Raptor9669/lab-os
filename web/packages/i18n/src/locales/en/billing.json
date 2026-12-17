@@ -3,7 +3,9 @@
     "billNumbering": "Bill numbering",
     "discounts": "Discounts to approve",
     "dues": "Dues",
-    "refunds": "Refunds to approve"
+    "refunds": "Refunds to approve",
+    "dayClose": "Close my day",
+    "dayCloses": "Day-end closes"
   },
   "visitBill": {
     "title": "Bill",
@@ -42,7 +44,8 @@
       "method": "Method",
       "reference": "Reference",
       "receivedBy": "By",
-      "amount": "Amount"
+      "amount": "Amount",
+      "receipt": "Receipt"
     },
     "rateCard": "Rate card",
     "onCard": "{{name}} ({{kind}})",
@@ -52,7 +55,8 @@
     "subtotal": "Subtotal",
     "discount": "Discount: {{reason}}",
     "cancelled": "Cancelled",
-    "refunded": "Refunded"
+    "refunded": "Refunded",
+    "receiptFor": "Receipt for {{amount}} received {{time}}"
   },
   "method": {
     "cash": "Cash",
@@ -342,5 +346,74 @@
     "amount": "Amount given back",
     "reason": "Reason",
     "signature": "Received by the patient: ______________________"
+  },
+  "paymentReceipt": {
+    "title": "Payment receipt",
+    "toBill": "Back to the bill",
+    "unknown": "This bill has no such payment.",
+    "bill": "Bill number",
+    "standing": "Paid on the bill",
+    "paidOf": "{{paid}} of {{total}}",
+    "paidInFull": "(paid in full)",
+    "due": "({{amount}} still due)",
+    "note": "Acknowledges a payment against the bill above. The bill is the tax document."
+  },
+  "dayClose": {
+    "title": "Close my day",
+    "site": "Site",
+    "date": "Day",
+    "takings": {
+      "expectedCash": "Cash expected",
+      "expectedUpi": "UPI expected",
+      "inOut": "({{in}} in, {{out}} given back)",
+      "bills": "Bills issued",
+      "billed_one": "{{count}} bill, {{amount}}",
+      "billed_other": "{{count}} bills, {{amount}} in all",
+      "discounts": "Discounts on them",
+      "dues": "Still due on them",
+      "fromAdvances": "Paid from advances",
+      "refunds": "Refunds given back"
+    },
+    "difference": {
+      "none": "Matches",
+      "short": "{{amount}} short",
+      "over": "{{amount}} over"
+    },
+    "form": {
+      "title": "What you counted",
+      "hint": "Count the cash in your drawer, and the UPI your UPI app shows you received this day.",
+      "cash": "Cash counted (₹)",
+      "upi": "UPI received (₹)",
+      "reason": "Why it differs",
+      "reasonHint": "At most 200 characters.",
+      "submit": "Close the day",
+      "closing": "Closing…"
+    },
+    "validation": {
+      "cashRequired": "Enter the cash you counted.",
+      "cashInvalid": "Enter rupees, such as 1250 or 1250.50.",
+      "upiRequired": "Enter the UPI you received, or 0.",
+      "upiInvalid": "Enter rupees, such as 1250 or 1250.50.",
+      "reasonRequired": "Say why the count differs.",
+      "reasonTooLong": "Keep the reason to 200 characters."
+    },
+    "closed": "Day closed at {{time}}. It takes no more money from you at this site.",
+    "print": "Print the close"
+  },
+  "dayCloses": {
+    "title": "Day-end closes",
+    "closed": "Closed",
+    "noneClosed": "No one has closed this day yet.",
+    "unclosed": "Took money without closing",
+    "allClosed": "Everyone who took money this day has closed it.",
+    "counted": "{{counted}} counted, {{expected}} expected",
+    "columns": {
+      "person": "Staff",
+      "site": "Site",
+      "cash": "Cash",
+      "upi": "UPI",
+      "reason": "Reason",
+      "closedAt": "Closed"
+    }
   }
 }

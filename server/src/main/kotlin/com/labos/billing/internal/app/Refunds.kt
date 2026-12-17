@@ -63,6 +63,7 @@ internal class Refunds(
     private val advances: AdvanceRepository,
     private val refunds: RefundRepository,
     private val dues: DueRepository,
+    private val money: DeskMoney,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -224,6 +225,8 @@ internal class Refunds(
         if (refund.amount > returnable || (refund.cancelsBill && refund.amount != returnable)) {
             throw InvalidRefund(listOf(FieldError(AMOUNT, "MoreThanRefundable")))
         }
+        // The desk that asked hands the money back, so it counts in their day (ADR-056).
+        if (refund.amount > Paise.ZERO) money.checkDayOpen(refund.siteId, refund.requestedBy, at)
         val issued = numbered(refund, at).decided(RefundStatus.ISSUED, by, at)
         refunds.decide(issued)
         record("billing.refund.issued", issued)

@@ -20,6 +20,10 @@ tags:
     description: Money a patient pays before a bill, with its receipt, spent later on their bills.
   - name: dues
     description: Bills with something left to pay.
+  - name: day-closes
+    description: >
+      Each staff member's close of their day at a site: what the records expect, what they counted,
+      and the reason for any difference.
   - name: refunds
     description: >
       Money given back for a bill or an advance, with a reason, asked for by a biller and issued by
@@ -151,6 +155,116 @@ paths:
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
           $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/billing/day-close:
+    get:
+      tags: [day-closes]
+      operationId: getDayCloseSummary
+      summary: What the staff member's close of a day at a site would show
+      description: >
+        The cash and UPI the records expect from what the staff member took and gave back at the site
+        that day in IST, the bills, discounts, dues and refunds of the day, and their close of it if
+        they made one. 404 when the lab has no such site where they take payments.
+        BILLING_DAY_CLOSE_INVALID names `date` when it is after today in IST (Future).
+      x-permission: billing.payment.create
+      parameters:
+        - name: siteId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The day as it stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DayCloseSummary'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/billing/day-closes:
+    get:
+      tags: [day-closes]
+      operationId: listDayCloses
+      summary: List a day's closes
+      description: >
+        The closes of a day in IST at the sites the staff member sees closes at, or at one, and who
+        took or gave back money there that day without closing.
+      x-permission: billing.close.view
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: siteId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The day's closes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DayCloseList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [day-closes]
+      operationId: createDayClose
+      summary: Close the staff member's day at a site
+      description: >
+        Closes the staff member's day at the site against what the records expect, once. 404 when
+        the lab has no such site where they take payments. BILLING_DAY_CLOSE_INVALID names `date`
+        when it is after today in IST (Future), and `reason` when what was counted differs from what
+        was expected and no reason is given (Required) or it is longer than 200 characters (Size).
+        BILLING_DAY_CLOSED when they closed the day there already.
+      x-permission: billing.payment.create
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewDayClose'
+      responses:
+        '201':
+          description: The close.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DayClose'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/billing/refunds:
     get:
       tags: [refunds]
@@ -714,7 +828,8 @@ paths:
         6 to 35 letters or digits (Format) or already recorded (Used). BILLING_CASH_LIMIT when the
         cash for the bill, or from the patient that day in IST, would reach ₹2 lakh.
         BILLING_BILL_CANCELLED when the bill is cancelled; BILLING_REFUND_PENDING while its
-        cancellation waits for approval.
+        cancellation waits for approval; BILLING_DAY_CLOSED when the staff member closed their day at
+        the bill's site.
       x-permission: billing.payment.create
       parameters:
         - $ref: '#/components/parameters/BillId'
@@ -1213,6 +1328,152 @@ components:
           description: At most the visit's total.
         reason:
           $ref: '#/components/schemas/DiscountNote'
+    SignedPaise:
+      type: integer
+      format: int64
+      description: An amount in whole paise that may be below nothing, such as a shortfall.
+      example: -5000
+    DayTakings:
+      type: object
+      description: What the records hold of one person's money at a site in a day (ADR-056).
+      required:
+        [cashInPaise, cashOutPaise, upiInPaise, upiOutPaise, expectedCashPaise, expectedUpiPaise, billsCount, billedPaise, discountsPaise, duesPaise, fromAdvancesPaise, refundsCount]
+      properties:
+        cashInPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: Cash payments and advances they received.
+        cashOutPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: Cash refunds they asked for, issued that day.
+        upiInPaise:
+          $ref: '#/components/schemas/Paise'
+        upiOutPaise:
+          $ref: '#/components/schemas/Paise'
+        expectedCashPaise:
+          $ref: '#/components/schemas/SignedPaise'
+        expectedUpiPaise:
+          $ref: '#/components/schemas/SignedPaise'
+        billsCount:
+          type: integer
+          format: int32
+          description: The bills they issued.
+        billedPaise:
+          $ref: '#/components/schemas/Paise'
+        discountsPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: The discounts on the bills they issued.
+        duesPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: What is still due on the bills they issued.
+        fromAdvancesPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: What payments from advances took, which moves no money.
+        refundsCount:
+          type: integer
+          format: int32
+    DayClose:
+      type: object
+      required:
+        [id, site, date, closedAt, takings, countedCashPaise, countedUpiPaise, cashDifferencePaise, upiDifferencePaise]
+      properties:
+        id:
+          type: string
+          format: uuid
+        site:
+          $ref: '#/components/schemas/BillSite'
+        date:
+          type: string
+          format: date
+        closedAt:
+          type: string
+          format: date-time
+        closedBy:
+          type: string
+          description: The display name of whose day it is.
+        takings:
+          $ref: '#/components/schemas/DayTakings'
+        countedCashPaise:
+          $ref: '#/components/schemas/Paise'
+        countedUpiPaise:
+          $ref: '#/components/schemas/Paise'
+        cashDifferencePaise:
+          allOf:
+            - $ref: '#/components/schemas/SignedPaise'
+          description: Counted less expected; below nothing when short.
+        upiDifferencePaise:
+          $ref: '#/components/schemas/SignedPaise'
+        reason:
+          type: string
+          description: Why the count differs; absent when it doesn't.
+    DayCloseSummary:
+      type: object
+      required: [site, date, takings]
+      properties:
+        site:
+          $ref: '#/components/schemas/BillSite'
+        date:
+          type: string
+          format: date
+        takings:
+          $ref: '#/components/schemas/DayTakings'
+        close:
+          $ref: '#/components/schemas/DayClose'
+    UnclosedDay:
+      type: object
+      description: Someone who took or gave back money at a site that day without closing it.
+      required: [userId, site, takings]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        site:
+          $ref: '#/components/schemas/BillSite'
+        name:
+          type: string
+          description: Their display name.
+        takings:
+          $ref: '#/components/schemas/DayTakings'
+    DayCloseList:
+      type: object
+      required: [closes, unclosed]
+      properties:
+        closes:
+          type: array
+          items:
+            $ref: '#/components/schemas/DayClose'
+        unclosed:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnclosedDay'
+    NewDayClose:
+      type: object
+      required: [siteId, date, countedCashPaise, countedUpiPaise]
+      properties:
+        siteId:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+        countedCashPaise:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 10000000000
+        countedUpiPaise:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 10000000000
+        reason:
+          type: string
+          maxLength: 200
+          description: Why the count differs from what was expected; needed when it does.
     NewRefund:
       type: object
       required: [reason]
