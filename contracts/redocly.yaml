@@ -46,12 +46,13 @@ rules:
       type: Operation
       property: x-permission
     message: >
-      Every operation names the permission it needs in x-permission, or `authenticated` when anyone
-      signed in to the app may call it (guide §7.1, §8.4).
+      Every operation names the permission it needs in x-permission, `authenticated` when anyone
+      signed in to the app may call it, or `shared-device` when an enrolled shared PC's cookie is
+      the credential instead of a session (guide §7.1, §8.3, §8.4).
     severity: error
     assertions:
       defined: true
-      pattern: '/^(authenticated|[a-z][a-z0-9]*\.[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*)$/'
+      pattern: '/^(authenticated|shared-device|[a-z][a-z0-9]*\.[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*)$/'
 
   rule/operation-needs-unauthorized-response:
     subject:

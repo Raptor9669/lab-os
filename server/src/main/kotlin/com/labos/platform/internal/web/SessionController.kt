@@ -27,7 +27,7 @@ internal class SessionController(
     @NoPermissionRequired("Every signed-in staff member may see their own session")
     override fun getSession(): ResponseEntity<StaffSession> {
         val staff = authentications.current()
-        return ResponseEntity.ok(viewOf(staff, policy.permissionsOfCurrentActor()))
+        return ResponseEntity.ok(staff.toSessionView(policy.permissionsOfCurrentActor()))
     }
 
     @NoPermissionRequired("Every signed-in staff member may choose among the labs they work for")
@@ -39,20 +39,18 @@ internal class SessionController(
             TenantContext.runAs(current.tenantId) {
                 ActorContext.runAs(Actor.user(current.userId)) { policy.permissionsOfCurrentActor() }
             }
-        return ResponseEntity.ok(viewOf(staff, permissions))
+        return ResponseEntity.ok(staff.toSessionView(permissions))
     }
-
-    private fun viewOf(
-        staff: StaffIdentity,
-        permissions: Set<String>,
-    ): StaffSession =
-        StaffSession(
-            displayName = staff.displayName,
-            memberships = staff.memberships.map { TenantMembershipView(tenantId = it.tenantId.value, tenantName = it.tenantName) },
-            permissions = permissions,
-            current =
-                staff.current?.let {
-                    CurrentTenant(tenantId = it.tenantId.value, tenantName = it.tenantName, userId = it.userId.value)
-                },
-        )
 }
+
+/** The session as the staff web reads it: who, their labs, and what they may do in the current one. */
+internal fun StaffIdentity.toSessionView(permissions: Set<String>): StaffSession =
+    StaffSession(
+        displayName = displayName,
+        memberships = memberships.map { TenantMembershipView(tenantId = it.tenantId.value, tenantName = it.tenantName) },
+        permissions = permissions,
+        current =
+            current?.let {
+                CurrentTenant(tenantId = it.tenantId.value, tenantName = it.tenantName, userId = it.userId.value)
+            },
+    )

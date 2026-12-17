@@ -2,6 +2,7 @@ package com.labos
 
 import com.labos.platform.NoPermissionRequired
 import com.labos.platform.Requires
+import com.labos.platform.internal.web.SharedDeviceCredential
 import com.labos.test.IntegrationTest
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -18,7 +19,8 @@ import java.io.File
 /**
  * Every operation in the staff API contract is implemented, and its controller method enforces the
  * permission the contract's `x-permission` names (implementation guide §7.1). `authenticated`
- * means any signed-in staff member, which a controller states with [NoPermissionRequired].
+ * means any signed-in staff member, which a controller states with [NoPermissionRequired], and
+ * `shared-device` an enrolled shared PC's cookie in place of a session, with [SharedDeviceCredential].
  */
 @IntegrationTest
 @Verifies("REQ-SEC-002")
@@ -53,6 +55,7 @@ class ContractPermissionsTest
         private fun declaredPermission(handler: HandlerMethod): String? =
             handler.getMethodAnnotation(Requires::class.java)?.permission
                 ?: AUTHENTICATED.takeIf { handler.hasMethodAnnotation(NoPermissionRequired::class.java) }
+                ?: SHARED_DEVICE.takeIf { handler.hasMethodAnnotation(SharedDeviceCredential::class.java) }
 
         /** operationId to x-permission, for every operation in every module's contract. */
         private fun contractOperations(): Map<String, String?> {
@@ -87,6 +90,7 @@ class ContractPermissionsTest
 
         private companion object {
             const val AUTHENTICATED = "authenticated"
+            const val SHARED_DEVICE = "shared-device"
             val HTTP_METHODS = listOf("get", "put", "post", "delete", "patch")
             val GENERATED_API_PACKAGE = Regex("""^com\.labos\.[a-z]+\.internal\.web\.api$""")
         }

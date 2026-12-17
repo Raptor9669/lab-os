@@ -73,3 +73,4 @@ Number new records from the next free number.
 | [ADR-057](ADR-057-referring-doctors.md) | Referring doctors | Proposed |
 | [ADR-058](ADR-058-prescription-capture.md) | Prescription capture | Proposed |
 | [ADR-059](ADR-059-patient-merges.md) | Patient merges | Proposed |
+| [ADR-060](ADR-060-fast-user-switching.md) | Fast user switching on shared PCs | Proposed |

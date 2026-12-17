@@ -414,10 +414,11 @@ create table platform.audit_event (
 
 ### 8.3 Fast user switching on shared PCs
 
-- The lab admin enrols each shared PC once, which ties a device record to a long-lived cookie.
-- Each user signs in fully on that PC, with password and MFA, at the start of their shift. After that, switching back to them on that PC needs only their 6-digit PIN, until the shift ends.
-- PINs are hashed with Argon2id. Five wrong attempts lock the PIN until the next full sign-in.
-- Every action records the real user, so the audit trail and the evidence of who signed stay individual. Signing a report still needs the signatory's DSC PIN or eSign OTP.
+- The lab admin enrols each shared PC once, on the PC itself, which ties a device record to a long-lived cookie (ADR-060). The cookie names the lab and holds 128 random bits, of which only a hash is kept. It is HttpOnly, Secure and SameSite=Strict, lasts 400 days, and goes only to `/api/v1/platform/this-device`. Retiring the PC ends every shift on it.
+- Each user signs in fully on that PC, with password and MFA, at the start of their shift, and sets a PIN for it. After that, switching back to them on that PC needs only their 6-digit PIN, until the shift ends: when that full sign-in's session would have ended (§8.2). A PIN is not one digit repeated, nor a run such as 123456. Only a session from a full sign-in sets one.
+- *Switch user* signs out, Keycloak included, but keeps the shift; the PC then lists who is on shift there, by name only. *Sign out* ends the shift first.
+- PINs are hashed with Argon2id (19 MiB, 2 passes, 1 lane). Five wrong attempts lock the PIN until the next full sign-in. Each try locks the shift's row, so tries never race, and every try is audited: a wrong one as the PC, a right one as the person.
+- Every action records the real user, so the audit trail and the evidence of who signed stay individual. A PIN starts a new session, under a new ID, for the same person with the same permissions. Signing a report still needs the signatory's DSC PIN or eSign OTP.
 
 ### 8.4 Policy layer
 
@@ -1031,7 +1032,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** The shared base: tenants, organisations, sites, users and the staff registry; configuration and rule-packs; the audit chain; the policy layer; retention; files; notifications; idempotency keys and feature flags.
 
-- **Owns:** `tenant`, `organisation`, `site` (state, address and registration number, rule-pack version once sites are moved between versions, bill-series prefix, sample-ID blocks), `app_user`, `staff_profile` (the name the council registers, postgraduate qualifications, and the council registration with its validity date (ADR-047); NCAHP numbers and expiry warnings come later), `role`, `role_grant`, `device`, `rule_pack_version`, `audit_event`, `retention_rule`, `legal_hold`, `file_object`, `idempotency_key`, `feature_flag`
+- **Owns:** `tenant`, `organisation`, `site` (state, address and registration number, rule-pack version once sites are moved between versions, bill-series prefix, sample-ID blocks), `app_user`, `staff_profile` (the name the council registers, postgraduate qualifications, and the council registration with its validity date (ADR-047); NCAHP numbers and expiry warnings come later), `role`, `role_grant`, `device`, `shared_device` and `device_shift` (shared PCs and the PIN shifts on them, ADR-060), `rule_pack_version`, `audit_event`, `retention_rule`, `legal_hold`, `file_object`, `idempotency_key`, `feature_flag`
 - **Must always hold:**
   - no request sees another tenant's rows (§6.3)
   - every tenant's audit chain verifies end to end (§6.6)

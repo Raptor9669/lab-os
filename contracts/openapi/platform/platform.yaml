@@ -5,7 +5,8 @@ info:
   description: >
     The signed-in staff member, the labs they work for, and the permissions they hold
     (implementation guide §8.1–8.4); the lab's staff and sites, which its lab admin manages
-    (guide §22.3); and the operator signed in to the ops console (ADR-035).
+    (guide §22.3); shared PCs and the PIN shifts on them (ADR-060); and the operator signed in to
+    the ops console (ADR-035).
 servers:
   - url: /
 security:
@@ -17,6 +18,10 @@ tags:
     description: The lab's staff accounts, and the roles they hold at its sites.
   - name: sites
     description: The lab's sites.
+  - name: shared-pcs
+    description: >
+      Shared PCs the lab admin enrolled, and the shifts of the people who switch back on them with
+      a PIN (guide §8.3, ADR-060).
   - name: operator-session
     description: The operator's browser session in the ops console, on its own host only.
 paths:
@@ -387,6 +392,205 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '412':
           $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/platform/shared-devices:
+    get:
+      tags: [shared-pcs]
+      operationId: listSharedDevices
+      summary: List the lab's shared PCs still in use, newest first
+      x-permission: platform.device.manage
+      responses:
+        '200':
+          description: The shared PCs not retired, with how many people are on shift at each.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedDeviceList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [shared-pcs]
+      operationId: enrolSharedDevice
+      summary: Enrol the PC this request comes from as a shared PC
+      description: >
+        Sets the LABOS_DEVICE cookie, which makes this browser the shared PC (ADR-060). Only a hash
+        of its token is kept. A retry with the same key gives the same PC a fresh token, since a
+        stored response can't carry the cookie again.
+      x-permission: platform.device.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewSharedDevice'
+      responses:
+        '201':
+          description: The PC is enrolled, and holds its cookie.
+          headers:
+            Set-Cookie:
+              description: The LABOS_DEVICE cookie, HttpOnly, Secure and SameSite=Strict, for 400 days.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedDevice'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/platform/shared-devices/{deviceId}/retire:
+    post:
+      tags: [shared-pcs]
+      operationId: retireSharedDevice
+      summary: Retire a shared PC, ending every shift on it
+      description: Its cookie opens nothing afterwards. Retiring a retired PC changes nothing.
+      x-permission: platform.device.manage
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '200':
+          description: The PC, retired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedDevice'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/platform/this-device:
+    get:
+      tags: [shared-pcs]
+      operationId: getThisDevice
+      summary: Get the shared PC this browser is, and who is on shift at it
+      description: >
+        Needs no session: the PC's cookie is the credential. With a session, it also says whether
+        the signed-in person has a shift here.
+      x-permission: shared-device
+      security:
+        - device: []
+      responses:
+        '200':
+          description: The PC, and the people on shift at it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ThisDevice'
+        '401':
+          description: This browser isn't a shared PC of the lab, or the PC was retired.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../common/schemas.yaml#/Problem'
+  /api/v1/platform/this-device/shift:
+    put:
+      tags: [shared-pcs]
+      operationId: startShift
+      summary: Set the signed-in person's PIN for this PC, starting their shift here
+      description: >
+        Only a session from a full sign-in sets a PIN. The shift ends when that session would.
+        Setting a PIN again replaces the shift and clears a lock.
+      x-permission: authenticated
+      security:
+        - session: []
+          device: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftPin'
+      responses:
+        '200':
+          description: The shift.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YourShift'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          description: Not signed in, or this browser isn't a shared PC of the lab.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../common/schemas.yaml#/Problem'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+    delete:
+      tags: [shared-pcs]
+      operationId: endShift
+      summary: End the signed-in person's shift on this PC
+      description: Their PIN opens nothing afterwards. Ending a shift that isn't open changes nothing.
+      x-permission: authenticated
+      security:
+        - session: []
+          device: []
+      responses:
+        '204':
+          description: No shift of theirs is open here.
+        '401':
+          description: Not signed in, or this browser isn't a shared PC of the lab.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../common/schemas.yaml#/Problem'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/platform/this-device/unlock:
+    post:
+      tags: [shared-pcs]
+      operationId: unlockShift
+      summary: Switch to someone on shift at this PC with their PIN
+      description: >
+        Starts a session as that person, under a new session ID, ending when their full sign-in's
+        session would. A wrong PIN counts; the fifth locks it until they sign in fully again.
+      x-permission: shared-device
+      security:
+        - device: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftUnlock'
+      responses:
+        '200':
+          description: The new session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffSession'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          description: This browser isn't a shared PC of the lab, or the PC was retired.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../common/schemas.yaml#/Problem'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /ops/v1/platform/session:
     get:
       tags: [operator-session]
@@ -413,6 +617,14 @@ components:
       schema:
         type: string
         format: uuid
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      description: One of the lab's shared PCs.
+      schema:
+        type: string
+        format: uuid
     UserId:
       name: userId
       in: path
@@ -429,6 +641,13 @@ components:
       description: >
         The server-side session cookie (guide §8.2). Requests that change data also send the
         XSRF-TOKEN cookie's value in an X-XSRF-TOKEN header.
+    device:
+      type: apiKey
+      in: cookie
+      name: LABOS_DEVICE
+      description: >
+        The cookie of a PC the lab admin enrolled as shared (ADR-060), sent only to
+        /api/v1/platform/this-device.
   schemas:
     StaffSession:
       type: object
@@ -755,3 +974,121 @@ components:
           items:
             type: string
             example: saas.lab.set-up
+    SharedDeviceList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedDevice'
+    SharedDevice:
+      type: object
+      description: A PC the lab admin enrolled as shared (ADR-060).
+      required: [id, name, siteId, enrolledAt, openShifts]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Front desk PC 1
+        siteId:
+          type: string
+          format: uuid
+        enrolledAt:
+          type: string
+          format: date-time
+        retiredAt:
+          type: string
+          format: date-time
+        openShifts:
+          type: integer
+          format: int32
+          minimum: 0
+          description: How many people are on shift at it now.
+    NewSharedDevice:
+      type: object
+      required: [name, siteId]
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          description: What the desk calls the PC, at most 60 characters.
+          example: Front desk PC 1
+        siteId:
+          type: string
+          format: uuid
+    ThisDevice:
+      type: object
+      required: [id, name, shifts]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Front desk PC 1
+        shifts:
+          type: array
+          description: The people on shift at this PC, by name.
+          items:
+            $ref: '#/components/schemas/ShiftHolder'
+        yourShift:
+          $ref: '#/components/schemas/YourShift'
+        pinSession:
+          type: boolean
+          description: >
+            With a session only: whether it was started with a PIN, which can't set one. Absent
+            without a session.
+    ShiftHolder:
+      type: object
+      description: Someone on shift at the PC. Nothing but their name.
+      required: [shiftId, displayName, triesLeft]
+      properties:
+        shiftId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          example: Deepak Desk
+        triesLeft:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 5
+          description: Wrong PINs left before it locks; 0 when it is locked.
+    YourShift:
+      type: object
+      description: The signed-in person's shift at this PC.
+      required: [shiftId, endsAt, fromThisSignIn]
+      properties:
+        shiftId:
+          type: string
+          format: uuid
+        endsAt:
+          type: string
+          format: date-time
+        fromThisSignIn:
+          type: boolean
+          description: Whether this session's full sign-in started it; if not, a PIN set earlier still opens it.
+    ShiftPin:
+      type: object
+      required: [pin]
+      properties:
+        pin:
+          type: string
+          maxLength: 20
+          description: Six digits, not one digit repeated and not a run such as 123456.
+          example: '480317'
+    ShiftUnlock:
+      type: object
+      required: [shiftId, pin]
+      properties:
+        shiftId:
+          type: string
+          format: uuid
+        pin:
+          type: string
+          maxLength: 20
+          example: '480317'

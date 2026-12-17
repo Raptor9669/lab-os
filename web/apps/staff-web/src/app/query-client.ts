@@ -10,15 +10,20 @@ function shouldRetry(failureCount: number, error: unknown): boolean {
 }
 
 /**
- * The app's query client. Any request that finds the session gone calls [onSignInNeeded]. Changes
- * are never retried on their own: the user retries, with the same idempotency key.
+ * The app's query client. Any request that finds the session gone calls [onSignInNeeded], except
+ * queries marked `handlesSignIn`, which are what decides how to sign in. Changes are never
+ * retried on their own: the user retries, with the same idempotency key.
  */
 export function createQueryClient(onSignInNeeded: () => void): QueryClient {
   const handle = (error: unknown) => {
     if (error instanceof ApiProblem && error.needsSignIn) onSignInNeeded();
   };
   return new QueryClient({
-    queryCache: new QueryCache({ onError: handle }),
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        if (query.meta?.handlesSignIn !== true) handle(error);
+      },
+    }),
     mutationCache: new MutationCache({ onError: handle }),
     defaultOptions: {
       queries: { retry: shouldRetry, staleTime: 30_000, refetchOnWindowFocus: false },
@@ -31,5 +36,9 @@ declare module '@tanstack/react-query' {
   interface Register {
     // apiFetch throws nothing else.
     defaultError: ApiProblem;
+    queryMeta: {
+      /** The query's own screen deals with a 401: the session, and the shared PC's lock screen. */
+      handlesSignIn?: boolean;
+    };
   }
 }

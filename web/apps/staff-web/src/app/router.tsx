@@ -32,6 +32,7 @@ import { PatientPage } from '../features/patients/patient-page';
 import { RegisterPatientPage } from '../features/patients/register-page';
 import { PatientSearchPage } from '../features/patients/search-page';
 import { SitePage } from '../features/sites/site-page';
+import { SharedPcsPage } from '../features/shared-pcs/shared-pcs-page';
 import { SitesPage } from '../features/sites/sites-page';
 import { AddStaffPage } from '../features/staff/add-staff-page';
 import { StaffMemberPage } from '../features/staff/staff-member-page';
@@ -398,6 +399,12 @@ const deliverySettingsRoute = createRoute({
   component: DeliverySettingsPage,
 });
 
+const sharedPcsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shared-pcs',
+  component: SharedPcsPage,
+});
+
 const sitesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/sites',
@@ -485,6 +492,7 @@ const routeTree = rootRoute.addChildren([
   signingHelperRoute,
   deliverySettingsRoute,
   sitesRoute,
+  sharedPcsRoute,
   siteRoute,
   staffRoute,
   addStaffRoute,

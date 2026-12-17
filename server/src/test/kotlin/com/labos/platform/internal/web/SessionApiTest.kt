@@ -268,6 +268,7 @@ class SessionApiTest
                     "orders.prescription.attach",
                     "orders.visit.create",
                     "orders.visit.view",
+                    "platform.device.manage",
                     "platform.site.manage",
                     "platform.site.view",
                     "platform.staff.manage",

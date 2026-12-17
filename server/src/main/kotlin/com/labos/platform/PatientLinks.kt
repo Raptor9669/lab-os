@@ -1,63 +1,38 @@
 package com.labos.platform
 
 import jakarta.servlet.http.HttpServletRequest
-import java.nio.ByteBuffer
-import java.security.MessageDigest
-import java.security.SecureRandom
-import java.util.Base64
-import java.util.HexFormat
 import java.util.UUID
 
 /**
- * The secret in a link the lab gives a patient, such as a consent invitation (ADR-031): the
- * tenant's ID, then 128 random bits, as 43 base64url characters. The tenant comes first so the
- * server can set it before its first query, and row-level security applies as it does for staff.
- * Only [hash] is ever stored. Its string form leaves the secret out.
+ * The secret in a link the lab gives a patient, such as a consent invitation (ADR-031): a
+ * [TenantToken], so it names the lab, holds 128 random bits, and only its [hash] is ever stored.
+ * Its string form leaves the secret out.
  */
 class PatientLinkToken private constructor(
-    val tenantId: TenantId,
-    /** The token as it appears in the link. */
-    val value: String,
+    private val token: TenantToken,
 ) {
+    val tenantId: TenantId get() = token.tenantId
+
+    /** The token as it appears in the link. */
+    val value: String get() = token.value
+
     /** SHA-256 of the token, in hex: what is stored, and looked up. */
-    val hash: String get() = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray()))
+    val hash: String get() = token.hash
 
-    override fun equals(other: Any?): Boolean = other is PatientLinkToken && other.value == value
+    override fun equals(other: Any?): Boolean = other is PatientLinkToken && other.token == token
 
-    override fun hashCode(): Int = value.hashCode()
+    override fun hashCode(): Int = token.hashCode()
 
     override fun toString(): String = "PatientLinkToken(tenantId=$tenantId)"
 
     companion object {
-        const val LENGTH = 43
-        private const val UUID_BYTES = 16
-        private const val SECRET_BYTES = 16
-        private val FORMAT = Regex("^[A-Za-z0-9_-]{$LENGTH}$")
-        private val random = SecureRandom()
-        private val encoder = Base64.getUrlEncoder().withoutPadding()
-        private val decoder = Base64.getUrlDecoder()
+        const val LENGTH = TenantToken.LENGTH
 
         /** A new token for a link of [tenantId]'s. */
-        fun issue(tenantId: TenantId): PatientLinkToken {
-            val secret = ByteArray(SECRET_BYTES).also(random::nextBytes)
-            val bytes =
-                ByteBuffer
-                    .allocate(UUID_BYTES + SECRET_BYTES)
-                    .putLong(tenantId.value.mostSignificantBits)
-                    .putLong(tenantId.value.leastSignificantBits)
-                    .put(secret)
-                    .array()
-            return PatientLinkToken(tenantId, encoder.encodeToString(bytes))
-        }
+        fun issue(tenantId: TenantId): PatientLinkToken = PatientLinkToken(TenantToken.issue(tenantId))
 
         /** The token in a link, or null when [value] can't be one. It says nothing of whether the link is still open. */
-        fun parse(value: String): PatientLinkToken? {
-            if (!FORMAT.matches(value)) return null
-            val bytes = ByteBuffer.wrap(decoder.decode(value))
-            // Decoding ignores the last character's two spare bits; a token is only ever the encoding of its bytes.
-            if (encoder.encodeToString(bytes.array()) != value) return null
-            return PatientLinkToken(TenantId(UUID(bytes.long, bytes.long)), value)
-        }
+        fun parse(value: String): PatientLinkToken? = TenantToken.parse(value)?.let(::PatientLinkToken)
     }
 }
 

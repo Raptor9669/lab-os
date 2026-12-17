@@ -45,7 +45,8 @@ class PlatformConfiguration {
      * Managing staff is the lab's access control, a security safeguard the DPDP Rules 2025 require
      * of it (rule 6), so its purpose is statutory. Sites hold no personal data, so anyone on staff
      * may list them, for any purpose. A site's details are what the lab's documents must print by
-     * law, so changing them is statutory too, and the lab admin's.
+     * law, so changing them is statutory too, and the lab admin's. Which PCs are shared, and so
+     * where a PIN opens a session, is access control too (ADR-060).
      */
     @Bean
     fun platformPermissions(): PermissionSet =
@@ -56,6 +57,7 @@ class PlatformConfiguration {
                 PermissionDefinition(PlatformPermissions.MANAGE_STAFF, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(PlatformPermissions.VIEW_SITES, Purpose.entries.toSet(), StandardRole.entries.toSet()),
                 PermissionDefinition(PlatformPermissions.MANAGE_SITES, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(PlatformPermissions.MANAGE_DEVICES, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
             ),
         )
 
@@ -74,6 +76,7 @@ internal object PlatformPermissions {
     const val MANAGE_STAFF = "platform.staff.manage"
     const val VIEW_SITES = "platform.site.view"
     const val MANAGE_SITES = "platform.site.manage"
+    const val MANAGE_DEVICES = "platform.device.manage"
 }
 
 /** The platform's plan limits. Adding a staff member checks [USERS] against the active accounts. */

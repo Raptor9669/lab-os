@@ -16,7 +16,7 @@ import org.springframework.web.servlet.HandlerInterceptor
 
 /**
  * Enforces each controller method's [Requires] before it runs (implementation guide §8.4). A method
- * of ours with neither [Requires] nor [NoPermissionRequired] is refused; the ArchUnit test stops one
+ * of ours with none of [Requires], [NoPermissionRequired] and [SharedDeviceCredential] is refused; the ArchUnit test stops one
  * from being merged in the first place.
  */
 internal class PermissionInterceptor(
@@ -34,7 +34,9 @@ internal class PermissionInterceptor(
             val operator = ActorContext.currentOrNull()?.type == ActorType.OPERATOR
             if (!operator && TenantContext.currentOrNull() == null) throw TenantNotSelected()
             policy.require(requires.permission, requires.purpose)
-        } else if (!handler.hasMethodAnnotation(NoPermissionRequired::class.java)) {
+        } else if (!handler.hasMethodAnnotation(NoPermissionRequired::class.java) &&
+            !handler.hasMethodAnnotation(SharedDeviceCredential::class.java)
+        ) {
             log.error("{} declares no permission, so it is refused", handler.shortLogMessage)
             throw PermissionDenied("undeclared")
         }

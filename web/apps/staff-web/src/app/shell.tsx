@@ -16,13 +16,14 @@ import { RATES_FEATURE, RatePermissions } from '../features/rates/permissions';
 import { REPORTS_FEATURE, ReportPermissions } from '../features/reports/permissions';
 import { RESULTS_FEATURE, ResultPermissions } from '../features/results/permissions';
 import { SAMPLES_FEATURE, SamplePermissions } from '../features/samples/permissions';
+import { SharedPcPermissions } from '../features/shared-pcs/permissions';
 import { SitePermissions } from '../features/sites/permissions';
 import { StaffPermissions } from '../features/staff/permissions';
 import { TestPermissions } from '../features/tests/permissions';
 import { LanguageSelect } from './language-select';
 import { useCan, useIncludes, useSession } from './session';
 import { type Shortcut, shortcuts, useShortcut } from './shortcuts';
-import { SignOutButton } from './sign-out';
+import { SessionActions, ShiftPrompt } from './shared-pc';
 
 /** The frame around every screen: the lab, the navigation, the language and the user. */
 export function Shell() {
@@ -78,6 +79,7 @@ export function Shell() {
   const canPairSigningHelper = useCan(ConnectPermissions.pairSigningHelper) && devicesIncluded;
   // Every plan has sites and staff to manage, so only the permission decides.
   const canManageSites = useCan(SitePermissions.manage);
+  const canManageSharedPcs = useCan(SharedPcPermissions.manage);
   const canViewStaff = useCan(StaffPermissions.view);
 
   useShortcut(
@@ -146,6 +148,7 @@ export function Shell() {
               {canViewDevices ? <NavItem to="/lab-connect">{t('connect:nav.devices')}</NavItem> : null}
               {canPairSigningHelper ? <NavItem to="/signing-helper">{t('connect:nav.signingHelper')}</NavItem> : null}
               {canManageSites ? <NavItem to="/sites">{t('platform:nav.sites')}</NavItem> : null}
+              {canManageSharedPcs ? <NavItem to="/shared-pcs">{t('platform:nav.sharedPcs')}</NavItem> : null}
               {canViewStaff ? <NavItem to="/staff">{t('platform:nav.staff')}</NavItem> : null}
             </ul>
           </nav>
@@ -163,11 +166,12 @@ export function Shell() {
                 {t('actions.switchLab')}
               </button>
             ) : null}
-            <SignOutButton />
+            <SessionActions />
           </div>
         </div>
       </header>
       <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 outline-none">
+        <ShiftPrompt />
         <Outlet />
       </main>
     </div>
@@ -201,6 +205,7 @@ interface NavItemProps {
     | '/signing-helper'
     | '/report-delivery'
     | '/sites'
+    | '/shared-pcs'
     | '/staff';
   shortcut?: Shortcut;
   children: ReactNode;

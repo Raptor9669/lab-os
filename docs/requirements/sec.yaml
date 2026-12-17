@@ -86,3 +86,17 @@
   source: [guide §8.7, guide §9.1, ADR-031]
   risk: high
   verify: automated
+
+- id: REQ-SEC-009
+  title: On a shared PC, staff switch back with a PIN, and every action stays theirs
+  statement: >
+    The lab admin enrols a shared PC, which then holds an HttpOnly cookie with the lab's ID and
+    128 random bits, of which only a hash is stored. After a full sign-in there, a staff member
+    sets a six-digit PIN for the PC, stored as an Argon2id hash. Until their full sign-in's session
+    would have ended, they switch back with the PIN alone, as themselves, under a new session ID.
+    Five wrong PINs lock it until they sign in fully again, and the count holds however the tries
+    arrive. Only a full sign-in sets a PIN; a deactivated person, an ended shift and a retired PC
+    unlock nothing. Every try is audited, and every action records the real person.
+  source: [guide §8.3, ADR-060]
+  risk: high
+  verify: automated

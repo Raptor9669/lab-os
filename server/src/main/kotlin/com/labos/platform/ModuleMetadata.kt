@@ -5,8 +5,8 @@ import org.springframework.modulith.PackageInfo
 
 /**
  * The shared base every other module builds on: tenants, sites and users; the tenant and actor
- * context; the audit chain; the policy layer; problem details and idempotency
- * (implementation guide §22.3).
+ * context; the audit chain; the policy layer; problem details and idempotency; and shared PCs,
+ * where staff switch back with a PIN (ADR-060) (implementation guide §8.3, §22.3).
  *
  * This package is the module's public API. Everything under `internal` is hidden from other
  * modules, and Spring Modulith fails the build if another module reaches into it.

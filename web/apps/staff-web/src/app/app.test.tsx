@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { fakeApi, json, problem } from '../test/fake-api';
+import { fakeApi, json } from '../test/fake-api';
 import {
   adminSession,
   deskSession,
@@ -9,6 +9,7 @@ import {
   patientRecord,
   SESSION_PATH,
   signedIn,
+  signedOut,
 } from '../test/fixtures';
 import { renderApp } from '../test/render-app';
 
@@ -26,7 +27,7 @@ const NOT_IN_PLAN = "Your lab's plan doesn't include this. Ask your lab admin ab
 
 describe('signing in', () => {
   it('sends someone signed out to sign in, remembering the screen they wanted', async () => {
-    fakeApi({ [`GET ${SESSION_PATH}`]: problem(401, 'PLATFORM_NOT_SIGNED_IN') });
+    fakeApi(signedOut());
 
     const { leaveFor } = renderApp(`/patients/${patient.id}`);
 
@@ -51,7 +52,7 @@ describe('signing in', () => {
   });
 
   it('explains a failed sign-in instead of sending the browser round again', async () => {
-    fakeApi({ [`GET ${SESSION_PATH}`]: problem(401, 'PLATFORM_NOT_SIGNED_IN') });
+    fakeApi(signedOut());
 
     const { user, leaveFor } = renderApp('/?sign-in=failed');
 
@@ -63,7 +64,7 @@ describe('signing in', () => {
   });
 
   it('asks for the authenticator when a sign-in had no second factor', async () => {
-    fakeApi({ [`GET ${SESSION_PATH}`]: problem(401, 'PLATFORM_NOT_SIGNED_IN') });
+    fakeApi(signedOut());
 
     const { user, leaveFor } = renderApp('/?sign-in=second-factor');
 
@@ -75,7 +76,7 @@ describe('signing in', () => {
   });
 
   it('treats an unknown sign-in problem as no problem at all', async () => {
-    fakeApi({ [`GET ${SESSION_PATH}`]: problem(401, 'PLATFORM_NOT_SIGNED_IN') });
+    fakeApi(signedOut());
 
     const { leaveFor } = renderApp('/?sign-in=anything');
 

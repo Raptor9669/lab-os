@@ -1,7 +1,8 @@
 {
   "nav": {
     "staff": "Staff",
-    "sites": "Sites"
+    "sites": "Sites",
+    "sharedPcs": "Shared PCs"
   },
   "roles": {
     "front_desk": {
@@ -169,5 +170,63 @@
       "registrationNumber": "Use only letters, digits, spaces and . / -, starting with a letter or digit, up to 40 characters.",
       "notApplicable": "This site's state has no registration law, so it takes no number."
     }
+  },
+  "sharedPcs": {
+    "title": "Shared PCs",
+    "intro": "PCs at a desk that several people use in a shift. After a full sign-in on one, each person sets a PIN, and switches back to themselves with it until their sign-in ends.",
+    "empty": "No PC is shared yet.",
+    "thisPc": "This PC",
+    "thisPcIs": "This PC is the shared PC {{name}}.",
+    "columns": {
+      "pc": "PC",
+      "site": "Site",
+      "enrolled": "Enrolled",
+      "onShift": "On shift",
+      "actions": "Actions"
+    },
+    "retire": {
+      "start": "Retire",
+      "confirm_one": "{{count}} person is on shift there, and must sign in fully again.",
+      "confirm_other": "{{count}} people are on shift there, and must sign in fully again.",
+      "submit": "Retire {{name}}"
+    },
+    "enrol": {
+      "title": "Enrol this PC",
+      "body": "Do this on the PC itself. It stays shared until you retire it, even when nobody is signed in.",
+      "name": "Name of this PC",
+      "nameHint": "What the desk calls it, such as Front desk PC 1.",
+      "nameRequired": "Give the PC a name of at most {{max}} characters.",
+      "site": "Site",
+      "chooseSite": "Choose the site",
+      "siteClosed": "That site is closed. Choose an open one.",
+      "submit": "Enrol this PC"
+    },
+    "lock": {
+      "title": "Who is working?",
+      "body": "{{name}} is a shared PC. Choose yourself and type your PIN.",
+      "onShift": "On shift at this PC",
+      "pin": "PIN for {{name}}",
+      "wrong_one": "That PIN is wrong. {{count}} try left before it locks.",
+      "wrong_other": "That PIN is wrong. {{count}} tries left before it locks.",
+      "locked": "Too many wrong PINs for {{name}}. Sign in fully, then set a PIN again.",
+      "switchTo": "Switch to {{name}}",
+      "someoneElse": "Sign in as someone else"
+    },
+    "pin": {
+      "title": "{{name}} is a shared PC",
+      "body": "Set a PIN to switch back to yourself here with it, without signing in again, until your sign-in ends.",
+      "pin": "New PIN",
+      "hint": "6 digits. Not one digit repeated, and not a run such as 123456.",
+      "again": "Type it again",
+      "submit": "Set PIN",
+      "notNow": "Not now",
+      "set": "PIN set. Use Switch user when you step away; it opens your session here until {{time}}.",
+      "problems": {
+        "Format": "A PIN is 6 digits.",
+        "Weak": "Choose a PIN that is harder to guess.",
+        "Mismatch": "The two PINs are different."
+      }
+    },
+    "switchUser": "Switch user"
   }
 }

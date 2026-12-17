@@ -41,7 +41,7 @@ import type {
   TestResultDetails,
   TestResultSummary,
 } from '@labos/api-client/results';
-import { json } from './fake-api';
+import { json, problem } from './fake-api';
 
 // Invented people and labs only: never real patient data (guide §23).
 
@@ -104,7 +104,19 @@ export const lisEntitlements: PlanEntitlements = {
 
 /** The fake API's replies for someone signed in as [session], working for a lab with [entitlements]. */
 export function signedIn(session: StaffSession = deskSession, entitlements: PlanEntitlements = lisEntitlements) {
-  return { [`GET ${SESSION_PATH}`]: json(session), [`GET ${ENTITLEMENTS_PATH}`]: json(entitlements) };
+  return { [`GET ${SESSION_PATH}`]: json(session), [`GET ${ENTITLEMENTS_PATH}`]: json(entitlements), ...notSharedPc() };
+}
+
+export const THIS_DEVICE_PATH = '/api/v1/platform/this-device';
+
+/** This browser isn't one of the lab's shared PCs (ADR-060), as most aren't. */
+export function notSharedPc() {
+  return { [`GET ${THIS_DEVICE_PATH}`]: problem(401, 'PLATFORM_DEVICE_NOT_ENROLLED') };
+}
+
+/** Nobody is signed in, on a browser that isn't a shared PC. */
+export function signedOut() {
+  return { [`GET ${SESSION_PATH}`]: problem(401, 'PLATFORM_NOT_SIGNED_IN'), ...notSharedPc() };
 }
 
 export const patient: Patient = {
@@ -197,6 +209,7 @@ export const adminSession: StaffSession = {
     'orders.prescription.attach',
     'orders.visit.create',
     'orders.visit.view',
+    'platform.device.manage',
     'platform.site.manage',
     'platform.site.view',
     'platform.staff.manage',

@@ -2,6 +2,7 @@ package com.labos
 
 import com.labos.platform.NoPermissionRequired
 import com.labos.platform.Requires
+import com.labos.platform.internal.web.SharedDeviceCredential
 import com.labos.testkit.Verifies
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaClasses
@@ -125,14 +126,17 @@ class ArchitectureTest {
         }
 
     private val declareAPermission =
-        object : ArchCondition<JavaMethod>("be annotated with @Requires or @NoPermissionRequired") {
+        object : ArchCondition<JavaMethod>("be annotated with @Requires, @NoPermissionRequired or @SharedDeviceCredential") {
             override fun check(
                 method: JavaMethod,
                 events: ConditionEvents,
             ) {
-                val declared = method.isAnnotatedWith(Requires::class.java) || method.isAnnotatedWith(NoPermissionRequired::class.java)
+                val declared =
+                    method.isAnnotatedWith(Requires::class.java) ||
+                        method.isAnnotatedWith(NoPermissionRequired::class.java) ||
+                        method.isAnnotatedWith(SharedDeviceCredential::class.java)
                 if (!declared) {
-                    events.add(SimpleConditionEvent.violated(method, "${method.fullName} has neither @Requires nor @NoPermissionRequired"))
+                    events.add(SimpleConditionEvent.violated(method, "${method.fullName} declares no permission"))
                 }
             }
         }

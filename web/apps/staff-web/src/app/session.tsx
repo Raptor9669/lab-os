@@ -10,11 +10,13 @@ import {
 import { useGetEntitlements } from '@labos/api-client/saas';
 import { Button, Card, CardContent, CardHeader } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, type ReactNode, useContext, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { browser } from './browser';
 import { ProblemAlert } from './problem-alert';
-import { signInProblem } from './sign-in';
+import { FullPage } from './full-page';
+import { LockScreen, useThisDevice } from './shared-pc';
+import { signInProblem, startSignIn } from './sign-in';
 import { SignOutButton } from './sign-out';
 
 /** The signed-in staff member, working for one lab. */
@@ -60,7 +62,7 @@ export interface SessionGateProps {
  */
 export function SessionGate({ onLabChanged, children }: SessionGateProps) {
   const { t } = useTranslation();
-  const session = useGetSession({ query: { staleTime: 5 * 60_000 } });
+  const session = useGetSession({ query: { staleTime: 5 * 60_000, meta: { handlesSignIn: true } } });
   const [choosing, setChoosing] = useState(false);
   const inLab = session.data?.current !== undefined && !choosing;
   const entitlements = useGetEntitlements({ query: { enabled: inLab, staleTime: Infinity } });
@@ -74,13 +76,7 @@ export function SessionGate({ onLabChanged, children }: SessionGateProps) {
         </FullPage>
       );
     }
-    // The query client has already sent the browser to sign in, unless signing in just failed.
-    const problem = signInProblem();
-    return problem === undefined ? (
-      <FullPage busy>{t('status.redirectingToSignIn')}</FullPage>
-    ) : (
-      <SignInDidNotWork problem={problem} />
-    );
+    return <SignedOut />;
   }
 
   const { displayName, memberships, current, permissions } = session.data;
@@ -182,6 +178,25 @@ function LabPicker({ session, onChosen, onCancel }: LabPickerProps) {
   );
 }
 
+/**
+ * Someone signed out: a shared PC with people on shift shows its lock screen (ADR-060); anywhere
+ * else the browser goes to sign in, unless signing in just failed, which is explained instead.
+ */
+function SignedOut() {
+  const { t } = useTranslation();
+  const problem = signInProblem();
+  const device = useThisDevice(problem === undefined);
+  const lockScreen = device.data !== undefined && device.data.shifts.length > 0 ? device.data : undefined;
+  const toSignIn = problem === undefined && lockScreen === undefined && (device.isError || device.isSuccess);
+  useEffect(() => {
+    if (toSignIn) startSignIn();
+  }, [toSignIn]);
+
+  if (problem !== undefined) return <SignInDidNotWork problem={problem} />;
+  if (lockScreen !== undefined) return <LockScreen device={lockScreen} />;
+  return <FullPage busy>{t('status.redirectingToSignIn')}</FullPage>;
+}
+
 /** Says why signing in didn't work; signing in again asks for every factor afresh. */
 function SignInDidNotWork({ problem }: { problem: SignInProblem }) {
   const { t } = useTranslation();
@@ -200,14 +215,6 @@ function SignInDidNotWork({ problem }: { problem: SignInProblem }) {
         </Button>
       }
     />
-  );
-}
-
-function FullPage({ busy = false, children }: { busy?: boolean; children: ReactNode }) {
-  return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6" aria-busy={busy}>
-      {children}
-    </main>
   );
 }
 

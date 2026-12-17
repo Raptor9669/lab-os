@@ -4,6 +4,7 @@ import com.labos.platform.internal.web.ProblemResponseWriter
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.http.HttpMethod
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
@@ -98,6 +99,11 @@ internal class SecurityConfiguration {
         http
             .authorizeHttpRequests { requests ->
                 requests
+                    // A shared PC's lock screen: the PC's cookie is the credential, which the use case checks (ADR-060).
+                    .requestMatchers(HttpMethod.GET, SharedDeviceCookies.PATH)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, "${SharedDeviceCookies.PATH}/unlock")
+                    .permitAll()
                     .requestMatchers(api)
                     .access(signedInAs<StaffPrincipal>())
                     .requestMatchers(opsApi)
@@ -117,6 +123,7 @@ internal class SecurityConfiguration {
                 problems,
                 mapper,
             ).addFilterAfter(StaffContextFilter(clock, properties.maxSessionLifetime, problems), AuthorizationFilter::class.java)
+            .addFilterAfter(SharedDeviceFilter(), StaffContextFilter::class.java)
         return http.build()
     }
 

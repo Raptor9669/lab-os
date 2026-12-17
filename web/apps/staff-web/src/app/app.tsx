@@ -1,3 +1,4 @@
+import { getGetSessionQueryKey } from '@labos/api-client/platform';
 import { createI18n } from '@labos/i18n';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
@@ -8,16 +9,16 @@ import { createQueryClient } from './query-client';
 import { createAppRouter } from './router';
 import { ScreenMemory } from './screen-memory';
 import { SessionGate } from './session';
-import { signInProblem, startSignIn } from './sign-in';
 
 /** The staff web: translations, the API cache, the session and then the screens. */
 export function App() {
   const [i18n] = useState(() => createI18n(storedLanguage()));
-  const [queryClient] = useState(() =>
-    createQueryClient(() => {
-      if (signInProblem() === undefined) startSignIn();
-    }),
-  );
+  // A request that finds the session gone sends the gate back to the session, which decides how
+  // to sign in again: the lock screen of a shared PC, or Keycloak.
+  const [queryClient] = useState(() => {
+    const client = createQueryClient(() => void client.resetQueries({ queryKey: getGetSessionQueryKey() }));
+    return client;
+  });
   const [router] = useState(() => createAppRouter());
 
   return (

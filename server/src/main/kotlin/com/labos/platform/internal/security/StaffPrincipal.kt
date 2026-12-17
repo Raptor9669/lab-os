@@ -4,7 +4,7 @@ import com.labos.platform.internal.app.StaffIdentity
 import org.springframework.security.oauth2.core.oidc.user.OidcUser
 import java.io.Serializable
 
-/** An authenticated principal that is a lab's staff member. Later sign-in methods, such as a shift PIN (guide §8.3), add their own. */
+/** An authenticated principal that is a lab's staff member: signed in through Keycloak, or back on a shared PC with a PIN (ADR-060). */
 internal interface StaffPrincipal {
     val staff: StaffIdentity
 }
