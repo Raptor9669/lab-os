@@ -1,5 +1,6 @@
 package com.labos.billing.internal.web
 
+import com.labos.billing.AdvanceId
 import com.labos.billing.internal.app.BillDetails
 import com.labos.billing.internal.app.SitePrefix
 import com.labos.billing.internal.domain.Payment
@@ -22,7 +23,8 @@ import com.labos.billing.internal.web.api.model.BillVisit as BillVisitView
 import com.labos.billing.internal.web.api.model.Payment as PaymentView
 import com.labos.billing.internal.web.api.model.PaymentMethod as PaymentMethodView
 
-internal fun NewPayment.toForm(): PaymentForm = PaymentForm(PaymentMethod.fromCode(method.value), Paise(amountPaise), reference)
+internal fun NewPayment.toForm(): PaymentForm =
+    PaymentForm(PaymentMethod.fromCode(method.value), Paise(amountPaise), reference, advanceId?.let(::AdvanceId))
 
 internal fun BillDetails.toView(): BillView =
     BillView(
@@ -50,7 +52,7 @@ internal fun BillDetails.toView(): BillView =
         totalPaise = bill.total.value,
         paidPaise = paid.value,
         duePaise = due.value,
-        payments = payments.map { it.toView(staffNames) },
+        payments = payments.map { it.toView(staffNames, advanceNumbers) },
         rateCard =
             bill.rateCard?.let {
                 BillRateCardView(
@@ -62,12 +64,16 @@ internal fun BillDetails.toView(): BillView =
             },
     )
 
-private fun Payment.toView(staffNames: Map<UserId, String>): PaymentView =
+private fun Payment.toView(
+    staffNames: Map<UserId, String>,
+    advanceNumbers: Map<AdvanceId, String>,
+): PaymentView =
     PaymentView(
         id = id.value,
         method = PaymentMethodView.forValue(method.code),
         amountPaise = amount.value,
         reference = reference,
+        advance = advanceId?.let(advanceNumbers::get),
         receivedAt = receivedAt.atUtc(),
         receivedBy = receivedBy?.let(staffNames::get),
     )

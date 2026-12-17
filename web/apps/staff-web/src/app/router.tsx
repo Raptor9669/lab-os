@@ -41,6 +41,8 @@ import { TestPage } from '../features/tests/test-page';
 import { TestsPage } from '../features/tests/tests-page';
 import { TestVersionPage } from '../features/tests/version-page';
 import { BillPage } from '../features/bills/bill-page';
+import { AdvancePage } from '../features/advances/advance-page';
+import { DuesPage } from '../features/advances/dues-page';
 import { BillPrefixesPage } from '../features/bills/bill-prefixes-page';
 import { DiscountLimitsPage } from '../features/discounts/discount-limits-page';
 import { DiscountsPage } from '../features/discounts/discounts-page';
@@ -184,6 +186,18 @@ const billPrefixesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/bill-numbering',
   component: BillPrefixesPage,
+});
+
+const advanceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/advances/$advanceId',
+  component: AdvancePage,
+});
+
+const duesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/dues',
+  component: DuesPage,
 });
 
 const discountsRoute = createRoute({
@@ -401,6 +415,8 @@ const routeTree = rootRoute.addChildren([
   visitRoute,
   billRoute,
   billPrefixesRoute,
+  advanceRoute,
+  duesRoute,
   discountsRoute,
   discountLimitsRoute,
   sampleReceiptRoute,
@@ -451,5 +467,7 @@ declare module '@tanstack/react-router' {
     visitMade?: boolean;
     /** Whether the bill was issued just now, for its screen to confirm. */
     billIssued?: boolean;
+    /** Whether the advance was taken just now, for its receipt to confirm. */
+    advanceTaken?: boolean;
   }
 }

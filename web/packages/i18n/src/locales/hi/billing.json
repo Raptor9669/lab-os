@@ -1,7 +1,8 @@
 {
   "nav": {
     "billNumbering": "बिल नंबरिंग",
-    "discounts": "स्वीकृति के लिए छूट"
+    "discounts": "स्वीकृति के लिए छूट",
+    "dues": "बकाया"
   },
   "visitBill": {
     "title": "बिल",
@@ -52,7 +53,8 @@
   },
   "method": {
     "cash": "नकद",
-    "upi": "UPI"
+    "upi": "UPI",
+    "advance": "अग्रिम"
   },
   "payment": {
     "title": "भुगतान लें",
@@ -65,7 +67,8 @@
     "submitting": "दर्ज हो रहा है…",
     "received": {
       "cash": "{{amount}} नकद मिले।",
-      "upi": "{{amount}} UPI से मिले।"
+      "upi": "{{amount}} UPI से मिले।",
+      "advance": "{{amount}} अग्रिम से चुकाया गया।"
     },
     "validation": {
       "amountRequired": "राशि लिखें।",
@@ -74,8 +77,12 @@
       "amountMoreThanDue": "यह बाकी राशि से ज़्यादा है।",
       "referenceRequired": "UPI रेफ़रेंस लिखें।",
       "referenceFormat": "6 से 35 अक्षर या अंक लिखें, जैसे UPI ऐप में दिखते हैं।",
-      "referenceUsed": "इस UPI रेफ़रेंस वाला भुगतान पहले से दर्ज है।"
-    }
+      "referenceUsed": "इस UPI रेफ़रेंस वाला भुगतान पहले से दर्ज है।",
+      "amountMoreThanLeft": "यह अग्रिम में बची राशि से ज़्यादा है।",
+      "advanceRequired": "मरीज़ का कोई अग्रिम चुनें।"
+    },
+    "advance": "अग्रिम",
+    "advanceChoice": "{{number}}: {{left}} बचा"
   },
   "prefixes": {
     "title": "बिल नंबरिंग",
@@ -173,6 +180,64 @@
       "submit": "छूट अस्वीकृत करें",
       "refusing": "अस्वीकृत की जा रही है…",
       "cancel": "रद्द करें"
+    }
+  },
+  "advances": {
+    "title": "अग्रिम और बकाया",
+    "take": "अग्रिम लें",
+    "formTitle": "अग्रिम लें",
+    "site": "साइट",
+    "submit": "अग्रिम लें",
+    "cancel": "रद्द करें",
+    "none": "कोई अग्रिम नहीं।",
+    "left": "अग्रिम में {{amount}} बचा",
+    "columns": {
+      "number": "रसीद",
+      "receivedAt": "प्राप्त",
+      "method": "तरीका",
+      "amount": "राशि",
+      "left": "बचा"
+    },
+    "validation": {
+      "amountRequired": "राशि दर्ज करें।",
+      "amountInvalid": "राशि रुपयों में दर्ज करें, जैसे 500 या 150.50।",
+      "amountZero": "शून्य से ज़्यादा राशि दर्ज करें।",
+      "amountTooMuch": "एक अग्रिम ज़्यादा से ज़्यादा ₹10,00,000 हो सकता है।",
+      "referenceRequired": "UPI रेफ़रेंस दर्ज करें।",
+      "referenceFormat": "UPI ऐप में दिखे 6 से 35 अक्षर या अंक दर्ज करें।",
+      "referenceUsed": "इस UPI रेफ़रेंस वाला भुगतान पहले से दर्ज है।"
+    }
+  },
+  "advance": {
+    "title": "अग्रिम रसीद",
+    "taken": "अग्रिम {{number}}, {{amount}} लिया गया।",
+    "print": "रसीद प्रिंट करें",
+    "toPatient": "मरीज़ पर वापस",
+    "number": "रसीद संख्या",
+    "receivedAt": "तारीख",
+    "amount": "प्राप्त राशि",
+    "left": "खर्च के लिए बचा",
+    "spent": "({{amount}} बिलों पर खर्च)",
+    "note": "अग्रिम में प्राप्त। यह लैब की किसी भी साइट पर इस मरीज़ के बिलों पर खर्च होता है।"
+  },
+  "dues": {
+    "title": "बकाया",
+    "site": "साइट",
+    "allSites": "मेरी सभी साइटें",
+    "none": "कोई बिल बकाया नहीं।",
+    "summary_one": "{{count}} बिल बकाया, कुल {{amount}}।",
+    "summary_other": "{{count}} बिल बकाया, कुल {{amount}}।",
+    "oldest": "{{count}} में से सबसे पुराने {{shown}} दिखाए गए हैं।",
+    "noneForPatient": "कोई बिल बकाया नहीं।",
+    "forPatient_one": "{{count}} बिल बकाया, {{amount}}",
+    "forPatient_other": "{{count}} बिल बकाया, कुल {{amount}}",
+    "columns": {
+      "bill": "बिल",
+      "issuedAt": "जारी",
+      "patient": "मरीज़",
+      "site": "साइट",
+      "total": "कुल",
+      "due": "बकाया"
     }
   }
 }

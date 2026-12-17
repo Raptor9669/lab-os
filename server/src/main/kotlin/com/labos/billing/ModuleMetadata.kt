@@ -9,11 +9,13 @@ import org.springframework.modulith.PackageInfo
  * by UPI recorded by hand, with cash capped by law (ADR-040). A bill copies the rate card its visit
  * was priced on (ADR-051), and shows each package at its price with its tests beneath (ADR-052).
  * A visit's discount is settled before its bill: approved at once within the requester's limit,
- * and otherwise by someone else whose limit covers it; the bill takes it (ADR-053). Neither a bill
- * nor a payment changes.
+ * and otherwise by someone else whose limit covers it; the bill takes it (ADR-053). A patient pays
+ * an advance at a site, with a receipt numbered for it, and spends it on their bills; the bills
+ * still due are listed by site or patient (ADR-054). Neither a bill, a payment nor an advance
+ * changes.
  *
- * Still to come, in Phase 1: advances, dues, cancellations, refunds, the payment gateway's UPI QR,
- * the day-end close, receipts and tax invoices.
+ * Still to come, in Phase 1: cancellations, refunds, the payment gateway's UPI QR, the day-end
+ * close, payment receipts and tax invoices.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

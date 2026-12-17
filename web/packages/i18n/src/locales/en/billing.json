@@ -1,7 +1,8 @@
 {
   "nav": {
     "billNumbering": "Bill numbering",
-    "discounts": "Discounts to approve"
+    "discounts": "Discounts to approve",
+    "dues": "Dues"
   },
   "visitBill": {
     "title": "Bill",
@@ -52,7 +53,8 @@
   },
   "method": {
     "cash": "Cash",
-    "upi": "UPI"
+    "upi": "UPI",
+    "advance": "Advance"
   },
   "payment": {
     "title": "Take payment",
@@ -65,7 +67,8 @@
     "submitting": "Recording…",
     "received": {
       "cash": "{{amount}} received in cash.",
-      "upi": "{{amount}} received by UPI."
+      "upi": "{{amount}} received by UPI.",
+      "advance": "{{amount}} paid from an advance."
     },
     "validation": {
       "amountRequired": "Enter the amount.",
@@ -74,8 +77,12 @@
       "amountMoreThanDue": "That is more than is due.",
       "referenceRequired": "Enter the UPI reference.",
       "referenceFormat": "Enter 6 to 35 letters or digits, as the UPI app shows them.",
-      "referenceUsed": "A payment with this UPI reference is already recorded."
-    }
+      "referenceUsed": "A payment with this UPI reference is already recorded.",
+      "amountMoreThanLeft": "That is more than is left of the advance.",
+      "advanceRequired": "Choose one of the patient's advances."
+    },
+    "advance": "Advance",
+    "advanceChoice": "{{number}}: {{left}} left"
   },
   "prefixes": {
     "title": "Bill numbering",
@@ -173,6 +180,64 @@
       "submit": "Refuse discount",
       "refusing": "Refusing…",
       "cancel": "Cancel"
+    }
+  },
+  "advances": {
+    "title": "Advances and dues",
+    "take": "Take an advance",
+    "formTitle": "Take an advance",
+    "site": "Site",
+    "submit": "Take advance",
+    "cancel": "Cancel",
+    "none": "No advances.",
+    "left": "{{amount}} left in advances",
+    "columns": {
+      "number": "Receipt",
+      "receivedAt": "Received",
+      "method": "Method",
+      "amount": "Amount",
+      "left": "Left"
+    },
+    "validation": {
+      "amountRequired": "Enter the amount.",
+      "amountInvalid": "Enter an amount in rupees, such as 500 or 150.50.",
+      "amountZero": "Enter an amount more than nothing.",
+      "amountTooMuch": "One advance can be at most ₹10,00,000.",
+      "referenceRequired": "Enter the UPI reference.",
+      "referenceFormat": "Enter 6 to 35 letters or digits, as the UPI app shows them.",
+      "referenceUsed": "A payment with this UPI reference is already recorded."
+    }
+  },
+  "advance": {
+    "title": "Advance receipt",
+    "taken": "Advance {{number}} of {{amount}} taken.",
+    "print": "Print receipt",
+    "toPatient": "Back to the patient",
+    "number": "Receipt number",
+    "receivedAt": "Date",
+    "amount": "Amount received",
+    "left": "Left to spend",
+    "spent": "({{amount}} spent on bills)",
+    "note": "Received in advance. It is spent on this patient's bills at any of the lab's sites."
+  },
+  "dues": {
+    "title": "Dues",
+    "site": "Site",
+    "allSites": "All my sites",
+    "none": "No bills are due.",
+    "summary_one": "{{count}} bill due, {{amount}} in all.",
+    "summary_other": "{{count}} bills due, {{amount}} in all.",
+    "oldest": "The oldest {{shown}} of {{count}} are shown.",
+    "noneForPatient": "No bills due.",
+    "forPatient_one": "{{count}} bill due, {{amount}}",
+    "forPatient_other": "{{count}} bills due, {{amount}} in all",
+    "columns": {
+      "bill": "Bill",
+      "issuedAt": "Issued",
+      "patient": "Patient",
+      "site": "Site",
+      "total": "Total",
+      "due": "Due"
     }
   }
 }

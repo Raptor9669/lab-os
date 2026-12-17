@@ -1,8 +1,10 @@
 package com.labos.billing.internal.app
 
+import com.labos.billing.AdvanceId
 import com.labos.billing.BillId
 import com.labos.billing.internal.BillingFeatures
 import com.labos.billing.internal.BillingPermissions
+import com.labos.billing.internal.db.AdvanceRepository
 import com.labos.billing.internal.db.BillRepository
 import com.labos.billing.internal.domain.Bill
 import com.labos.billing.internal.domain.Payment
@@ -30,6 +32,8 @@ internal data class BillDetails(
     val supplier: LabDetails,
     val site: SiteDetails,
     val staffNames: Map<UserId, String>,
+    /** The receipt number of each advance the bill's payments came from (ADR-054). */
+    val advanceNumbers: Map<AdvanceId, String> = emptyMap(),
 ) {
     val paid: Paise get() = payments.map { it.amount }.total()
 
@@ -45,6 +49,7 @@ internal class FindBills(
     private val sites: Sites,
     private val labs: Labs,
     private val names: StaffNames,
+    private val advances: AdvanceRepository,
 ) {
     @Transactional(readOnly = true)
     fun get(id: BillId): BillDetails {
@@ -70,7 +75,10 @@ internal class FindBills(
         val staff = (bills.mapNotNull { it.issuedBy } + payments.values.flatten().mapNotNull { it.receivedBy }).toSet()
         val staffNames = names.of(staff)
         val supplier = labs.current()
-        return bills.map { BillDetails(it, payments[it.id].orEmpty(), supplier, siteDetails.getValue(it.siteId), staffNames) }
+        val advanceNumbers = advances.numbers(payments.values.flatten().mapNotNull { it.advanceId }.toSet())
+        return bills.map {
+            BillDetails(it, payments[it.id].orEmpty(), supplier, siteDetails.getValue(it.siteId), staffNames, advanceNumbers)
+        }
     }
 
     private fun allowed() {

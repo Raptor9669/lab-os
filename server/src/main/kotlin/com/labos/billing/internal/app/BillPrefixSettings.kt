@@ -2,6 +2,7 @@ package com.labos.billing.internal.app
 
 import com.labos.billing.internal.BillingFeatures
 import com.labos.billing.internal.BillingPermissions
+import com.labos.billing.internal.db.AdvanceRepository
 import com.labos.billing.internal.db.BillPrefixRepository
 import com.labos.billing.internal.db.BillRepository
 import com.labos.billing.internal.domain.BillNumbers
@@ -46,6 +47,7 @@ internal class BillPrefixSettings(
     private val sitePrefixes: SitePrefixes,
     private val prefixes: BillPrefixRepository,
     private val bills: BillRepository,
+    private val advances: AdvanceRepository,
     private val auditLog: AuditLog,
     private val clock: Clock,
 ) {
@@ -66,7 +68,7 @@ internal class BillPrefixSettings(
         val prefix = BillPrefix.parse(text) ?: throw InvalidPrefix(listOf(FieldError(PREFIX, "Format")))
         bills.lockSite(site.id)
         prefixes.lockPrefixes()
-        if (bills.hasBills(site.id)) throw PrefixFixed()
+        if (numbered(site.id)) throw PrefixFixed()
         val others = sites.all().filter { it.id != site.id }
         val holder = prefixes.siteWith(prefix)
         if ((holder != null && holder != site.id) || others.any { it.code == prefix.value }) {
@@ -95,7 +97,7 @@ internal class BillPrefixSettings(
             SitePrefix(
                 site = site,
                 prefix = prefix,
-                fixed = bills.hasBills(site.id),
+                fixed = numbered(site.id),
                 nextNumber = prefix?.takeIf { next <= BillNumbers.MAX_SEQUENCE }?.let { BillNumbers.of(it, year, next) },
             )
         }
@@ -105,6 +107,9 @@ internal class BillPrefixSettings(
         entitlements.require(BillingFeatures.BILLS)
         policy.require(BillingPermissions.MANAGE_PREFIXES, Purpose.BILLING)
     }
+
+    /** Whether [site] has issued a bill or taken an advance, either of which fixes its prefix (ADR-054). */
+    private fun numbered(site: SiteId): Boolean = bills.hasBills(site) || advances.hasAdvances(site)
 
     private companion object {
         /** The request's field. */

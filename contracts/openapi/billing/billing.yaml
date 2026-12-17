@@ -16,11 +16,137 @@ tags:
     description: Bills of Supply for visits, and the payments against them.
   - name: bill-prefixes
     description: How each site's bill numbers start.
+  - name: advances
+    description: Money a patient pays before a bill, with its receipt, spent later on their bills.
+  - name: dues
+    description: Bills with something left to pay.
   - name: discounts
     description: >
       A visit's discount, asked for before its bill: approved at once within the requester's
       limit, and otherwise by someone else whose limit covers it.
 paths:
+  /api/v1/billing/advances:
+    get:
+      tags: [advances]
+      operationId: listPatientAdvances
+      summary: List a patient's advances
+      description: The patient's advances at the sites the staff member works at, newest first, each with what is left of it.
+      x-permission: billing.bill.view
+      parameters:
+        - name: patientId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The patient's advances.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdvanceList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [advances]
+      operationId: createAdvance
+      summary: Take an advance
+      description: >
+        Takes money from a patient before a bill, at a site, and numbers its receipt from the site's
+        bill prefix and the financial year in IST. 404 when the lab has no such patient, or no such
+        site where the staff member takes payments. BILLING_ADVANCE_INVALID names `reference` when
+        it is missing for UPI (Required), given for cash (NotAllowed), not 6 to 35 letters or digits
+        (Format) or already recorded (Used). BILLING_CASH_LIMIT when the cash, or the cash from the
+        patient that day in IST, would reach ₹2 lakh. BILLING_PREFIX_REQUIRED when the site has no
+        bill prefix; BILLING_SERIES_FULL when it has taken its 99,999th advance of the year.
+      x-permission: billing.payment.create
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewAdvance'
+      responses:
+        '201':
+          description: The advance, with its receipt number.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Advance'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/advances/{advanceId}:
+    get:
+      tags: [advances]
+      operationId: getAdvance
+      summary: Get an advance, as its receipt
+      x-permission: billing.bill.view
+      parameters:
+        - name: advanceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The advance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Advance'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/billing/dues:
+    get:
+      tags: [dues]
+      operationId: listDues
+      summary: List the bills due
+      description: >
+        The bills with something left to pay at the sites the staff member works at, oldest first:
+        at most 200, with the count and the total due of them all. For one site, or one patient.
+      x-permission: billing.bill.view
+      parameters:
+        - name: siteId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: patientId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The bills due.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DueList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
   /api/v1/billing/discounts:
     get:
       tags: [discounts]
@@ -325,9 +451,11 @@ paths:
       operationId: createPayment
       summary: Take a payment against a bill
       description: >
-        Records cash taken at the desk, or a UPI payment to the lab's own QR with its reference.
-        BILLING_PAYMENT_INVALID names each field it can't accept: `amountPaise` more than is due
-        (MoreThanDue), or `reference` missing for UPI (Required), given for cash (NotAllowed), not
+        Records cash taken at the desk, a UPI payment to the lab's own QR with its reference, or
+        part of one of the patient's advances. BILLING_PAYMENT_INVALID names each field it can't
+        accept: `amountPaise` more than is due (MoreThanDue) or than is left of the advance
+        (MoreThanLeft); `advanceId` missing for an advance (Required), given otherwise (NotAllowed)
+        or not the patient's (Unknown); or `reference` missing for UPI (Required), given for cash (NotAllowed), not
         6 to 35 letters or digits (Format) or already recorded (Used). BILLING_CASH_LIMIT when the
         cash for the bill, or from the patient that day in IST, would reach ₹2 lakh.
       x-permission: billing.payment.create
@@ -449,8 +577,14 @@ components:
       example: 45000
     PaymentMethod:
       type: string
+      enum: [cash, upi, advance]
+      description: >
+        Cash at the desk, UPI to the lab's own QR recorded by hand with its reference, or part of
+        one of the patient's advances.
+    MoneyMethod:
+      type: string
       enum: [cash, upi]
-      description: Cash at the desk, or UPI to the lab's own QR, recorded by hand with its reference.
+      description: How money comes in at the desk.
     NewBill:
       type: object
       required: [visitId]
@@ -473,6 +607,123 @@ components:
           type: string
           description: The UPI reference the patient's app shows; for UPI only.
           example: '612345678901'
+        advanceId:
+          type: string
+          format: uuid
+          description: The patient's advance it comes from; for an advance only.
+    NewAdvance:
+      type: object
+      required: [patientId, siteId, method, amountPaise]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        siteId:
+          type: string
+          format: uuid
+          description: The site taking it, whose bill prefix numbers its receipt.
+        method:
+          $ref: '#/components/schemas/MoneyMethod'
+        amountPaise:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100000000
+        reference:
+          type: string
+          description: The UPI reference the patient's app shows; for UPI only.
+    Advance:
+      type: object
+      description: An advance, as its receipt voucher shows it, with what is left of it.
+      required: [id, number, receivedAt, supplier, site, patient, method, amountPaise, spentPaise, leftPaise]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+          description: Per site per financial year, at most 16 characters (CGST Rule 50).
+          example: GGN1/2627/A00042
+        receivedAt:
+          type: string
+          format: date-time
+        receivedBy:
+          type: string
+          description: The display name of who took it.
+        supplier:
+          $ref: '#/components/schemas/BillSupplier'
+        site:
+          $ref: '#/components/schemas/BillSite'
+        patient:
+          $ref: '#/components/schemas/BillPatient'
+        method:
+          $ref: '#/components/schemas/MoneyMethod'
+        amountPaise:
+          $ref: '#/components/schemas/Paise'
+        reference:
+          type: string
+          description: The UPI reference; absent for cash.
+        spentPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: What it has paid of the patient's bills.
+        leftPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: What is left of it to spend.
+    AdvanceList:
+      type: object
+      required: [items, leftPaise]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Advance'
+        leftPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: What is left of them all.
+    Due:
+      type: object
+      description: A bill with something left to pay.
+      required: [billId, number, issuedAt, site, patient, totalPaise, paidPaise, duePaise]
+      properties:
+        billId:
+          type: string
+          format: uuid
+        number:
+          type: string
+          example: GGN1/2627/000123
+        issuedAt:
+          type: string
+          format: date-time
+        site:
+          $ref: '#/components/schemas/BillSite'
+        patient:
+          $ref: '#/components/schemas/BillPatient'
+        totalPaise:
+          $ref: '#/components/schemas/Paise'
+        paidPaise:
+          $ref: '#/components/schemas/Paise'
+        duePaise:
+          $ref: '#/components/schemas/Paise'
+    DueList:
+      type: object
+      required: [items, count, totalDuePaise]
+      properties:
+        items:
+          type: array
+          description: The oldest bills due, at most 200.
+          items:
+            $ref: '#/components/schemas/Due'
+        count:
+          type: integer
+          format: int32
+          description: How many bills are due in all.
+        totalDuePaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: What is due on them all.
     BillSupplier:
       type: object
       description: The lab, as its Bills of Supply name it.
@@ -567,6 +818,10 @@ components:
         reference:
           type: string
           description: The UPI reference; absent for cash.
+        advance:
+          type: string
+          description: The receipt number of the advance it came from; for an advance only.
+          example: GGN1/2627/A00042
         receivedAt:
           type: string
           format: date-time

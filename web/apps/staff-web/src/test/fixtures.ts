@@ -20,7 +20,7 @@ import type {
   Withdrawal,
 } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
-import type { Bill, Discount } from '@labos/api-client/billing';
+import type { Advance, Bill, Discount, Due } from '@labos/api-client/billing';
 import type { Visit } from '@labos/api-client/orders';
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
@@ -565,6 +565,8 @@ export function patientRecord(
     [`GET ${CONSENTS_PATH}/${of.id}/rights-requests`]: json(requests),
     // Every patient's visits come from one path; the query names the patient.
     [`GET ${VISITS_PATH}`]: json({ items: visits }),
+    [`GET ${ADVANCES_PATH}`]: json({ items: [], leftPaise: 0 }),
+    [`GET ${DUES_PATH}`]: json({ items: [], count: 0, totalDuePaise: 0 }),
     ...publishedNotice(),
   };
 }
@@ -890,6 +892,8 @@ export const hcVisit: Visit = {
 
 export const BILLS_PATH = '/api/v1/billing/bills';
 export const DISCOUNTS_PATH = '/api/v1/billing/discounts';
+export const ADVANCES_PATH = '/api/v1/billing/advances';
+export const DUES_PATH = '/api/v1/billing/dues';
 
 /** The CBC visit's Bill of Supply, issued at 10:05 AM on 14 December 2026 and not yet paid. */
 export const cbcBill: Bill = {
@@ -933,6 +937,33 @@ export const approvedDiscount: Discount = {
   decidedBy: 'Admin Tester',
   approvable: false,
   version: 2,
+};
+
+/** An advance of ₹500 the test patient paid in cash at the main site at 9:50 AM, ₹200 of it spent. */
+export const cashAdvance: Advance = {
+  id: 'f6a7b8c9-d0e1-4f2a-8b3c-4d5e6f7a8b92',
+  number: 'MAIN/2627/A00001',
+  receivedAt: '2026-12-14T04:20:00Z',
+  receivedBy: 'Desk Tester',
+  supplier: { legalName: 'Demo Diagnostics Private Limited' },
+  site: { id: cbcVisit.site.id, code: 'MAIN', name: cbcVisit.site.name },
+  patient: { id: patient.id, number: patient.patientNumber, fullName: patient.fullName },
+  method: 'cash',
+  amountPaise: 50000,
+  spentPaise: 20000,
+  leftPaise: 30000,
+};
+
+/** [cbcBill] with ₹50 paid, as the dues list it. */
+export const cbcDue: Due = {
+  billId: cbcBill.id,
+  number: cbcBill.number,
+  issuedAt: cbcBill.issuedAt,
+  site: cbcBill.site,
+  patient: cbcBill.patient,
+  totalPaise: 45000,
+  paidPaise: 5000,
+  duePaise: 40000,
 };
 
 /** [bill] with [amountPaise] taken against it, as the server answers a payment. */

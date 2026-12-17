@@ -93,3 +93,25 @@
   source: [guide §22.12, plan §4.5, ADR-053]
   risk: high
   verify: automated
+
+- id: REQ-BILL-010
+  title: The desk takes an advance with a receipt number, and spends it on the patient's bills
+  statement: >
+    An advance is taken from a patient at a site by cash or UPI, ₹0.01 to ₹10 lakh, and numbered
+    from the site's bill prefix, the financial year and A with five digits, with no gaps per site
+    and year and at most 16 characters. Its cash counts toward the cash the patient paid that day.
+    A payment against a bill by advance names one of the bill's patient's advances and takes no more
+    than is due or is left of the advance.
+  source: [plan §3.8, plan §4.5, CGST Rule 50, ADR-054]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-011
+  title: Staff see the bills due at their sites, oldest first, with the count and total due
+  statement: >
+    Staff who see bills see the bills with something left to pay at their sites, for a site or a
+    patient, oldest first, with the count and the total due of them all; and a patient's record
+    shows their dues and what is left of their advances.
+  source: [plan §3.7, plan §3.8, ADR-054]
+  risk: medium
+  verify: automated

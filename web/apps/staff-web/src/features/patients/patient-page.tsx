@@ -9,6 +9,8 @@ import { useDocumentTitle } from '../../app/hooks';
 import { useCan, useIncludes } from '../../app/session';
 import { ScreenAccess } from '../../app/screen-access';
 import { ProblemAlert } from '../../app/problem-alert';
+import { PatientAdvances } from '../advances/patient-advances';
+import { BILLS_FEATURE, BillPermissions } from '../bills/permissions';
 import { PatientConsents } from '../consent/patient-consents';
 import { PatientRightsRequests } from '../rights-requests/patient-rights-requests';
 import { ConsentPermissions } from '../privacy-notice/permissions';
@@ -36,6 +38,8 @@ function PatientRecord({ patientId }: { patientId: string }) {
   const indexIncluded = useIncludes(PATIENTS_FEATURE);
   const visitsIncluded = useIncludes(VISITS_FEATURE);
   const canViewVisits = useCan(VisitPermissions.view) && visitsIncluded;
+  const billsIncluded = useIncludes(BILLS_FEATURE);
+  const canViewMoney = useCan(BillPermissions.view) && billsIncluded;
   useDocumentTitle(patient.data?.patientNumber ?? t('common:status.loading'));
 
   return (
@@ -53,6 +57,7 @@ function PatientRecord({ patientId }: { patientId: string }) {
         <>
           <PatientDetails patient={patient.data} />
           {canViewVisits ? <PatientVisits patientId={patient.data.id} /> : null}
+          {canViewMoney ? <PatientAdvances patientId={patient.data.id} /> : null}
           {canViewConsents ? <PatientConsents patientId={patient.data.id} /> : null}
           {canOpenRights ? <PatientRightsRequests patientId={patient.data.id} /> : null}
         </>

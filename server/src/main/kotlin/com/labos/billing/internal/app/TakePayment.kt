@@ -5,9 +5,10 @@ import com.labos.billing.PaymentId
 import com.labos.billing.events.PaymentReceived
 import com.labos.billing.internal.BillingFeatures
 import com.labos.billing.internal.BillingPermissions
+import com.labos.billing.internal.db.AdvanceRepository
 import com.labos.billing.internal.db.BillRepository
+import com.labos.billing.internal.db.DueRepository
 import com.labos.billing.internal.domain.Bill
-import com.labos.billing.internal.domain.CashLimitReached
 import com.labos.billing.internal.domain.InvalidPayment
 import com.labos.billing.internal.domain.Payment
 import com.labos.billing.internal.domain.PaymentForm
@@ -17,7 +18,6 @@ import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
 import com.labos.platform.Entitlements
 import com.labos.platform.FieldError
-import com.labos.platform.IST
 import com.labos.platform.Ids
 import com.labos.platform.Paise
 import com.labos.platform.Policy
@@ -29,19 +29,20 @@ import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
-import java.time.Instant
-import java.util.Locale
 
 /**
- * Takes a payment against a bill (REQ-BILL-003, REQ-BILL-004, ADR-040): cash at the desk, or UPI
- * to the lab's own QR with its reference; never more than is due, and cash within the legal limit.
+ * Takes a payment against a bill (REQ-BILL-003, REQ-BILL-004, REQ-BILL-010, ADR-040, ADR-054): cash
+ * at the desk, UPI to the lab's own QR with its reference, or part of one of the patient's advances;
+ * never more than is due, and cash within the legal limit.
  */
 @Service
 internal class TakePayment(
     private val entitlements: Entitlements,
     private val policy: Policy,
     private val bills: BillRepository,
-    private val properties: BillingProperties,
+    private val advances: AdvanceRepository,
+    private val dues: DueRepository,
+    private val money: DeskMoney,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -55,13 +56,13 @@ internal class TakePayment(
         policy.require(BillingPermissions.TAKE_PAYMENTS, Purpose.BILLING)
         val bill =
             bills.find(billId)?.takeIf { policy.allows(BillingPermissions.TAKE_PAYMENTS, it.siteId) } ?: throw ResourceNotFound("bill")
-        // What is due, and the cash taken, are read under the patient's lock, so they stay true
-        // until this payment is recorded.
+        // What is due, what is left of an advance, and the cash taken, are read under the patient's
+        // lock, so they stay true until this payment is recorded.
         bills.lockPayer(bill.patientId)
         val due = bill.total - bills.paid(bill.id)
-        val reference = checked(form, due)
+        val reference = checked(bill, form, due)
         val now = clock.nowMicros()
-        if (form.method == PaymentMethod.CASH) checkCashLimit(bill, form.amount, now)
+        if (form.method == PaymentMethod.CASH) money.checkCashLimit(bill.patientId, bills.cashFor(bill.id), form.amount, now)
         val payment =
             Payment(
                 id = PaymentId(Ids.new()),
@@ -72,14 +73,17 @@ internal class TakePayment(
                 reference = reference,
                 receivedAt = now,
                 receivedBy = ActorContext.current().userId,
+                advanceId = form.advanceId,
             )
         bills.insert(payment)
+        dues.settle(bill.id, payment.amount)
         recorded(bill, payment, due - payment.amount)
         return bill
     }
 
     /** The UPI reference [form] carries, in capitals, or every reason it can't be taken. */
     private fun checked(
+        bill: Bill,
         form: PaymentForm,
         due: Paise,
     ): String? {
@@ -89,33 +93,24 @@ internal class TakePayment(
         } else if (form.amount > due) {
             errors += FieldError(AMOUNT, "MoreThanDue")
         }
-        val reference = form.reference?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
-        val problem =
-            when {
-                form.method == PaymentMethod.CASH -> if (reference == null) null else "NotAllowed"
-                reference == null -> "Required"
-                !UPI_REFERENCE.matches(reference) -> "Format"
-                bills.isRecorded(reference) -> "Used"
-                else -> null
-            }
+        val (reference, problem) = money.reference(form.method, form.reference)
         if (problem != null) errors += FieldError(REFERENCE, problem)
+        advanceProblem(bill, form)?.let(errors::add)
         if (errors.isNotEmpty()) throw InvalidPayment(errors)
         return reference
     }
 
-    /**
-     * Refuses cash that would bring the cash for [bill], or from its patient on the day in IST, to
-     * the limit (plan §4.5): one transaction and one event are the bill, the person the patient.
-     */
-    private fun checkCashLimit(
+    /** Why [form]'s advance can't pay [bill]: missing, not asked for, not the patient's, or too little left. */
+    private fun advanceProblem(
         bill: Bill,
-        amount: Paise,
-        now: Instant,
-    ) {
-        val day = now.atZone(IST).toLocalDate()
-        val fromPatient = bills.cashFrom(bill.patientId, day.atStartOfDay(IST).toInstant(), day.plusDays(1).atStartOfDay(IST).toInstant())
-        val limit = properties.cashLimit
-        if (bills.cashFor(bill.id) + amount >= limit || fromPatient + amount >= limit) throw CashLimitReached()
+        form: PaymentForm,
+    ): FieldError? {
+        if (form.method != PaymentMethod.ADVANCE) return form.advanceId?.let { FieldError(ADVANCE, "NotAllowed") }
+        val advance =
+            form.advanceId?.let(advances::find) ?: return FieldError(ADVANCE, if (form.advanceId == null) "Required" else "Unknown")
+        if (advance.patientId != bill.patientId) return FieldError(ADVANCE, "Unknown")
+        val left = advance.amount - (advances.spent(listOf(advance.id))[advance.id] ?: Paise.ZERO)
+        return if (form.amount > left) FieldError(AMOUNT, "MoreThanLeft") else null
     }
 
     private fun recorded(
@@ -135,7 +130,7 @@ internal class TakePayment(
                         "number" to bill.number,
                         "method" to payment.method,
                         "amountPaise" to payment.amount.value,
-                    ),
+                    ) + listOfNotNull(payment.advanceId?.let { "advance" to it.value }),
             ),
         )
         events.publishEvent(
@@ -156,8 +151,6 @@ internal class TakePayment(
         /** The request's fields. */
         const val AMOUNT = "amountPaise"
         const val REFERENCE = "reference"
-
-        /** What UPI apps show as the payment's reference, as the desk copies it (ADR-040). */
-        val UPI_REFERENCE = Regex("^[A-Z0-9]{6,35}$")
+        const val ADVANCE = "advanceId"
     }
 }

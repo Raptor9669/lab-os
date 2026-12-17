@@ -48,3 +48,8 @@ internal class DiscountOverLimit : BusinessRuleViolation("BILLING_DISCOUNT_OVER_
 
 /** Nobody approves their own discount. */
 internal class OwnDiscount : BusinessRuleViolation("BILLING_DISCOUNT_OWN", "You asked for this discount, so someone else approves it")
+
+/** An advance that can't be taken as asked, each reason at the field it concerns. */
+internal class InvalidAdvance(
+    errors: List<FieldError>,
+) : InvalidInput("BILLING_ADVANCE_INVALID", "The advance can't be taken as asked", errors)

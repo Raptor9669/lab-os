@@ -6,6 +6,7 @@ import com.labos.billing.internal.BillingFeatures
 import com.labos.billing.internal.BillingPermissions
 import com.labos.billing.internal.db.BillRepository
 import com.labos.billing.internal.db.DiscountRepository
+import com.labos.billing.internal.db.DueRepository
 import com.labos.billing.internal.domain.Bill
 import com.labos.billing.internal.domain.BillDiscount
 import com.labos.billing.internal.domain.BillLine
@@ -50,6 +51,7 @@ internal class IssueBill(
     private val prefixes: SitePrefixes,
     private val bills: BillRepository,
     private val discounts: DiscountRepository,
+    private val dues: DueRepository,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -94,6 +96,7 @@ internal class IssueBill(
                 discount = discount?.let { BillDiscount(it.id, it.amount, it.reason) },
             )
         bills.insert(bill)
+        dues.open(bill)
         recorded(bill)
         return bill
     }

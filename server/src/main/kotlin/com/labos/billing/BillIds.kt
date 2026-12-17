@@ -25,3 +25,11 @@ value class DiscountId(
 ) {
     override fun toString(): String = value.toString()
 }
+
+/** Money a patient paid before a bill, acknowledged with a receipt voucher (ADR-054). */
+@JvmInline
+value class AdvanceId(
+    val value: UUID,
+) {
+    override fun toString(): String = value.toString()
+}

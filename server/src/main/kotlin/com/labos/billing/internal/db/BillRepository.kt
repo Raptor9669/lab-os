@@ -1,5 +1,6 @@
 package com.labos.billing.internal.db
 
+import com.labos.billing.AdvanceId
 import com.labos.billing.BillId
 import com.labos.billing.DiscountId
 import com.labos.billing.PaymentId
@@ -154,6 +155,7 @@ internal class BillRepository(
             .set(PAYMENT.REFERENCE, payment.reference)
             .set(PAYMENT.RECEIVED_AT, payment.receivedAt.atUtc())
             .set(PAYMENT.RECEIVED_BY, payment.receivedBy?.value)
+            .set(PAYMENT.ADVANCE_ID, payment.advanceId?.value)
             .execute()
     }
 
@@ -264,5 +266,6 @@ internal class BillRepository(
             reference = record.reference,
             receivedAt = record.receivedAt.toInstant(),
             receivedBy = record.receivedBy?.let(::UserId),
+            advanceId = record.advanceId?.let(::AdvanceId),
         )
 }

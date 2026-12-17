@@ -2,13 +2,17 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { ApiProblem, newIdempotencyKey } from '@labos/api-client';
 import {
   type Bill,
+  type Advance,
   type BillLine,
   getGetBillQueryKey,
+  getListDuesQueryKey,
+  getListPatientAdvancesQueryKey,
   getListVisitBillsQueryKey,
   type NewPayment,
   type PaymentMethod,
   useCreatePayment,
   useGetBill,
+  useListPatientAdvances,
 } from '@labos/api-client/billing';
 import { formatDateTime, formatRupees } from '@labos/i18n';
 import {
@@ -94,10 +98,7 @@ function BillRecord({ billId }: { billId: string }) {
         </Button>
       </div>
       <BillOfSupply bill={bill.data} />
-      {canTakePayment && bill.data.duePaise > 0 ? (
-        // Keyed by what is due, so each payment starts a fresh form with its own idempotency key.
-        <PaymentForm key={bill.data.duePaise} bill={bill.data} onReceived={setReceived} />
-      ) : null}
+      {canTakePayment && bill.data.duePaise > 0 ? <TakePayment bill={bill.data} onReceived={setReceived} /> : null}
     </div>
   );
 }
@@ -265,7 +266,7 @@ function Payments({ bill }: { bill: Bill }) {
               <TableRow key={payment.id}>
                 <TableCell>{formatDateTime(payment.receivedAt, clock)}</TableCell>
                 <TableCell>{t(`method.${payment.method}`)}</TableCell>
-                <TableCell className="font-mono">{payment.reference ?? '—'}</TableCell>
+                <TableCell className="font-mono">{payment.reference ?? payment.advance ?? '—'}</TableCell>
                 <TableCell>{payment.receivedBy ?? '—'}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatRupees(payment.amountPaise)}</TableCell>
               </TableRow>
@@ -277,23 +278,39 @@ function Payments({ bill }: { bill: Bill }) {
   );
 }
 
-interface PaymentFormProps {
+interface TakePaymentProps {
   bill: Bill;
   onReceived: (message: string) => void;
 }
 
+/** The payment form, once the patient's advances with something left are known. */
+function TakePayment({ bill, onReceived }: TakePaymentProps) {
+  const { t } = useTranslation('common');
+  const advances = useListPatientAdvances({ patientId: bill.patient.id });
+  if (advances.isPending) return <p className="text-muted-foreground">{t('status.loading')}</p>;
+  // Without its advances the desk still takes cash and UPI.
+  const spendable = advances.isError ? [] : advances.data.items.filter((advance) => advance.leftPaise > 0);
+  // Keyed by what is due, so each payment starts a fresh form with its own idempotency key.
+  return <PaymentForm key={bill.duePaise} bill={bill} advances={spendable} onReceived={onReceived} />;
+}
+
+interface PaymentFormProps extends TakePaymentProps {
+  advances: readonly Advance[];
+}
+
 /**
- * Takes cash, or records a UPI payment with its reference, up to what is due. One idempotency key
- * covers the form, so a retry after a lost response never records the payment twice.
+ * Takes cash, records a UPI payment with its reference, or pays from one of the patient's advances,
+ * up to what is due. One idempotency key covers the form, so a retry after a lost response never
+ * records the payment twice.
  */
-function PaymentForm({ bill, onReceived }: PaymentFormProps) {
+function PaymentForm({ bill, advances, onReceived }: PaymentFormProps) {
   const { t } = useTranslation(['billing', 'pricing', 'common']);
   const id = useId();
   const queryClient = useQueryClient();
   const [idempotencyKey] = useState(newIdempotencyKey);
   const form = useForm<PaymentValues, unknown, NewPayment>({
-    resolver: zodResolver(paymentSchema(bill.duePaise)),
-    defaultValues: paymentDefaults(bill.duePaise),
+    resolver: zodResolver(paymentSchema(bill.duePaise, advances)),
+    defaultValues: paymentDefaults(bill.duePaise, advances),
     mode: 'onTouched',
   });
   const method = useWatch({ control: form.control, name: 'method' });
@@ -310,6 +327,10 @@ function PaymentForm({ bill, onReceived }: PaymentFormProps) {
       onSuccess: (paid, { data }) => {
         queryClient.setQueryData(getGetBillQueryKey(paid.id), paid);
         void queryClient.invalidateQueries({ queryKey: getListVisitBillsQueryKey({ visitId: paid.visit.id }) });
+        void queryClient.invalidateQueries({
+          queryKey: getListPatientAdvancesQueryKey({ patientId: paid.patient.id }),
+        });
+        void queryClient.invalidateQueries({ queryKey: getListDuesQueryKey() });
         onReceived(t(`payment.received.${data.method}`, { amount: formatRupees(data.amountPaise) }));
       },
       onError: (problem) => {
@@ -350,6 +371,7 @@ function PaymentForm({ bill, onReceived }: PaymentFormProps) {
                 choices={[
                   { value: 'cash', label: t('method.cash') },
                   { value: 'upi', label: t('method.upi') },
+                  ...(advances.length === 0 ? [] : [{ value: 'advance' as const, label: t('method.advance') }]),
                 ]}
                 value={field.value}
                 onChange={field.onChange}
@@ -357,6 +379,30 @@ function PaymentForm({ bill, onReceived }: PaymentFormProps) {
               />
             )}
           />
+          {method === 'advance' ? (
+            <Controller
+              control={form.control}
+              name="advanceId"
+              render={({ field }) => (
+                <ChoiceGroup<string>
+                  name={`${id}-advance`}
+                  legend={t('payment.advance')}
+                  choices={advances.map((advance) => ({
+                    value: advance.id,
+                    label: t('payment.advanceChoice', {
+                      number: advance.number,
+                      left: formatRupees(advance.leftPaise),
+                    }),
+                  }))}
+                  value={field.value}
+                  onChange={field.onChange}
+                  inputRef={field.ref}
+                  error={message(errors.advanceId?.message)}
+                  required
+                />
+              )}
+            />
+          ) : null}
           <div className="flex flex-wrap items-start gap-6">
             <Field
               id={`${id}-amount`}

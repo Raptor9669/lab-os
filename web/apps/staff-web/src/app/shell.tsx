@@ -52,6 +52,7 @@ export function Shell() {
   const billsIncluded = useIncludes(BILLS_FEATURE);
   const canManageBillPrefixes = useCan(BillPermissions.managePrefixes) && billsIncluded;
   const canApproveDiscounts = useCan(DiscountPermissions.approve) && billsIncluded;
+  const canViewDues = useCan(BillPermissions.view) && billsIncluded;
   const canManageRates = useCan(RatePermissions.manage) && ratesIncluded;
   const samplesIncluded = useIncludes(SAMPLES_FEATURE);
   const canReceiveSamples = useCan(SamplePermissions.receive) && samplesIncluded;
@@ -122,6 +123,7 @@ export function Shell() {
               {canViewReports ? <NavItem to="/reports">{t('reporting:nav.reports')}</NavItem> : null}
               {canConfigureDelivery ? <NavItem to="/report-delivery">{t('reporting:nav.delivery')}</NavItem> : null}
               {canViewAnalyzers ? <NavItem to="/analyzers">{t('instruments:nav.analyzers')}</NavItem> : null}
+              {canViewDues ? <NavItem to="/dues">{t('billing:nav.dues')}</NavItem> : null}
               {canApproveDiscounts ? <NavItem to="/discounts">{t('billing:nav.discounts')}</NavItem> : null}
               {canManageBillPrefixes ? <NavItem to="/bill-numbering">{t('billing:nav.billNumbering')}</NavItem> : null}
               {canManageRates ? <NavItem to="/discount-limits">{t('pricing:nav.discountLimits')}</NavItem> : null}
@@ -174,6 +176,7 @@ interface NavItemProps {
     | '/rates'
     | '/bill-numbering'
     | '/discounts'
+    | '/dues'
     | '/discount-limits'
     | '/samples'
     | '/results'

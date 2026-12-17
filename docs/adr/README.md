@@ -67,3 +67,4 @@ Number new records from the next free number.
 | [ADR-051](ADR-051-rate-cards-for-schemes-companies-b2b-clients-and-camps.md) | Rate cards for schemes, companies, B2B clients and camps | Proposed |
 | [ADR-052](ADR-052-packages.md) | Packages | Proposed |
 | [ADR-053](ADR-053-discounts-with-approval.md) | Discounts with approval | Proposed |
+| [ADR-054](ADR-054-advances-and-dues.md) | Advances and dues | Proposed |
