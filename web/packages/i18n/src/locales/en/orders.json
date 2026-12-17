@@ -92,5 +92,23 @@
     "cancelled": "Cancelled",
     "sent_out": "Sent out",
     "result_received": "Result received"
+  },
+  "prescriptions": {
+    "title": "Prescription",
+    "none": "No prescription is attached.",
+    "photo": "Photo {{index}}",
+    "pdf": "PDF {{index}}",
+    "open": "Open {{name}}",
+    "attachedBy": "{{time}} by {{name}}",
+    "attach": "Attach a photo or PDF of the prescription",
+    "hint": "A JPEG, PNG or PDF, at most 10 MB. It is kept unchanged as long as the report.",
+    "attaching": "Attaching…",
+    "attached": "Prescription attached.",
+    "full": "The visit has {{max}} files, the most it takes.",
+    "refused": {
+      "Empty": "This file is empty. Take the photo again.",
+      "Size": "This file is more than 10 MB. Take the photo at a lower size, or scan at a lower resolution.",
+      "Type": "Only a JPEG or PNG photo, or a PDF, can be attached."
+    }
   }
 }

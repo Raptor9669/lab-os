@@ -30,8 +30,9 @@ import { SAMPLES_FEATURE, SamplePermissions } from '../samples/permissions';
 import { VisitSamples } from '../samples/visit-samples';
 import { groupByPackage } from './package-groups';
 import { VISITS_FEATURE, VisitPermissions } from './permissions';
-import { ageOn } from './visit-format';
 import { doctorName } from '../practitioners/practitioner-form';
+import { VisitPrescriptions } from '../prescriptions/visit-prescriptions';
+import { ageOn } from './visit-format';
 
 export function VisitPage() {
   const { visitId } = useParams({ from: '/visits/$visitId' });
@@ -64,6 +65,7 @@ function VisitRecord({ visitId }: { visitId: string }) {
     <div className="flex flex-col gap-4">
       {made === true ? <Alert tone="success">{t('visit.made', { number: visit.data.number })}</Alert> : null}
       <VisitDetails visit={visit.data} />
+      <VisitPrescriptions visitId={visit.data.id} />
       {canViewSamples ? <VisitSamples visitId={visit.data.id} siteId={visit.data.site.id} /> : null}
       {canViewBills ? <VisitBill visitId={visit.data.id} subtotalPaise={visit.data.totalPaise} /> : null}
       {canDeliverReports ? <VisitReport visitId={visit.data.id} /> : null}

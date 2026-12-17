@@ -14,7 +14,8 @@ import org.springframework.context.annotation.Configuration
 internal class OrdersConfiguration {
     /**
      * Who makes and sees visits (implementation guide §8.4). Whoever registers patients makes
-     * their visits; everyone on staff sees them, for care, billing and quality.
+     * their visits and attaches their prescriptions (ADR-058); everyone on staff sees them, for
+     * care, billing and quality.
      */
     @Bean
     fun ordersPermissions(): PermissionSet =
@@ -23,6 +24,11 @@ internal class OrdersConfiguration {
             listOf(
                 PermissionDefinition(
                     OrdersPermissions.CREATE_VISITS,
+                    setOf(Purpose.CARE),
+                    setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
+                ),
+                PermissionDefinition(
+                    OrdersPermissions.ATTACH_PRESCRIPTIONS,
                     setOf(Purpose.CARE),
                     setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
                 ),
@@ -56,4 +62,5 @@ internal object OrdersFeatures {
 internal object OrdersPermissions {
     const val CREATE_VISITS = "orders.visit.create"
     const val VIEW_VISITS = "orders.visit.view"
+    const val ATTACH_PRESCRIPTIONS = "orders.prescription.attach"
 }

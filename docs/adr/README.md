@@ -71,3 +71,4 @@ Number new records from the next free number.
 | [ADR-055](ADR-055-refunds-and-cancellations.md) | Refunds and cancellations | Proposed |
 | [ADR-056](ADR-056-day-end-close-and-payment-receipts.md) | Day-end close and payment receipts | Proposed |
 | [ADR-057](ADR-057-referring-doctors.md) | Referring doctors | Proposed |
+| [ADR-058](ADR-058-prescription-capture.md) | Prescription capture | Proposed |

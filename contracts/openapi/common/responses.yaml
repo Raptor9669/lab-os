@@ -46,6 +46,13 @@ PreconditionFailed:
       schema:
         $ref: 'schemas.yaml#/Problem'
 
+ContentTooLarge:
+  description: The request is larger than the operation accepts.
+  content:
+    application/problem+json:
+      schema:
+        $ref: 'schemas.yaml#/Problem'
+
 UnprocessableContent:
   description: A business rule was broken, or an idempotency key was reused with a different body.
   content:

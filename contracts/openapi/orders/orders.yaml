@@ -13,6 +13,8 @@ security:
 tags:
   - name: visits
     description: A patient's visits to the lab's sites, with their tests.
+  - name: prescriptions
+    description: Photos and PDFs of the prescription behind a visit (ADR-058).
 paths:
   /api/v1/orders/visits:
     get:
@@ -110,7 +112,126 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/orders/visits/{visitId}/prescriptions:
+    parameters:
+      - $ref: '#/components/parameters/VisitId'
+    get:
+      tags: [prescriptions]
+      operationId: listPrescriptions
+      summary: List a visit's prescriptions
+      description: The files attached to the visit, in the order they were attached.
+      x-permission: orders.visit.view
+      responses:
+        '200':
+          description: The visit's prescriptions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+    post:
+      tags: [prescriptions]
+      operationId: attachPrescription
+      summary: Attach a photo or PDF of the prescription
+      description: >
+        Keeps the file in write-once storage as long as the report (ADR-058). Its type comes from
+        its bytes: a JPEG, PNG or PDF. ORDERS_PRESCRIPTION_INVALID names `file` when it is empty
+        (Empty), more than 10 MB (Size) or of another type (Type); a larger request is refused with
+        PLATFORM_CONTENT_TOO_LARGE. ORDERS_PRESCRIPTIONS_FULL when the visit has 5 already. The
+        same bytes attached to the visit again give the file already attached.
+      x-permission: orders.prescription.attach
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: The file is attached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Prescription'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '413':
+          $ref: '../common/responses.yaml#/ContentTooLarge'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/orders/visits/{visitId}/prescriptions/{prescriptionId}/file:
+    get:
+      tags: [prescriptions]
+      operationId: getPrescriptionFile
+      summary: Open a prescription's file
+      description: >
+        The file exactly as attached, inline, with a content security policy that lets it be shown
+        and never run. Opened in the browser, not through the API client.
+      x-permission: orders.visit.view
+      parameters:
+        - $ref: '#/components/parameters/VisitId'
+        - name: prescriptionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The file.
+          headers:
+            Cache-Control:
+              description: Always `private, no-store`; it holds patient data.
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
 components:
+  parameters:
+    VisitId:
+      name: visitId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   securitySchemes:
     session:
       type: apiKey
@@ -357,3 +478,42 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Visit'
+    PrescriptionType:
+      type: string
+      enum: [image/jpeg, image/png, application/pdf]
+    Prescription:
+      type: object
+      required: [id, visitId, contentType, sizeBytes, attachedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        visitId:
+          type: string
+          format: uuid
+        contentType:
+          $ref: '#/components/schemas/PrescriptionType'
+        sizeBytes:
+          type: integer
+          format: int32
+          minimum: 1
+          example: 482113
+        attachedAt:
+          type: string
+          format: date-time
+        attachedByName:
+          type: string
+          description: Who attached it, when they are on the lab's staff list.
+    PrescriptionList:
+      type: object
+      required: [items, maxFiles]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Prescription'
+        maxFiles:
+          type: integer
+          format: int32
+          description: The most files a visit takes.
+          example: 5

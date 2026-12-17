@@ -21,7 +21,7 @@ import type {
 } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary, Practitioner } from '@labos/api-client/identity';
 import type { Advance, Bill, DayClose, DayTakings, Discount, Due, Refund } from '@labos/api-client/billing';
-import type { Visit } from '@labos/api-client/orders';
+import type { Prescription, Visit } from '@labos/api-client/orders';
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
 import type { PackageRateItem, RateCardDetails, RateCardSummary, RateItem } from '@labos/api-client/pricing';
@@ -71,6 +71,7 @@ export const deskSession: StaffSession = {
     'identity.patient.view',
     'identity.practitioner.register',
     'identity.practitioner.view',
+    'orders.prescription.attach',
     'orders.visit.create',
     'orders.visit.view',
     'platform.site.view',
@@ -192,6 +193,7 @@ export const adminSession: StaffSession = {
     'instruments.analyzer.manage',
     'instruments.analyzer.view',
     'instruments.message.view',
+    'orders.prescription.attach',
     'orders.visit.create',
     'orders.visit.view',
     'platform.site.manage',
@@ -905,6 +907,21 @@ export const DUES_PATH = '/api/v1/billing/dues';
 export const REFUNDS_PATH = '/api/v1/billing/refunds';
 export const DAY_CLOSE_PATH = '/api/v1/billing/day-close';
 export const PRACTITIONERS_PATH = '/api/v1/identity/practitioners';
+
+/** Where visit [visitId]'s prescriptions are listed and attached. */
+export function prescriptionsPath(visitId: string): string {
+  return `${VISITS_PATH}/${visitId}/prescriptions`;
+}
+
+/** A photo of the slip, as the desk attached it; no picture of anyone. */
+export const slipPhoto: Prescription = {
+  id: 'b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d01',
+  visitId: '9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e2f',
+  contentType: 'image/jpeg',
+  sizeBytes: 482_113,
+  attachedAt: '2026-12-14T04:31:00Z',
+  attachedByName: 'Desk Tester',
+};
 
 /** An invented doctor on Maharashtra's medical register. */
 export const fixtureDoctor: Practitioner = {

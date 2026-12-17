@@ -102,6 +102,8 @@
   "INSTRUMENTS_RESULT_UNMAPPED": "The analyzer's code for this result has no approved mapping. Approve one first.",
   "INSTRUMENTS_SAMPLE_UNKNOWN": "No accepted sample has that ID. Check the label and try again.",
   "INSTRUMENTS_VALIDATION_INVALID": "Describe the validation's evidence, in up to 2,000 characters.",
+  "ORDERS_PRESCRIPTIONS_FULL": "The visit has as many prescription files as it takes.",
+  "ORDERS_PRESCRIPTION_INVALID": "This file can't be attached as the prescription.",
   "ORDERS_SITE_CLOSED": "The site is closed. Choose another site for the visit.",
   "ORDERS_VISIT_INVALID": "The visit can't be made as it is. Check that each test has an approved version and a walk-in price, and is listed once.",
   "PLATFORM_CONTENT_TOO_LARGE": "That is too much to send at once.",

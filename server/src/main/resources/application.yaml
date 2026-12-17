@@ -36,6 +36,13 @@ spring:
   mvc:
     problemdetails:
       enabled: false
+  # Prescriptions are the only upload, at most 10 MB a file (ADR-058). The request may be a little
+  # larger, so a file just over the limit gets the reason, and anything larger a bare 413.
+  servlet:
+    multipart:
+      max-file-size: 12MB
+      max-request-size: 12MB
+      file-size-threshold: 1MB
   # StaffWebConfiguration serves the staff web, and PatientPagesConfiguration the patient pages'
   # stylesheet; nothing else is static.
   web:

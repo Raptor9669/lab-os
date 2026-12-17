@@ -29,13 +29,14 @@ internal class RetentionScheduleFileTest {
 
     @Test
     @Verifies("REQ-PLAT-025")
-    fun `signed reports are kept for a fixed period, and only a positive period is one`() {
+    fun `signed reports and the prescriptions behind them are kept for a fixed period, and only a positive period is one`() {
         val schedule =
             object : RetentionSchedule {
                 override val entries = RetentionScheduleFile.read(ClassPathResource("platform/retention-schedule.yaml"))
             }
         schedule.keptFor("reports") shouldBe Period.ofYears(10)
-        shouldThrow<IllegalStateException> { schedule.keptFor("requisitions") }
+        schedule.keptFor("requisitions") shouldBe schedule.keptFor("reports")
+        shouldThrow<IllegalStateException> { schedule.keptFor("samples") }
 
         val problem =
             shouldThrow<IllegalStateException> {

@@ -23,6 +23,8 @@ entries:
   - key: requisitions
     aboutPatients: true
     confirmed: false
+    # As long as the report's fixed period, from when each is kept (ADR-058).
+    keptFor: P10Y
     record: { en: "Requisitions, prescriptions and consent records", hi: "जाँच के अनुरोध, पर्चे और सहमति के रिकॉर्ड" }
     period: { en: "as long as the report", hi: "जितने समय तक रिपोर्ट रखी जाती है" }
     basis: { en: "the evidence behind the report", hi: "रिपोर्ट का आधार" }

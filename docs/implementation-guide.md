@@ -1153,13 +1153,14 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** Visits and test orders.
 
-- **Owns:** `visit`, `visit_package` (each package ordered, at its price; ADR-052), `order_item` (tests, with panels and packages expanded: a package's tests carry no amount and point to their package), `prescription_image`, `send_out` (reference lab, dispatch, result received). A visit holds the patient, site, visit number, priority, the referring practitioner with their name and qualification as they were (ADR-057), the rate card it was priced on (kind, name, reference label and the reference the desk noted; none at the walk-in rate, ADR-051), and a snapshot of the patient at the visit: name, age, sex and pregnancy.
+- **Owns:** `visit`, `visit_package` (each package ordered, at its price; ADR-052), `order_item` (tests, with panels and packages expanded: a package's tests carry no amount and point to their package), `prescription` (photos or PDFs of the slip, up to 5 a visit, each kept in write-once storage as long as the report; the record holds its type, size, SHA-256 and who attached it; ADR-058), `send_out` (reference lab, dispatch, result received). A visit holds the patient, site, visit number, priority, the referring practitioner with their name and qualification as they were (ADR-057), the rate card it was priced on (kind, name, reference label and the reference the desk noted; none at the walk-in rate, ADR-051), and a snapshot of the patient at the visit: name, age, sex and pregnancy.
 - **Order item status** (plan §3.2): Ordered → In process → Resulted → Technically validated → Authorised → Released → Delivered. The side paths are Cancelled, and Sent out → Result received.
 - **Status changes.** Downstream modules move an item's status through `OrdersApi`, inside their own transaction. `orders` doesn't listen to their events, because that would create a dependency cycle.
 - **Must always hold:**
   - the patient snapshot is fixed at the visit, and ranges and the report use it
   - a resulted item can't be cancelled without a recorded reason and approval
   - the referring doctor is recorded only for report copies and analytics, and there are no commissions (plan §4.3)
+  - a prescription's type comes from its bytes, never from what the browser says, and it is never changed or removed
 - **Publishes:** `VisitCreated`, `OrderItemAdded`, `OrderItemCancelled`
 - **API:** create a visit with its items (idempotent); add or cancel items; move an item's status; view a visit
 - **Metering.** It calls `UsageMeter` for each visit, which feeds the plan limits (plan §5.2).

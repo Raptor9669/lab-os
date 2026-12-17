@@ -24,7 +24,9 @@ export function fakeApi(replies: Record<string, Reply | Reply[]>) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
     const method = (init?.method ?? 'GET').toUpperCase();
-    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+    // JSON is parsed; a form, such as an upload, is kept as sent.
+    const body: unknown =
+      typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body instanceof FormData ? init.body : undefined;
     const request: SentRequest = {
       method,
       path: url.pathname,
