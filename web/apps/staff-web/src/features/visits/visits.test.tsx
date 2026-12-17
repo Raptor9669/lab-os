@@ -12,6 +12,8 @@ import {
   companyCard,
   complyEntitlements,
   deskSession,
+  hcPackageRate,
+  hcVisit,
   mainSite,
   patient,
   patientRecord,
@@ -46,9 +48,21 @@ function quoteOf(request: SentRequest): Response {
       atWalkInRate: card !== undefined && cardPrice === undefined,
     };
   });
+  const packages = request.query
+    .getAll('packageId')
+    .filter((packageId) => packageId === hcPackageRate.packageId)
+    .map(() => ({
+      packageId: hcPackageRate.packageId,
+      code: hcPackageRate.code,
+      name: hcPackageRate.name,
+      tests: hcPackageRate.tests,
+      amountPaise: hcPackageRate.current?.amountPaise ?? 0,
+      atWalkInRate: card !== undefined,
+    }));
   const quote: Quote = {
     lines,
-    totalPaise: lines.reduce((total, line) => total + line.amountPaise, 0),
+    packages,
+    totalPaise: [...lines, ...packages].reduce((total, line) => total + line.amountPaise, 0),
     pricedAt: '2026-12-14T04:30:00Z',
   };
   return json(quote);
@@ -59,7 +73,7 @@ function newVisitReplies() {
     ...signedIn(deskSession),
     ...patientRecord(),
     [`GET ${SITES_PATH}`]: json({ items: [mainSite, collectionCentre] }),
-    [`GET ${RATES_PATH}`]: json({ items: [pricedAbo, cbcRate] }),
+    [`GET ${RATES_PATH}`]: json({ items: [pricedAbo, cbcRate], packages: [hcPackageRate] }),
     [`GET ${RATE_CARDS_PATH}`]: json({ items: [] }),
     'GET /api/v1/pricing/quote': quoteOf,
   };
@@ -117,7 +131,7 @@ describe('making a visit', () => {
     });
     const { user } = renderApp(NEW_VISIT);
 
-    const finder = await screen.findByRole('searchbox', { name: 'Find a test' });
+    const finder = await screen.findByRole('searchbox', { name: 'Find a test or package' });
     expect(finder).toHaveFocus();
     await user.type(finder, 'cbc{Enter}');
     await user.type(finder, 'blood gr');
@@ -157,8 +171,32 @@ describe('making a visit', () => {
     await user.click(screen.getByRole('button', { name: 'Make visit' }));
 
     expect(screen.getByText('Add at least one test.')).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: 'Find a test' })).toHaveFocus();
+    expect(screen.getByRole('searchbox', { name: 'Find a test or package' })).toHaveFocus();
     expect(api.sentTo(CREATE)).toEqual([]);
+  });
+
+  it('orders a package at its price in place of its tests already added, and never offers its tests again', async () => {
+    const api = fakeApi({ ...newVisitReplies(), [CREATE]: problem(400, 'ORDERS_VISIT_INVALID') });
+    const { user } = renderApp(NEW_VISIT);
+
+    const finder = await screen.findByRole('searchbox', { name: 'Find a test or package' });
+    await user.type(finder, 'CBC{Enter}');
+    await user.type(finder, 'health');
+    expect(screen.getByRole('button', { name: 'Add HC' })).toHaveTextContent('CBC, ABO');
+    await user.click(screen.getByRole('button', { name: 'Add HC' }));
+    const tests = within(screen.getByRole('region', { name: 'Tests' }));
+    expect(tests.queryByRole('button', { name: 'Remove CBC' })).not.toBeInTheDocument();
+    expect(tests.getByRole('row', { name: /HC Fixture health check Package CBC, ABO ₹500/ })).toBeInTheDocument();
+    expect(await tests.findAllByText('₹500')).toHaveLength(2);
+    await user.type(finder, 'ABO');
+    expect(screen.getByText('No priced test or package matches.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Make visit' }));
+
+    expect(api.sentTo('GET /api/v1/pricing/quote').at(-1)?.query.getAll('packageId')).toEqual([
+      hcPackageRate.packageId,
+    ]);
+    expect(api.sentTo(CREATE)[0]?.body).toMatchObject({ testIds: [], packageIds: [hcPackageRate.packageId] });
   });
 
   it("doesn't ask a man whether he is pregnant, and shows why a visit can't be made", async () => {
@@ -169,7 +207,7 @@ describe('making a visit', () => {
     });
     const { user } = renderApp(NEW_VISIT);
 
-    await user.type(await screen.findByRole('searchbox', { name: 'Find a test' }), 'CBC{Enter}');
+    await user.type(await screen.findByRole('searchbox', { name: 'Find a test or package' }), 'CBC{Enter}');
     expect(screen.queryByRole('group', { name: 'Pregnant?' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Make visit' }));
 
@@ -189,9 +227,9 @@ describe('making a visit on a rate card', () => {
     const card = await screen.findByLabelText('Rate card');
     expect(card).toHaveValue('');
     await user.selectOptions(card, 'Fixture Scheme');
-    const finder = await screen.findByRole('searchbox', { name: 'Find a test' });
+    const finder = await screen.findByRole('searchbox', { name: 'Find a test or package' });
     await user.type(finder, 'ABO');
-    expect(screen.getByText('No priced test matches.')).toBeInTheDocument();
+    expect(screen.getByText('No priced test or package matches.')).toBeInTheDocument();
     await user.clear(finder);
     await user.type(finder, 'CBC{Enter}');
     const tests = within(screen.getByRole('region', { name: 'Tests' }));
@@ -222,7 +260,7 @@ describe('making a visit on a rate card', () => {
     const { user } = renderApp(NEW_VISIT);
 
     await user.selectOptions(await screen.findByLabelText('Rate card'), 'Fixture Company');
-    await user.type(await screen.findByRole('searchbox', { name: 'Find a test' }), 'ABO{Enter}');
+    await user.type(await screen.findByRole('searchbox', { name: 'Find a test or package' }), 'ABO{Enter}');
     const tests = within(screen.getByRole('region', { name: 'Tests' }));
     expect(tests.getByRole('row', { name: /ABO Blood group ₹150.50 Walk-in rate/ })).toBeInTheDocument();
     expect(screen.queryByLabelText(/card number/)).not.toBeInTheDocument();
@@ -290,5 +328,27 @@ describe('a visit on a rate card', () => {
     expect(await screen.findByText('Fixture Scheme (Scheme)')).toBeInTheDocument();
     expect(screen.getByText('Scheme card number')).toBeInTheDocument();
     expect(screen.getByText('SC/2027/0042')).toBeInTheDocument();
+  });
+});
+
+describe('a visit with a package', () => {
+  it('shows the package at its price with its tests beneath, and the tests on their own first', async () => {
+    fakeApi({
+      ...signedIn(deskSession),
+      [`GET ${VISITS_PATH}/${hcVisit.id}`]: json(hcVisit),
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+    });
+
+    renderApp(`/visits/${hcVisit.id}`);
+
+    const rows = await screen.findAllByRole('row');
+    const names = rows.map((row) => row.textContent);
+    expect(names.findIndex((name) => name.startsWith('TSH'))).toBeLessThan(
+      names.findIndex((name) => name.startsWith('HC')),
+    );
+    expect(screen.getByRole('row', { name: /HC Fixture health check Package ₹500/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /CBC Complete blood count Ordered In package/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Total ₹800/ })).toBeInTheDocument();
   });
 });

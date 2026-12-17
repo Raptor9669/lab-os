@@ -18,6 +18,8 @@ tags:
     description: The lab's own tests and the base test each maps to.
   - name: tests
     description: The tests the lab offers, version by version, with their parameters and reference ranges.
+  - name: packages
+    description: The lab's packages of tests, ordered together at one price (ADR-052).
 paths:
   /api/v1/catalog/base-tests:
     get:
@@ -421,6 +423,131 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/catalog/packages:
+    get:
+      tags: [packages]
+      operationId: listPackages
+      summary: List the lab's packages
+      description: Every package the lab has, by code, each test at its active version, or without one when it has none.
+      x-permission: catalog.test.view
+      responses:
+        '200':
+          description: The packages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [packages]
+      operationId: createPackage
+      summary: Make a package
+      description: >
+        Makes an active package with the lab's code for it, which never changes, a name and 2 to 30
+        of the lab's tests, each with an approved version. CATALOG_PACKAGE_INVALID names each field
+        at fault: code Format or Taken, name Required or Size, testIds Size, and testIds[i]
+        NotOrderable or Duplicate.
+      x-permission: catalog.package.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPackage'
+      responses:
+        '201':
+          description: The package.
+          headers:
+            Location:
+              description: The package.
+              schema:
+                type: string
+            ETag:
+              description: The package's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Package'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+  /api/v1/catalog/packages/{packageId}:
+    get:
+      tags: [packages]
+      operationId: getPackage
+      summary: Get a package
+      x-permission: catalog.test.view
+      parameters:
+        - $ref: '#/components/parameters/PackageId'
+      responses:
+        '200':
+          description: The package.
+          headers:
+            ETag:
+              description: The package's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Package'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+    put:
+      tags: [packages]
+      operationId: changePackage
+      summary: Change or retire a package
+      description: >
+        Replaces the package's name, tests and status, at its version. A retired package can't be
+        ordered; visits already made keep it as it was. Errors as when making a package.
+      x-permission: catalog.package.manage
+      parameters:
+        - $ref: '#/components/parameters/PackageId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PackageChange'
+      responses:
+        '200':
+          description: The package, changed.
+          headers:
+            ETag:
+              description: The package's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Package'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
 components:
   securitySchemes:
     session:
@@ -437,6 +564,13 @@ components:
         format: uuid
     MappingId:
       name: mappingId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PackageId:
+      name: packageId
       in: path
       required: true
       schema:
@@ -872,3 +1006,82 @@ components:
           type: string
           maxLength: 500
           description: Required to reject.
+    PackageStatus:
+      type: string
+      description: An active package can be ordered; a retired one can't, and is kept because visits name it.
+      enum: [active, retired]
+    PackageTest:
+      type: object
+      required: [testId, code]
+      properties:
+        testId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+          description: The active version's name; absent when the test has no active version, so the package can't be ordered.
+    Package:
+      type: object
+      required: [id, code, name, status, tests, orderable, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/PackageStatus'
+        tests:
+          type: array
+          description: In the package's order.
+          items:
+            $ref: '#/components/schemas/PackageTest'
+        orderable:
+          type: boolean
+          description: Active, with every test at an active version.
+        version:
+          type: integer
+    PackageList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Package'
+    PackageSettings:
+      type: object
+      required: [name, testIds]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        testIds:
+          type: array
+          description: The lab's tests, in the order the package lists them.
+          minItems: 2
+          maxItems: 30
+          items:
+            type: string
+            format: uuid
+    NewPackage:
+      allOf:
+        - $ref: '#/components/schemas/PackageSettings'
+        - type: object
+          required: [code]
+          properties:
+            code:
+              $ref: '#/components/schemas/TestCode'
+    PackageChange:
+      allOf:
+        - $ref: '#/components/schemas/PackageSettings'
+        - type: object
+          required: [status]
+          properties:
+            status:
+              $ref: '#/components/schemas/PackageStatus'

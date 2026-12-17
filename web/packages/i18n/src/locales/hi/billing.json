@@ -43,7 +43,9 @@
     },
     "rateCard": "रेट कार्ड",
     "onCard": "{{name}} ({{kind}})",
-    "reference": "संदर्भ"
+    "reference": "संदर्भ",
+    "package": "पैकेज",
+    "inPackage": "पैकेज में"
   },
   "method": {
     "cash": "नकद",

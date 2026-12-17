@@ -21,6 +21,8 @@ import { RightsRequestPage } from '../features/rights-requests/request-page';
 import { RightsRequestQueuePage } from '../features/rights-requests/request-queue-page';
 import { PrivacyNoticePage } from '../features/privacy-notice/notice-page';
 import { ProcessingRecordPage } from '../features/processing/processing-record-page';
+import { NewPackagePage, PackagePage } from '../features/packages/package-pages';
+import { PackagesPage } from '../features/packages/packages-page';
 import { NewRateCardPage, RateCardPage } from '../features/rates/rate-card-pages';
 import { RateListPage } from '../features/rates/rate-list-page';
 import { RatesPage } from '../features/rates/rates-page';
@@ -242,6 +244,24 @@ const rateListRoute = createRoute({
   component: RateListPage,
 });
 
+const packagesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/packages',
+  component: PackagesPage,
+});
+
+const newPackageRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/packages/new',
+  component: NewPackagePage,
+});
+
+const packageRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/packages/$packageId',
+  component: PackagePage,
+});
+
 const newRateCardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/rates/cards/new',
@@ -356,6 +376,9 @@ const routeTree = rootRoute.addChildren([
   testRoute,
   testDraftRoute,
   testVersionRoute,
+  packagesRoute,
+  newPackageRoute,
+  packageRoute,
   ratesRoute,
   newRateCardRoute,
   rateCardRoute,
@@ -406,6 +429,8 @@ declare module '@tanstack/react-router' {
     justAdded?: boolean;
     /** How a test's draft was just saved, for the test's screen to confirm. */
     testSaved?: 'created' | 'saved';
+    /** Whether the package was made just now, for its screen to confirm. */
+    packageMade?: boolean;
     /** Whether the visit was made just now, for its screen to confirm. */
     visitMade?: boolean;
     /** Whether the bill was issued just now, for its screen to confirm. */

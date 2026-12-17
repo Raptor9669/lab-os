@@ -30,3 +30,8 @@ class TestNeedsDepartment :
     StateConflict("CATALOG_TEST_DEPARTMENT_MISSING", "Save the draft with its department before it is approved")
 
 class TestDraftRejected : StateConflict("CATALOG_TEST_DRAFT_REJECTED", "Save the rejected draft again before it is reviewed")
+
+/** A package that breaks the catalogue's rules (ADR-052), each named by its field. */
+class InvalidPackage(
+    errors: List<FieldError>,
+) : InvalidInput("CATALOG_PACKAGE_INVALID", "The package is invalid", errors)

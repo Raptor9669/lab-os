@@ -1126,7 +1126,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 - **Owns:**
   - global: `base_test` (LOINC code, UCUM unit, specimen type in SNOMED CT, typical methods)
-  - for each tenant: `test` and `test_version` (effective-dated: name, department (ADR-047), method, units, decimals, TAT by priority, stability limits, tube type, patient preparation), `panel`, `package`, `reference_range` (by sex, age band in days, pregnancy trimester and method; versioned), `critical_limit`, `formula`, `delta_rule`, `reflex_rule`
+  - for each tenant: `test` and `test_version` (effective-dated: name, department (ADR-047), method, units, decimals, TAT by priority, stability limits, tube type, patient preparation), `panel`, `package` (a code, a name and 2 to 30 tests in order, kept by the lab admin without pathologist approval, retired never deleted; ADR-052), `reference_range` (by sex, age band in days, pregnancy trimester and method; versioned), `critical_limit`, `formula`, `delta_rule`, `reflex_rule`
   - the test flags (plan §4.8): `pcpndt`, `hiv`, `notifiable` with its disease code, `nablScope` for each site with validity dates, `consentForm` and `releasePolicy`. The first, `sensitive`, is on the test version: its reports never go out by WhatsApp or SMS on their own (ADR-050)
   - display units and their conversions, such as lakhs/cumm (plan §3.8)
 - **Must always hold:**
@@ -1134,25 +1134,25 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - a test version that has been used is never edited, only superseded
   - UCUM is the internal unit, and display conversions are exact and tested
 - **Publishes:** `TestVersionActivated`, `RangeVersionActivated`
-- **API:** catalogue admin; the mapping tool, which maps a lab's own test name to a base test with the pathologist's approval; lookups for `orders`, `results` and `reporting`
+- **API:** catalogue admin; the mapping tool, which maps a lab's own test name to a base test with the pathologist's approval; packages; lookups for `orders`, `pricing`, `results` and `reporting`
 - **Data:** the base catalogue lives in `catalog/base/` as reviewed CSV files, loaded by a versioned import. LOINC's licence notice ships with the product.
 
 ### 22.10 `pricing` (PRIC)
 
 **Purpose.** Rate cards and prices.
 
-- **Owns:** `rate_card` (one walk-in card per lab, plus named cards of kind scheme for CGHS/ECHS, corporate, B2B or camp, each with a reference label the desk notes and a rule for tests it doesn't list; ADR-051), `rate_card_item` (effective-dated prices; a named card's withdrawals are rows with no amount), `discount_rule` (limits and approvers), `price_cap` (from the rule-pack, and empty until ranges are notified)
+- **Owns:** `rate_card` (one walk-in card per lab, plus named cards of kind scheme for CGHS/ECHS, corporate, B2B or camp, each with a reference label the desk notes and a rule for tests it doesn't list; ADR-051), `rate_card_item` (effective-dated prices; a named card's withdrawals are rows with no amount), `rate_card_package_price` (a package's prices on each card, by the same rules; ADR-052), `discount_rule` (limits and approvers), `price_cap` (from the rule-pack, and empty until ranges are notified)
 - **Must always hold:**
   - the price shown is the price billed: all-inclusive, with no drip pricing (plan §4.5)
   - a discount above a user's limit needs approval
   - each site's public rate list is always available (Clinical Establishments Rule 9(i))
-- **API:** `Pricing.quote(tests, rateCard)`, which returns lines in paise, each marked when it is a walk-in price on a named card; `Pricing.card(id)`; rate-card admin; each site's public rate list, from the walk-in card
+- **API:** `Pricing.quote(tests, rateCard, packages)`, which returns lines in paise for the tests on their own and for each package, each marked when it is a walk-in price on a named card, and refuses a test charged twice or more than 50 tests counting each package's; `Pricing.card(id)`; rate-card admin; each site's public rate list, from the walk-in card, with its packages
 
 ### 22.11 `orders` (ORDR)
 
 **Purpose.** Visits and test orders.
 
-- **Owns:** `visit`, `order_item` (tests, with panels and packages expanded), `prescription_image`, `send_out` (reference lab, dispatch, result received). A visit holds the patient, site, visit number, priority, referring doctor, the rate card it was priced on (kind, name, reference label and the reference the desk noted; none at the walk-in rate, ADR-051), and a snapshot of the patient at the visit: name, age, sex and pregnancy.
+- **Owns:** `visit`, `visit_package` (each package ordered, at its price; ADR-052), `order_item` (tests, with panels and packages expanded: a package's tests carry no amount and point to their package), `prescription_image`, `send_out` (reference lab, dispatch, result received). A visit holds the patient, site, visit number, priority, referring doctor, the rate card it was priced on (kind, name, reference label and the reference the desk noted; none at the walk-in rate, ADR-051), and a snapshot of the patient at the visit: name, age, sex and pregnancy.
 - **Order item status** (plan §3.2): Ordered → In process → Resulted → Technically validated → Authorised → Released → Delivered. The side paths are Cancelled, and Sent out → Result received.
 - **Status changes.** Downstream modules move an item's status through `OrdersApi`, inside their own transaction. `orders` doesn't listen to their events, because that would create a dependency cycle.
 - **Must always hold:**
@@ -1169,7 +1169,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 - **Owns:**
   - `bill_series` (site, financial year, prefix, next value)
-  - `bill` (number, visit, lines, totals in paise, and a copy of the visit's rate card and reference; Draft → Issued → Cancelled)
+  - `bill` (number, visit, lines, packages, totals in paise, and a copy of the visit's rate card and reference; Draft → Issued → Cancelled). A package is one line at its price with its tests beneath (ADR-052).
   - `payment` (cash, UPI through the gateway, UPI recorded by hand with its reference, or card; who received it)
   - `refund`, `advance`
   - `day_end_close` (for each counter and user: the expected and counted amounts, and the reason for any difference)

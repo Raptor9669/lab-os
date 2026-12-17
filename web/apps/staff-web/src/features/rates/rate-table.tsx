@@ -2,13 +2,17 @@ import { newIdempotencyKey } from '@labos/api-client';
 import {
   getGetRateCardQueryKey,
   getGetWalkInRatesQueryKey,
+  type PackageRateItem,
   type Price,
   type RateCard,
   type RateCardDetails,
   type RateItem,
   type ScheduledPrice,
+  useSetRateCardPackagePrice,
   useSetRateCardPrice,
+  useSetWalkInPackagePrice,
   useSetWalkInPrice,
+  useWithdrawRateCardPackagePrice,
   useWithdrawRateCardPrice,
 } from '@labos/api-client/pricing';
 import { formatDate, formatRupees, todayInIst } from '@labos/i18n';
@@ -48,8 +52,38 @@ export function effectiveDate(price: Price | ScheduledPrice): string {
   return formatDate(todayInIst(new Date(price.effectiveFrom)));
 }
 
+/** What a row prices: a test, or a package of tests (ADR-052). */
+export type RateKind = 'test' | 'package';
+
+/** A test or a package on a card, with its price now and the next change. */
+export interface RateRow {
+  id: string;
+  code: string;
+  name: string;
+  /** For a package, its tests' codes. */
+  detail?: string;
+  current?: Price;
+  next?: ScheduledPrice;
+}
+
+export function testRow(item: RateItem): RateRow {
+  return { id: item.testId, code: item.code, name: item.name, current: item.current, next: item.next };
+}
+
+export function packageRow(item: PackageRateItem): RateRow {
+  return {
+    id: item.packageId,
+    code: item.code,
+    name: item.name,
+    detail: item.tests.map((test) => test.code).join(', '),
+    current: item.current,
+    next: item.next,
+  };
+}
+
 interface RateTableProps {
-  items: readonly RateItem[];
+  kind: RateKind;
+  rows: readonly RateRow[];
   canManage: boolean;
   /** The rate card the prices are on; absent for the walk-in card. */
   cardId?: string;
@@ -57,17 +91,18 @@ interface RateTableProps {
   onNotice: (message: string | undefined) => void;
 }
 
-type Editing = { testId: string; form: 'price' | 'withdrawal' } | undefined;
+type Editing = { id: string; form: 'price' | 'withdrawal' } | undefined;
 
 /**
- * Every test the lab can order, by code, with its price on a card now and the next change scheduled.
- * The admin changes a price in place, from now or from a later day, and takes a test off a named card.
+ * Every test, or every package, the lab can order, by code, with its price on a card now and the
+ * next change scheduled. The admin changes a price in place, from now or from a later day, and
+ * takes one off a named card.
  */
-export function RateTable({ items, canManage, cardId, onNotice }: RateTableProps) {
+export function RateTable({ kind, rows, canManage, cardId, onNotice }: RateTableProps) {
   const { t } = useTranslation('pricing');
   const [editing, setEditing] = useState<Editing>();
-  const open = (testId: string, form: 'price' | 'withdrawal') => {
-    setEditing({ testId, form });
+  const open = (id: string, form: 'price' | 'withdrawal') => {
+    setEditing({ id, form });
     onNotice(undefined);
   };
   const close = (message?: string) => {
@@ -80,7 +115,7 @@ export function RateTable({ items, canManage, cardId, onNotice }: RateTableProps
       <TableHead>
         <tr>
           <TableHeader>{t('rates.columns.code')}</TableHeader>
-          <TableHeader>{t('rates.columns.name')}</TableHeader>
+          <TableHeader>{kind === 'test' ? t('rates.columns.name') : t('rates.columns.package')}</TableHeader>
           <TableHeader>{t('rates.columns.current')}</TableHeader>
           <TableHeader>{t('rates.columns.next')}</TableHeader>
           {canManage ? (
@@ -91,11 +126,19 @@ export function RateTable({ items, canManage, cardId, onNotice }: RateTableProps
         </tr>
       </TableHead>
       <TableBody>
-        {items.map((item) => (
-          <Fragment key={item.testId}>
+        {rows.map((item) => (
+          <Fragment key={item.id}>
             <TableRow>
               <TableCell className="font-medium">{item.code}</TableCell>
-              <TableCell>{item.name}</TableCell>
+              <TableCell>
+                {item.detail === undefined ? (
+                  item.name
+                ) : (
+                  <span className="flex flex-col">
+                    <span>{item.name}</span> <span className="text-xs text-muted-foreground">{item.detail}</span>
+                  </span>
+                )}
+              </TableCell>
               <TableCell>
                 {item.current === undefined ? (
                   <span className="text-muted-foreground">
@@ -103,7 +146,7 @@ export function RateTable({ items, canManage, cardId, onNotice }: RateTableProps
                   </span>
                 ) : (
                   <span className="flex flex-col">
-                    <span>{formatRupees(item.current.amountPaise)}</span>
+                    <span>{formatRupees(item.current.amountPaise)}</span>{' '}
                     <span className="text-xs text-muted-foreground">
                       {t('rates.since', { date: effectiveDate(item.current) })}
                     </span>
@@ -113,13 +156,13 @@ export function RateTable({ items, canManage, cardId, onNotice }: RateTableProps
               <TableCell>{item.next === undefined ? null : <NextChange next={item.next} />}</TableCell>
               {canManage ? (
                 <TableCell className="text-right">
-                  {editing?.testId === item.testId ? null : (
+                  {editing?.id === item.id ? null : (
                     <span className="flex justify-end gap-1">
                       <Button
                         variant="ghost"
                         aria-label={t('rates.changeOf', { code: item.code })}
                         onClick={() => {
-                          open(item.testId, 'price');
+                          open(item.id, 'price');
                         }}
                       >
                         {t('rates.change')}
@@ -129,7 +172,7 @@ export function RateTable({ items, canManage, cardId, onNotice }: RateTableProps
                           variant="ghost"
                           aria-label={t('rates.withdrawOf', { code: item.code })}
                           onClick={() => {
-                            open(item.testId, 'withdrawal');
+                            open(item.id, 'withdrawal');
                           }}
                         >
                           {t('rates.withdraw')}
@@ -140,13 +183,13 @@ export function RateTable({ items, canManage, cardId, onNotice }: RateTableProps
                 </TableCell>
               ) : null}
             </TableRow>
-            {editing?.testId === item.testId ? (
+            {editing?.id === item.id ? (
               <tr>
                 <TableCell colSpan={5} className="bg-muted/40">
                   {editing.form === 'price' ? (
-                    <PriceForm item={item} cardId={cardId} onClose={close} />
+                    <PriceForm kind={kind} item={item} cardId={cardId} onClose={close} />
                   ) : cardId === undefined ? null : (
-                    <WithdrawalForm item={item} cardId={cardId} onClose={close} />
+                    <WithdrawalForm kind={kind} item={item} cardId={cardId} onClose={close} />
                   )}
                 </TableCell>
               </tr>
@@ -167,30 +210,46 @@ function NextChange({ next }: { next: ScheduledPrice }) {
     : t('rates.nextChange', { price: formatRupees(next.amountPaise), date });
 }
 
-/** Puts [saved] in place of its test on the card the table shows, so the page needs no reload. */
-function remember(queryClient: QueryClient, cardId: string | undefined, saved: RateItem) {
-  const replace = (items: RateItem[]) => items.map((each) => (each.testId === saved.testId ? saved : each));
+/** Changes the card the table shows with [change], so the page needs no reload. */
+function updateCard(queryClient: QueryClient, cardId: string | undefined, change: <T extends RateCard>(card: T) => T) {
   if (cardId === undefined) {
     queryClient.setQueryData<RateCard>(getGetWalkInRatesQueryKey(), (card) =>
-      card === undefined ? card : { items: replace(card.items) },
+      card === undefined ? card : change(card),
     );
   } else {
     queryClient.setQueryData<RateCardDetails>(getGetRateCardQueryKey(cardId), (card) =>
-      card === undefined ? card : { ...card, items: replace(card.items) },
+      card === undefined ? card : change(card),
     );
   }
 }
 
+/** Puts [saved] in place of its test on the card the table shows. */
+function rememberTest(queryClient: QueryClient, cardId: string | undefined, saved: RateItem) {
+  updateCard(queryClient, cardId, (card) => ({
+    ...card,
+    items: card.items.map((each) => (each.testId === saved.testId ? saved : each)),
+  }));
+}
+
+/** Puts [saved] in place of its package on the card the table shows. */
+function rememberPackage(queryClient: QueryClient, cardId: string | undefined, saved: PackageRateItem) {
+  updateCard(queryClient, cardId, (card) => ({
+    ...card,
+    packages: card.packages.map((each) => (each.packageId === saved.packageId ? saved : each)),
+  }));
+}
+
 interface RowFormProps {
-  item: RateItem;
+  kind: RateKind;
+  item: RateRow;
   onClose: (message?: string) => void;
 }
 
 /**
- * Sets a test's price on a card, from now or from the start of a later day. One idempotency key
- * covers the form, so a retry after a lost response never sets the price twice.
+ * Sets a test's or a package's price on a card, from now or from the start of a later day. One
+ * idempotency key covers the form, so a retry after a lost response never sets the price twice.
  */
-function PriceForm({ item, cardId, onClose }: RowFormProps & { cardId: string | undefined }) {
+function PriceForm({ kind, item, cardId, onClose }: RowFormProps & { cardId: string | undefined }) {
   const { t } = useTranslation(['pricing', 'common']);
   const id = useId();
   const queryClient = useQueryClient();
@@ -202,8 +261,7 @@ function PriceForm({ item, cardId, onClose }: RowFormProps & { cardId: string | 
     mode: 'onTouched',
   });
   const errors = form.formState.errors;
-  const onSuccess = (saved: RateItem) => {
-    remember(queryClient, cardId, saved);
+  const onSuccess = (saved: RateRow) => {
     const scheduled = form.getValues('timing') === 'day' ? saved.next : undefined;
     onClose(
       scheduled?.amountPaise === undefined
@@ -215,19 +273,42 @@ function PriceForm({ item, cardId, onClose }: RowFormProps & { cardId: string | 
           }),
     );
   };
-  const onWalkIn = useSetWalkInPrice({ mutation: { onSuccess } });
-  const onCard = useSetRateCardPrice({ mutation: { onSuccess } });
-  const set = cardId === undefined ? onWalkIn : onCard;
+  const testSaved = (saved: RateItem) => {
+    rememberTest(queryClient, cardId, saved);
+    onSuccess(testRow(saved));
+  };
+  const packageSaved = (saved: PackageRateItem) => {
+    rememberPackage(queryClient, cardId, saved);
+    onSuccess(packageRow(saved));
+  };
+  const testWalkIn = useSetWalkInPrice({ mutation: { onSuccess: testSaved } });
+  const testOnCard = useSetRateCardPrice({ mutation: { onSuccess: testSaved } });
+  const packageWalkIn = useSetWalkInPackagePrice({ mutation: { onSuccess: packageSaved } });
+  const packageOnCard = useSetRateCardPackagePrice({ mutation: { onSuccess: packageSaved } });
+  const set =
+    kind === 'test'
+      ? cardId === undefined
+        ? testWalkIn
+        : testOnCard
+      : cardId === undefined
+        ? packageWalkIn
+        : packageOnCard;
 
   useEffect(() => {
     form.setFocus('amount');
   }, [form]);
 
   const submit = form.handleSubmit((price) => {
-    const data = { testId: item.testId, ...price };
     const headers = { 'Idempotency-Key': idempotencyKey };
-    if (cardId === undefined) onWalkIn.mutate({ data, headers });
-    else onCard.mutate({ rateCardId: cardId, data, headers });
+    if (kind === 'test') {
+      const data = { testId: item.id, ...price };
+      if (cardId === undefined) testWalkIn.mutate({ data, headers });
+      else testOnCard.mutate({ rateCardId: cardId, data, headers });
+    } else {
+      const data = { packageId: item.id, ...price };
+      if (cardId === undefined) packageWalkIn.mutate({ data, headers });
+      else packageOnCard.mutate({ rateCardId: cardId, data, headers });
+    }
   });
 
   return (
@@ -279,8 +360,8 @@ function PriceForm({ item, cardId, onClose }: RowFormProps & { cardId: string | 
   );
 }
 
-/** Takes a test off a named card, from now or from the start of a later day. */
-function WithdrawalForm({ item, cardId, onClose }: RowFormProps & { cardId: string }) {
+/** Takes a test or a package off a named card, from now or from the start of a later day. */
+function WithdrawalForm({ kind, item, cardId, onClose }: RowFormProps & { cardId: string }) {
   const { t } = useTranslation(['pricing', 'common']);
   const id = useId();
   const queryClient = useQueryClient();
@@ -291,26 +372,36 @@ function WithdrawalForm({ item, cardId, onClose }: RowFormProps & { cardId: stri
     defaultValues: emptyWithdrawal,
     mode: 'onTouched',
   });
-  const withdraw = useWithdrawRateCardPrice({
+  const onSuccess = (saved: RateRow) => {
+    const next = saved.next;
+    onClose(
+      saved.current === undefined
+        ? t('withdrawal.savedNow', { code: saved.code })
+        : t('withdrawal.savedLater', { code: saved.code, date: next === undefined ? '' : effectiveDate(next) }),
+    );
+  };
+  const testWithdrawal = useWithdrawRateCardPrice({
     mutation: {
       onSuccess: (saved) => {
-        remember(queryClient, cardId, saved);
-        const next = saved.next;
-        onClose(
-          saved.current === undefined
-            ? t('withdrawal.savedNow', { code: saved.code })
-            : t('withdrawal.savedLater', { code: saved.code, date: next === undefined ? '' : effectiveDate(next) }),
-        );
+        rememberTest(queryClient, cardId, saved);
+        onSuccess(testRow(saved));
       },
     },
   });
+  const packageWithdrawal = useWithdrawRateCardPackagePrice({
+    mutation: {
+      onSuccess: (saved) => {
+        rememberPackage(queryClient, cardId, saved);
+        onSuccess(packageRow(saved));
+      },
+    },
+  });
+  const withdraw = kind === 'test' ? testWithdrawal : packageWithdrawal;
 
   const submit = form.handleSubmit((change) => {
-    withdraw.mutate({
-      rateCardId: cardId,
-      data: { testId: item.testId, ...change },
-      headers: { 'Idempotency-Key': idempotencyKey },
-    });
+    const headers = { 'Idempotency-Key': idempotencyKey };
+    if (kind === 'test') testWithdrawal.mutate({ rateCardId: cardId, data: { testId: item.id, ...change }, headers });
+    else packageWithdrawal.mutate({ rateCardId: cardId, data: { packageId: item.id, ...change }, headers });
   });
 
   return (
@@ -389,4 +480,46 @@ function TimingFields({ id, timing, onTiming, day, dayError }: TimingFieldsProps
 function validationMessage(key: string | undefined, t: ReturnType<typeof useTranslation<['pricing', 'common']>>['t']) {
   if (key === undefined) return undefined;
   return isPriceValidationKey(key) ? t(`price.validation.${key}`) : t('common:errors.fallback');
+}
+
+interface PriceTablesProps {
+  card: RateCard;
+  canManage: boolean;
+  cardId?: string;
+  onNotice: (message: string | undefined) => void;
+}
+
+/** A card's tests, then its packages when the lab has any (ADR-052). */
+export function PriceTables({ card, canManage, cardId, onNotice }: PriceTablesProps) {
+  const { t } = useTranslation('pricing');
+  const id = useId();
+  return (
+    <>
+      {card.items.length === 0 ? (
+        <p className="text-muted-foreground">{t('rates.empty')}</p>
+      ) : (
+        <RateTable
+          kind="test"
+          rows={card.items.map(testRow)}
+          canManage={canManage}
+          cardId={cardId}
+          onNotice={onNotice}
+        />
+      )}
+      {card.packages.length === 0 ? null : (
+        <section aria-labelledby={`${id}-packages`} className="flex flex-col gap-2">
+          <h2 id={`${id}-packages`} className="text-lg font-semibold">
+            {t('rates.packages')}
+          </h2>
+          <RateTable
+            kind="package"
+            rows={card.packages.map(packageRow)}
+            canManage={canManage}
+            cardId={cardId}
+            onNotice={onNotice}
+          />
+        </section>
+      )}
+    </>
+  );
 }

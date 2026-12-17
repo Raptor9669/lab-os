@@ -31,7 +31,11 @@ internal class VisitDirectory(
             patientSex = visit.patient.sex,
             patientBirthDate = visit.patient.birthDate,
             patientBirthDateApproximate = visit.patient.birthDateApproximate,
-            items = visit.items.map { VisitSummary.Item(it.id, it.line, it.testVersionId, it.testCode, it.testName, it.amount) },
+            items =
+                visit.items.map {
+                    VisitSummary.Item(it.id, it.line, it.testVersionId, it.testCode, it.testName, it.amount, it.packageLine)
+                },
             rateCard = visit.rateCard,
+            packages = visit.packages.map { VisitSummary.Package(it.line, it.packageId, it.code, it.name, it.amount) },
         )
 }

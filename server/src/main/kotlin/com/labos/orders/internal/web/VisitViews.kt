@@ -1,5 +1,6 @@
 package com.labos.orders.internal.web
 
+import com.labos.catalog.PackageId
 import com.labos.catalog.TestId
 import com.labos.identity.PatientId
 import com.labos.orders.VisitRateCard
@@ -16,6 +17,7 @@ import com.labos.orders.internal.web.api.model.OrderItemStatus as OrderItemStatu
 import com.labos.orders.internal.web.api.model.Priority as PriorityView
 import com.labos.orders.internal.web.api.model.Sex as SexView
 import com.labos.orders.internal.web.api.model.Visit as VisitView
+import com.labos.orders.internal.web.api.model.VisitPackage as VisitPackageView
 import com.labos.orders.internal.web.api.model.VisitPatient as VisitPatientView
 import com.labos.orders.internal.web.api.model.VisitRateCard as VisitRateCardView
 import com.labos.orders.internal.web.api.model.VisitSite as VisitSiteView
@@ -25,7 +27,8 @@ internal fun NewVisit.toForm(): VisitForm =
         siteId = SiteId(siteId),
         patientId = PatientId(patientId),
         priority = Priority.fromCode(priority.value),
-        tests = testIds.map(::TestId),
+        tests = testIds.orEmpty().map(::TestId),
+        packages = packageIds.orEmpty().map(::PackageId),
         pregnant = pregnant,
         rateCard = rateCardId?.let(::RateCardId),
         reference = rateCardReference,
@@ -54,6 +57,16 @@ internal fun VisitDetails.toView(): VisitView =
             ),
         priority = PriorityView.forValue(visit.priority.code),
         items = visit.items.map { it.toView() },
+        packages =
+            visit.packages.map {
+                VisitPackageView(
+                    line = it.line,
+                    packageId = it.packageId.value,
+                    code = it.code,
+                    name = it.name,
+                    amountPaise = it.amount.value,
+                )
+            },
         totalPaise = visit.total.value,
         createdAt = visit.createdAt.atUtc(),
         createdBy = createdByName,
@@ -76,6 +89,7 @@ private fun OrderItem.toView(): OrderItemView =
         testId = testId.value,
         testCode = testCode,
         testName = testName,
-        amountPaise = amount.value,
+        amountPaise = amount?.value,
+        packageLine = packageLine,
         status = OrderItemStatusView.forValue(status.code),
     )

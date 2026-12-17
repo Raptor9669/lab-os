@@ -18,6 +18,7 @@ import com.labos.orders.internal.domain.SiteClosed
 import com.labos.orders.internal.domain.Visit
 import com.labos.orders.internal.domain.VisitForm
 import com.labos.orders.internal.domain.VisitNumbers
+import com.labos.orders.internal.domain.VisitPackage
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -25,6 +26,7 @@ import com.labos.platform.Entitlements
 import com.labos.platform.FieldError
 import com.labos.platform.IST
 import com.labos.platform.Ids
+import com.labos.platform.Paise
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.SiteDetails
@@ -42,10 +44,11 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 /**
- * Makes a patient's visit to a site with its tests (REQ-ORDR-001, REQ-ORDR-002, REQ-ORDR-004,
- * ADR-039, ADR-051): each test at its active version and the price quoted now, at the walk-in rate
- * or on the rate card the desk chose with the reference it asks for, a copy of who the patient is,
- * and the site's next visit number of the day. The visit counts against the lab's monthly visits.
+ * Makes a patient's visit to a site with its tests and packages (REQ-ORDR-001, REQ-ORDR-002,
+ * REQ-ORDR-004, REQ-ORDR-005, ADR-039, ADR-051, ADR-052): each test at its active version and the
+ * price quoted now, each package expanded into its tests at the package's price, at the walk-in
+ * rate or on the rate card the desk chose with the reference it asks for, a copy of who the
+ * patient is, and the site's next visit number of the day. The visit counts against the lab's monthly visits.
  */
 @Service
 internal class CreateVisit(
@@ -76,27 +79,41 @@ internal class CreateVisit(
                 patientId = form.patientId,
                 priority = form.priority,
                 patient = patient.snapshot(form.pregnant),
-                items =
-                    quote.lines.mapIndexed { index, line ->
-                        OrderItem(
-                            id = OrderItemId(Ids.new()),
-                            line = index + 1,
-                            testId = line.test.id,
-                            testVersionId = line.test.versionId,
-                            testCode = line.test.code,
-                            testName = line.test.name,
-                            amount = line.amount,
-                            status = OrderItemStatus.ORDERED,
-                        )
-                    },
+                items = itemsOf(quote),
                 createdAt = now,
                 createdBy = ActorContext.current().userId,
                 rateCard = card,
+                packages =
+                    quote.packages.mapIndexed {
+                        index,
+                        line,
+                        ->
+                        VisitPackage(index + 1, line.pkg.id, line.pkg.code, line.pkg.name, line.amount)
+                    },
             )
         visits.insert(visit)
         usage.record(OrdersFeatures.MONTHLY_VISITS)
         recorded(visit)
         return visit
+    }
+
+    /** An item for each test quoted on its own, at its price, then for each test of each package, in the package's order. */
+    private fun itemsOf(quote: Quote): List<OrderItem> {
+        val single = quote.lines.map { line -> Triple(line.test, line.amount, null as Int?) }
+        val packed = quote.packages.flatMapIndexed { index, line -> line.pkg.tests.map { Triple(it, null as Paise?, index + 1) } }
+        return (single + packed).mapIndexed { index, (test, amount, packageLine) ->
+            OrderItem(
+                id = OrderItemId(Ids.new()),
+                line = index + 1,
+                testId = test.id,
+                testVersionId = test.versionId,
+                testCode = test.code,
+                testName = test.name,
+                amount = amount,
+                status = OrderItemStatus.ORDERED,
+                packageLine = packageLine,
+            )
+        }
     }
 
     /** The site, the patient, the quote and the rate card [form] asks for, or every reason it can't have them. */
@@ -114,22 +131,29 @@ internal class CreateVisit(
         return Checked(checkNotNull(site), checkNotNull(patient), checkNotNull(quote), card)
     }
 
-    /** [form]'s tests priced on its card, or at the walk-in rate; null, with the reasons in [errors], when they can't be. */
+    /** [form]'s tests and packages priced on its card, or at the walk-in rate; null, with the reasons in [errors], when they can't be. */
     private fun quote(
         form: VisitForm,
         errors: MutableList<FieldError>,
     ): Quote? {
-        if (form.tests.isEmpty() || form.tests.size > Pricing.MAX_TESTS) {
+        val none = form.tests.isEmpty() && form.packages.isEmpty()
+        if (none || form.tests.size > Pricing.MAX_TESTS || form.packages.size > Pricing.MAX_TESTS) {
             errors += FieldError(TESTS, "Size")
             return null
         }
-        return when (val result = pricing.quote(form.tests, form.rateCard)) {
+        return when (val result = pricing.quote(form.tests, form.rateCard, form.packages)) {
             is QuoteResult.Priced -> {
                 result.quote
             }
 
             is QuoteResult.Refused -> {
                 errors += result.problems.map { (index, problem) -> FieldError("$TESTS[$index]", problem.code) }
+                errors += result.packageProblems.map { (index, problem) -> FieldError("$PACKAGES[$index]", problem.code) }
+                null
+            }
+
+            QuoteResult.TooManyTests -> {
+                errors += FieldError(TESTS, "Size")
                 null
             }
 
@@ -181,6 +205,7 @@ internal class CreateVisit(
                         "patient" to visit.patientId.value,
                         "site" to visit.siteId.value,
                         "items" to visit.items.size,
+                        "packages" to visit.packages.size,
                         "totalPaise" to visit.total.value,
                         "rateCard" to (visit.rateCard?.id?.value?.toString() ?: "walk-in"),
                     ),
@@ -209,6 +234,7 @@ internal class CreateVisit(
     private companion object {
         /** The request's fields the tests, the rate card and its reference come in. */
         const val TESTS = "testIds"
+        const val PACKAGES = "packageIds"
         const val RATE_CARD = "rateCardId"
         const val REFERENCE = "rateCardReference"
     }

@@ -10,7 +10,7 @@ import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
 import { RATES_FEATURE, RatePermissions } from './permissions';
 import { RateCardForm } from './rate-card-form';
-import { RateTable } from './rate-table';
+import { PriceTables } from './rate-table';
 
 /** The lab admin makes a rate card, then sets its prices on the card's own page. */
 export function NewRateCardPage() {
@@ -110,11 +110,7 @@ function RateCardDetail() {
       ) : null}
       {notice === undefined ? null : <Alert tone="success">{notice}</Alert>}
       {details.status === 'retired' ? <Alert tone="info">{t('cards.retiredNote')}</Alert> : null}
-      {details.items.length === 0 ? (
-        <p className="text-muted-foreground">{t('rates.empty')}</p>
-      ) : (
-        <RateTable items={details.items} canManage={canManage} cardId={details.id} onNotice={setNotice} />
-      )}
+      <PriceTables card={details} canManage={canManage} cardId={details.id} onNotice={setNotice} />
     </div>
   );
 }

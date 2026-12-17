@@ -1,5 +1,6 @@
 package com.labos.orders.internal.domain
 
+import com.labos.catalog.PackageId
 import com.labos.catalog.TestId
 import com.labos.catalog.TestVersionId
 import com.labos.identity.PatientId
@@ -66,7 +67,7 @@ internal data class PatientSnapshot(
     override fun toString(): String = "PatientSnapshot($number)"
 }
 
-/** A test ordered at a visit, at the version and price it had then. */
+/** A test ordered at a visit, at the version it had then, and the price it had then or the package it came in. */
 internal data class OrderItem(
     val id: OrderItemId,
     val line: Int,
@@ -74,8 +75,24 @@ internal data class OrderItem(
     val testVersionId: TestVersionId,
     val testCode: String,
     val testName: String,
-    val amount: Paise,
+    /** The test's price; null for a test of a package, which its package's price covers. */
+    val amount: Paise?,
     val status: OrderItemStatus,
+    /** The line of the visit's package the test is in; null for a test ordered on its own. */
+    val packageLine: Int? = null,
+) {
+    init {
+        require((amount == null) == (packageLine != null)) { "A test is priced on its own or by its package" }
+    }
+}
+
+/** A package ordered at a visit, as it was then, at the price quoted then (ADR-052). */
+internal data class VisitPackage(
+    val line: Int,
+    val packageId: PackageId,
+    val code: String,
+    val name: String,
+    val amount: Paise,
 )
 
 /** A patient's visit to a site, with the tests ordered at it. */
@@ -91,9 +108,11 @@ internal data class Visit(
     val createdBy: UserId?,
     /** The rate card the visit was priced on; null at the walk-in rate (ADR-051). */
     val rateCard: VisitRateCard? = null,
+    /** The packages ordered, by line (ADR-052). */
+    val packages: List<VisitPackage> = emptyList(),
 ) {
-    /** What the visit's tests cost, as quoted when they were ordered. */
-    val total: Paise get() = items.map { it.amount }.total()
+    /** What the visit's tests and packages cost, as quoted when they were ordered. */
+    val total: Paise get() = (items.mapNotNull { it.amount } + packages.map { it.amount }).total()
 }
 
 /** The visit number the desk calls out (guide §6.4): the site's code, the day in IST and the visit of the day, `GGN1-271015-0042`. */
@@ -122,6 +141,8 @@ internal data class VisitForm(
     val rateCard: RateCardId? = null,
     /** What the card asks the desk for, as typed. */
     val reference: String? = null,
+    /** The packages, in the order the desk added them (ADR-052). */
+    val packages: List<PackageId> = emptyList(),
 )
 
 /** The reference a rate card asks for (REQ-ORDR-004): 1 to 40 letters, digits, spaces, dots, slashes or hyphens. */

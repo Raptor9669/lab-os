@@ -38,17 +38,31 @@ internal data class Bill(
     val issuedBy: UserId?,
     /** The rate card the visit was priced on; null at the walk-in rate. */
     val rateCard: BillRateCard? = null,
+    /** The visit's packages, by line, each at its price (ADR-052). */
+    val packages: List<BillPackage> = emptyList(),
 ) {
-    val total: Paise get() = lines.map { it.amount }.total()
+    /** The tests' and packages' prices together, so the price shown is the price billed (plan §4.5). */
+    val total: Paise get() = (lines.mapNotNull { it.amount } + packages.map { it.amount }).total()
 
     override fun toString(): String = "Bill($number)"
 }
 
-/** One of the visit's tests at the price it was ordered at. */
+/** One of the visit's tests at the price it was ordered at, or in the package whose price covers it. */
 internal data class BillLine(
     val line: Int,
     val testCode: String,
     val testName: String,
+    /** Null for a test of a package. */
+    val amount: Paise?,
+    /** The line of the bill's package the test is in; null for a test ordered on its own. */
+    val packageLine: Int? = null,
+)
+
+/** One of the visit's packages at the price it was ordered at (ADR-052). */
+internal data class BillPackage(
+    val line: Int,
+    val code: String,
+    val name: String,
     val amount: Paise,
 )
 

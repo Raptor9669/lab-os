@@ -45,3 +45,14 @@
   source: [guide §22.11, plan §3.1, ADR-051]
   risk: medium
   verify: automated
+
+- id: REQ-ORDR-005
+  title: A package ordered at a visit becomes its tests, at the package's price
+  statement: >
+    The desk may order packages at a visit, besides tests. Each package becomes an item for each of
+    its tests, at the version active then, and the visit keeps the package's code, name and price;
+    its tests carry no price of their own. The visit's total adds the packages' prices to the
+    tests'. A later change to the package or its price never changes the visit.
+  source: [guide §22.11, plan §3.1, ADR-052]
+  risk: high
+  verify: automated

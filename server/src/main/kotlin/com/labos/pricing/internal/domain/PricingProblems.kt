@@ -12,6 +12,9 @@ internal class InvalidPrice(
 /** Only a test with an active version can be priced, because only it can be ordered. */
 internal class TestNotOrderable : BusinessRuleViolation("PRICING_TEST_NOT_ORDERABLE", "The test has no approved version yet")
 
+internal class PackageNotOrderable :
+    BusinessRuleViolation("PRICING_PACKAGE_NOT_ORDERABLE", "The lab has no such package it can order")
+
 /** A list of tests that can't be quoted, each named by its place in the list. */
 internal class InvalidQuote(
     errors: List<FieldError>,

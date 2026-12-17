@@ -117,7 +117,10 @@ class TestLabs(
         return test
     }
 
-    /** A routine visit [desk] made for [patient] at [site], with [tests], at the walk-in rate or on [rateCard] with its [reference]. */
+    /**
+     * A routine visit [desk] made for [patient] at [site], with [tests] and [packages], at the walk-in
+     * rate or on [rateCard] with its [reference].
+     */
     fun visit(
         desk: RequestPostProcessor,
         patient: UUID,
@@ -125,6 +128,7 @@ class TestLabs(
         vararg tests: UUID,
         rateCard: UUID? = null,
         reference: String? = null,
+        packages: List<UUID> = emptyList(),
     ): UUID =
         id(
             mvc.post("/api/v1/orders/visits") {
@@ -135,6 +139,7 @@ class TestLabs(
                         "patientId" to patient,
                         "priority" to "routine",
                         "testIds" to tests.toList(),
+                        "packageIds" to packages.takeIf { it.isNotEmpty() },
                         "rateCardId" to rateCard,
                         "rateCardReference" to reference,
                     ).filterValues { it != null },
@@ -167,6 +172,32 @@ class TestLabs(
                 .andExpect { status { isCreated() } }
         }
         return card
+    }
+
+    /**
+     * A package [tenant]'s admin made with [code] and [tests], at [amountPaise] on the walk-in card,
+     * or not priced when it is null (ADR-052).
+     */
+    fun pricedPackage(
+        tenant: TestTenant,
+        code: String,
+        tests: List<UUID>,
+        amountPaise: Long?,
+    ): UUID {
+        val admin = staff(tenant, StandardRole.LAB_ADMIN)
+        val made =
+            id(
+                mvc.post("/api/v1/catalog/packages") {
+                    sendJson(admin, mapOf("code" to code, "name" to "Package $code", "testIds" to tests))
+                },
+            )
+        if (amountPaise != null) {
+            mvc
+                .post("/api/v1/pricing/walk-in-rates/package-prices") {
+                    sendJson(admin, mapOf("packageId" to made, "amountPaise" to amountPaise))
+                }.andExpect { status { isCreated() } }
+        }
+        return made
     }
 
     /** Another open site of [tenant], with [code], in [stateCode]. */

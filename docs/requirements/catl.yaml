@@ -71,3 +71,16 @@
   source: [guide §22.9, guide §22.17, plan §4.3, plan §11, ADR-047]
   risk: high
   verify: automated
+
+- id: REQ-CATL-007
+  title: The lab keeps packages of its tests, ordered together at one price
+  statement: >
+    The lab admin keeps packages, such as a health check-up: each has a code of its own among the
+    lab's packages, a name, and 2 to 30 of the lab's tests, each with an approved version when the
+    package is saved. A package's name, tests and status change only at its current version; a
+    package is retired rather than deleted, and a retired package can't be ordered. A package whose
+    test has lost its approved version can't be ordered either. A package holds no clinical logic,
+    so it needs no pathologist's approval. Every package made or changed is audited.
+  source: [guide §22.9, guide §20.2, plan §3.1, ADR-052]
+  risk: medium
+  verify: automated

@@ -10,6 +10,7 @@ import {
   collectionCentre,
   complyEntitlements,
   deskSession,
+  hcPackageRate,
   mainSite,
   RATE_CARDS_PATH,
   RATES_PATH,
@@ -24,6 +25,7 @@ const CARDS = `GET ${RATE_CARDS_PATH}`;
 const CREATE_CARD = `POST ${RATE_CARDS_PATH}`;
 const SCHEME = `${RATE_CARDS_PATH}/${schemeCard.id}`;
 const SET_PRICE = `POST ${RATES_PATH}/prices`;
+const SET_PACKAGE_PRICE = `POST ${RATES_PATH}/package-prices`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** The ISO date [days] after today in India. */
@@ -45,6 +47,7 @@ describe('the walk-in rates', () => {
       [CARDS]: json({ items: [] }),
       [RATES]: json({
         items: [aboRate, { ...cbcRate, next: { amountPaise: 50000, effectiveFrom: `${tomorrow}T00:00:00+05:30` } }],
+        packages: [],
       }),
     });
 
@@ -65,7 +68,7 @@ describe('the walk-in rates', () => {
     const api = fakeApi({
       ...signedIn(adminSession),
       [CARDS]: json({ items: [] }),
-      [RATES]: json({ items: [aboRate, cbcRate] }),
+      [RATES]: json({ items: [aboRate, cbcRate], packages: [] }),
       [SET_PRICE]: json({ ...aboRate, current: { amountPaise: 15050, effectiveFrom: new Date().toISOString() } }, 201),
     });
     const { user } = renderApp('/rates');
@@ -85,12 +88,38 @@ describe('the walk-in rates', () => {
     expect(screen.queryByRole('form', { name: 'New price of ABO' })).not.toBeInTheDocument();
   });
 
+  it("lists the packages with their tests, and lets the admin set a package's price", async () => {
+    const unpriced = {
+      packageId: hcPackageRate.packageId,
+      code: 'HC',
+      name: hcPackageRate.name,
+      tests: hcPackageRate.tests,
+    };
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [CARDS]: json({ items: [] }),
+      [RATES]: json({ items: [cbcRate], packages: [unpriced] }),
+      [SET_PACKAGE_PRICE]: json(hcPackageRate, 201),
+    });
+    const { user } = renderApp('/rates');
+
+    const packages = within(await screen.findByRole('region', { name: 'Packages' }));
+    expect(packages.getByRole('row', { name: /HC Fixture health check CBC, ABO Not priced/ })).toBeInTheDocument();
+    await user.click(packages.getByRole('button', { name: 'Change price of HC' }));
+    await user.type(screen.getByLabelText(/^Price/), '500');
+    await user.click(screen.getByRole('button', { name: 'Set price' }));
+
+    expect(await screen.findByText('HC now costs ₹500.')).toBeInTheDocument();
+    expect(api.sentTo(SET_PACKAGE_PRICE)[0]?.body).toEqual({ packageId: hcPackageRate.packageId, amountPaise: 50000 });
+    expect(packages.getByRole('row', { name: /HC Fixture health check CBC, ABO ₹500/ })).toBeInTheDocument();
+  });
+
   it('lets the admin schedule a price for a later day, and explains what to fix first', async () => {
     const tomorrow = daysFromToday(1);
     const api = fakeApi({
       ...signedIn(adminSession),
       [CARDS]: json({ items: [] }),
-      [RATES]: json({ items: [cbcRate] }),
+      [RATES]: json({ items: [cbcRate], packages: [] }),
       [SET_PRICE]: json({ ...cbcRate, next: { amountPaise: 50000, effectiveFrom: `${tomorrow}T00:00:00+05:30` } }, 201),
     });
     const { user } = renderApp('/rates');
@@ -125,7 +154,7 @@ describe('the walk-in rates', () => {
     fakeApi({
       ...signedIn(adminSession),
       [CARDS]: json({ items: [] }),
-      [RATES]: json({ items: [aboRate] }),
+      [RATES]: json({ items: [aboRate], packages: [] }),
       [SET_PRICE]: problem(422, 'PRICING_TEST_NOT_ORDERABLE'),
     });
     const { user } = renderApp('/rates');
@@ -153,7 +182,7 @@ describe('rate cards', () => {
     fakeApi({
       ...signedIn(deskSession),
       [CARDS]: json({ items: [{ ...cardSummaryOf(companyCard), status: 'retired' }, cardSummaryOf(schemeCard)] }),
-      [RATES]: json({ items: [cbcRate] }),
+      [RATES]: json({ items: [cbcRate], packages: [] }),
     });
     renderApp('/rates');
 
@@ -278,7 +307,7 @@ describe("a site's rate list", () => {
       ...signedIn(deskSession),
       [`GET ${SITES_PATH}`]: json({ items: [mainSite, collectionCentre] }),
       [CARDS]: json({ items: [] }),
-      [RATES]: json({ items: [aboRate, cbcRate] }),
+      [RATES]: json({ items: [aboRate, cbcRate], packages: [] }),
     });
     const { user, print } = renderApp('/rates/list');
 

@@ -298,7 +298,7 @@ components:
           type: string
     BillLine:
       type: object
-      required: [line, testCode, testName, amountPaise]
+      required: [line, testCode, testName]
       properties:
         line:
           type: integer
@@ -308,6 +308,28 @@ components:
           type: string
           example: CBC
         testName:
+          type: string
+        amountPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: The test's price. Absent for a test of a package, which its package's price covers.
+        packageLine:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The line of the bill's package the test is in. Absent for a test ordered on its own.
+    BillPackage:
+      type: object
+      description: A package of the visit, at its price, copied when the bill was issued (ADR-052).
+      required: [line, code, name, amountPaise]
+      properties:
+        line:
+          type: integer
+          format: int32
+          minimum: 1
+        code:
+          type: string
+        name:
           type: string
         amountPaise:
           $ref: '#/components/schemas/Paise'
@@ -335,7 +357,7 @@ components:
       type: object
       description: A Bill of Supply, with what has been paid against it.
       required:
-        [id, number, issuedAt, supplier, site, visit, patient, lines, totalPaise, paidPaise, duePaise, payments]
+        [id, number, issuedAt, supplier, site, visit, patient, lines, packages, totalPaise, paidPaise, duePaise, payments]
       properties:
         id:
           type: string
@@ -360,8 +382,13 @@ components:
           $ref: '#/components/schemas/BillPatient'
         lines:
           type: array
+          description: Every test of the visit, on its own or in a package, by line.
           items:
             $ref: '#/components/schemas/BillLine'
+        packages:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillPackage'
         totalPaise:
           $ref: '#/components/schemas/Paise'
         paidPaise:

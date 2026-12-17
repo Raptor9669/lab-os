@@ -1,4 +1,4 @@
-import { useGetVisit, type Visit } from '@labos/api-client/orders';
+import { type OrderItem, useGetVisit, type Visit } from '@labos/api-client/orders';
 import { formatDateTime, formatRupees, todayInIst } from '@labos/i18n';
 import {
   Alert,
@@ -14,7 +14,7 @@ import {
   TableRow,
 } from '@labos/ui';
 import { Link, useParams, useRouterState } from '@tanstack/react-router';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
@@ -28,6 +28,7 @@ import { REPORTS_FEATURE, ReportPermissions } from '../reports/permissions';
 import { VisitReport } from '../reports/visit-report';
 import { SAMPLES_FEATURE, SamplePermissions } from '../samples/permissions';
 import { VisitSamples } from '../samples/visit-samples';
+import { groupByPackage } from './package-groups';
 import { VISITS_FEATURE, VisitPermissions } from './permissions';
 import { ageOn } from './visit-format';
 
@@ -77,6 +78,7 @@ function VisitDetails({ visit }: { visit: Visit }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const madeAt = formatDateTime(visit.createdAt, clock);
   const age = ageOn(visit.patient.birthDate, todayInIst(new Date(visit.createdAt)));
+  const grouped = groupByPackage(visit.items, visit.packages);
 
   useEffect(() => {
     heading.current?.focus();
@@ -139,15 +141,23 @@ function VisitDetails({ visit }: { visit: Visit }) {
               </tr>
             </TableHead>
             <TableBody>
-              {visit.items.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell className="font-medium">{item.testCode}</TableCell>
-                  <TableCell>{item.testName}</TableCell>
-                  <TableCell>
-                    <Badge tone="neutral">{t(`itemStatus.${item.status}`)}</Badge>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{formatRupees(item.amountPaise)}</TableCell>
-                </TableRow>
+              {grouped.singles.map((item) => (
+                <ItemRow key={item.id} item={item} />
+              ))}
+              {grouped.groups.map(({ pkg, items }) => (
+                <Fragment key={pkg.line}>
+                  <TableRow>
+                    <TableCell className="font-medium">{pkg.code}</TableCell>
+                    <TableCell>
+                      {pkg.name} <Badge tone="info">{t('visit.package')}</Badge>
+                    </TableCell>
+                    <TableCell />
+                    <TableCell className="text-right tabular-nums">{formatRupees(pkg.amountPaise)}</TableCell>
+                  </TableRow>
+                  {items.map((item) => (
+                    <ItemRow key={item.id} item={item} inPackage />
+                  ))}
+                </Fragment>
               ))}
               <TableRow>
                 <TableHeader scope="row" colSpan={3}>
@@ -160,6 +170,27 @@ function VisitDetails({ visit }: { visit: Visit }) {
         </section>
       </CardContent>
     </Card>
+  );
+}
+
+/** A test of the visit; one in a package sits beneath it, its price in the package's. */
+function ItemRow({ item, inPackage = false }: { item: OrderItem; inPackage?: boolean }) {
+  const { t } = useTranslation('orders');
+  return (
+    <TableRow>
+      <TableCell className={inPackage ? 'pl-8' : 'font-medium'}>{item.testCode}</TableCell>
+      <TableCell>{item.testName}</TableCell>
+      <TableCell>
+        <Badge tone="neutral">{t(`itemStatus.${item.status}`)}</Badge>
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        {item.amountPaise === undefined ? (
+          <span className="text-muted-foreground">{t('visit.inPackage')}</span>
+        ) : (
+          formatRupees(item.amountPaise)
+        )}
+      </TableCell>
+    </TableRow>
   );
 }
 

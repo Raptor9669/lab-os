@@ -8,6 +8,7 @@ import com.labos.billing.internal.db.BillRepository
 import com.labos.billing.internal.domain.Bill
 import com.labos.billing.internal.domain.BillLine
 import com.labos.billing.internal.domain.BillNumbers
+import com.labos.billing.internal.domain.BillPackage
 import com.labos.billing.internal.domain.BillRateCard
 import com.labos.billing.internal.domain.FinancialYear
 import com.labos.billing.internal.domain.SeriesFull
@@ -76,7 +77,8 @@ internal class IssueBill(
                 patientId = visit.patientId,
                 patientNumber = visit.patientNumber,
                 patientName = visit.patientName,
-                lines = visit.items.map { BillLine(it.line, it.testCode, it.testName, it.amount) },
+                lines = visit.items.map { BillLine(it.line, it.testCode, it.testName, it.amount, it.packageLine) },
+                packages = visit.packages.map { BillPackage(it.line, it.code, it.name, it.amount) },
                 issuedAt = now,
                 issuedBy = ActorContext.current().userId,
                 rateCard = visit.rateCard?.let { BillRateCard(it.kind, it.name, it.referenceLabel, it.reference) },

@@ -135,6 +135,10 @@ internal class TestRepository(
         return TestRecord(test, activeVersion(id), openVersion(id), versions)
     }
 
+    /** The code of each of [ids] the lab has. */
+    fun codes(ids: Collection<UUID>): Map<UUID, String> =
+        dsl.select(TEST.ID, TEST.CODE).from(TEST).where(TEST.ID.`in`(ids)).fetchMap(TEST.ID, TEST.CODE)
+
     /** The active version of every test that has one or, given [ids], of those tests; by code. */
     fun activeVersions(ids: Collection<UUID>? = null): List<OrderableTest> =
         dsl

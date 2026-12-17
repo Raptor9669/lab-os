@@ -1,6 +1,8 @@
 package com.labos.pricing
 
+import com.labos.catalog.OrderablePackage
 import com.labos.catalog.OrderableTest
+import com.labos.catalog.PackageId
 import com.labos.catalog.TestId
 import com.labos.platform.Paise
 import java.time.Instant
@@ -58,12 +60,25 @@ data class QuoteLine(
     val atWalkInRate: Boolean = false,
 )
 
-/** What a list of tests costs at [pricedAt], on [card], or at the walk-in rate when it is null (REQ-PRIC-002, REQ-PRIC-005). */
+/** One package of a quote, at its price, which covers its tests (ADR-052). */
+data class PackageQuoteLine(
+    val pkg: OrderablePackage,
+    val amount: Paise,
+    /** Whether the card has no price for the package, so it is at the walk-in price, as the card allows. */
+    val atWalkInRate: Boolean = false,
+)
+
+/**
+ * What a list of tests and packages costs at [pricedAt], on [card], or at the walk-in rate when it
+ * is null (REQ-PRIC-002, REQ-PRIC-005, REQ-PRIC-006).
+ */
 data class Quote(
+    /** The tests ordered on their own. */
     val lines: List<QuoteLine>,
     val total: Paise,
     val pricedAt: Instant,
     val card: RateCardInfo? = null,
+    val packages: List<PackageQuoteLine> = emptyList(),
 )
 
 /** Why a test on a list can't be quoted. */
@@ -77,7 +92,7 @@ enum class QuoteProblem(
     /** The test has no price in effect on the card, nor at the walk-in rate where the card allows it. */
     NOT_PRICED("NotPriced"),
 
-    /** The test is on the list already. */
+    /** The test is on the list already, or in a package on it; or the package shares a test with an earlier one. */
     DUPLICATE("Duplicate"),
 }
 
@@ -87,34 +102,40 @@ sealed interface QuoteResult {
         val quote: Quote,
     ) : QuoteResult
 
-    /** Some tests on the list can't be quoted, by their place in it. */
+    /** Some tests or packages on the list can't be quoted, by their place in their list. */
     data class Refused(
         val problems: Map<Int, QuoteProblem>,
+        val packageProblems: Map<Int, QuoteProblem> = emptyMap(),
     ) : QuoteResult
+
+    /** The list comes to more than [Pricing.MAX_TESTS] tests, counting each package's. */
+    data object TooManyTests : QuoteResult
 
     /** The lab has no such card, or it is retired. */
     data object CardUnavailable : QuoteResult
 }
 
 /**
- * Prices tests for the modules that order and bill them (ADR-038, ADR-051). It checks no
+ * Prices tests and packages for the modules that order and bill them (ADR-038, ADR-051). It checks no
  * permission: the use case calling it has checked its own, and refuses the list in its own words.
  */
 interface Pricing {
     /**
-     * [tests], from 1 to [MAX_TESTS] of them, at the prices in effect now on [card], or at the
-     * walk-in rate when it is null, a line for each in the same order.
+     * [tests] and [packages], at least one of either and each list at most [MAX_TESTS] long, at the
+     * prices in effect now on [card], or at the walk-in rate when it is null, a line for each in
+     * the same order.
      */
     fun quote(
         tests: List<TestId>,
         card: RateCardId? = null,
+        packages: List<PackageId> = emptyList(),
     ): QuoteResult
 
     /** The lab's rate card [id], other than the walk-in card, or null when it has none such. */
     fun card(id: RateCardId): RateCardInfo?
 
     companion object {
-        /** The most tests one quote, or one visit, prices. */
+        /** The most tests one quote, or one visit, prices, counting each package's. */
         const val MAX_TESTS = 50
     }
 }

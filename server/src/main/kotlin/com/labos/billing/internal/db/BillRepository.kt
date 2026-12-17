@@ -4,6 +4,7 @@ import com.labos.billing.BillId
 import com.labos.billing.PaymentId
 import com.labos.billing.internal.db.jooq.Tables.BILL
 import com.labos.billing.internal.db.jooq.Tables.BILL_LINE
+import com.labos.billing.internal.db.jooq.Tables.BILL_PACKAGE
 import com.labos.billing.internal.db.jooq.Tables.BILL_SERIES
 import com.labos.billing.internal.db.jooq.Tables.PAYMENT
 import com.labos.billing.internal.db.jooq.tables.records.BillLineRecord
@@ -11,6 +12,7 @@ import com.labos.billing.internal.db.jooq.tables.records.BillRecord
 import com.labos.billing.internal.db.jooq.tables.records.PaymentRecord
 import com.labos.billing.internal.domain.Bill
 import com.labos.billing.internal.domain.BillLine
+import com.labos.billing.internal.domain.BillPackage
 import com.labos.billing.internal.domain.BillRateCard
 import com.labos.billing.internal.domain.FinancialYear
 import com.labos.billing.internal.domain.Payment
@@ -99,6 +101,21 @@ internal class BillRepository(
             .set(BILL.RATE_CARD_REFERENCE_LABEL, bill.rateCard?.referenceLabel)
             .set(BILL.RATE_CARD_REFERENCE, bill.rateCard?.reference)
             .execute()
+        if (bill.packages.isNotEmpty()) {
+            dsl
+                .batchInsert(
+                    bill.packages.map { pkg ->
+                        dsl.newRecord(BILL_PACKAGE).apply {
+                            tenantId = tenant
+                            billId = bill.id.value
+                            line = pkg.line.toShort()
+                            packageCode = pkg.code
+                            packageName = pkg.name
+                            amountPaise = pkg.amount.value
+                        }
+                    },
+                ).execute()
+        }
         dsl
             .batchInsert(
                 bill.lines.map { line ->
@@ -108,7 +125,8 @@ internal class BillRepository(
                         this.line = line.line.toShort()
                         testCode = line.testCode
                         testName = line.testName
-                        amountPaise = line.amount.value
+                        amountPaise = line.amount?.value
+                        packageLine = line.packageLine?.toShort()
                     }
                 },
             ).execute()
@@ -188,12 +206,20 @@ internal class BillRepository(
     private fun one(condition: Condition): Bill? {
         val bill = dsl.selectFrom(BILL).where(condition).fetchOne() ?: return null
         val lines = dsl.selectFrom(BILL_LINE).where(BILL_LINE.BILL_ID.eq(bill.id)).orderBy(BILL_LINE.LINE).fetch()
-        return toBill(bill, lines.map(::toLine))
+        val packages = dsl.selectFrom(BILL_PACKAGE).where(BILL_PACKAGE.BILL_ID.eq(bill.id)).orderBy(BILL_PACKAGE.LINE).fetch()
+        return toBill(
+            bill,
+            lines.map(::toLine),
+            packages.map {
+                BillPackage(it.line.toInt(), it.packageCode, it.packageName, Paise(it.amountPaise))
+            },
+        )
     }
 
     private fun toBill(
         record: BillRecord,
         lines: List<BillLine>,
+        packages: List<BillPackage>,
     ): Bill =
         Bill(
             id = BillId(record.id),
@@ -206,6 +232,7 @@ internal class BillRepository(
             patientNumber = record.patientNumber,
             patientName = record.patientName,
             lines = lines,
+            packages = packages,
             issuedAt = record.issuedAt.toInstant(),
             issuedBy = record.issuedBy?.let(::UserId),
             rateCard =
@@ -215,7 +242,7 @@ internal class BillRepository(
         )
 
     private fun toLine(record: BillLineRecord): BillLine =
-        BillLine(record.line.toInt(), record.testCode, record.testName, Paise(record.amountPaise))
+        BillLine(record.line.toInt(), record.testCode, record.testName, record.amountPaise?.let(::Paise), record.packageLine?.toInt())
 
     private fun toPayment(record: PaymentRecord): Payment =
         Payment(

@@ -247,6 +247,55 @@ internal class VisitApiTest
             labs.visitsThisMonth(lab.tenant) shouldBe 0
         }
 
+        @Test
+        @Verifies("REQ-ORDR-005")
+        fun `a package ordered at a visit becomes its tests, at the package's price, and keeps it as it was`() {
+            val lab = labs.withPricedTests()
+            val tsh = labs.pricedTest(lab.tenant, "TSH", 30_000)
+            val esr = labs.pricedTest(lab.tenant, "ESR", 10_000)
+            val pkg = labs.pricedPackage(lab.tenant, "HC", listOf(lab.cbc, lab.abo), amountPaise = 50_000)
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+
+            val visit =
+                lab.createVisit(desk, patient, tsh, esr, packages = listOf(pkg)).andExpect {
+                    status { isCreated() }
+                    jsonPath("$.items[*].testCode") { value(contains("TSH", "ESR", "CBC", "ABO")) }
+                    jsonPath("$.items[*].line") { value(contains(1, 2, 3, 4)) }
+                    jsonPath("$.items[0].amountPaise") { value(30_000) }
+                    jsonPath("$.items[0].packageLine") { doesNotExist() }
+                    jsonPath("$.items[2].amountPaise") { doesNotExist() }
+                    jsonPath("$.items[*].packageLine") { value(contains(1, 1)) }
+                    jsonPath("$.packages[0].line") { value(1) }
+                    jsonPath("$.packages[0].code") { value("HC") }
+                    jsonPath("$.packages[0].name") { value("Package HC") }
+                    jsonPath("$.packages[0].amountPaise") { value(50_000) }
+                    jsonPath("$.totalPaise") { value(90_000) }
+                }.id()
+            val published = events.stream(VisitCreated::class.java).toList().single { it.visitId.value == visit }
+            published.items.size shouldBe 4
+
+            // A later price doesn't change the visit.
+            labs.pricedPackage(lab.tenant, "HC2", listOf(tsh, esr), amountPaise = 1)
+            mvc.get("$VISITS/$visit") { with(desk) }.andExpect {
+                jsonPath("$.packages[0].amountPaise") { value(50_000) }
+                jsonPath("$.totalPaise") { value(90_000) }
+            }
+            lab.createVisit(desk, patient, lab.cbc, packages = listOf(pkg)).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].field") { value("testIds[0]") }
+                jsonPath("$.errors[0].code") { value("Duplicate") }
+            }
+            lab.createVisit(desk, patient, packages = listOf(UUID.randomUUID())).andExpect {
+                jsonPath("$.errors[0].field") { value("packageIds[0]") }
+                jsonPath("$.errors[0].code") { value("NotOrderable") }
+            }
+            lab.createVisit(desk, patient).andExpect {
+                jsonPath("$.errors[0].field") { value("testIds") }
+                jsonPath("$.errors[0].code") { value("Size") }
+            }
+        }
+
         private fun PricedLab.createVisit(
             staff: RequestPostProcessor,
             patient: UUID,
@@ -256,6 +305,7 @@ internal class VisitApiTest
             key: UUID = UUID.randomUUID(),
             rateCard: UUID? = null,
             reference: String? = null,
+            packages: List<UUID> = emptyList(),
         ): ResultActionsDsl =
             mvc.post(VISITS) {
                 with(staff)
@@ -269,6 +319,7 @@ internal class VisitApiTest
                             "patientId" to patient,
                             "priority" to "routine",
                             "testIds" to tests.toList(),
+                            "packageIds" to packages.takeIf { it.isNotEmpty() },
                             "pregnant" to pregnant,
                             "rateCardId" to rateCard,
                             "rateCardReference" to reference,

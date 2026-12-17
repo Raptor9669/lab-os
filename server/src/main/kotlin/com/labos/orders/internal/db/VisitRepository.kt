@@ -1,5 +1,6 @@
 package com.labos.orders.internal.db
 
+import com.labos.catalog.PackageId
 import com.labos.catalog.TestId
 import com.labos.catalog.TestVersionId
 import com.labos.identity.PatientId
@@ -10,13 +11,17 @@ import com.labos.orders.VisitRateCard
 import com.labos.orders.internal.db.jooq.Tables.ORDER_ITEM
 import com.labos.orders.internal.db.jooq.Tables.VISIT
 import com.labos.orders.internal.db.jooq.Tables.VISIT_COUNTER
+import com.labos.orders.internal.db.jooq.Tables.VISIT_PACKAGE
 import com.labos.orders.internal.db.jooq.tables.records.OrderItemRecord
+import com.labos.orders.internal.db.jooq.tables.records.VisitPackageRecord
 import com.labos.orders.internal.db.jooq.tables.records.VisitRecord
 import com.labos.orders.internal.domain.OrderItem
 import com.labos.orders.internal.domain.OrderItemStatus
 import com.labos.orders.internal.domain.PatientSnapshot
 import com.labos.orders.internal.domain.Priority
 import com.labos.orders.internal.domain.Visit
+import com.labos.orders.internal.domain.VisitPackage
+import com.labos.platform.Ids
 import com.labos.platform.Paise
 import com.labos.platform.SiteId
 import com.labos.platform.TenantContext
@@ -27,6 +32,7 @@ import com.labos.pricing.RateCardKind
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
 import java.time.LocalDate
+import java.util.UUID
 
 /** The current lab's visits and their items, which are only ever added. */
 @Repository
@@ -78,6 +84,7 @@ internal class VisitRepository(
             .set(VISIT.RATE_CARD_REFERENCE_LABEL, visit.rateCard?.referenceLabel)
             .set(VISIT.RATE_CARD_REFERENCE, visit.rateCard?.reference)
             .execute()
+        val packageIds = insertPackages(visit, tenant)
         dsl
             .batchInsert(
                 visit.items.map { item ->
@@ -90,12 +97,39 @@ internal class VisitRepository(
                         testVersionId = item.testVersionId.value
                         testCode = item.testCode
                         testName = item.testName
-                        amountPaise = item.amount.value
+                        amountPaise = item.amount?.value
+                        visitPackageId = item.packageLine?.let(packageIds::getValue)
                         status = item.status.code
                         createdAt = visit.createdAt.atUtc()
                     }
                 },
             ).execute()
+    }
+
+    /** Inserts [visit]'s packages, and gives the id of each by its line. */
+    private fun insertPackages(
+        visit: Visit,
+        tenant: UUID,
+    ): Map<Int, UUID> {
+        val ids = visit.packages.associate { it.line to Ids.new() }
+        if (visit.packages.isEmpty()) return ids
+        dsl
+            .batchInsert(
+                visit.packages.map { pkg ->
+                    dsl.newRecord(VISIT_PACKAGE).apply {
+                        id = ids.getValue(pkg.line)
+                        tenantId = tenant
+                        visitId = visit.id.value
+                        line = pkg.line.toShort()
+                        packageId = pkg.packageId.value
+                        packageCode = pkg.code
+                        packageName = pkg.name
+                        amountPaise = pkg.amount.value
+                        createdAt = visit.createdAt.atUtc()
+                    }
+                },
+            ).execute()
+        return ids
     }
 
     /** Moves those of [items] that are [from] to [to]. */
@@ -133,19 +167,24 @@ internal class VisitRepository(
 
     private fun withItems(visits: List<VisitRecord>): List<Visit> {
         if (visits.isEmpty()) return emptyList()
+        val ids = visits.map { it.id }
+        val packages = dsl.selectFrom(VISIT_PACKAGE).where(VISIT_PACKAGE.VISIT_ID.`in`(ids)).orderBy(VISIT_PACKAGE.LINE).fetch()
+        val packageLines = packages.associate { it.id to it.line.toInt() }
         val items =
             dsl
                 .selectFrom(ORDER_ITEM)
-                .where(ORDER_ITEM.VISIT_ID.`in`(visits.map { it.id }))
+                .where(ORDER_ITEM.VISIT_ID.`in`(ids))
                 .orderBy(ORDER_ITEM.VISIT_ID, ORDER_ITEM.LINE)
                 .fetch()
-                .groupBy({ it.visitId }, ::toItem)
-        return visits.map { toVisit(it, items[it.id].orEmpty()) }
+                .groupBy({ it.visitId }) { toItem(it, it.visitPackageId?.let(packageLines::getValue)) }
+        val packagesByVisit = packages.groupBy({ it.visitId }, ::toPackage)
+        return visits.map { toVisit(it, items[it.id].orEmpty(), packagesByVisit[it.id].orEmpty()) }
     }
 
     private fun toVisit(
         record: VisitRecord,
         items: List<OrderItem>,
+        packages: List<VisitPackage>,
     ): Visit =
         Visit(
             id = VisitId(record.id),
@@ -166,6 +205,7 @@ internal class VisitRepository(
             createdAt = record.createdAt.toInstant(),
             createdBy = record.createdBy?.let(::UserId),
             rateCard = toRateCard(record),
+            packages = packages,
         )
 
     /** The card [record] was priced on; null at the walk-in rate, which names none. */
@@ -180,7 +220,13 @@ internal class VisitRepository(
             )
         }
 
-    private fun toItem(record: OrderItemRecord): OrderItem =
+    private fun toPackage(record: VisitPackageRecord): VisitPackage =
+        VisitPackage(record.line.toInt(), PackageId(record.packageId), record.packageCode, record.packageName, Paise(record.amountPaise))
+
+    private fun toItem(
+        record: OrderItemRecord,
+        packageLine: Int?,
+    ): OrderItem =
         OrderItem(
             id = OrderItemId(record.id),
             line = record.line.toInt(),
@@ -188,7 +234,8 @@ internal class VisitRepository(
             testVersionId = TestVersionId(record.testVersionId),
             testCode = record.testCode,
             testName = record.testName,
-            amount = Paise(record.amountPaise),
+            amount = record.amountPaise?.let(::Paise),
             status = OrderItemStatus.fromCode(record.status),
+            packageLine = packageLine,
         )
 }

@@ -59,7 +59,7 @@ only the lab admin makes and changes them (`pricing.rate.manage`). No new permis
 **Deferred.** A site's own walk-in card, which ADR-038 placed in July, waits for a lab that asks for
 it: the pilot charges one walk-in rate at every site. Scheme claims, beneficiary exports, B2B
 accounts with credit and statements belong to the partners module and later parts of July.
-Packages and discounts with approval come in the next parts.
+Packages (ADR-052) and discounts with approval come in the next parts.
 
 ## Consequences
 

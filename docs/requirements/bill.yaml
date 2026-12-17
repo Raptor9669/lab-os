@@ -61,3 +61,13 @@
   source: [guide §22.12, plan §3.1, ADR-051]
   risk: low
   verify: automated
+
+- id: REQ-BILL-007
+  title: A bill shows each package at its price, with its tests beneath
+  statement: >
+    A bill copies each package of its visit with its code, name and price, and lists the package's
+    tests beneath it without a price of their own. The bill's total is its tests' and packages'
+    prices together, so the price shown is the price billed.
+  source: [guide §22.12, plan §4.5, ADR-052]
+  risk: high
+  verify: automated

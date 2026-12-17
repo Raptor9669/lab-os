@@ -45,6 +45,8 @@ internal class CatalogConfiguration {
                     setOf(StandardRole.LAB_ADMIN, StandardRole.SIGNATORY),
                 ),
                 PermissionDefinition(CatalogPermissions.APPROVE_TESTS, setOf(Purpose.QUALITY), setOf(StandardRole.SIGNATORY)),
+                // A package is commercial, not clinical (ADR-052): the lab admin keeps it.
+                PermissionDefinition(CatalogPermissions.MANAGE_PACKAGES, setOf(Purpose.QUALITY), setOf(StandardRole.LAB_ADMIN)),
             ),
         )
 
@@ -76,4 +78,5 @@ internal object CatalogPermissions {
     const val VIEW_TESTS = "catalog.test.view"
     const val EDIT_TESTS = "catalog.test.edit"
     const val APPROVE_TESTS = "catalog.test.approve"
+    const val MANAGE_PACKAGES = "catalog.package.manage"
 }

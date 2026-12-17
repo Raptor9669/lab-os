@@ -12,7 +12,8 @@
       "name": "Test",
       "current": "Price now",
       "next": "Next change",
-      "actions": "Actions"
+      "actions": "Actions",
+      "package": "Package"
     },
     "notPriced": "Not priced",
     "since": "since {{date}}",
@@ -22,7 +23,8 @@
     "notOnCard": "Not on this card",
     "comesOff": "Comes off from {{date}}",
     "withdraw": "Take off",
-    "withdrawOf": "Take off {{code}} from this card"
+    "withdrawOf": "Take off {{code}} from this card",
+    "packages": "Packages"
   },
   "price": {
     "title": "New price of {{code}}",
@@ -62,7 +64,9 @@
     "test": "Test",
     "price": "Price",
     "note": "Prices include all charges. No other fee is added.",
-    "empty": "No test has a walk-in price yet."
+    "empty": "No test has a walk-in price yet.",
+    "packages": "Packages",
+    "package": "Package"
   },
   "withdrawal": {
     "title": "Take {{code}} off this card",

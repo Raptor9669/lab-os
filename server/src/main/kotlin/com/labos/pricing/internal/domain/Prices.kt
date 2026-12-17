@@ -1,5 +1,6 @@
 package com.labos.pricing.internal.domain
 
+import com.labos.catalog.OrderablePackage
 import com.labos.catalog.OrderableTest
 import com.labos.platform.FieldError
 import com.labos.platform.IST
@@ -47,3 +48,16 @@ internal object PriceRules {
 
     private const val EFFECTIVE_ON = "effectiveOn"
 }
+
+/** A package on a card: its price in effect now, if it has one, and the next change scheduled (ADR-052). */
+internal data class PackageRateItem(
+    val pkg: OrderablePackage,
+    val current: Price?,
+    val next: Price?,
+)
+
+/** Every test and package the lab can order, with its prices on one card. */
+internal data class CardPrices(
+    val items: List<RateItem>,
+    val packages: List<PackageRateItem>,
+)

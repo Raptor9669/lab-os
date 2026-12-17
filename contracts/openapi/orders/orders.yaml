@@ -44,12 +44,14 @@ paths:
       operationId: createVisit
       summary: Make a visit with its tests
       description: >
-        Makes the patient's visit to the site, with each test at its active version and the
-        walk-in price in effect now, and gives it the site's next visit number of the day in IST.
-        ORDERS_VISIT_INVALID names each field it can't accept: `siteId` or `patientId` the lab
-        has no such one (Unknown), `testIds` too few or too many (Size), or a test at
-        `testIds[i]` that can't be ordered (NotOrderable), has no price (NotPriced) or is listed
-        twice (Duplicate). ORDERS_SITE_CLOSED when the site is closed. The visit counts against
+        Makes the patient's visit to the site, with each test at its active version and its price
+        in effect now, each package expanded into its tests at the package's price (ADR-052), and
+        gives it the site's next visit number of the day in IST. ORDERS_VISIT_INVALID names each
+        field it can't accept: `siteId` or `patientId` the lab has no such one (Unknown),
+        `testIds` when there is no test or package, or more than 50 tests counting each
+        package's (Size), or a test at `testIds[i]` or a package at `packageIds[i]` that can't be
+        ordered (NotOrderable), has no price (NotPriced) or is listed twice (Duplicate; a test in a
+        chosen package, or a package sharing a test with an earlier one, counts as twice). ORDERS_SITE_CLOSED when the site is closed. The visit counts against
         the lab's visits a month, which is never a reason to refuse it.
       x-permission: orders.visit.create
       parameters:
@@ -137,7 +139,7 @@ components:
         - result_received
     NewVisit:
       type: object
-      required: [siteId, patientId, priority, testIds]
+      required: [siteId, patientId, priority]
       properties:
         siteId:
           type: string
@@ -150,8 +152,14 @@ components:
           $ref: '#/components/schemas/Priority'
         testIds:
           type: array
-          description: The tests, in the order the desk added them.
-          minItems: 1
+          description: The tests ordered on their own, in the order the desk added them.
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        packageIds:
+          type: array
+          description: The packages, in the order the desk added them.
           maxItems: 50
           items:
             type: string
@@ -211,7 +219,7 @@ components:
           description: As recorded at the visit; absent when it wasn't asked.
     OrderItem:
       type: object
-      required: [id, line, testId, testCode, testName, amountPaise, status]
+      required: [id, line, testId, testCode, testName, status]
       properties:
         id:
           type: string
@@ -233,12 +241,37 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: The walk-in price when the test was ordered, in paise.
+          description: The test's price when it was ordered, in paise. Absent for a test of a package, which its package's price covers.
+        packageLine:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The line of the visit's package the test is in. Absent for a test ordered on its own.
         status:
           $ref: '#/components/schemas/OrderItemStatus'
+    VisitPackage:
+      type: object
+      description: A package ordered at the visit, as it was then, at its price (ADR-052).
+      required: [line, packageId, code, name, amountPaise]
+      properties:
+        line:
+          type: integer
+          format: int32
+          minimum: 1
+        packageId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        amountPaise:
+          type: integer
+          format: int64
+          minimum: 0
     Visit:
       type: object
-      required: [id, number, site, patient, priority, items, totalPaise, createdAt]
+      required: [id, number, site, patient, priority, items, packages, totalPaise, createdAt]
       properties:
         id:
           type: string
@@ -255,12 +288,18 @@ components:
           $ref: '#/components/schemas/Priority'
         items:
           type: array
+          description: Every test ordered, on its own or in a package, by line.
           items:
             $ref: '#/components/schemas/OrderItem'
+        packages:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitPackage'
         totalPaise:
           type: integer
           format: int64
           minimum: 0
+          description: The tests' and the packages' prices together.
         createdAt:
           type: string
           format: date-time

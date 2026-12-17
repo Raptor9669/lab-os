@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { ApiProblem, newIdempotencyKey } from '@labos/api-client';
 import {
   type Bill,
+  type BillLine,
   getGetBillQueryKey,
   getListVisitBillsQueryKey,
   type NewPayment,
@@ -12,6 +13,7 @@ import {
 import { formatDateTime, formatRupees } from '@labos/i18n';
 import {
   Alert,
+  Badge,
   Button,
   Card,
   CardContent,
@@ -28,7 +30,7 @@ import {
 } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useRouterState } from '@tanstack/react-router';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { browser } from '../../app/browser';
@@ -44,6 +46,7 @@ import {
   type PaymentValues,
   serverFieldError,
 } from './payment-form';
+import { groupByPackage } from '../visits/package-groups';
 import { BILLS_FEATURE, BillPermissions } from './permissions';
 import { PaymentStatus } from './visit-bill';
 
@@ -102,6 +105,7 @@ function BillRecord({ billId }: { billId: string }) {
 /** The bill as it was issued, with what has been paid against it: on screen, and printed. */
 function BillOfSupply({ bill }: { bill: Bill }) {
   const { t } = useTranslation(['billing', 'pricing', 'common']);
+  const grouped = groupByPackage(bill.lines, bill.packages);
   const clock = useLabClock();
   const heading = useRef<HTMLHeadingElement>(null);
   const issuedAt = formatDateTime(bill.issuedAt, clock);
@@ -161,13 +165,23 @@ function BillOfSupply({ bill }: { bill: Bill }) {
             </tr>
           </TableHead>
           <TableBody>
-            {bill.lines.map((line) => (
-              <TableRow key={line.line}>
-                <TableCell>{line.line}</TableCell>
-                <TableCell className="font-medium">{line.testCode}</TableCell>
-                <TableCell>{line.testName}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatRupees(line.amountPaise)}</TableCell>
-              </TableRow>
+            {grouped.singles.map((line) => (
+              <LineRow key={line.line} line={line} />
+            ))}
+            {grouped.groups.map(({ pkg, items }) => (
+              <Fragment key={`package-${String(pkg.line)}`}>
+                <TableRow>
+                  <TableCell />
+                  <TableCell className="font-medium">{pkg.code}</TableCell>
+                  <TableCell>
+                    {pkg.name} <Badge tone="info">{t('bill.package')}</Badge>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{formatRupees(pkg.amountPaise)}</TableCell>
+                </TableRow>
+                {items.map((line) => (
+                  <LineRow key={line.line} line={line} inPackage />
+                ))}
+              </Fragment>
             ))}
             <Sum label={t('bill.total')} paise={bill.totalPaise} />
             <Sum label={t('bill.paid')} paise={bill.paidPaise} />
@@ -178,6 +192,25 @@ function BillOfSupply({ bill }: { bill: Bill }) {
         <Payments bill={bill} />
       </CardContent>
     </Card>
+  );
+}
+
+/** A test on the bill; one in a package sits beneath it, its price in the package's. */
+function LineRow({ line, inPackage = false }: { line: BillLine; inPackage?: boolean }) {
+  const { t } = useTranslation('billing');
+  return (
+    <TableRow>
+      <TableCell>{line.line}</TableCell>
+      <TableCell className={inPackage ? 'pl-8' : 'font-medium'}>{line.testCode}</TableCell>
+      <TableCell>{line.testName}</TableCell>
+      <TableCell className="text-right tabular-nums">
+        {line.amountPaise === undefined ? (
+          <span className="text-muted-foreground">{t('bill.inPackage')}</span>
+        ) : (
+          formatRupees(line.amountPaise)
+        )}
+      </TableCell>
+    </TableRow>
   );
 }
 

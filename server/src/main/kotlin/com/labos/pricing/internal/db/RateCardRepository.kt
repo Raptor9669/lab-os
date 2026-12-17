@@ -8,6 +8,7 @@ import com.labos.pricing.RateCardId
 import com.labos.pricing.RateCardKind
 import com.labos.pricing.internal.db.jooq.Tables.RATE_CARD
 import com.labos.pricing.internal.db.jooq.Tables.RATE_CARD_ITEM
+import com.labos.pricing.internal.db.jooq.Tables.RATE_CARD_PACKAGE_PRICE
 import com.labos.pricing.internal.db.jooq.tables.records.RateCardRecord
 import com.labos.pricing.internal.domain.Price
 import com.labos.pricing.internal.domain.RateCard
@@ -15,11 +16,14 @@ import com.labos.pricing.internal.domain.RateCardStatus
 import com.labos.pricing.internal.domain.UnlistedTests
 import org.jooq.Condition
 import org.jooq.DSLContext
+import org.jooq.Field
 import org.jooq.SortField
+import org.jooq.Table
 import org.jooq.impl.DSL
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Repository
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.UUID
 
 /** The current lab's rate cards and their prices, which are only ever added (ADR-038, ADR-051). */
@@ -120,71 +124,68 @@ internal class RateCardRepository(
             .where(RATE_CARD.ID.eq(card.id.value), RATE_CARD.KIND.ne(WALK_IN), RATE_CARD.VERSION.eq(expectedVersion))
             .execute() == 1
 
+    /** Adds [price] for [item], a test or a package as [of] says, to [card]. */
     fun insertPrice(
+        of: Priced,
         card: UUID,
-        test: UUID,
+        item: UUID,
         price: Price,
         setAt: Instant,
         by: UUID?,
     ) {
+        val table = of.table
         dsl
-            .insertInto(RATE_CARD_ITEM)
-            .set(RATE_CARD_ITEM.ID, Ids.new())
-            .set(RATE_CARD_ITEM.TENANT_ID, TenantContext.current().value)
-            .set(RATE_CARD_ITEM.RATE_CARD_ID, card)
-            .set(RATE_CARD_ITEM.TEST_ID, test)
-            .set(RATE_CARD_ITEM.AMOUNT_PAISE, price.amount?.value)
-            .set(RATE_CARD_ITEM.EFFECTIVE_FROM, price.effectiveFrom.atUtc())
-            .set(RATE_CARD_ITEM.SET_AT, setAt.atUtc())
-            .set(RATE_CARD_ITEM.SET_BY, by)
+            .insertInto(table.table)
+            .set(table.id, Ids.new())
+            .set(table.tenant, TenantContext.current().value)
+            .set(table.card, card)
+            .set(table.item, item)
+            .set(table.amount, price.amount?.value)
+            .set(table.effectiveFrom, price.effectiveFrom.atUtc())
+            .set(table.setAt, setAt.atUtc())
+            .set(table.setBy, by)
             .execute()
     }
 
     /**
-     * The price in effect at [at] of each test on [card], or of [tests] only: the latest to have
-     * started, and of two that started together, the one set later. A test taken off the card is
-     * left out.
+     * The price in effect at [at] of each test or package on [card], as [of] says, or of [items]
+     * only: the latest to have started, and of two that started together, the one set later. One
+     * taken off the card is left out.
      */
     fun currentPrices(
+        of: Priced,
         card: UUID,
         at: Instant,
-        tests: Collection<UUID>? = null,
+        items: Collection<UUID>? = null,
     ): Map<UUID, Price> =
-        prices(
-            RATE_CARD_ITEM.EFFECTIVE_FROM.le(at.atUtc()),
-            card,
-            tests,
-            RATE_CARD_ITEM.EFFECTIVE_FROM.desc(),
-        ).filterValues { it.amount != null }
+        prices(of.table, of.table.effectiveFrom.le(at.atUtc()), card, items, of.table.effectiveFrom.desc()).filterValues {
+            it.amount != null
+        }
 
-    /** The next change scheduled after [at] for each test on [card], or for [tests] only, which may take it off. */
+    /** The next change scheduled after [at] for each test or package on [card], or for [items] only, which may take it off. */
     fun nextPrices(
+        of: Priced,
         card: UUID,
         at: Instant,
-        tests: Collection<UUID>? = null,
-    ): Map<UUID, Price> =
-        prices(
-            RATE_CARD_ITEM.EFFECTIVE_FROM.gt(at.atUtc()),
-            card,
-            tests,
-            RATE_CARD_ITEM.EFFECTIVE_FROM.asc(),
-        )
+        items: Collection<UUID>? = null,
+    ): Map<UUID, Price> = prices(of.table, of.table.effectiveFrom.gt(at.atUtc()), card, items, of.table.effectiveFrom.asc())
 
     private fun prices(
+        table: PriceTable,
         starting: Condition,
         card: UUID,
-        tests: Collection<UUID>?,
+        items: Collection<UUID>?,
         order: SortField<*>,
     ): Map<UUID, Price> =
         dsl
-            .select(RATE_CARD_ITEM.TEST_ID, RATE_CARD_ITEM.AMOUNT_PAISE, RATE_CARD_ITEM.EFFECTIVE_FROM)
-            .distinctOn(RATE_CARD_ITEM.TEST_ID)
-            .from(RATE_CARD_ITEM)
-            .where(RATE_CARD_ITEM.RATE_CARD_ID.eq(card), starting)
-            .and(if (tests == null) DSL.noCondition() else RATE_CARD_ITEM.TEST_ID.`in`(tests))
-            .orderBy(RATE_CARD_ITEM.TEST_ID, order, RATE_CARD_ITEM.SET_AT.desc())
+            .select(table.item, table.amount, table.effectiveFrom)
+            .distinctOn(table.item)
+            .from(table.table)
+            .where(table.card.eq(card), starting)
+            .and(if (items == null) DSL.noCondition() else table.item.`in`(items))
+            .orderBy(table.item, order, table.setAt.desc())
             .fetch()
-            .associate { (test, amount, from) -> test to Price(amount?.let(::Paise), from.toInstant()) }
+            .associate { (item, amount, from) -> item to Price(amount?.let(::Paise), from.toInstant()) }
 
     private fun toCard(record: RateCardRecord): RateCard =
         RateCard(
@@ -202,3 +203,49 @@ internal class RateCardRepository(
         const val WALK_IN = "walk_in"
     }
 }
+
+/** What a price is of. Tests and packages each have a table of their prices, of the same shape. */
+internal enum class Priced(
+    val table: PriceTable,
+) {
+    TEST(
+        PriceTable(
+            RATE_CARD_ITEM,
+            RATE_CARD_ITEM.ID,
+            RATE_CARD_ITEM.TENANT_ID,
+            RATE_CARD_ITEM.RATE_CARD_ID,
+            RATE_CARD_ITEM.TEST_ID,
+            RATE_CARD_ITEM.AMOUNT_PAISE,
+            RATE_CARD_ITEM.EFFECTIVE_FROM,
+            RATE_CARD_ITEM.SET_AT,
+            RATE_CARD_ITEM.SET_BY,
+        ),
+    ),
+    PACKAGE(
+        PriceTable(
+            RATE_CARD_PACKAGE_PRICE,
+            RATE_CARD_PACKAGE_PRICE.ID,
+            RATE_CARD_PACKAGE_PRICE.TENANT_ID,
+            RATE_CARD_PACKAGE_PRICE.RATE_CARD_ID,
+            RATE_CARD_PACKAGE_PRICE.PACKAGE_ID,
+            RATE_CARD_PACKAGE_PRICE.AMOUNT_PAISE,
+            RATE_CARD_PACKAGE_PRICE.EFFECTIVE_FROM,
+            RATE_CARD_PACKAGE_PRICE.SET_AT,
+            RATE_CARD_PACKAGE_PRICE.SET_BY,
+        ),
+    ),
+}
+
+/** The columns of a table of prices, whose rows are only ever added. */
+internal class PriceTable(
+    val table: Table<*>,
+    val id: Field<UUID>,
+    val tenant: Field<UUID>,
+    val card: Field<UUID>,
+    /** The test or the package the price is of. */
+    val item: Field<UUID>,
+    val amount: Field<Long>,
+    val effectiveFrom: Field<OffsetDateTime>,
+    val setAt: Field<OffsetDateTime>,
+    val setBy: Field<UUID>,
+)

@@ -1,5 +1,5 @@
 import { type Site, useListSites } from '@labos/api-client/platform';
-import { type RateItem, useGetWalkInRates } from '@labos/api-client/pricing';
+import { type PackageRateItem, type RateItem, useGetWalkInRates } from '@labos/api-client/pricing';
 import { formatDate, formatRupees, todayInIst } from '@labos/i18n';
 import { Button, Field, Select, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@labos/ui';
 import { Link } from '@tanstack/react-router';
@@ -93,6 +93,7 @@ function RateList() {
           site={site}
           date={formatDate(today)}
           items={rates.data.items.filter((item) => item.current !== undefined)}
+          packages={rates.data.packages.filter((item) => item.current !== undefined)}
         />
       )}
     </div>
@@ -104,16 +105,19 @@ interface RateSheetProps {
   site: Site;
   date: string;
   items: readonly RateItem[];
+  packages: readonly PackageRateItem[];
 }
 
 /** The printed list, its headings and note in English and Hindi whatever the screen's language. */
-function RateSheet({ lab, site, date, items }: RateSheetProps) {
+function RateSheet({ lab, site, date, items, packages }: RateSheetProps) {
   const { i18n } = useTranslation();
   const id = useId();
   const english = i18n.getFixedT('en', 'pricing');
   const hindi = i18n.getFixedT('hi', 'pricing');
-  const both = (key: 'sheet.title' | 'sheet.code' | 'sheet.test' | 'sheet.price' | 'sheet.empty') =>
-    `${english(key)} / ${hindi(key)}`;
+  const both = (
+    key:
+      'sheet.title' | 'sheet.code' | 'sheet.test' | 'sheet.price' | 'sheet.empty' | 'sheet.packages' | 'sheet.package',
+  ) => `${english(key)} / ${hindi(key)}`;
 
   return (
     <article
@@ -153,6 +157,38 @@ function RateSheet({ lab, site, date, items }: RateSheetProps) {
             ))}
           </TableBody>
         </Table>
+      )}
+      {packages.length === 0 ? null : (
+        <section aria-labelledby={`${id}-packages`} className="flex flex-col gap-2">
+          <h3 id={`${id}-packages`} className="font-semibold">
+            {both('sheet.packages')}
+          </h3>
+          <Table>
+            <TableHead>
+              <tr>
+                <TableHeader>{both('sheet.code')}</TableHeader>
+                <TableHeader>{both('sheet.package')}</TableHeader>
+                <TableHeader className="text-right">{both('sheet.price')}</TableHeader>
+              </tr>
+            </TableHead>
+            <TableBody>
+              {packages.map((item) => (
+                <TableRow key={item.packageId}>
+                  <TableCell>{item.code}</TableCell>
+                  <TableCell>
+                    <span className="flex flex-col">
+                      <span>{item.name}</span>{' '}
+                      <span className="text-xs">{item.tests.map((test) => test.name).join(', ')}</span>
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {item.current === undefined ? null : formatRupees(item.current.amountPaise)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
       )}
       <p className="text-sm">
         {english('sheet.note')}

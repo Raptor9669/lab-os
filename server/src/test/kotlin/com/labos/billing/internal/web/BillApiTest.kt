@@ -237,6 +237,29 @@ internal class BillApiTest
             }
         }
 
+        @Test
+        @Verifies("REQ-BILL-007")
+        fun `a bill shows each package at its price, with its tests beneath, and totals both`() {
+            val lab = labs.withPricedTests()
+            val tsh = labs.pricedTest(lab.tenant, "TSH", 30_000)
+            val pkg = labs.pricedPackage(lab.tenant, "HC", listOf(lab.cbc, lab.abo), amountPaise = 50_000)
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val visit = labs.visit(desk, labs.patient(desk), lab.tenant.siteId, tsh, packages = listOf(pkg))
+
+            createBill(desk, visit).andExpect {
+                status { isCreated() }
+                jsonPath("$.lines[*].testCode") { value(contains("TSH", "CBC", "ABO")) }
+                jsonPath("$.lines[0].amountPaise") { value(30_000) }
+                jsonPath("$.lines[1].amountPaise") { doesNotExist() }
+                jsonPath("$.lines[*].packageLine") { value(contains(1, 1)) }
+                jsonPath("$.packages[0].code") { value("HC") }
+                jsonPath("$.packages[0].name") { value("Package HC") }
+                jsonPath("$.packages[0].amountPaise") { value(50_000) }
+                jsonPath("$.totalPaise") { value(80_000) }
+                jsonPath("$.duePaise") { value(80_000) }
+            }
+        }
+
         private fun createBill(
             staff: RequestPostProcessor,
             visit: UUID,

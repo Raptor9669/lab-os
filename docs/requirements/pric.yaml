@@ -56,3 +56,17 @@
   source: [guide §22.10, plan §4.5, ADR-051]
   risk: high
   verify: automated
+
+- id: REQ-PRIC-006
+  title: Each rate card prices packages, and a quote gives a package one line at its price
+  statement: >
+    The walk-in card and every other rate card price the lab's packages by the same rules as tests:
+    dated prices that never change, and on a card other than walk-in, withdrawals; a package not on
+    a card is refused or at its walk-in price, as the card says. A quote names packages besides
+    tests, gives each package one line at its price, and refuses a test chosen on its own that is in
+    a chosen package, and two packages that share a test, so no test is charged twice. A quote
+    prices at most 50 tests, counting each package's tests. Each site's rate list shows the walk-in
+    price of every package with its tests.
+  source: [guide §22.10, plan §3.1, plan §4.5, Clinical Establishments Rule 9(i), ADR-052]
+  risk: high
+  verify: automated

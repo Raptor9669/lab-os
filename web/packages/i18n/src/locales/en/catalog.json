@@ -1,7 +1,8 @@
 {
   "nav": {
     "catalogue": "Test catalogue",
-    "tests": "Tests and ranges"
+    "tests": "Tests and ranges",
+    "packages": "Packages"
   },
   "page": {
     "title": "Test catalogue",
@@ -286,6 +287,61 @@
       "BelowLow": "Make this at least the low limit.",
       "Decimals": "This has more decimals than the parameter is reported to.",
       "Overlap": "This range overlaps another for the same patients. Make the ages or sexes distinct."
+    }
+  },
+  "packages": {
+    "title": "Packages",
+    "intro": "Groups of the lab's tests ordered and priced together, like a health check. Set each package's price on the rate cards.",
+    "new": "New package",
+    "empty": "No packages yet.",
+    "back": "All packages",
+    "change": "Change package",
+    "pricesOnCards": "The package's price is on each rate card, under Rates. A visit lists the package at its price and its tests beneath it.",
+    "noActiveVersion": "No approved version: the package can't be ordered until it has one.",
+    "columns": {
+      "code": "Code",
+      "name": "Package",
+      "tests": "Tests",
+      "status": "Status",
+      "test": "Test"
+    },
+    "status": {
+      "active": "In use",
+      "retired": "Retired",
+      "notOrderable": "Not orderable"
+    },
+    "made": "{{code}} is made. Set its price on each rate card under Rates."
+  },
+  "packageForm": {
+    "newTitle": "New package",
+    "changeTitle": "Change {{code}}",
+    "intro": "Choose 2 to 30 approved tests, in the order the bill should list them. The code is fixed once the package is made.",
+    "code": "Code",
+    "codeHint": "Letters, digits and hyphens, up to 16. Stored in capitals.",
+    "name": "Name",
+    "find": "Add a test",
+    "findHint": "Type a code or a name, then press Enter for the first match.",
+    "add": "Add {{code}}",
+    "remove": "Remove {{code}}",
+    "tests_one": "{{count}} test",
+    "tests_other": "{{count}} tests",
+    "noTests": "No tests chosen yet.",
+    "status": "Status",
+    "statusChoices": {
+      "active": "In use",
+      "retired": "Retired: no new visits can order it"
+    },
+    "create": "Make package",
+    "save": "Save package",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "saved": "{{code}} saved.",
+    "problems": {
+      "codeFormat": "Use letters, digits and hyphens, up to 16, starting with a letter or digit.",
+      "codeTaken": "Another package already has this code.",
+      "nameRequired": "Enter a name.",
+      "nameTooLong": "Keep the name to 80 characters.",
+      "testsSize": "Choose 2 to 30 tests."
     }
   }
 }

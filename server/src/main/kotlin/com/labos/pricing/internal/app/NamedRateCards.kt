@@ -1,5 +1,6 @@
 package com.labos.pricing.internal.app
 
+import com.labos.catalog.PackageId
 import com.labos.catalog.TestId
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
@@ -18,7 +19,9 @@ import com.labos.pricing.RateCardKind
 import com.labos.pricing.internal.PricingFeatures
 import com.labos.pricing.internal.PricingPermissions
 import com.labos.pricing.internal.db.RateCardRepository
+import com.labos.pricing.internal.domain.CardPrices
 import com.labos.pricing.internal.domain.InvalidRateCard
+import com.labos.pricing.internal.domain.PackageRateItem
 import com.labos.pricing.internal.domain.Price
 import com.labos.pricing.internal.domain.PriceRules
 import com.labos.pricing.internal.domain.RateCard
@@ -32,10 +35,10 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.LocalDate
 
-/** A named card with every test the lab can order at its price on it. */
+/** A named card with every test and package the lab can order at its price on it. */
 internal data class RateCardDetails(
     val card: RateCard,
-    val items: List<RateItem>,
+    val prices: CardPrices,
 )
 
 /**
@@ -59,7 +62,7 @@ internal class NamedRateCards(
         return cards.findAll(status)
     }
 
-    /** Card [id] with every test the lab can order at its price on it now. */
+    /** Card [id] with every test and package the lab can order at its price on it now. */
     @Transactional(readOnly = true)
     fun get(id: RateCardId): RateCardDetails {
         viewing()
@@ -140,6 +143,34 @@ internal class NamedRateCards(
         val card = found(id)
         val now = clock.nowMicros()
         return items.change(card.id.value, test, Price(amount, PriceRules.start(effectiveOn, now)), now)
+    }
+
+    /** Sets [pkg]'s price on card [id] to [amount] from now or, given a later day, from its start in IST. */
+    @Transactional
+    fun setPackagePrice(
+        id: RateCardId,
+        pkg: PackageId,
+        amount: Paise,
+        effectiveOn: LocalDate?,
+    ): PackageRateItem {
+        managing()
+        PriceRules.check(amount)
+        val card = found(id)
+        val now = clock.nowMicros()
+        return items.change(card.id.value, pkg, Price(amount, PriceRules.start(effectiveOn, now)), now)
+    }
+
+    /** Takes [pkg] off card [id] from now or, given a later day, from its start in IST. */
+    @Transactional
+    fun withdrawPackage(
+        id: RateCardId,
+        pkg: PackageId,
+        effectiveOn: LocalDate?,
+    ): PackageRateItem {
+        managing()
+        val card = found(id)
+        val now = clock.nowMicros()
+        return items.change(card.id.value, pkg, Price(amount = null, PriceRules.start(effectiveOn, now)), now)
     }
 
     /** Takes [test] off card [id] from now or, given a later day, from its start in IST. */

@@ -8,6 +8,8 @@ import {
 } from '@labos/api-client/orders';
 import { type Site, useListSites } from '@labos/api-client/platform';
 import {
+  type PackageRateItem,
+  type RateCard,
   type RateCardSummary,
   type RateItem,
   useGetQuote,
@@ -16,6 +18,7 @@ import {
 } from '@labos/api-client/pricing';
 import { formatRupees } from '@labos/i18n';
 import {
+  Badge,
   Button,
   Card,
   CardContent,
@@ -76,7 +79,7 @@ function NewVisit({ patientId }: { patientId: string }) {
     <VisitForm
       patient={patient.data}
       sites={sites.data.items.filter((site) => site.status === 'active')}
-      walkIn={rates.data.items}
+      walkIn={rates.data}
       cards={cards.data.items}
     />
   );
@@ -87,19 +90,23 @@ type Pregnancy = 'unknown' | 'no' | 'yes';
 /** The most matches the test finder lists at once. */
 const MATCHES = 8;
 
+/** What the finder offers: a test, or a package of tests (ADR-052). */
+type Match = { kind: 'test'; item: RateItem } | { kind: 'package'; item: PackageRateItem };
+
 interface VisitFormProps {
   patient: Patient;
   sites: readonly Site[];
-  /** Every test the lab can order, by code, with its walk-in price if it has one. */
-  walkIn: readonly RateItem[];
+  /** Every test and package the lab can order, by code, with its walk-in price if it has one. */
+  walkIn: RateCard;
   /** The rate cards in use, by name (ADR-051). */
   cards: readonly RateCardSummary[];
 }
 
 /**
- * The desk picks the patient's tests by code or name, sees what they cost at the walk-in rate or on
- * the rate card chosen, and makes the visit at a site. One idempotency key covers the form, so a
- * retry never makes two.
+ * The desk picks the patient's tests and packages by code or name, sees what they cost at the
+ * walk-in rate or on the rate card chosen, and makes the visit at a site. A package replaces the
+ * tests of it already chosen, and the finder never offers a test twice. One idempotency key covers
+ * the form, so a retry never makes two.
  */
 function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
   const { t } = useTranslation(['orders', 'common']);
@@ -110,6 +117,7 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
   const finder = useRef<HTMLInputElement>(null);
   const [idempotencyKey] = useState(newIdempotencyKey);
   const [chosen, setChosen] = useState<string[]>([]);
+  const [chosenPackages, setChosenPackages] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [siteId, setSiteId] = useState(() => {
     const remembered = rememberedSite();
@@ -122,20 +130,36 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
   const [reference, setReference] = useState('');
   const [referenceProblem, setReferenceProblem] = useState<'required' | 'format'>();
   const prices = useCardPrices(cardId === '' ? undefined : cardId, walkIn);
-  const tests = useMemo(() => walkIn.filter((test) => prices.of(test.testId) !== undefined), [walkIn, prices]);
-  const byId = useMemo(() => new Map(walkIn.map((test) => [test.testId, test])), [walkIn]);
+  const tests = useMemo(() => walkIn.items.filter((test) => prices.of(test.testId) !== undefined), [walkIn, prices]);
+  const packages = useMemo(
+    () => walkIn.packages.filter((pkg) => prices.ofPackage(pkg.packageId) !== undefined),
+    [walkIn, prices],
+  );
+  const byId = useMemo(() => new Map(walkIn.items.map((test) => [test.testId, test])), [walkIn]);
+  const packageById = useMemo(() => new Map(walkIn.packages.map((pkg) => [pkg.packageId, pkg])), [walkIn]);
+  const inPackages = useMemo(
+    () => new Set(chosenPackages.flatMap((each) => packageById.get(each)?.tests.map((test) => test.testId) ?? [])),
+    [chosenPackages, packageById],
+  );
   const label = prices.card?.referenceLabel;
-  const matches = useMemo(() => {
+  const matches = useMemo((): Match[] => {
     const words = query.trim().toLowerCase();
     if (words === '') return [];
-    return tests
-      .filter((test) => !chosen.includes(test.testId))
-      .filter((test) => test.code.toLowerCase().includes(words) || test.name.toLowerCase().includes(words))
-      .slice(0, MATCHES);
-  }, [query, tests, chosen]);
+    const fits = (each: { code: string; name: string }) =>
+      each.code.toLowerCase().includes(words) || each.name.toLowerCase().includes(words);
+    const packageMatches = packages
+      .filter((pkg) => !chosenPackages.includes(pkg.packageId) && fits(pkg))
+      .filter((pkg) => pkg.tests.every((test) => !inPackages.has(test.testId)))
+      .map((item): Match => ({ kind: 'package', item }));
+    const testMatches = tests
+      .filter((test) => !chosen.includes(test.testId) && !inPackages.has(test.testId) && fits(test))
+      .map((item): Match => ({ kind: 'test', item }));
+    return [...packageMatches, ...testMatches].slice(0, MATCHES);
+  }, [query, tests, packages, chosen, chosenPackages, inPackages]);
+  const nothingChosen = chosen.length === 0 && chosenPackages.length === 0;
   const quote = useGetQuote(
-    { testId: chosen, ...(cardId === '' ? {} : { rateCardId: cardId }) },
-    { query: { enabled: chosen.length > 0 } },
+    { testId: chosen, packageId: chosenPackages, ...(cardId === '' ? {} : { rateCardId: cardId }) },
+    { query: { enabled: !nothingChosen } },
   );
 
   const create = useCreateVisit({
@@ -153,15 +177,21 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
     finder.current?.focus();
   }, []);
 
-  const add = (test: RateItem) => {
-    setChosen((current) => [...current, test.testId]);
+  const add = (match: Match) => {
+    if (match.kind === 'test') {
+      setChosen((current) => [...current, match.item.testId]);
+    } else {
+      const covered = new Set(match.item.tests.map((test) => test.testId));
+      setChosenPackages((current) => [...current, match.item.packageId]);
+      setChosen((current) => current.filter((each) => !covered.has(each)));
+    }
     setMissingTests(false);
     setQuery('');
     finder.current?.focus();
   };
 
   const submit = () => {
-    if (chosen.length === 0) {
+    if (nothingChosen) {
       setMissingTests(true);
       finder.current?.focus();
       return;
@@ -184,6 +214,7 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
         patientId: patient.id,
         priority,
         testIds: chosen,
+        ...(chosenPackages.length === 0 ? {} : { packageIds: chosenPackages }),
         ...(pregnancy === 'unknown' ? {} : { pregnant: pregnancy === 'yes' }),
         ...(cardId === '' ? {} : { rateCardId: cardId }),
         ...(label === undefined ? {} : { rateCardReference: typed }),
@@ -287,7 +318,7 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
             <p aria-busy className="text-muted-foreground">
               {t('common:status.loading')}
             </p>
-          ) : tests.length === 0 ? (
+          ) : tests.length === 0 && packages.length === 0 ? (
             <p className="text-muted-foreground">{t('newVisit.noPricedTests')}</p>
           ) : (
             <div className="flex flex-col gap-2">
@@ -322,20 +353,37 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
                 <p className="text-sm text-muted-foreground">{t('newVisit.noMatch')}</p>
               ) : (
                 <ul className="flex flex-col gap-1" aria-label={t('newVisit.find')}>
-                  {matches.map((test) => (
-                    <li key={test.testId}>
+                  {matches.map((match) => (
+                    <li key={match.kind === 'test' ? match.item.testId : match.item.packageId}>
                       <Button
                         variant="ghost"
-                        className="w-full max-w-md justify-between"
-                        aria-label={t('newVisit.add', { code: test.code })}
+                        className="h-auto min-h-10 w-full max-w-md justify-between"
+                        aria-label={t('newVisit.add', { code: match.item.code })}
                         onClick={() => {
-                          add(test);
+                          add(match);
                         }}
                       >
-                        <span>
-                          <span className="font-medium">{test.code}</span> {test.name}
+                        <span className="flex flex-col items-start text-left">
+                          <span>
+                            <span className="font-medium">{match.item.code}</span> {match.item.name}
+                            {match.kind === 'package' ? (
+                              <>
+                                {' '}
+                                <Badge tone="info">{t('newVisit.package')}</Badge>
+                              </>
+                            ) : null}
+                          </span>{' '}
+                          {match.kind === 'package' ? (
+                            <span className="text-xs text-muted-foreground">{testCodes(match.item)}</span>
+                          ) : null}
                         </span>
-                        <PriceText price={prices.of(test.testId)} />
+                        <PriceText
+                          price={
+                            match.kind === 'test'
+                              ? prices.of(match.item.testId)
+                              : prices.ofPackage(match.item.packageId)
+                          }
+                        />
                       </Button>
                     </li>
                   ))}
@@ -347,7 +395,7 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
             <h2 id={`${id}-tests`} className="font-medium">
               {t('newVisit.tests')}
             </h2>
-            {chosen.length === 0 ? (
+            {nothingChosen ? (
               <p className="text-sm text-muted-foreground">{t('newVisit.noTests')}</p>
             ) : (
               <Table>
@@ -386,10 +434,41 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
                       </TableRow>
                     );
                   })}
+                  {chosenPackages.map((packageId) => {
+                    const pkg = packageById.get(packageId);
+                    return pkg === undefined ? null : (
+                      <TableRow key={packageId}>
+                        <TableCell className="font-medium">{pkg.code}</TableCell>
+                        <TableCell>
+                          <span className="flex flex-col">
+                            <span>
+                              {pkg.name} <Badge tone="info">{t('newVisit.package')}</Badge>
+                            </span>{' '}
+                            <span className="text-xs text-muted-foreground">{testCodes(pkg)}</span>
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <PriceText price={prices.ofPackage(packageId)} />
+                        </TableCell>
+                        <TableCell className="w-1 text-right">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={t('newVisit.remove', { code: pkg.code })}
+                            onClick={() => {
+                              setChosenPackages((current) => current.filter((each) => each !== packageId));
+                            }}
+                          >
+                            ×
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             )}
-            {chosen.length === 0 ? null : quote.isError ? (
+            {nothingChosen ? null : quote.isError ? (
               <ProblemAlert problem={quote.error} onRetry={() => void quote.refetch()} />
             ) : (
               <p className="flex justify-between border-t border-border pt-2 font-medium" aria-live="polite">
@@ -439,7 +518,11 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
   );
 }
 
-/** A test's price on the card chosen, marked when it is the walk-in price or the card has none. */
+function testCodes(pkg: PackageRateItem): string {
+  return pkg.tests.map((test) => test.code).join(', ');
+}
+
+/** A test's or a package's price on the card chosen, marked when it is the walk-in price or the card has none. */
 function PriceText({ price }: { price: CardPrice | undefined }) {
   const { t } = useTranslation('orders');
   if (price === undefined) return <span className="text-muted-foreground">{t('newVisit.notOnCard')}</span>;

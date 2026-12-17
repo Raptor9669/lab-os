@@ -1,5 +1,6 @@
 package com.labos.pricing.internal.web
 
+import com.labos.catalog.PackageId
 import com.labos.catalog.TestId
 import com.labos.platform.Purpose
 import com.labos.platform.Requires
@@ -19,7 +20,13 @@ internal class QuoteController(
 ) : QuotesApi {
     @Requires(PricingPermissions.QUOTE, Purpose.BILLING)
     override fun getQuote(
-        testId: List<UUID>,
         rateCardId: UUID?,
-    ): ResponseEntity<Quote> = ResponseEntity.ok(quoteTests.quote(testId.map(::TestId), rateCardId?.let(::RateCardId)).toView())
+        testId: List<UUID>?,
+        packageId: List<UUID>?,
+    ): ResponseEntity<Quote> =
+        ResponseEntity.ok(
+            quoteTests
+                .quote(testId.orEmpty().map(::TestId), packageId.orEmpty().map(::PackageId), rateCardId?.let(::RateCardId))
+                .toView(),
+        )
 }

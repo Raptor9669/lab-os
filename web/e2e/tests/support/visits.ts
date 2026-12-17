@@ -32,7 +32,7 @@ export async function registerWalkIn(desk: Page, mobile?: string): Promise<strin
 /** The desk, on the record of a patient, makes their walk-in visit for [code] at the main site. */
 export async function makeVisit(desk: Page, code: string): Promise<void> {
   await desk.getByRole('region', { name: 'Visits' }).getByRole('link', { name: 'New visit' }).click();
-  const finder = desk.getByRole('searchbox', { name: 'Find a test' });
+  const finder = desk.getByRole('searchbox', { name: 'Find a test or package' });
   await finder.fill(code);
   await finder.press('Enter');
   await desk.getByRole('combobox', { name: 'Site' }).selectOption({ label: 'Demo Diagnostics, Sector 14' });

@@ -8,7 +8,7 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
 import { RATES_FEATURE, RatePermissions } from './permissions';
-import { RateTable } from './rate-table';
+import { PriceTables } from './rate-table';
 
 export function RatesPage() {
   const { t } = useTranslation('pricing');
@@ -49,10 +49,8 @@ function WalkInRates() {
         <p aria-busy className="text-muted-foreground">
           {t('common:status.loading')}
         </p>
-      ) : rates.data.items.length === 0 ? (
-        <p className="text-muted-foreground">{t('rates.empty')}</p>
       ) : (
-        <RateTable items={rates.data.items} canManage={canManage} onNotice={setNotice} />
+        <PriceTables card={rates.data} canManage={canManage} onNotice={setNotice} />
       )}
     </div>
   );

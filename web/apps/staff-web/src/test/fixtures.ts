@@ -24,7 +24,7 @@ import type { Bill } from '@labos/api-client/billing';
 import type { Visit } from '@labos/api-client/orders';
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
-import type { RateCardDetails, RateCardSummary, RateItem } from '@labos/api-client/pricing';
+import type { PackageRateItem, RateCardDetails, RateCardSummary, RateItem } from '@labos/api-client/pricing';
 import type { PlanEntitlements } from '@labos/api-client/saas';
 import type { LabelPrint, Specimen, SpecimenStatus } from '@labos/api-client/specimen';
 import type {
@@ -158,6 +158,7 @@ export const adminSession: StaffSession = {
     'catalog.mapping.import',
     'catalog.mapping.propose',
     'catalog.mapping.view',
+    'catalog.package.manage',
     'catalog.test.edit',
     'catalog.test.view',
     'connect.device.enrol',
@@ -364,6 +365,18 @@ export const aboRate: RateItem = {
   name: 'Blood group',
 };
 
+/** An invented health check of the CBC and the blood group, at ₹500 at the walk-in rate (ADR-052). */
+export const hcPackageRate: PackageRateItem = {
+  packageId: '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b',
+  code: 'HC',
+  name: 'Fixture health check',
+  tests: [
+    { testId: cbcRate.testId, code: 'CBC', name: 'Complete blood count' },
+    { testId: aboRate.testId, code: 'ABO', name: 'Blood group' },
+  ],
+  current: { amountPaise: 50000, effectiveFrom: '2026-12-01T04:30:00Z' },
+};
+
 // Rate cards (ADR-051): an invented scheme card and company card.
 
 export const RATE_CARDS_PATH = '/api/v1/pricing/rate-cards';
@@ -381,6 +394,7 @@ export const schemeCard: RateCardDetails = {
     { ...cbcRate, current: { amountPaise: 30000, effectiveFrom: '2026-12-01T04:30:00Z' } },
     { testId: aboRate.testId, code: aboRate.code, name: aboRate.name },
   ],
+  packages: [{ ...hcPackageRate, current: undefined }],
 };
 
 /** A company card that charges a test it doesn't list at its walk-in price, with the CBC at ₹350. */
@@ -395,6 +409,7 @@ export const companyCard: RateCardDetails = {
     { ...cbcRate, current: { amountPaise: 35000, effectiveFrom: '2026-12-01T04:30:00Z' } },
     { testId: aboRate.testId, code: aboRate.code, name: aboRate.name },
   ],
+  packages: [{ ...hcPackageRate, current: undefined }],
 };
 
 export function cardSummaryOf(card: RateCardDetails): RateCardSummary {
@@ -826,9 +841,46 @@ export const cbcVisit: Visit = {
       status: 'ordered',
     },
   ],
+  packages: [],
   totalPaise: 45000,
   createdAt: '2026-12-14T04:30:00Z',
   createdBy: 'Desk Tester',
+};
+
+/** The patient's TSH on its own and the health check package, made like [cbcVisit] (ADR-052). */
+export const hcVisit: Visit = {
+  ...cbcVisit,
+  items: [
+    {
+      id: 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e',
+      line: 1,
+      testId: 'c3d4e5f6-a7b8-4c9d-8e0f-2a3b4c5d6e7f',
+      testCode: 'TSH',
+      testName: 'Thyroid stimulating hormone',
+      amountPaise: 30000,
+      status: 'ordered',
+    },
+    {
+      id: 'c3d4e5f6-a7b8-4c9d-8e0f-3a4b5c6d7e8f',
+      line: 2,
+      testId: cbcRate.testId,
+      testCode: 'CBC',
+      testName: 'Complete blood count',
+      packageLine: 1,
+      status: 'ordered',
+    },
+    {
+      id: 'd4e5f6a7-b8c9-4d0e-9f1a-4b5c6d7e8f90',
+      line: 3,
+      testId: aboRate.testId,
+      testCode: 'ABO',
+      testName: 'Blood group',
+      packageLine: 1,
+      status: 'ordered',
+    },
+  ],
+  packages: [{ line: 1, packageId: hcPackageRate.packageId, code: 'HC', name: hcPackageRate.name, amountPaise: 50000 }],
+  totalPaise: 80000,
 };
 
 // Bills: an invented bill of the invented visit.
@@ -846,6 +898,7 @@ export const cbcBill: Bill = {
   visit: { id: cbcVisit.id, number: cbcVisit.number },
   patient: { id: patient.id, number: patient.patientNumber, fullName: patient.fullName },
   lines: [{ line: 1, testCode: 'CBC', testName: 'Complete blood count', amountPaise: 45000 }],
+  packages: [],
   totalPaise: 45000,
   paidPaise: 0,
   duePaise: 45000,
@@ -1313,4 +1366,17 @@ export const openBatch: SignBatch = {
   expiresAt: '2026-12-15T04:35:00Z',
   authorised: [],
   changed: [],
+};
+
+/** The bill of [hcVisit]: the TSH at its price, then the health check with its tests beneath. */
+export const hcBill: Bill = {
+  ...cbcBill,
+  lines: [
+    { line: 1, testCode: 'TSH', testName: 'Thyroid stimulating hormone', amountPaise: 30000 },
+    { line: 2, testCode: 'CBC', testName: 'Complete blood count', packageLine: 1 },
+    { line: 3, testCode: 'ABO', testName: 'Blood group', packageLine: 1 },
+  ],
+  packages: [{ line: 1, code: 'HC', name: hcPackageRate.name, amountPaise: 50000 }],
+  totalPaise: 80000,
+  duePaise: 80000,
 };

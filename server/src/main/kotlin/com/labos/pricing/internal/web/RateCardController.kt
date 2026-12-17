@@ -1,5 +1,6 @@
 package com.labos.pricing.internal.web
 
+import com.labos.catalog.PackageId
 import com.labos.catalog.TestId
 import com.labos.platform.ETags
 import com.labos.platform.Idempotency
@@ -13,8 +14,11 @@ import com.labos.pricing.internal.PricingPermissions
 import com.labos.pricing.internal.app.NamedRateCards
 import com.labos.pricing.internal.app.RateCardDetails
 import com.labos.pricing.internal.web.api.RateCardsApi
+import com.labos.pricing.internal.web.api.model.NewPackagePrice
 import com.labos.pricing.internal.web.api.model.NewPrice
 import com.labos.pricing.internal.web.api.model.NewRateCard
+import com.labos.pricing.internal.web.api.model.PackageRateItem
+import com.labos.pricing.internal.web.api.model.PackageWithdrawal
 import com.labos.pricing.internal.web.api.model.PriceWithdrawal
 import com.labos.pricing.internal.web.api.model.RateCardChange
 import com.labos.pricing.internal.web.api.model.RateCardList
@@ -96,6 +100,40 @@ internal class RateCardController(
                 )
             }.toResponseEntity()
 
+    @Requires(PricingPermissions.MANAGE_RATES, Purpose.BILLING)
+    override fun setRateCardPackagePrice(
+        rateCardId: UUID,
+        idempotencyKey: UUID,
+        newPackagePrice: NewPackagePrice,
+    ): ResponseEntity<PackageRateItem> =
+        idempotency
+            .execute(idempotencyKey, SET_PACKAGE_OPERATION, newPackagePrice) {
+                IdempotentResponse.created(
+                    rateCards
+                        .setPackagePrice(
+                            RateCardId(rateCardId),
+                            PackageId(newPackagePrice.packageId),
+                            Paise(newPackagePrice.amountPaise),
+                            newPackagePrice.effectiveOn,
+                        ).toView(),
+                )
+            }.toResponseEntity()
+
+    @Requires(PricingPermissions.MANAGE_RATES, Purpose.BILLING)
+    override fun withdrawRateCardPackagePrice(
+        rateCardId: UUID,
+        idempotencyKey: UUID,
+        packageWithdrawal: PackageWithdrawal,
+    ): ResponseEntity<PackageRateItem> =
+        idempotency
+            .execute(idempotencyKey, WITHDRAW_PACKAGE_OPERATION, packageWithdrawal) {
+                IdempotentResponse.created(
+                    rateCards
+                        .withdrawPackage(RateCardId(rateCardId), PackageId(packageWithdrawal.packageId), packageWithdrawal.effectiveOn)
+                        .toView(),
+                )
+            }.toResponseEntity()
+
     private fun respond(details: RateCardDetails): ResponseEntity<RateCardDetailsView> =
         ResponseEntity.ok().header(HttpHeaders.ETAG, ETags.of(details.card.version)).body(details.toView())
 
@@ -104,5 +142,7 @@ internal class RateCardController(
         const val CREATE_OPERATION = "pricing.rate-card.create"
         const val SET_OPERATION = "pricing.rate-card.price.set"
         const val WITHDRAW_OPERATION = "pricing.rate-card.price.withdraw"
+        const val SET_PACKAGE_OPERATION = "pricing.rate-card.package-price.set"
+        const val WITHDRAW_PACKAGE_OPERATION = "pricing.rate-card.package-price.withdraw"
     }
 }

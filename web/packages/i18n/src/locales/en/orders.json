@@ -14,10 +14,10 @@
     "title": "New visit",
     "patient": "{{name}}, {{number}}",
     "site": "Site",
-    "find": "Find a test",
-    "findHint": "By its code or name.",
+    "find": "Find a test or package",
+    "findHint": "By its code or name. A package replaces any of its tests already added.",
     "add": "Add {{code}}",
-    "noMatch": "No priced test matches.",
+    "noMatch": "No priced test or package matches.",
     "noPricedTests": "No test has a walk-in price yet. Ask the lab admin to price the lab's tests.",
     "tests": "Tests",
     "noTests": "Add the tests the patient needs.",
@@ -43,7 +43,8 @@
       "format": "Enter the {{label}} as up to 40 letters, digits, spaces, dots, slashes or hyphens."
     },
     "notOnCard": "Not on this card",
-    "atWalkInRate": "Walk-in rate"
+    "atWalkInRate": "Walk-in rate",
+    "package": "Package"
   },
   "visit": {
     "title": "Visit {{number}}",
@@ -71,7 +72,9 @@
     "rateCard": "Rate card",
     "walkIn": "Walk-in rates",
     "onCard": "{{name}} ({{kind}})",
-    "reference": "Reference"
+    "reference": "Reference",
+    "package": "Package",
+    "inPackage": "In package"
   },
   "priority": {
     "routine": "Routine",

@@ -11,6 +11,7 @@ import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.billing.internal.web.api.model.Bill as BillView
 import com.labos.billing.internal.web.api.model.BillLine as BillLineView
+import com.labos.billing.internal.web.api.model.BillPackage as BillPackageView
 import com.labos.billing.internal.web.api.model.BillPatient as BillPatientView
 import com.labos.billing.internal.web.api.model.BillPrefix as BillPrefixView
 import com.labos.billing.internal.web.api.model.BillRateCard as BillRateCardView
@@ -34,8 +35,15 @@ internal fun BillDetails.toView(): BillView =
         patient = BillPatientView(id = bill.patientId.value, number = bill.patientNumber, fullName = bill.patientName),
         lines =
             bill.lines.map {
-                BillLineView(line = it.line, testCode = it.testCode, testName = it.testName, amountPaise = it.amount.value)
+                BillLineView(
+                    line = it.line,
+                    testCode = it.testCode,
+                    testName = it.testName,
+                    amountPaise = it.amount?.value,
+                    packageLine = it.packageLine,
+                )
             },
+        packages = bill.packages.map { BillPackageView(line = it.line, code = it.code, name = it.name, amountPaise = it.amount.value) },
         totalPaise = bill.total.value,
         paidPaise = paid.value,
         duePaise = due.value,

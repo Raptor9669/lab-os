@@ -1,5 +1,6 @@
 package com.labos.orders
 
+import com.labos.catalog.PackageId
 import com.labos.catalog.TestVersionId
 import com.labos.identity.PatientId
 import com.labos.identity.Sex
@@ -36,9 +37,12 @@ data class VisitSummary(
     val patientSex: Sex,
     val patientBirthDate: LocalDate,
     val patientBirthDateApproximate: Boolean,
+    /** Every test ordered, on its own or in a package, by line. */
     val items: List<Item>,
     /** The rate card the visit was priced on; null at the walk-in rate. */
     val rateCard: VisitRateCard? = null,
+    /** The packages ordered, by line, each at its price (ADR-052). */
+    val packages: List<Package> = emptyList(),
 ) {
     data class Item(
         val id: OrderItemId,
@@ -46,6 +50,18 @@ data class VisitSummary(
         val testVersionId: TestVersionId,
         val testCode: String,
         val testName: String,
+        /** The test's price; null for a test of a package, which its package's price covers. */
+        val amount: Paise?,
+        /** The line of the package the test is in; null for a test ordered on its own. */
+        val packageLine: Int? = null,
+    )
+
+    /** A package ordered at the visit, as it was then. */
+    data class Package(
+        val line: Int,
+        val id: PackageId,
+        val code: String,
+        val name: String,
         val amount: Paise,
     )
 

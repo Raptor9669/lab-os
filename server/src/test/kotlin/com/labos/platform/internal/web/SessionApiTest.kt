@@ -228,6 +228,7 @@ class SessionApiTest
                     "catalog.mapping.import",
                     "catalog.mapping.propose",
                     "catalog.mapping.view",
+                    "catalog.package.manage",
                     "catalog.test.edit",
                     "catalog.test.view",
                     "connect.device.enrol",

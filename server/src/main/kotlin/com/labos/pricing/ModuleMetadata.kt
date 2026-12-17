@@ -6,9 +6,10 @@ import org.springframework.modulith.PackageInfo
 /**
  * Rate cards and prices (implementation guide §22.10). So far: the lab's walk-in rate card, whose
  * prices take effect from a moment and never change (ADR-038); rate cards for schemes, companies,
- * B2B clients and camps, with their own dated prices (ADR-051); and quotes on any of them.
+ * B2B clients and camps, with their own dated prices (ADR-051); package prices on each card
+ * (ADR-052); and quotes of tests and packages on any of them.
  *
- * Still to come, in Phase 1: packages, and discounts with approval.
+ * Still to come, in Phase 1: discounts with approval.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

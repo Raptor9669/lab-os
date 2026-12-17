@@ -6,6 +6,7 @@ import {
   BILLS_PATH,
   SPECIMENS_PATH,
   cbcBill,
+  hcBill,
   cbcVisit,
   deskSession,
   paidBill,
@@ -121,6 +122,17 @@ describe('a bill', () => {
     expect(await screen.findByText('Fixture Company (Company)')).toBeInTheDocument();
     expect(screen.getByText('Employee ID')).toBeInTheDocument();
     expect(screen.getByText('EMP-0042')).toBeInTheDocument();
+  });
+
+  it('shows each package at its price with its tests beneath, and totals both', async () => {
+    fakeApi({ ...signedIn(deskSession), [`GET ${BILLS_PATH}/${hcBill.id}`]: json(hcBill) });
+    renderApp(BILL);
+
+    expect(await screen.findByRole('row', { name: /HC Fixture health check Package ₹500/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /1 TSH Thyroid stimulating hormone ₹300/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /2 CBC Complete blood count In package/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /3 ABO Blood group In package/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Total ₹800/ })).toBeInTheDocument();
   });
 
   it('takes cash, then starts a new payment for the rest', async () => {

@@ -112,6 +112,7 @@ export function Shell() {
               ) : null}
               {canViewCatalogue ? <NavItem to="/catalogue">{t('catalog:nav.catalogue')}</NavItem> : null}
               {canViewTests ? <NavItem to="/tests">{t('catalog:nav.tests')}</NavItem> : null}
+              {canViewTests ? <NavItem to="/packages">{t('catalog:nav.packages')}</NavItem> : null}
               {canViewRates ? <NavItem to="/rates">{t('pricing:nav.rates')}</NavItem> : null}
               {canReceiveSamples ? <NavItem to="/samples">{t('specimen:nav.samples')}</NavItem> : null}
               {canViewResults ? <NavItem to="/results">{t('results:nav.worklist')}</NavItem> : null}
@@ -164,6 +165,7 @@ interface NavItemProps {
     | '/patients/new'
     | '/catalogue'
     | '/tests'
+    | '/packages'
     | '/rates'
     | '/bill-numbering'
     | '/samples'
