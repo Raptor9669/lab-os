@@ -100,3 +100,14 @@
   source: [guide §8.3, ADR-060]
   risk: high
   verify: automated
+
+- id: REQ-SEC-010
+  title: The secrets a lab gives us are sealed with its own keyset
+  statement: >
+    A secret a lab gives us, such as its payment gateway's keys, is stored only sealed with that
+    lab's own AES-256-GCM keyset, for the table and row that keep it, and opens nowhere else: not
+    for another lab, table or row. Each lab's keyset is stored only wrapped by a key-encryption
+    key that each environment names, and a server that names none doesn't start.
+  source: [guide §6.5, ADR-061]
+  risk: high
+  verify: automated

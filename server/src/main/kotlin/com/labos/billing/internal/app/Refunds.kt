@@ -9,6 +9,7 @@ import com.labos.billing.internal.db.AdvanceRepository
 import com.labos.billing.internal.db.BillRepository
 import com.labos.billing.internal.db.DueRepository
 import com.labos.billing.internal.db.RefundRepository
+import com.labos.billing.internal.db.UpiRequestRepository
 import com.labos.billing.internal.domain.Advance
 import com.labos.billing.internal.domain.Bill
 import com.labos.billing.internal.domain.BillDue
@@ -22,6 +23,7 @@ import com.labos.billing.internal.domain.RefundPending
 import com.labos.billing.internal.domain.RefundStatus
 import com.labos.billing.internal.domain.RefundTerms
 import com.labos.billing.internal.domain.SeriesFull
+import com.labos.billing.internal.domain.UpiPaymentWaiting
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -64,6 +66,7 @@ internal class Refunds(
     private val refunds: RefundRepository,
     private val dues: DueRepository,
     private val money: DeskMoney,
+    private val upis: UpiRequestRepository,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -77,6 +80,7 @@ internal class Refunds(
         val subject = subject(form)
         lock(subject)
         if (refunds.isWaiting(subject.bill?.id, subject.advance?.id)) throw RefundPending()
+        if (subject.bill != null && upis.payableAt(listOf(subject.bill.id), clock.nowMicros()).isNotEmpty()) throw UpiPaymentWaiting()
         val amount = amount(subject, form)
         val method = if (amount == Paise.ZERO) null else form.method
         val me = currentUser()

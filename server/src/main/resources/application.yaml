@@ -98,6 +98,9 @@ db-scheduler:
 
 labos:
   platform:
+    # The key that wraps each lab's keyset of secrets (ADR-061) is named by each environment, and
+    # production's is the tenant's KMS key, which comes with the AWS infrastructure, so a server
+    # that names none doesn't start.
     audit:
       sealing-interval: 5s
       sealing-batch-size: 500
@@ -158,6 +161,9 @@ labos:
       # No provider here: each environment names its own (implementation guide §12.1).
       retries: 5
       first-retry-delay: 30s
+    # No payment gateway is enabled here: each environment names those labs may connect (ADR-062).
+    payments:
+      request-lifetime: 15m
 
   consent:
     # The notice templates counsel approved, which ship inside the server (implementation guide §22.8).

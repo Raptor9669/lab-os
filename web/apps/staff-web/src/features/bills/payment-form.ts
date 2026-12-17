@@ -1,10 +1,10 @@
-import type { NewPayment, PaymentMethod } from '@labos/api-client/billing';
+import type { DeskPaymentMethod, NewPayment } from '@labos/api-client/billing';
 import { parseRupees } from '@labos/i18n';
 import { z } from 'zod';
 
 /** The payment form as typed: how it was paid, rupees, the UPI reference for UPI, and the advance for an advance. */
 export interface PaymentValues {
-  method: PaymentMethod;
+  method: DeskPaymentMethod;
   amount: string;
   reference: string;
   advanceId: string;
@@ -53,6 +53,19 @@ export function serverFieldError(
   return null;
 }
 
+/** Why [typed] rupees can't be taken against [duePaise]: missing, not rupees, nothing, or more than is due; undefined when they can. */
+export function amountProblem(
+  typed: string,
+  duePaise: number,
+): 'amountRequired' | 'amountInvalid' | 'amountZero' | 'amountMoreThanDue' | undefined {
+  const paise = parseRupees(typed);
+  if (typed.trim() === '') return 'amountRequired';
+  if (paise === undefined) return 'amountInvalid';
+  if (paise === 0) return 'amountZero';
+  if (paise > duePaise) return 'amountMoreThanDue';
+  return undefined;
+}
+
 /** Paise as the rupees a person would type: 60050 as 600.50, 45000 as 450. */
 export function typedRupees(paise: number): string {
   const rupees = String(Math.trunc(paise / 100));
@@ -84,10 +97,8 @@ export function paymentSchema(duePaise: number, advances: readonly SpendableAdva
         context.addIssue({ code: 'custom', path: [path], message });
       };
       const paise = parseRupees(values.amount);
-      if (values.amount.trim() === '') issue('amount', 'amountRequired');
-      else if (paise === undefined) issue('amount', 'amountInvalid');
-      else if (paise === 0) issue('amount', 'amountZero');
-      else if (paise > duePaise) issue('amount', 'amountMoreThanDue');
+      const amountIssue = amountProblem(values.amount, duePaise);
+      if (amountIssue !== undefined) issue('amount', amountIssue);
       if (values.method === 'advance') {
         const advance = advances.find((candidate) => candidate.id === values.advanceId);
         if (advance === undefined) issue('advanceId', 'advanceRequired');

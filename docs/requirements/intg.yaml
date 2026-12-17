@@ -27,3 +27,17 @@
   source: [guide §12.2, guide §22.5, ADR-050]
   risk: medium
   verify: automated
+
+- id: REQ-INTG-003
+  title: The lab connects its own payment gateway, whose webhooks are verified and processed at most once
+  statement: >
+    The lab admin connects the lab's own payment-gateway account, one at a time, with the lab's UPI
+    ID and payee name; its secrets are sealed with the lab's keyset and never shown again, and only
+    the providers the environment enables can be connected. A UPI payment request through it is
+    for an exact amount and expires. A gateway's webhook is accepted only with a valid signature
+    for the account it names, and processed at most once however often it arrives; a payment for
+    an open request marks it paid and is announced once with the gateway's UPI reference. A
+    replaced or disconnected account still verifies the webhooks of its requests.
+  source: [guide §12.5, guide §22.5, ADR-062]
+  risk: high
+  verify: automated

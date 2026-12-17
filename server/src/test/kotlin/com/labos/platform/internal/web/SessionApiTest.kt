@@ -265,6 +265,7 @@ class SessionApiTest
                     "instruments.analyzer.manage",
                     "instruments.analyzer.view",
                     "instruments.message.view",
+                    "integration.payment-gateway.manage",
                     "orders.prescription.attach",
                     "orders.visit.create",
                     "orders.visit.view",

@@ -24,6 +24,7 @@ dependencies {
     // The Lab Connect channel (implementation guide §11.2), and the device CA's certificates.
     implementation(libs.spring.boot.starter.websocket)
     implementation(libs.bouncycastle.pkix)
+    implementation(libs.tink)
     implementation(libs.spring.modulith.starter.core)
     implementation(libs.spring.modulith.starter.jdbc)
     implementation(libs.jackson.module.kotlin)

@@ -316,7 +316,7 @@ returning next_value - 1 as allotted;
 - **A key per tenant:** one KMS key for each tenant, created as a multi-Region key with a replica in Hyderabad so that disaster recovery can decrypt.
 - **Field-level encryption** of HIV, genetic and PCPNDT data (plan §6.5) uses Google Tink with a keyset per tenant. The keyset is stored encrypted under the tenant's KMS key and cached in memory for a few minutes. Encrypted columns are `bytea`. Each value's associated data names its tenant, table and row, so an encrypted value can't be moved to another row.
 - **Files** in S3 use SSE-KMS with the tenant's key.
-- **Tenant secrets,** such as payment-gateway keys and messaging credentials, are encrypted with the tenant's keyset and stored in the database.
+- **Tenant secrets,** such as payment-gateway keys and messaging credentials, are encrypted with the tenant's keyset and stored in the database (ADR-061). `TenantSecrets` in `platform` seals each one for its tenant, table and row. The key that wraps each keyset is named by each environment: a local file in development and tests, the tenant's KMS key in production.
 - **Deleting a tenant** (plan §5.1):
   1. Deliver the export, and wait out the contract's notice period.
   2. Delete the tenant's rows, and its files that aren't under Object Lock.
@@ -660,7 +660,7 @@ Amazon SES in Mumbai. The Solo and Lab plans send from our domain under the lab'
 ### 12.5 Payments
 
 - **The lab is the merchant.** It connects its own payment-gateway account, and its API keys are stored encrypted with the tenant's keys. Money goes straight to the lab; Lab OS never holds it.
-- **At the desk,** a dynamic UPI QR for the exact amount is shown on screen and can be printed. The gateway's webhook marks the bill paid.
+- **At the desk,** a dynamic UPI QR for the exact amount is shown on screen and can be printed. The gateway's webhook marks the bill paid (ADR-062): it arrives at `/webhooks/payments/<reference>`, is verified by the gateway's signature and taken once, and billing records the payment as received by whoever made the QR. A bill has at most one QR waiting, and takes no other payment or refund meanwhile. Gateway UPI goes to the lab's bank account, so the day-end close doesn't count it. Until the pilot chooses its gateway, a simulator stands in, in development and tests only.
 - **Manual UPI.** Many small labs already show a static UPI QR, so the desk can also record a UPI payment by hand with its reference number. The day-end close reconciles these.
 - **Cash.** Receipts of ₹2 lakh or more are blocked (plan §4.5). The limit counts cash from one person in a day, for one transaction, or for one event. Confirm the current section of the Income-tax Act 2025 with the chartered accountant.
 
@@ -1032,7 +1032,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** The shared base: tenants, organisations, sites, users and the staff registry; configuration and rule-packs; the audit chain; the policy layer; retention; files; notifications; idempotency keys and feature flags.
 
-- **Owns:** `tenant`, `organisation`, `site` (state, address and registration number, rule-pack version once sites are moved between versions, bill-series prefix, sample-ID blocks), `app_user`, `staff_profile` (the name the council registers, postgraduate qualifications, and the council registration with its validity date (ADR-047); NCAHP numbers and expiry warnings come later), `role`, `role_grant`, `device`, `shared_device` and `device_shift` (shared PCs and the PIN shifts on them, ADR-060), `rule_pack_version`, `audit_event`, `retention_rule`, `legal_hold`, `file_object`, `idempotency_key`, `feature_flag`
+- **Owns:** `tenant`, `organisation`, `site` (state, address and registration number, rule-pack version once sites are moved between versions, bill-series prefix, sample-ID blocks), `app_user`, `staff_profile` (the name the council registers, postgraduate qualifications, and the council registration with its validity date (ADR-047); NCAHP numbers and expiry warnings come later), `role`, `role_grant`, `device`, `shared_device` and `device_shift` (shared PCs and the PIN shifts on them, ADR-060), `tenant_keyset` (each tenant's Tink keyset, wrapped, ADR-061), `rule_pack_version`, `audit_event`, `retention_rule`, `legal_hold`, `file_object`, `idempotency_key`, `feature_flag`
 - **Must always hold:**
   - no request sees another tenant's rows (§6.3)
   - every tenant's audit chain verifies end to end (§6.6)
@@ -1061,7 +1061,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** Adapters for outside services, the webhook inbox and the FHIR mapping (§12, §7.4).
 
-- **Owns:** `provider_account` (each tenant's WhatsApp, SMS and payment-gateway connections, with credentials encrypted), `outbound_message`, `webhook_inbox`, `dead_letter`
+- **Owns:** `provider_account` (each tenant's WhatsApp and SMS connections, with credentials encrypted), `payment_account` (the lab's payment gateway, one connected at a time, its secrets sealed with the tenant's keyset, ADR-061, ADR-062), `payment_request` (a UPI payment of an exact amount asked of it, once per caller's reference), `outbound_message`, `webhook_inbox` (each gateway event once per account), `dead_letter`
 - **Must always hold:**
   - no outbound call happens inside a user's transaction, except an idempotent payment request
   - every webhook is verified and processed at most once
@@ -1176,6 +1176,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - `bill` (number, visit, lines, packages, totals in paise, and a copy of the visit's rate card and reference; Issued → Cancelled, the cancellation being the issued refund that cancels it, ADR-055). A package is one line at its price with its tests beneath (ADR-052). A bill copies its visit's approved discount and shows its subtotal, the discount and the total (ADR-053).
   - `discount` (a visit's discount, asked for before its bill as a percent or an amount with a reason: approved at once within the requester's limit, and otherwise waiting until someone else whose limit covers it approves or refuses it; a visit has at most one waiting or approved, and isn't billed while one waits; ADR-053)
   - `payment` (cash, UPI through the gateway, UPI recorded by hand with its reference, card, or part of one of the patient's advances; who received it)
+  - `upi_request` (a bill's UPI QR for the exact amount through the lab's gateway: waiting, then paid, cancelled or unmatched when its money could no longer be applied; at most one waiting per bill; ADR-062)
   - `advance` (money a patient pays at a site before a bill, by cash or UPI, acknowledged with a receipt numbered per site and financial year from the site's bill prefix, such as `GGN1/2627/A00042`; spent on the patient's bills at any site, never beyond what is left; its cash counts toward the patient's cash of the day; ADR-054)
   - `bill_due` (what is left to pay on each bill, kept as it is paid, so dues are listed and totalled by site or patient without adding up every payment; ADR-054)
   - `refund` (money given back for a bill or an advance, by cash or UPI, with a reason: cancelling a bill and giving back all paid on it, part of a bill paid in full, or what is left of an advance; asked for by a biller and issued by someone who approves refunds, at once when they asked; numbered when issued; ADR-055)

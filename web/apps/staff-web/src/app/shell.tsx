@@ -16,6 +16,7 @@ import { RATES_FEATURE, RatePermissions } from '../features/rates/permissions';
 import { REPORTS_FEATURE, ReportPermissions } from '../features/reports/permissions';
 import { RESULTS_FEATURE, ResultPermissions } from '../features/results/permissions';
 import { SAMPLES_FEATURE, SamplePermissions } from '../features/samples/permissions';
+import { PaymentGatewayPermissions } from '../features/payment-gateway/permissions';
 import { SharedPcPermissions } from '../features/shared-pcs/permissions';
 import { SitePermissions } from '../features/sites/permissions';
 import { StaffPermissions } from '../features/staff/permissions';
@@ -80,6 +81,7 @@ export function Shell() {
   // Every plan has sites and staff to manage, so only the permission decides.
   const canManageSites = useCan(SitePermissions.manage);
   const canManageSharedPcs = useCan(SharedPcPermissions.manage);
+  const canManageGateway = useCan(PaymentGatewayPermissions.manage);
   const canViewStaff = useCan(StaffPermissions.view);
 
   useShortcut(
@@ -149,6 +151,7 @@ export function Shell() {
               {canPairSigningHelper ? <NavItem to="/signing-helper">{t('connect:nav.signingHelper')}</NavItem> : null}
               {canManageSites ? <NavItem to="/sites">{t('platform:nav.sites')}</NavItem> : null}
               {canManageSharedPcs ? <NavItem to="/shared-pcs">{t('platform:nav.sharedPcs')}</NavItem> : null}
+              {canManageGateway ? <NavItem to="/payment-gateway">{t('billing:nav.paymentGateway')}</NavItem> : null}
               {canViewStaff ? <NavItem to="/staff">{t('platform:nav.staff')}</NavItem> : null}
             </ul>
           </nav>
@@ -206,6 +209,7 @@ interface NavItemProps {
     | '/report-delivery'
     | '/sites'
     | '/shared-pcs'
+    | '/payment-gateway'
     | '/staff';
   shortcut?: Shortcut;
   children: ReactNode;

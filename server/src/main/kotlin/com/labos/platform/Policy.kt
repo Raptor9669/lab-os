@@ -66,6 +66,18 @@ annotation class NoPermissionRequired(
     val reason: String,
 )
 
+/**
+ * Marks a webhook an outside service, such as a payment gateway, sends to `/webhooks/<kind>/<reference>`
+ * (ADR-062). It runs as the system for the lab the [TenantReference] names, with no session; the
+ * use case verifies the service's signature before it reads anything. [reason] says how, for review.
+ */
+@Target(AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.RUNTIME)
+@MustBeDocumented
+annotation class SignedWebhook(
+    val reason: String,
+)
+
 /** The roles that ship with the product (guide §8.4). Enterprise tenants add their own later. */
 enum class StandardRole(
     val code: String,

@@ -5,8 +5,9 @@ import org.springframework.modulith.PackageInfo
 
 /**
  * Bills of Supply and the payments against them (implementation guide §22.12). So far: a visit's
- * bill is issued at once, numbered per site and financial year with no gaps, and paid by cash or
- * by UPI recorded by hand, with cash capped by law (ADR-040). A bill copies the rate card its visit
+ * bill is issued at once, numbered per site and financial year with no gaps, and paid by cash,
+ * by UPI recorded by hand, with cash capped by law (ADR-040), or by a UPI QR for the exact amount
+ * through the lab's own gateway, recorded when the gateway confirms it (ADR-062). A bill copies the rate card its visit
  * was priced on (ADR-051), and shows each package at its price with its tests beneath (ADR-052).
  * A visit's discount is settled before its bill: approved at once within the requester's limit,
  * and otherwise by someone else whose limit covers it; the bill takes it (ADR-053). A patient pays
@@ -24,6 +25,6 @@ import org.springframework.modulith.PackageInfo
 @PackageInfo
 @ApplicationModule(
     displayName = "Billing",
-    allowedDependencies = ["platform", "integration", "identity", "pricing", "orders"],
+    allowedDependencies = ["platform", "integration", "integration :: events", "identity", "pricing", "orders"],
 )
 class ModuleMetadata

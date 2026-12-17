@@ -9,7 +9,7 @@ import {
   getListPatientAdvancesQueryKey,
   getListVisitBillsQueryKey,
   type NewPayment,
-  type PaymentMethod,
+  type DeskPaymentMethod,
   useCreatePayment,
   type Refund,
   useGetBill,
@@ -38,6 +38,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useRouterState } from '@tanstack/react-router';
 import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { browser } from '../../app/browser';
 import { useLabClock } from '../../app/clock';
@@ -55,6 +56,7 @@ import {
 import { type RefundAction, RefundPanel } from '../refunds/refund-panel';
 import { groupByPackage } from '../visits/package-groups';
 import { BILLS_FEATURE, BillPermissions } from './permissions';
+import { UpiQrPanel } from './upi-qr';
 import { PaymentStatus } from './visit-bill';
 
 export function BillPage() {
@@ -73,7 +75,17 @@ function BillRecord({ billId }: { billId: string }) {
   const issued = useRouterState({ select: (state) => state.location.state.billIssued });
   const canTakePayment = useCan(BillPermissions.takePayment);
   const [received, setReceived] = useState<string>();
+  const [printingQr, setPrintingQr] = useState(false);
   useDocumentTitle(bill.data?.number ?? t('common:status.loading'));
+
+  // Printing the QR alone: the page marks itself, at once, so print styles leave out all but the QR.
+  const printQr = () => {
+    flushSync(() => {
+      setPrintingQr(true);
+    });
+    browser.print();
+    setPrintingQr(false);
+  };
 
   if (bill.isError) return <ProblemAlert problem={bill.error} onRetry={() => void bill.refetch()} />;
   if (bill.isPending) {
@@ -84,7 +96,7 @@ function BillRecord({ billId }: { billId: string }) {
     );
   }
   return (
-    <div className="flex max-w-4xl flex-col gap-4">
+    <div className="group flex max-w-4xl flex-col gap-4" data-printing={printingQr ? 'qr' : undefined}>
       <div className="flex flex-col gap-4 print:hidden">
         {received !== undefined ? (
           <Alert tone="success">{received}</Alert>
@@ -102,9 +114,12 @@ function BillRecord({ billId }: { billId: string }) {
         </Button>
       </div>
       <BillOfSupply bill={bill.data} refunds={refunds.data?.items ?? []} />
-      {/* While its cancellation waits, the bill takes no payment (ADR-055). */}
+      {/* While its cancellation waits, the bill takes no payment (ADR-055); while its UPI QR waits, none another way (ADR-062). */}
       {canTakePayment && bill.data.duePaise > 0 && !cancelling(refunds.data?.items) ? (
-        <TakePayment bill={bill.data} onReceived={setReceived} />
+        <>
+          <UpiQrPanel bill={bill.data} onPaid={setReceived} onPrint={printQr} />
+          {bill.data.upiWaiting === undefined ? <TakePayment bill={bill.data} onReceived={setReceived} /> : null}
+        </>
       ) : null}
     </div>
   );
@@ -138,7 +153,7 @@ function BillOfSupply({ bill, refunds }: { bill: Bill; refunds: readonly Refund[
   }, [bill.id]);
 
   return (
-    <Card className="print:border-0 print:shadow-none">
+    <Card className="print:border-0 print:shadow-none group-data-[printing=qr]:print:hidden">
       <CardHeader className="flex flex-col gap-1">
         <p className="text-lg font-semibold">{bill.supplier.legalName}</p>
         <p className="text-muted-foreground">{bill.site.name}</p>
@@ -415,7 +430,7 @@ function PaymentForm({ bill, advances, onReceived }: PaymentFormProps) {
             control={form.control}
             name="method"
             render={({ field }) => (
-              <ChoiceGroup<PaymentMethod>
+              <ChoiceGroup<DeskPaymentMethod>
                 name={`${id}-method`}
                 legend={t('payment.method')}
                 choices={[

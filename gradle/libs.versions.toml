@@ -18,6 +18,7 @@ mailpit-image = "axllent/mailpit:v1.35.0"
 db-scheduler = "17.3.0"
 bucket4j = "8.23.0"
 qrcodegen = "1.8.0"
+tink = "1.24.0"
 java-uuid-generator = "5.2.0"
 icu4j = "79.1"
 json-canonicalization = "1.1"
@@ -87,6 +88,7 @@ db-scheduler = { module = "com.github.kagkarlsson:db-scheduler-spring-boot-4-sta
 java-uuid-generator = { module = "com.fasterxml.uuid:java-uuid-generator", version.ref = "java-uuid-generator" }
 bucket4j = { module = "com.bucket4j:bucket4j_jdk17-core", version.ref = "bucket4j" }
 qrcodegen = { module = "io.nayuki:qrcodegen", version.ref = "qrcodegen" }
+tink = { module = "com.google.crypto.tink:tink", version.ref = "tink" }
 icu4j = { module = "com.ibm.icu:icu4j", version.ref = "icu4j" }
 json-canonicalization = { module = "io.github.erdtman:java-json-canonicalization", version.ref = "json-canonicalization" }
 logstash-logback-encoder = { module = "net.logstash.logback:logstash-logback-encoder", version.ref = "logstash-logback-encoder" }

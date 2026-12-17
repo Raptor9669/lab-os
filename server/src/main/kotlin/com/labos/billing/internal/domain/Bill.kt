@@ -89,6 +89,9 @@ internal enum class PaymentMethod(
     /** UPI to the lab's own QR, recorded by hand with its reference (guide §12.5). */
     UPI("upi"),
 
+    /** UPI to a QR for the exact amount, through the lab's own gateway, which confirmed it (ADR-062). */
+    UPI_GATEWAY("upi-gateway"),
+
     /** Part of one of the patient's advances; no money changes hands (ADR-054). */
     ADVANCE("advance"),
     ;
@@ -105,7 +108,7 @@ internal data class Payment(
     val patientId: PatientId,
     val method: PaymentMethod,
     val amount: Paise,
-    /** The UPI reference, in capitals; null for cash and advances. */
+    /** The UPI reference, in capitals, as the desk copied it or the gateway confirmed it; null for cash and advances. */
     val reference: String?,
     val receivedAt: Instant,
     val receivedBy: UserId?,

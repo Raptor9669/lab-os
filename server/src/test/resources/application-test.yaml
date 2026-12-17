@@ -26,6 +26,11 @@ labos:
     staff-directory:
       client-id: labos-server
       client-secret: test-only
+    # A key-encryption key made for the tests (ADR-061).
+    secrets:
+      key:
+        type: local
+        directory: build/test-secrets-key
     patient-pages:
       base-url: https://patient.example.invalid
     audit:
@@ -58,6 +63,9 @@ labos:
   integration:
     messaging:
       provider: fake
+    # The payment gateway simulator, whose webhooks the tests sign (ADR-062).
+    payments:
+      providers: [simulator]
   # A device CA made for the tests, and the channel on a free port with the server's own TLS, so
   # tests connect as agents do.
   connect:

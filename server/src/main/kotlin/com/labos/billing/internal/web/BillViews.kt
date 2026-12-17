@@ -6,11 +6,16 @@ import com.labos.billing.internal.app.SitePrefix
 import com.labos.billing.internal.domain.Payment
 import com.labos.billing.internal.domain.PaymentForm
 import com.labos.billing.internal.domain.PaymentMethod
+import com.labos.billing.internal.domain.UpiRequest
+import com.labos.billing.internal.domain.UpiRequestState
 import com.labos.billing.internal.web.api.model.BillStatus
 import com.labos.billing.internal.web.api.model.NewPayment
 import com.labos.platform.Paise
+import com.labos.platform.QrCodes
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
+import java.time.Instant
+import java.util.Base64
 import com.labos.billing.internal.web.api.model.Bill as BillView
 import com.labos.billing.internal.web.api.model.BillDiscount as BillDiscountView
 import com.labos.billing.internal.web.api.model.BillLine as BillLineView
@@ -23,6 +28,8 @@ import com.labos.billing.internal.web.api.model.BillSupplier as BillSupplierView
 import com.labos.billing.internal.web.api.model.BillVisit as BillVisitView
 import com.labos.billing.internal.web.api.model.Payment as PaymentView
 import com.labos.billing.internal.web.api.model.PaymentMethod as PaymentMethodView
+import com.labos.billing.internal.web.api.model.UpiRequest as UpiRequestView
+import com.labos.billing.internal.web.api.model.UpiRequestStatus as UpiRequestStatusView
 
 internal fun NewPayment.toForm(): PaymentForm =
     PaymentForm(PaymentMethod.fromCode(method.value), Paise(amountPaise), reference, advanceId?.let(::AdvanceId))
@@ -56,6 +63,7 @@ internal fun BillDetails.toView(): BillView =
         duePaise = due.value,
         status = if (cancelled) BillStatus.CANCELLED else BillStatus.ISSUED,
         payments = payments.map { it.toView(staffNames, advanceNumbers) },
+        upiWaiting = upiWaiting?.toView(UpiRequestState.WAITING),
         rateCard =
             bill.rateCard?.let {
                 BillRateCardView(
@@ -89,4 +97,21 @@ internal fun SitePrefix.toView(): BillPrefixView =
         prefix = prefix?.value,
         fixed = fixed,
         nextNumber = nextNumber,
+    )
+
+/** [this] QR as the desk sees it at [now], with its QR drawn. */
+internal fun UpiRequest.toView(now: Instant): UpiRequestView = toView(stateAt(now))
+
+private fun UpiRequest.toView(state: UpiRequestState): UpiRequestView =
+    UpiRequestView(
+        id = id,
+        amountPaise = amount.value,
+        status = UpiRequestStatusView.forValue(state.code),
+        upiUri = upiUri,
+        qrCode = "data:image/svg+xml;base64," + Base64.getEncoder().encodeToString(QrCodes.svg(upiUri).toByteArray()),
+        payeeVpa = payee.vpa,
+        payeeName = payee.name,
+        requestedAt = requestedAt.atUtc(),
+        expiresAt = expiresAt.atUtc(),
+        paymentId = paymentId?.value,
     )

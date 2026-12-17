@@ -5,7 +5,8 @@
     "dues": "Dues",
     "refunds": "Refunds to approve",
     "dayClose": "Close my day",
-    "dayCloses": "Day-end closes"
+    "dayCloses": "Day-end closes",
+    "paymentGateway": "Payment gateway"
   },
   "visitBill": {
     "title": "Bill",
@@ -61,7 +62,8 @@
   "method": {
     "cash": "Cash",
     "upi": "UPI",
-    "advance": "Advance"
+    "advance": "Advance",
+    "upi-gateway": "UPI (gateway)"
   },
   "payment": {
     "title": "Take payment",
@@ -414,6 +416,74 @@
       "upi": "UPI",
       "reason": "Reason",
       "closedAt": "Closed"
+    }
+  },
+  "upiQr": {
+    "title": "UPI QR",
+    "intro": "The patient scans it with any UPI app and pays the exact amount into the lab's account.",
+    "amount": "Amount for the QR (₹)",
+    "amountHint": "{{due}} is due.",
+    "show": "Show UPI QR",
+    "showing": "Making the QR…",
+    "image": "UPI QR for {{amount}} to {{payee}}",
+    "payTo": "Pay {{amount}} to {{payee}} ({{vpa}})",
+    "expires": "Can be paid until {{time}}.",
+    "waiting": "Waiting for the payment…",
+    "print": "Print QR",
+    "cancel": "Cancel QR",
+    "cancelling": "Cancelling…",
+    "waitingNote": "While the QR waits, the bill takes no other payment. Cancel it to take one another way.",
+    "paid": "{{amount}} received by UPI through the gateway.",
+    "expired": "The QR expired unpaid. Show a new one, or take the payment another way.",
+    "cancelled": "The QR was cancelled.",
+    "unmatched": "The gateway took {{amount}}, but it can't be applied to the bill any more. Refund it through the gateway.",
+    "validation": {
+      "amountRequired": "Enter the amount.",
+      "amountInvalid": "Enter an amount in rupees, such as 450 or 150.50.",
+      "amountZero": "Enter an amount more than nothing.",
+      "amountMoreThanDue": "That is more than is due."
+    }
+  },
+  "gateway": {
+    "title": "Payment gateway",
+    "intro": "The lab's own payment gateway account. The desk shows a UPI QR for the exact amount of a bill, and the money goes straight into the lab's bank account.",
+    "none": "No payment gateway is connected. The desk records UPI to the lab's own QR by hand.",
+    "noProviders": "No payment gateway can be connected on this server yet.",
+    "connected": "Connected",
+    "provider": "Gateway",
+    "providers": {
+      "simulator": "Simulator (takes no money)"
+    },
+    "payeeVpa": "Lab's UPI ID",
+    "payeeVpaHint": "Such as citylab@okaxis. Patients pay this UPI ID.",
+    "payeeName": "Name patients see",
+    "connectedAt": "Connected",
+    "connectedBy": "{{time}} by {{name}}",
+    "webhook": "Webhook address",
+    "webhookHint": "Enter this at the gateway, so it tells Lab OS of each payment.",
+    "connect": {
+      "title": "Connect a gateway",
+      "replaceTitle": "Replace the gateway",
+      "body": "Its secrets are kept sealed with the lab's own key and never shown again. QRs made under a replaced gateway are still confirmed.",
+      "secrets": {
+        "webhookSecret": "Webhook secret"
+      },
+      "secretHint": "16 to 200 characters, as the gateway shows it.",
+      "submit": "Connect",
+      "submitting": "Connecting…",
+      "done": "The payment gateway is connected."
+    },
+    "errors": {
+      "Required": "Fill this in.",
+      "Format": "Enter a UPI ID, such as citylab@okaxis.",
+      "Size": "This is too long or too short.",
+      "Unavailable": "This gateway can't be connected here."
+    },
+    "disconnect": {
+      "start": "Disconnect",
+      "confirm": "The desk will make no more UPI QRs. Payments for QRs already made are still confirmed.",
+      "submit": "Disconnect the gateway",
+      "done": "The payment gateway is disconnected."
     }
   }
 }

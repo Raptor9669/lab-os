@@ -7,8 +7,10 @@ import com.labos.billing.internal.BillingPermissions
 import com.labos.billing.internal.db.AdvanceRepository
 import com.labos.billing.internal.db.BillRepository
 import com.labos.billing.internal.db.RefundRepository
+import com.labos.billing.internal.db.UpiRequestRepository
 import com.labos.billing.internal.domain.Bill
 import com.labos.billing.internal.domain.Payment
+import com.labos.billing.internal.domain.UpiRequest
 import com.labos.orders.VisitId
 import com.labos.platform.Entitlements
 import com.labos.platform.LabDetails
@@ -22,9 +24,11 @@ import com.labos.platform.SiteId
 import com.labos.platform.Sites
 import com.labos.platform.StaffNames
 import com.labos.platform.UserId
+import com.labos.platform.nowMicros
 import com.labos.platform.total
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
 
 /** A bill with what its screen shows besides: its payments, the lab, the site, and who acted. */
 internal data class BillDetails(
@@ -39,6 +43,8 @@ internal data class BillDetails(
     val refunded: Paise = Paise.ZERO,
     /** Whether a refund cancelled it. */
     val cancelled: Boolean = false,
+    /** Its UPI QR waiting to be paid, if any (ADR-062). */
+    val upiWaiting: UpiRequest? = null,
 ) {
     val paid: Paise get() = payments.map { it.amount }.total()
 
@@ -57,6 +63,8 @@ internal class FindBills(
     private val names: StaffNames,
     private val advances: AdvanceRepository,
     private val refunds: RefundRepository,
+    private val upis: UpiRequestRepository,
+    private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
     fun get(id: BillId): BillDetails {
@@ -86,6 +94,7 @@ internal class FindBills(
         val ids = bills.map { it.id }
         val refunded = refunds.refunded(ids)
         val cancelled = refunds.cancelled(ids)
+        val waiting = upis.payableAt(ids, clock.nowMicros())
         return bills.map {
             BillDetails(
                 bill = it,
@@ -96,6 +105,7 @@ internal class FindBills(
                 advanceNumbers = advanceNumbers,
                 refunded = refunded[it.id] ?: Paise.ZERO,
                 cancelled = it.id in cancelled,
+                upiWaiting = waiting[it.id],
             )
         }
     }

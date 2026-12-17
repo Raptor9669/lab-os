@@ -81,3 +81,14 @@ internal class InvalidDayClose(
 
 /** The staff member closed their day at the site, so it takes no more of their money. */
 internal class DayClosed : BusinessRuleViolation("BILLING_DAY_CLOSED", "The day is closed at this site")
+
+/** A UPI QR for the bill is waiting to be paid, so the bill takes no other payment or refund until it is paid or cancelled (ADR-062). */
+internal class UpiPaymentWaiting : BusinessRuleViolation("BILLING_UPI_WAITING", "A UPI QR for the bill is waiting to be paid")
+
+/** A UPI QR that can't be made as asked, each reason at the field it concerns. */
+internal class InvalidUpiRequest(
+    errors: List<FieldError>,
+) : InvalidInput("BILLING_UPI_REQUEST_INVALID", "The UPI QR can't be made as asked", errors)
+
+/** The UPI QR was paid, cancelled or expired already, so it can't be cancelled. */
+internal class UpiRequestClosed : BusinessRuleViolation("BILLING_UPI_REQUEST_CLOSED", "The UPI QR is no longer waiting")

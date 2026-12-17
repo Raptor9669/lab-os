@@ -1,0 +1,150 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, integration module
+  version: v1
+  description: >
+    The lab's connections to outside services (implementation guide §12, §22.5). So far its own
+    payment gateway, through which the desk shows a UPI QR for the exact amount (ADR-062).
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: payment-gateway
+    description: The lab's own payment-gateway account, which takes UPI payments straight into the lab's bank account.
+paths:
+  /api/v1/integration/payment-gateway:
+    get:
+      tags: [payment-gateway]
+      operationId: getPaymentGateway
+      summary: Get the lab's payment gateway and the providers it may connect
+      description: The connected gateway, if any, without its secrets, which are never shown again once connected.
+      x-permission: integration.payment-gateway.manage
+      responses:
+        '200':
+          description: The lab's payment gateway settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentGatewaySettings'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    put:
+      tags: [payment-gateway]
+      operationId: connectPaymentGateway
+      summary: Connect the lab's payment gateway, replacing any connected
+      description: >
+        Its secrets are sealed with the lab's own keyset (ADR-061). A replaced gateway still
+        verifies the webhooks of QRs made under it. INTEGRATION_PAYMENT_GATEWAY_INVALID names each
+        field it can't accept: `provider` missing (Required) or not offered here (Unavailable);
+        `payeeVpa` missing (Required) or not a UPI ID (Format); `payeeName` missing (Required) or
+        over 100 characters (Size); and each secret the provider needs, by name, missing
+        (Required) or not 16 to 200 characters (Size).
+      x-permission: integration.payment-gateway.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentGatewayConnection'
+      responses:
+        '200':
+          description: Connected; the lab's payment gateway settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentGatewaySettings'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    delete:
+      tags: [payment-gateway]
+      operationId: disconnectPaymentGateway
+      summary: Disconnect the lab's payment gateway
+      description: The desk makes no more QRs; payments for QRs already made are still confirmed.
+      x-permission: integration.payment-gateway.manage
+      responses:
+        '204':
+          description: Disconnected.
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+      description: >
+        The server-side session cookie (guide §8.2). Requests that change data also send the
+        XSRF-TOKEN cookie's value in an X-XSRF-TOKEN header.
+  schemas:
+    PaymentProvider:
+      type: string
+      enum: [simulator]
+      description: >
+        A payment gateway Lab OS has an adapter for. The simulator takes no money and is offered
+        only in development and tests.
+    PaymentGatewaySettings:
+      type: object
+      required: [providers]
+      properties:
+        connected:
+          $ref: '#/components/schemas/ConnectedPaymentGateway'
+        providers:
+          type: array
+          description: The providers the lab may connect here.
+          items:
+            $ref: '#/components/schemas/PaymentProvider'
+    ConnectedPaymentGateway:
+      type: object
+      required: [provider, payeeVpa, payeeName, connectedAt, webhookPath]
+      properties:
+        provider:
+          $ref: '#/components/schemas/PaymentProvider'
+        payeeVpa:
+          type: string
+          description: The lab's UPI ID, which patients pay.
+          example: lab@okaxis
+        payeeName:
+          type: string
+          description: The name patients' UPI apps show.
+        connectedAt:
+          type: string
+          format: date-time
+        connectedBy:
+          type: string
+          description: The display name of who connected it.
+        webhookPath:
+          type: string
+          description: Where the gateway sends its webhooks, on this server's address, to enter at the gateway.
+          example: /webhooks/payments/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8
+    PaymentGatewayConnection:
+      type: object
+      required: [provider, payeeVpa, payeeName, secrets]
+      properties:
+        provider:
+          $ref: '#/components/schemas/PaymentProvider'
+        payeeVpa:
+          type: string
+          maxLength: 300
+        payeeName:
+          type: string
+          maxLength: 300
+        secrets:
+          type: object
+          description: >
+            The secrets the provider needs, by name: for the simulator, `webhookSecret`, which
+            signs its webhooks.
+          maxProperties: 10
+          additionalProperties:
+            type: string
+            maxLength: 1000

@@ -206,6 +206,7 @@ export const adminSession: StaffSession = {
     'instruments.analyzer.manage',
     'instruments.analyzer.view',
     'instruments.message.view',
+    'integration.payment-gateway.manage',
     'orders.prescription.attach',
     'orders.visit.create',
     'orders.visit.view',
@@ -1084,7 +1085,12 @@ export const cbcDue: Due = {
 };
 
 /** [bill] with [amountPaise] taken against it, as the server answers a payment. */
-export function paidBill(bill: Bill, amountPaise: number, method: 'cash' | 'upi', reference?: string): Bill {
+export function paidBill(
+  bill: Bill,
+  amountPaise: number,
+  method: 'cash' | 'upi' | 'upi-gateway',
+  reference?: string,
+): Bill {
   return {
     ...bill,
     paidPaise: bill.paidPaise + amountPaise,

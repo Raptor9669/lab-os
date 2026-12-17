@@ -19,6 +19,11 @@ labos:
     staff-directory:
       client-id: labos-server
       client-secret: local-development-only
+    # A key-encryption key in a local file, made on first start, which wraps each lab's keyset (ADR-061).
+    secrets:
+      key:
+        type: local
+        directory: tools/dev/.state/secrets-key
     # The output of `pnpm build:web`; `pnpm --filter @labos/staff-web dev` serves it with hot reload instead.
     staff-web:
       location: ${LABOS_STAFF_WEB_LOCATION:file:web/apps/staff-web/dist/}
@@ -66,6 +71,10 @@ labos:
       provider: fake
       fake:
         mailbox: http://localhost:8025
+    # The payment gateway simulator, which takes no money: its webhooks are signed with the secret
+    # the lab admin enters (ADR-062).
+    payments:
+      providers: [simulator]
 
   # A notice template counsel has not approved, only for trying notices locally.
   consent:

@@ -9,6 +9,7 @@ const modules = [
   'consent',
   'identity',
   'instruments',
+  'integration',
   'orders',
   'platform',
   'pricing',

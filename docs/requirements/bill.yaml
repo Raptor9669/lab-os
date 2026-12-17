@@ -147,3 +147,17 @@
   source: [guide §20.2, ADR-056]
   risk: low
   verify: automated
+
+- id: REQ-BILL-015
+  title: The desk shows a UPI QR for the exact amount, and the gateway's notice marks the bill paid
+  statement: >
+    The desk can show and print a UPI QR, through the lab's connected gateway, for an amount up to
+    what is due on an issued bill. A bill has at most one QR waiting: another cancels it, and while
+    one waits no other payment or cancellation of the bill is taken. When the gateway confirms the
+    QR was paid, the payment is recorded once on the bill, with the gateway's UPI reference, as
+    received by whoever made the QR, and its due falls; money that can no longer be applied is
+    recorded nowhere, and the QR is marked for refunding through the gateway. Gateway UPI is not
+    expected at the till in a day-end close, and the cash limit doesn't apply to it.
+  source: [guide §12.5, guide §22.12, ADR-062]
+  risk: high
+  verify: automated

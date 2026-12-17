@@ -1,0 +1,272 @@
+package com.labos.billing.internal.web
+
+import com.jayway.jsonpath.JsonPath
+import com.labos.integration.internal.adapters.simulator.SimulatorGateway
+import com.labos.platform.IST
+import com.labos.platform.StandardRole
+import com.labos.test.IntegrationTest
+import com.labos.test.TestLabs
+import com.labos.test.csrfToken
+import com.labos.testkit.Verifies
+import io.kotest.matchers.collections.shouldContainExactly
+import org.awaitility.Awaitility.await
+import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.startsWith
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.MockMvcResultMatchersDsl
+import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
+import org.springframework.test.web.servlet.request.RequestPostProcessor
+import tools.jackson.databind.json.JsonMapper
+import java.time.Clock
+import java.time.Duration
+import java.util.UUID
+
+/** A bill's UPI QR for the exact amount, paid through the lab's own gateway (ADR-062). */
+@IntegrationTest
+@Verifies("REQ-BILL-015")
+internal class UpiRequestApiTest
+    @Autowired
+    constructor(
+        private val mvc: MockMvc,
+        private val labs: TestLabs,
+        private val json: JsonMapper,
+        private val clock: Clock,
+    ) {
+        @Test
+        fun `the desk shows a QR for what is due, and the gateway's notice records it as the desk's payment`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
+            val bill = createBill(desk, labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc))
+
+            makeQr(desk, bill, 45_000).andExpect { refused("INTEGRATION_PAYMENT_GATEWAY_NOT_CONNECTED") }
+            val webhook = connect(admin)
+            makeQr(desk, bill, 45_001).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("BILLING_UPI_REQUEST_INVALID") }
+                jsonPath("$.errors[0].field") { value("amountPaise") }
+                jsonPath("$.errors[0].code") { value("MoreThanDue") }
+            }
+            val first =
+                makeQr(desk, bill, 20_000).andExpect {
+                    status { isCreated() }
+                    jsonPath("$.status") { value("waiting") }
+                    jsonPath("$.amountPaise") { value(20_000) }
+                    jsonPath("$.payeeVpa") { value("citylab@okaxis") }
+                    jsonPath("$.upiUri") { value(containsString("&am=200.00&cu=INR")) }
+                    jsonPath("$.qrCode") { value(startsWith("data:image/svg+xml;base64,")) }
+                }.id()
+            val second = makeQr(desk, bill, 45_000).andExpect { status { isCreated() } }.id()
+            getQr(desk, bill, first).andExpect { jsonPath("$.status") { value("cancelled") } }
+            mvc.get("$BILLS/$bill") { with(desk) }.andExpect { jsonPath("$.upiWaiting.id") { value(second.toString()) } }
+
+            // While it waits, the bill is paid no other way and refunded not at all.
+            pay(desk, bill, mapOf("method" to "cash", "amountPaise" to 45_000)).andExpect { refused("BILLING_UPI_WAITING") }
+            post(desk, REFUNDS, mapOf("billId" to bill, "cancelBill" to true, "reason" to "Patient left"))
+                .andExpect { refused("BILLING_UPI_WAITING") }
+
+            receivePaid(webhook, orderOf(desk, bill, second), 45_000).andExpect { status { isNoContent() } }
+            await().atMost(WAIT).until { paidOf(desk, bill) == 45_000 }
+            mvc.get("$BILLS/$bill") { with(desk) }.andExpect {
+                jsonPath("$.duePaise") { value(0) }
+                jsonPath("$.payments.length()") { value(1) }
+                jsonPath("$.payments[0].method") { value("upi-gateway") }
+                jsonPath("$.payments[0].reference") { value("UTR4500001234") }
+                jsonPath("$.payments[0].receivedBy") { exists() }
+                jsonPath("$.upiWaiting") { doesNotExist() }
+            }
+            getQr(desk, bill, second).andExpect {
+                jsonPath("$.status") { value("paid") }
+                jsonPath("$.paymentId") { exists() }
+            }
+            // The gateway's money goes to the lab's bank account, not the desk's till.
+            mvc.get("/api/v1/billing/day-close?siteId=${lab.tenant.siteId.value}&date=${clock.instant().atZone(IST).toLocalDate()}") {
+                with(desk)
+            }.andExpect {
+                jsonPath("$.takings.cashInPaise") { value(0) }
+                jsonPath("$.takings.upiInPaise") { value(0) }
+            }
+            labs.audited(lab.tenant, "billing") shouldContainExactly
+                listOf(
+                    "billing.bill.issued",
+                    "billing.upi-request.made",
+                    "billing.upi-request.cancelled",
+                    "billing.upi-request.made",
+                    "billing.payment.received",
+                )
+        }
+
+        @Test
+        fun `money that can no longer be applied is recorded nowhere, and its QR is marked for refunding`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val webhook = connect(labs.staff(lab.tenant, StandardRole.LAB_ADMIN))
+            val bill = createBill(desk, labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc))
+            val qr = makeQr(desk, bill, 45_000).id()
+            val order = orderOf(desk, bill, qr)
+
+            cancel(desk, bill, qr).andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("cancelled") }
+            }
+            cancel(desk, bill, qr).andExpect { refused("BILLING_UPI_REQUEST_CLOSED") }
+            pay(desk, bill, mapOf("method" to "cash", "amountPaise" to 45_000)).andExpect { status { isCreated() } }
+
+            // The gateway took the money before it heard of the cancellation.
+            receivePaid(webhook, order, 45_000).andExpect { status { isNoContent() } }
+            await().atMost(WAIT).until { statusOf(desk, bill, qr) == "unmatched" }
+            mvc.get("$BILLS/$bill") { with(desk) }.andExpect {
+                jsonPath("$.paidPaise") { value(45_000) }
+                jsonPath("$.payments.length()") { value(1) }
+                jsonPath("$.payments[0].method") { value("cash") }
+            }
+            labs.audited(lab.tenant, "billing.upi-request") shouldContainExactly
+                listOf("billing.upi-request.made", "billing.upi-request.cancelled", "billing.upi-request.unmatched")
+        }
+
+        @Test
+        fun `a QR is the bill's site's, and only billers make one`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            connect(labs.staff(lab.tenant, StandardRole.LAB_ADMIN))
+            val bill = createBill(desk, labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc))
+            val qr = makeQr(desk, bill, 45_000).id()
+            val kothrud = labs.addSite(lab.tenant, "KOTH")
+            val elsewhere = labs.staff(lab.tenant, StandardRole.FRONT_DESK, site = kothrud)
+
+            makeQr(elsewhere, bill, 45_000).andExpect { status { isNotFound() } }
+            getQr(elsewhere, bill, qr).andExpect { status { isNotFound() } }
+            makeQr(labs.staff(lab.tenant, StandardRole.TECHNOLOGIST), bill, 45_000).andExpect { status { isForbidden() } }
+            getQr(desk, UUID.randomUUID(), qr).andExpect { status { isNotFound() } }
+        }
+
+        private fun connect(admin: RequestPostProcessor): String {
+            val body =
+                mapOf(
+                    "provider" to "simulator",
+                    "payeeVpa" to "citylab@okaxis",
+                    "payeeName" to "City Lab",
+                    "secrets" to mapOf("webhookSecret" to SECRET),
+                )
+            val response =
+                mvc
+                    .put("/api/v1/integration/payment-gateway") {
+                        with(admin)
+                        with(csrfToken())
+                        contentType = MediaType.APPLICATION_JSON
+                        content = json.writeValueAsString(body)
+                    }.andExpect { status { isOk() } }
+                    .andReturn()
+            return JsonPath.read(response.response.contentAsString, "$.connected.webhookPath")
+        }
+
+        /** The gateway's order for [qr], which its QR's link names. */
+        private fun orderOf(
+            staff: RequestPostProcessor,
+            bill: UUID,
+            qr: UUID,
+        ): String {
+            val uri: String = JsonPath.read(getQr(staff, bill, qr).andReturn().response.contentAsString, "$.upiUri")
+            return uri.substringAfter("&tr=").substringBefore("&")
+        }
+
+        private fun receivePaid(
+            webhook: String,
+            order: String,
+            amountPaise: Long,
+        ): ResultActionsDsl {
+            val body =
+                json.writeValueAsString(
+                    mapOf(
+                        "eventId" to "evt-$order",
+                        "orderId" to order,
+                        "status" to "paid",
+                        "amountPaise" to amountPaise,
+                        "utr" to "UTR4500001234",
+                        "paidAt" to clock.instant().toString(),
+                    ),
+                )
+            return mvc.post(webhook) {
+                contentType = MediaType.APPLICATION_JSON
+                content = body
+                header(SimulatorGateway.SIGNATURE_HEADER, "sha256=" + SimulatorGateway.signature(SECRET, body.toByteArray()))
+            }
+        }
+
+        private fun paidOf(
+            staff: RequestPostProcessor,
+            bill: UUID,
+        ): Int = JsonPath.read(mvc.get("$BILLS/$bill") { with(staff) }.andReturn().response.contentAsString, "$.paidPaise")
+
+        private fun statusOf(
+            staff: RequestPostProcessor,
+            bill: UUID,
+            qr: UUID,
+        ): String = JsonPath.read(getQr(staff, bill, qr).andReturn().response.contentAsString, "$.status")
+
+        private fun makeQr(
+            staff: RequestPostProcessor,
+            bill: UUID,
+            amountPaise: Long,
+        ): ResultActionsDsl = post(staff, "$BILLS/$bill/upi-requests", mapOf("amountPaise" to amountPaise))
+
+        private fun getQr(
+            staff: RequestPostProcessor,
+            bill: UUID,
+            qr: UUID,
+        ): ResultActionsDsl = mvc.get("$BILLS/$bill/upi-requests/$qr") { with(staff) }
+
+        private fun cancel(
+            staff: RequestPostProcessor,
+            bill: UUID,
+            qr: UUID,
+        ): ResultActionsDsl =
+            mvc.post("$BILLS/$bill/upi-requests/$qr/cancellation") {
+                with(staff)
+                with(csrfToken())
+            }
+
+        private fun pay(
+            staff: RequestPostProcessor,
+            bill: UUID,
+            body: Map<String, Any>,
+        ): ResultActionsDsl = post(staff, "$BILLS/$bill/payments", body)
+
+        private fun createBill(
+            staff: RequestPostProcessor,
+            visit: UUID,
+        ): UUID = post(staff, BILLS, mapOf("visitId" to visit)).andExpect { status { isCreated() } }.id()
+
+        private fun post(
+            staff: RequestPostProcessor,
+            path: String,
+            body: Map<String, Any>,
+        ): ResultActionsDsl =
+            mvc.post(path) {
+                with(staff)
+                with(csrfToken())
+                header("Idempotency-Key", UUID.randomUUID())
+                contentType = MediaType.APPLICATION_JSON
+                content = json.writeValueAsString(body)
+            }
+
+        private fun ResultActionsDsl.id(): UUID = UUID.fromString(JsonPath.read(andReturn().response.contentAsString, "$.id"))
+
+        private fun MockMvcResultMatchersDsl.refused(code: String) {
+            status { isUnprocessableContent() }
+            jsonPath("$.code") { value(code) }
+        }
+
+        private companion object {
+            const val BILLS = "/api/v1/billing/bills"
+            const val REFUNDS = "/api/v1/billing/refunds"
+            const val SECRET = "webhook-secret-for-tests-only"
+            val WAIT: Duration = Duration.ofSeconds(10)
+        }
+    }

@@ -2,6 +2,7 @@ package com.labos
 
 import com.labos.platform.NoPermissionRequired
 import com.labos.platform.Requires
+import com.labos.platform.SignedWebhook
 import com.labos.platform.internal.web.SharedDeviceCredential
 import com.labos.testkit.Verifies
 import com.tngtech.archunit.base.DescribedPredicate
@@ -126,7 +127,9 @@ class ArchitectureTest {
         }
 
     private val declareAPermission =
-        object : ArchCondition<JavaMethod>("be annotated with @Requires, @NoPermissionRequired or @SharedDeviceCredential") {
+        object : ArchCondition<JavaMethod>(
+            "be annotated with @Requires, @NoPermissionRequired, @SharedDeviceCredential or @SignedWebhook",
+        ) {
             override fun check(
                 method: JavaMethod,
                 events: ConditionEvents,
@@ -134,7 +137,8 @@ class ArchitectureTest {
                 val declared =
                     method.isAnnotatedWith(Requires::class.java) ||
                         method.isAnnotatedWith(NoPermissionRequired::class.java) ||
-                        method.isAnnotatedWith(SharedDeviceCredential::class.java)
+                        method.isAnnotatedWith(SharedDeviceCredential::class.java) ||
+                        method.isAnnotatedWith(SignedWebhook::class.java)
                 if (!declared) {
                     events.add(SimpleConditionEvent.violated(method, "${method.fullName} declares no permission"))
                 }

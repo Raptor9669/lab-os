@@ -14,6 +14,8 @@ security:
 tags:
   - name: bills
     description: Bills of Supply for visits, and the payments against them.
+  - name: upi-requests
+    description: UPI QRs for the exact amount of a bill, paid through the lab's own payment gateway.
   - name: bill-prefixes
     description: How each site's bill numbers start.
   - name: advances
@@ -316,7 +318,8 @@ paths:
         (Size) or more than may be given back (MoreThanRefundable), `method` when missing with money
         to give back (Required) or given without (NotAllowed), and `reason` when blank (Required) or
         longer than 200 characters (Size). BILLING_REFUND_PENDING when the bill or advance has a
-        refund waiting; BILLING_BILL_CANCELLED when the bill is cancelled; BILLING_BILL_DUE when a
+        refund waiting; BILLING_UPI_WAITING while a UPI QR for the bill waits to be paid;
+        BILLING_BILL_CANCELLED when the bill is cancelled; BILLING_BILL_DUE when a
         bill with something due is refunded without cancelling it. Issuing it may also answer
         BILLING_PREFIX_REQUIRED or BILLING_SERIES_FULL.
       x-permission: billing.refund.request
@@ -829,8 +832,9 @@ paths:
         6 to 35 letters or digits (Format) or already recorded (Used). BILLING_CASH_LIMIT when the
         cash for the bill, or from the patient that day in IST, would reach ₹2 lakh.
         BILLING_BILL_CANCELLED when the bill is cancelled; BILLING_REFUND_PENDING while its
-        cancellation waits for approval; BILLING_DAY_CLOSED when the staff member closed their day at
-        the bill's site.
+        cancellation waits for approval; BILLING_UPI_WAITING while a UPI QR for it waits to be paid,
+        until it is paid, cancelled or expires; BILLING_DAY_CLOSED when the staff member closed their
+        day at the bill's site.
       x-permission: billing.payment.create
       parameters:
         - $ref: '#/components/parameters/BillId'
@@ -858,6 +862,100 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '409':
           $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/bills/{billId}/upi-requests:
+    post:
+      tags: [upi-requests]
+      operationId: createUpiRequest
+      summary: Make a UPI QR for the bill, through the lab's payment gateway
+      description: >
+        A QR for the exact amount, to show on screen or print (ADR-062); it expires after a while.
+        Making one cancels the one waiting for the bill, and while one waits the bill takes no other
+        payment or refund. When the gateway confirms it was paid, the payment is recorded on the
+        bill by the `upi-gateway` method, as received by whoever made the QR.
+        BILLING_UPI_REQUEST_INVALID when `amountPaise` is nothing (Size) or more than is due
+        (MoreThanDue); BILLING_BILL_CANCELLED when the bill is cancelled; BILLING_REFUND_PENDING while
+        a refund of it waits; INTEGRATION_PAYMENT_GATEWAY_NOT_CONNECTED when the lab has no gateway
+        connected.
+      x-permission: billing.payment.create
+      parameters:
+        - $ref: '#/components/parameters/BillId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewUpiRequest'
+      responses:
+        '201':
+          description: The QR, waiting to be paid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpiRequest'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/bills/{billId}/upi-requests/{upiRequestId}:
+    get:
+      tags: [upi-requests]
+      operationId: getUpiRequest
+      summary: Get one of the bill's UPI QRs, to see whether it was paid
+      description: The desk's screen asks every few seconds while the QR waits.
+      x-permission: billing.payment.create
+      parameters:
+        - $ref: '#/components/parameters/BillId'
+        - $ref: '#/components/parameters/UpiRequestId'
+      responses:
+        '200':
+          description: The QR as it stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpiRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/billing/bills/{billId}/upi-requests/{upiRequestId}/cancellation:
+    post:
+      tags: [upi-requests]
+      operationId: cancelUpiRequest
+      summary: Cancel the bill's waiting UPI QR
+      description: >
+        The gateway takes no payment for it afterwards, so the bill can be paid another way. A
+        payment the gateway took before it heard is still confirmed, and recorded if it can be.
+        BILLING_UPI_REQUEST_CLOSED when it was paid, cancelled or expired already.
+      x-permission: billing.payment.create
+      parameters:
+        - $ref: '#/components/parameters/BillId'
+        - $ref: '#/components/parameters/UpiRequestId'
+      responses:
+        '200':
+          description: Cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpiRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/billing/bill-prefixes:
@@ -934,6 +1032,13 @@ components:
       schema:
         type: string
         format: uuid
+    UpiRequestId:
+      name: upiRequestId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     RefundId:
       name: refundId
       in: path
@@ -957,10 +1062,17 @@ components:
       example: 45000
     PaymentMethod:
       type: string
+      enum: [cash, upi, upi-gateway, advance]
+      description: >
+        Cash at the desk, UPI to the lab's own QR recorded by hand with its reference, UPI to a QR
+        for the exact amount that the lab's gateway confirmed (ADR-062), or part of one of the
+        patient's advances.
+    DeskPaymentMethod:
+      type: string
       enum: [cash, upi, advance]
       description: >
-        Cash at the desk, UPI to the lab's own QR recorded by hand with its reference, or part of
-        one of the patient's advances.
+        How the desk takes a payment by hand: cash, UPI to the lab's own QR with its reference, or
+        part of one of the patient's advances. A gateway's UPI is recorded when the gateway confirms it.
     MoneyMethod:
       type: string
       enum: [cash, upi]
@@ -977,7 +1089,7 @@ components:
       required: [method, amountPaise]
       properties:
         method:
-          $ref: '#/components/schemas/PaymentMethod'
+          $ref: '#/components/schemas/DeskPaymentMethod'
         amountPaise:
           type: integer
           format: int64
@@ -1188,6 +1300,58 @@ components:
           type: string
         amountPaise:
           $ref: '#/components/schemas/Paise'
+    NewUpiRequest:
+      type: object
+      required: [amountPaise]
+      properties:
+        amountPaise:
+          type: integer
+          format: int64
+          minimum: 1
+          description: At most what is due on the bill.
+    UpiRequestStatus:
+      type: string
+      enum: [waiting, expired, paid, cancelled, unmatched]
+      description: >
+        Waiting to be paid; expired unpaid; paid, and recorded on the bill; cancelled; or paid
+        through the gateway when it could no longer be applied to the bill, to refund through the
+        gateway.
+    UpiRequest:
+      type: object
+      description: A UPI QR for the exact amount, through the lab's own payment gateway (ADR-062).
+      required: [id, amountPaise, status, upiUri, qrCode, payeeVpa, payeeName, requestedAt, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        amountPaise:
+          $ref: '#/components/schemas/Paise'
+        status:
+          $ref: '#/components/schemas/UpiRequestStatus'
+        upiUri:
+          type: string
+          description: The `upi://pay` link the QR carries.
+          example: upi://pay?pa=lab%40okaxis&pn=City%20Lab&tr=sim_0193&tn=Bill%20GGN1%2F2627%2F000123&am=450.00&cu=INR
+        qrCode:
+          type: string
+          description: The QR as an SVG image, in a data URI.
+          example: data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=
+        payeeVpa:
+          type: string
+          description: The lab's UPI ID the QR pays.
+        payeeName:
+          type: string
+        requestedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: Until when it can be paid.
+        paymentId:
+          type: string
+          format: uuid
+          description: The payment recorded on the bill, once paid.
     Payment:
       type: object
       required: [id, method, amountPaise, receivedAt]
@@ -1279,6 +1443,8 @@ components:
           description: Oldest first.
           items:
             $ref: '#/components/schemas/Payment'
+        upiWaiting:
+          $ref: '#/components/schemas/UpiRequest'
         rateCard:
           $ref: '#/components/schemas/BillRateCard'
     BillRateCard:
