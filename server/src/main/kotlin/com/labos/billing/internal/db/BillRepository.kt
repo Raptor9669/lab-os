@@ -11,6 +11,7 @@ import com.labos.billing.internal.db.jooq.tables.records.BillRecord
 import com.labos.billing.internal.db.jooq.tables.records.PaymentRecord
 import com.labos.billing.internal.domain.Bill
 import com.labos.billing.internal.domain.BillLine
+import com.labos.billing.internal.domain.BillRateCard
 import com.labos.billing.internal.domain.FinancialYear
 import com.labos.billing.internal.domain.Payment
 import com.labos.billing.internal.domain.PaymentMethod
@@ -21,6 +22,7 @@ import com.labos.platform.SiteId
 import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
+import com.labos.pricing.RateCardKind
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
@@ -92,6 +94,10 @@ internal class BillRepository(
             .set(BILL.TOTAL_PAISE, bill.total.value)
             .set(BILL.ISSUED_AT, bill.issuedAt.atUtc())
             .set(BILL.ISSUED_BY, bill.issuedBy?.value)
+            .set(BILL.RATE_CARD_KIND, bill.rateCard?.kind?.code ?: RateCardKind.WALK_IN.code)
+            .set(BILL.RATE_CARD_NAME, bill.rateCard?.name)
+            .set(BILL.RATE_CARD_REFERENCE_LABEL, bill.rateCard?.referenceLabel)
+            .set(BILL.RATE_CARD_REFERENCE, bill.rateCard?.reference)
             .execute()
         dsl
             .batchInsert(
@@ -202,6 +208,10 @@ internal class BillRepository(
             lines = lines,
             issuedAt = record.issuedAt.toInstant(),
             issuedBy = record.issuedBy?.let(::UserId),
+            rateCard =
+                record.rateCardName?.let { name ->
+                    BillRateCard(RateCardKind.fromCode(record.rateCardKind), name, record.rateCardReferenceLabel, record.rateCardReference)
+                },
         )
 
     private fun toLine(record: BillLineRecord): BillLine =

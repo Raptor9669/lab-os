@@ -8,6 +8,7 @@ import com.labos.billing.internal.db.BillRepository
 import com.labos.billing.internal.domain.Bill
 import com.labos.billing.internal.domain.BillLine
 import com.labos.billing.internal.domain.BillNumbers
+import com.labos.billing.internal.domain.BillRateCard
 import com.labos.billing.internal.domain.FinancialYear
 import com.labos.billing.internal.domain.SeriesFull
 import com.labos.billing.internal.domain.VisitAlreadyBilled
@@ -31,8 +32,9 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 /**
- * Issues a visit's Bill of Supply (REQ-BILL-001, ADR-040): a line per item at the price the visit
- * was made at, under the site's next bill number of the financial year in IST.
+ * Issues a visit's Bill of Supply (REQ-BILL-001, REQ-BILL-006, ADR-040, ADR-051): a line per item
+ * at the price the visit was made at, with the rate card it was priced on, under the site's next
+ * bill number of the financial year in IST.
  */
 @Service
 internal class IssueBill(
@@ -77,6 +79,7 @@ internal class IssueBill(
                 lines = visit.items.map { BillLine(it.line, it.testCode, it.testName, it.amount) },
                 issuedAt = now,
                 issuedBy = ActorContext.current().userId,
+                rateCard = visit.rateCard?.let { BillRateCard(it.kind, it.name, it.referenceLabel, it.reference) },
             )
         bills.insert(bill)
         recorded(bill)

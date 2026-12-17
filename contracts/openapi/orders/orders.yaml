@@ -159,6 +159,20 @@ components:
         pregnant:
           type: boolean
           description: Whether the patient is pregnant, as she told the desk. Absent when not asked.
+        rateCardId:
+          type: string
+          format: uuid
+          description: >
+            The active rate card to price the visit on. Absent for the walk-in rate.
+            ORDERS_VISIT_INVALID naming `rateCardId` (Unavailable) when the lab has no such active card.
+        rateCardReference:
+          type: string
+          maxLength: 60
+          description: >
+            What the rate card asks for under its label, such as a beneficiary ID: 1 to 40 letters,
+            digits, spaces, dots, slashes or hyphens. ORDERS_VISIT_INVALID naming
+            `rateCardReference` when the card asks for one and it is missing (Required) or malformed
+            (Format), or it is given and the card asks for none (NotAllowed).
     VisitSite:
       type: object
       required: [id, code, name]
@@ -253,6 +267,28 @@ components:
         createdBy:
           type: string
           description: The name of the staff member who made the visit.
+        rateCard:
+          $ref: '#/components/schemas/VisitRateCard'
+    VisitRateCard:
+      type: object
+      description: The rate card the visit was priced on, as it was then. Absent at the walk-in rate.
+      required: [id, kind, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [scheme, corporate, b2b, camp]
+        name:
+          type: string
+          example: CGHS Delhi
+        referenceLabel:
+          type: string
+          description: What the card asked for. Present with the reference.
+          example: CGHS card number
+        reference:
+          type: string
     VisitList:
       type: object
       required: [items]

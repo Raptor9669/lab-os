@@ -34,7 +34,16 @@
     "submit": "Make visit",
     "submitting": "Making…",
     "back": "Back to the patient",
-    "testsRequired": "Add at least one test."
+    "testsRequired": "Add at least one test.",
+    "rateCard": "Rate card",
+    "rateCardHint": "For a scheme, a company, a B2B client or a camp. Leave at walk-in rates otherwise.",
+    "walkIn": "Walk-in rates",
+    "reference": {
+      "required": "Enter the {{label}}.",
+      "format": "Enter the {{label}} as up to 40 letters, digits, spaces, dots, slashes or hyphens."
+    },
+    "notOnCard": "Not on this card",
+    "atWalkInRate": "Walk-in rate"
   },
   "visit": {
     "title": "Visit {{number}}",
@@ -58,7 +67,11 @@
       "price": "Price"
     },
     "total": "Total",
-    "openPatient": "Open the patient"
+    "openPatient": "Open the patient",
+    "rateCard": "Rate card",
+    "walkIn": "Walk-in rates",
+    "onCard": "{{name}} ({{kind}})",
+    "reference": "Reference"
   },
   "priority": {
     "routine": "Routine",

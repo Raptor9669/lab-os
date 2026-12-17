@@ -40,7 +40,10 @@
       "reference": "Reference",
       "receivedBy": "By",
       "amount": "Amount"
-    }
+    },
+    "rateCard": "Rate card",
+    "onCard": "{{name}} ({{kind}})",
+    "reference": "Reference"
   },
   "method": {
     "cash": "Cash",

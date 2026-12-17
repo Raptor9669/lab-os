@@ -16,3 +16,8 @@ internal class TestNotOrderable : BusinessRuleViolation("PRICING_TEST_NOT_ORDERA
 internal class InvalidQuote(
     errors: List<FieldError>,
 ) : InvalidInput("PRICING_QUOTE_INVALID", "Some tests can't be quoted", errors)
+
+/** A rate card whose settings can't be kept, each reason at its field. */
+internal class InvalidRateCard(
+    errors: List<FieldError>,
+) : InvalidInput("PRICING_RATE_CARD_INVALID", "The rate card can't be kept as asked", errors)

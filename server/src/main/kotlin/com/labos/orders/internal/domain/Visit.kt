@@ -6,10 +6,12 @@ import com.labos.identity.PatientId
 import com.labos.identity.Sex
 import com.labos.orders.OrderItemId
 import com.labos.orders.VisitId
+import com.labos.orders.VisitRateCard
 import com.labos.platform.Paise
 import com.labos.platform.SiteId
 import com.labos.platform.UserId
 import com.labos.platform.total
+import com.labos.pricing.RateCardId
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -87,6 +89,8 @@ internal data class Visit(
     val items: List<OrderItem>,
     val createdAt: Instant,
     val createdBy: UserId?,
+    /** The rate card the visit was priced on; null at the walk-in rate (ADR-051). */
+    val rateCard: VisitRateCard? = null,
 ) {
     /** What the visit's tests cost, as quoted when they were ordered. */
     val total: Paise get() = items.map { it.amount }.total()
@@ -114,4 +118,16 @@ internal data class VisitForm(
     val priority: Priority,
     val tests: List<TestId>,
     val pregnant: Boolean?,
+    /** The rate card to price on; null for the walk-in rate. */
+    val rateCard: RateCardId? = null,
+    /** What the card asks the desk for, as typed. */
+    val reference: String? = null,
 )
+
+/** The reference a rate card asks for (REQ-ORDR-004): 1 to 40 letters, digits, spaces, dots, slashes or hyphens. */
+internal object RateCardReferences {
+    private val FORMAT = Regex("^[A-Za-z0-9][A-Za-z0-9 ./-]{0,39}$")
+
+    /** [typed] with spaces trimmed, if it is a reference; null otherwise. */
+    fun parse(typed: String): String? = typed.trim().takeIf { FORMAT.matches(it) }
+}

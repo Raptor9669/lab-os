@@ -13,6 +13,7 @@ import com.labos.billing.internal.web.api.model.Bill as BillView
 import com.labos.billing.internal.web.api.model.BillLine as BillLineView
 import com.labos.billing.internal.web.api.model.BillPatient as BillPatientView
 import com.labos.billing.internal.web.api.model.BillPrefix as BillPrefixView
+import com.labos.billing.internal.web.api.model.BillRateCard as BillRateCardView
 import com.labos.billing.internal.web.api.model.BillSite as BillSiteView
 import com.labos.billing.internal.web.api.model.BillSupplier as BillSupplierView
 import com.labos.billing.internal.web.api.model.BillVisit as BillVisitView
@@ -39,6 +40,15 @@ internal fun BillDetails.toView(): BillView =
         paidPaise = paid.value,
         duePaise = due.value,
         payments = payments.map { it.toView(staffNames) },
+        rateCard =
+            bill.rateCard?.let {
+                BillRateCardView(
+                    kind = BillRateCardView.Kind.forValue(it.kind.code),
+                    name = it.name,
+                    referenceLabel = it.referenceLabel,
+                    reference = it.reference,
+                )
+            },
     )
 
 private fun Payment.toView(staffNames: Map<UserId, String>): PaymentView =

@@ -40,7 +40,10 @@
       "reference": "रेफ़रेंस",
       "receivedBy": "किसने लिया",
       "amount": "राशि"
-    }
+    },
+    "rateCard": "रेट कार्ड",
+    "onCard": "{{name}} ({{kind}})",
+    "reference": "संदर्भ"
   },
   "method": {
     "cash": "नकद",

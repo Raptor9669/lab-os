@@ -4,6 +4,7 @@ import com.labos.identity.PatientDemographics
 import com.labos.identity.Patients
 import com.labos.orders.OrderItemId
 import com.labos.orders.VisitId
+import com.labos.orders.VisitRateCard
 import com.labos.orders.events.VisitCreated
 import com.labos.orders.internal.OrdersFeatures
 import com.labos.orders.internal.OrdersPermissions
@@ -12,6 +13,7 @@ import com.labos.orders.internal.domain.InvalidVisit
 import com.labos.orders.internal.domain.OrderItem
 import com.labos.orders.internal.domain.OrderItemStatus
 import com.labos.orders.internal.domain.PatientSnapshot
+import com.labos.orders.internal.domain.RateCardReferences
 import com.labos.orders.internal.domain.SiteClosed
 import com.labos.orders.internal.domain.Visit
 import com.labos.orders.internal.domain.VisitForm
@@ -33,15 +35,17 @@ import com.labos.platform.nowMicros
 import com.labos.pricing.Pricing
 import com.labos.pricing.Quote
 import com.labos.pricing.QuoteResult
+import com.labos.pricing.RateCardId
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 /**
- * Makes a patient's visit to a site with its tests (REQ-ORDR-001, REQ-ORDR-002, ADR-039): each
- * test at its active version and the walk-in price quoted now, a copy of who the patient is, and
- * the site's next visit number of the day. The visit counts against the lab's monthly visits.
+ * Makes a patient's visit to a site with its tests (REQ-ORDR-001, REQ-ORDR-002, REQ-ORDR-004,
+ * ADR-039, ADR-051): each test at its active version and the price quoted now, at the walk-in rate
+ * or on the rate card the desk chose with the reference it asks for, a copy of who the patient is,
+ * and the site's next visit number of the day. The visit counts against the lab's monthly visits.
  */
 @Service
 internal class CreateVisit(
@@ -60,7 +64,7 @@ internal class CreateVisit(
     fun create(form: VisitForm): Visit {
         entitlements.require(OrdersFeatures.VISITS)
         policy.require(OrdersPermissions.CREATE_VISITS, Purpose.CARE, form.siteId)
-        val (site, patient, quote) = checked(form)
+        val (site, patient, quote, card) = checked(form)
         if (!site.open) throw SiteClosed()
         val now = clock.nowMicros()
         val day = now.atZone(IST).toLocalDate()
@@ -87,6 +91,7 @@ internal class CreateVisit(
                     },
                 createdAt = now,
                 createdBy = ActorContext.current().userId,
+                rateCard = card,
             )
         visits.insert(visit)
         usage.record(OrdersFeatures.MONTHLY_VISITS)
@@ -94,31 +99,73 @@ internal class CreateVisit(
         return visit
     }
 
-    /** The site, the patient and the quote [form] asks for, or every reason it can't have them. */
+    /** The site, the patient, the quote and the rate card [form] asks for, or every reason it can't have them. */
     private fun checked(form: VisitForm): Checked {
         val errors = mutableListOf<FieldError>()
         val site = sites.find(form.siteId)
         if (site == null) errors += FieldError("siteId", "Unknown")
         val patient = patients.demographics(form.patientId)
         if (patient == null) errors += FieldError("patientId", "Unknown")
-        val quote =
-            if (form.tests.isEmpty() || form.tests.size > Pricing.MAX_TESTS) {
-                errors += FieldError(TESTS, "Size")
-                null
-            } else {
-                when (val result = pricing.quote(form.tests)) {
-                    is QuoteResult.Priced -> {
-                        result.quote
-                    }
+        val card = form.rateCard?.let { rateCard(it, form.reference, errors) }
+        if (form.rateCard == null && !form.reference.isNullOrBlank()) errors += FieldError(REFERENCE, "NotAllowed")
+        val quote = if (form.rateCard != null && card == null) null else quote(form, errors)
+        // Each missing part has added its reason, so no reason means every part is here.
+        if (errors.isNotEmpty()) throw InvalidVisit(errors)
+        return Checked(checkNotNull(site), checkNotNull(patient), checkNotNull(quote), card)
+    }
 
-                    is QuoteResult.Refused -> {
-                        errors += result.problems.map { (index, problem) -> FieldError("$TESTS[$index]", problem.code) }
-                        null
-                    }
-                }
+    /** [form]'s tests priced on its card, or at the walk-in rate; null, with the reasons in [errors], when they can't be. */
+    private fun quote(
+        form: VisitForm,
+        errors: MutableList<FieldError>,
+    ): Quote? {
+        if (form.tests.isEmpty() || form.tests.size > Pricing.MAX_TESTS) {
+            errors += FieldError(TESTS, "Size")
+            return null
+        }
+        return when (val result = pricing.quote(form.tests, form.rateCard)) {
+            is QuoteResult.Priced -> {
+                result.quote
             }
-        if (site == null || patient == null || quote == null) throw InvalidVisit(errors)
-        return Checked(site, patient, quote)
+
+            is QuoteResult.Refused -> {
+                errors += result.problems.map { (index, problem) -> FieldError("$TESTS[$index]", problem.code) }
+                null
+            }
+
+            QuoteResult.CardUnavailable -> {
+                errors += FieldError(RATE_CARD, "Unavailable")
+                null
+            }
+        }
+    }
+
+    /**
+     * Rate card [id] as the visit keeps it, with the [reference] it asks for; null, with the reasons
+     * in [errors], when the lab has no such active card. A missing or malformed reference is a reason too.
+     */
+    private fun rateCard(
+        id: RateCardId,
+        reference: String?,
+        errors: MutableList<FieldError>,
+    ): VisitRateCard? {
+        val card = pricing.card(id)?.takeIf { it.active }
+        if (card == null) {
+            errors += FieldError(RATE_CARD, "Unavailable")
+            return null
+        }
+        val typed = reference?.takeIf { it.isNotBlank() }
+        val label = card.referenceLabel
+        val problem =
+            when {
+                label == null -> if (typed == null) null else "NotAllowed"
+                typed == null -> "Required"
+                RateCardReferences.parse(typed) == null -> "Format"
+                else -> null
+            }
+        if (problem != null) errors += FieldError(REFERENCE, problem)
+        val kept = if (label == null || typed == null) null else RateCardReferences.parse(typed)
+        return VisitRateCard(card.id, card.kind, card.name, label?.takeIf { kept != null }, kept)
     }
 
     private fun recorded(visit: Visit) {
@@ -135,6 +182,7 @@ internal class CreateVisit(
                         "site" to visit.siteId.value,
                         "items" to visit.items.size,
                         "totalPaise" to visit.total.value,
+                        "rateCard" to (visit.rateCard?.id?.value?.toString() ?: "walk-in"),
                     ),
             ),
         )
@@ -155,11 +203,14 @@ internal class CreateVisit(
         val site: SiteDetails,
         val patient: PatientDemographics,
         val quote: Quote,
+        val card: VisitRateCard?,
     )
 
     private companion object {
-        /** The request's field the tests come in. */
+        /** The request's fields the tests, the rate card and its reference come in. */
         const val TESTS = "testIds"
+        const val RATE_CARD = "rateCardId"
+        const val REFERENCE = "rateCardReference"
     }
 }
 

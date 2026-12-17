@@ -7,7 +7,13 @@ import {
   useCreateVisit,
 } from '@labos/api-client/orders';
 import { type Site, useListSites } from '@labos/api-client/platform';
-import { type RateItem, useGetQuote, useGetWalkInRates } from '@labos/api-client/pricing';
+import {
+  type RateCardSummary,
+  type RateItem,
+  useGetQuote,
+  useGetWalkInRates,
+  useListRateCards,
+} from '@labos/api-client/pricing';
 import { formatRupees } from '@labos/i18n';
 import {
   Button,
@@ -34,6 +40,7 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { usePatientFormat } from '../patients/format';
 import { VISITS_FEATURE, VisitPermissions } from './permissions';
+import { type CardPrice, RATE_CARD_REFERENCE, useCardPrices } from './card-prices';
 import { rememberedSite, rememberSite } from './visit-format';
 
 export function NewVisitPage() {
@@ -52,11 +59,13 @@ function NewVisit({ patientId }: { patientId: string }) {
   const patient = useGetPatient(patientId);
   const sites = useListSites();
   const rates = useGetWalkInRates();
+  const cards = useListRateCards({ status: 'active' });
 
   if (patient.isError) return <ProblemAlert problem={patient.error} onRetry={() => void patient.refetch()} />;
   if (sites.isError) return <ProblemAlert problem={sites.error} onRetry={() => void sites.refetch()} />;
   if (rates.isError) return <ProblemAlert problem={rates.error} onRetry={() => void rates.refetch()} />;
-  if (patient.isPending || sites.isPending || rates.isPending) {
+  if (cards.isError) return <ProblemAlert problem={cards.error} onRetry={() => void cards.refetch()} />;
+  if (patient.isPending || sites.isPending || rates.isPending || cards.isPending) {
     return (
       <p aria-busy className="text-muted-foreground">
         {t('common:status.loading')}
@@ -67,7 +76,8 @@ function NewVisit({ patientId }: { patientId: string }) {
     <VisitForm
       patient={patient.data}
       sites={sites.data.items.filter((site) => site.status === 'active')}
-      tests={rates.data.items.filter((item) => item.current !== undefined)}
+      walkIn={rates.data.items}
+      cards={cards.data.items}
     />
   );
 }
@@ -80,15 +90,18 @@ const MATCHES = 8;
 interface VisitFormProps {
   patient: Patient;
   sites: readonly Site[];
-  /** The tests with a walk-in price, by code. */
-  tests: readonly RateItem[];
+  /** Every test the lab can order, by code, with its walk-in price if it has one. */
+  walkIn: readonly RateItem[];
+  /** The rate cards in use, by name (ADR-051). */
+  cards: readonly RateCardSummary[];
 }
 
 /**
- * The desk picks the patient's tests by code or name, sees what they cost at the walk-in rate, and
- * makes the visit at a site. One idempotency key covers the form, so a retry never makes two.
+ * The desk picks the patient's tests by code or name, sees what they cost at the walk-in rate or on
+ * the rate card chosen, and makes the visit at a site. One idempotency key covers the form, so a
+ * retry never makes two.
  */
-function VisitForm({ patient, sites, tests }: VisitFormProps) {
+function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
   const { t } = useTranslation(['orders', 'common']);
   const id = useId();
   const navigate = useNavigate();
@@ -105,7 +118,13 @@ function VisitForm({ patient, sites, tests }: VisitFormProps) {
   const [priority, setPriority] = useState<Priority>('routine');
   const [pregnancy, setPregnancy] = useState<Pregnancy>('unknown');
   const [missingTests, setMissingTests] = useState(false);
-  const byId = useMemo(() => new Map(tests.map((test) => [test.testId, test])), [tests]);
+  const [cardId, setCardId] = useState('');
+  const [reference, setReference] = useState('');
+  const [referenceProblem, setReferenceProblem] = useState<'required' | 'format'>();
+  const prices = useCardPrices(cardId === '' ? undefined : cardId, walkIn);
+  const tests = useMemo(() => walkIn.filter((test) => prices.of(test.testId) !== undefined), [walkIn, prices]);
+  const byId = useMemo(() => new Map(walkIn.map((test) => [test.testId, test])), [walkIn]);
+  const label = prices.card?.referenceLabel;
   const matches = useMemo(() => {
     const words = query.trim().toLowerCase();
     if (words === '') return [];
@@ -114,7 +133,10 @@ function VisitForm({ patient, sites, tests }: VisitFormProps) {
       .filter((test) => test.code.toLowerCase().includes(words) || test.name.toLowerCase().includes(words))
       .slice(0, MATCHES);
   }, [query, tests, chosen]);
-  const quote = useGetQuote({ testId: chosen }, { query: { enabled: chosen.length > 0 } });
+  const quote = useGetQuote(
+    { testId: chosen, ...(cardId === '' ? {} : { rateCardId: cardId }) },
+    { query: { enabled: chosen.length > 0 } },
+  );
 
   const create = useCreateVisit({
     mutation: {
@@ -145,6 +167,17 @@ function VisitForm({ patient, sites, tests }: VisitFormProps) {
       return;
     }
     if (siteId === undefined) return;
+    const typed = reference.trim();
+    const problem =
+      label === undefined
+        ? undefined
+        : typed === ''
+          ? 'required'
+          : RATE_CARD_REFERENCE.test(typed)
+            ? undefined
+            : 'format';
+    setReferenceProblem(problem);
+    if (problem !== undefined) return;
     create.mutate({
       data: {
         siteId,
@@ -152,6 +185,8 @@ function VisitForm({ patient, sites, tests }: VisitFormProps) {
         priority,
         testIds: chosen,
         ...(pregnancy === 'unknown' ? {} : { pregnant: pregnancy === 'yes' }),
+        ...(cardId === '' ? {} : { rateCardId: cardId }),
+        ...(label === undefined ? {} : { rateCardReference: typed }),
       },
       headers: { 'Idempotency-Key': idempotencyKey },
     });
@@ -195,7 +230,64 @@ function VisitForm({ patient, sites, tests }: VisitFormProps) {
               )}
             </Field>
           ) : null}
-          {tests.length === 0 ? (
+          {cards.length === 0 ? null : (
+            <div className="flex flex-wrap items-start gap-4">
+              <Field
+                id={`${id}-card`}
+                label={t('newVisit.rateCard')}
+                hint={t('newVisit.rateCardHint')}
+                className="max-w-sm"
+              >
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={cardId}
+                    onChange={(event) => {
+                      setCardId(event.target.value);
+                      setReference('');
+                      setReferenceProblem(undefined);
+                    }}
+                  >
+                    <option value="">{t('newVisit.walkIn')}</option>
+                    {cards.map((card) => (
+                      <option key={card.id} value={card.id}>
+                        {card.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              {label === undefined ? null : (
+                <Field
+                  id={`${id}-reference`}
+                  label={label}
+                  error={
+                    referenceProblem === undefined ? undefined : t(`newVisit.reference.${referenceProblem}`, { label })
+                  }
+                  required
+                  className="max-w-sm"
+                >
+                  {(control) => (
+                    <Input
+                      {...control}
+                      value={reference}
+                      autoComplete="off"
+                      maxLength={60}
+                      onChange={(event) => {
+                        setReference(event.target.value);
+                      }}
+                    />
+                  )}
+                </Field>
+              )}
+            </div>
+          )}
+          {prices.error === null ? null : <ProblemAlert problem={prices.error} />}
+          {prices.loading ? (
+            <p aria-busy className="text-muted-foreground">
+              {t('common:status.loading')}
+            </p>
+          ) : tests.length === 0 ? (
             <p className="text-muted-foreground">{t('newVisit.noPricedTests')}</p>
           ) : (
             <div className="flex flex-col gap-2">
@@ -243,7 +335,7 @@ function VisitForm({ patient, sites, tests }: VisitFormProps) {
                         <span>
                           <span className="font-medium">{test.code}</span> {test.name}
                         </span>
-                        <span className="tabular-nums">{formatRupees(test.current?.amountPaise ?? 0)}</span>
+                        <PriceText price={prices.of(test.testId)} />
                       </Button>
                     </li>
                   ))}
@@ -276,8 +368,8 @@ function VisitForm({ patient, sites, tests }: VisitFormProps) {
                       <TableRow key={testId}>
                         <TableCell className="font-medium">{test.code}</TableCell>
                         <TableCell>{test.name}</TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {formatRupees(test.current?.amountPaise ?? 0)}
+                        <TableCell className="text-right">
+                          <PriceText price={prices.of(testId)} />
                         </TableCell>
                         <TableCell className="w-1 text-right">
                           <Button
@@ -344,5 +436,17 @@ function VisitForm({ patient, sites, tests }: VisitFormProps) {
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+/** A test's price on the card chosen, marked when it is the walk-in price or the card has none. */
+function PriceText({ price }: { price: CardPrice | undefined }) {
+  const { t } = useTranslation('orders');
+  if (price === undefined) return <span className="text-muted-foreground">{t('newVisit.notOnCard')}</span>;
+  return (
+    <span className="flex flex-col items-end">
+      <span className="tabular-nums">{formatRupees(price.amountPaise)}</span>{' '}
+      {price.atWalkInRate ? <span className="text-xs text-muted-foreground">{t('newVisit.atWalkInRate')}</span> : null}
+    </span>
   );
 }

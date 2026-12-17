@@ -57,7 +57,7 @@ export function BillPage() {
 }
 
 function BillRecord({ billId }: { billId: string }) {
-  const { t } = useTranslation(['billing', 'common']);
+  const { t } = useTranslation(['billing', 'pricing', 'common']);
   const bill = useGetBill(billId);
   const issued = useRouterState({ select: (state) => state.location.state.billIssued });
   const canTakePayment = useCan(BillPermissions.takePayment);
@@ -101,7 +101,7 @@ function BillRecord({ billId }: { billId: string }) {
 
 /** The bill as it was issued, with what has been paid against it: on screen, and printed. */
 function BillOfSupply({ bill }: { bill: Bill }) {
-  const { t } = useTranslation(['billing', 'common']);
+  const { t } = useTranslation(['billing', 'pricing', 'common']);
   const clock = useLabClock();
   const heading = useRef<HTMLHeadingElement>(null);
   const issuedAt = formatDateTime(bill.issuedAt, clock);
@@ -140,6 +140,16 @@ function BillOfSupply({ bill }: { bill: Bill }) {
               {bill.visit.number}
             </Link>
           </Detail>
+          {bill.rateCard === undefined ? null : (
+            <Detail term={t('bill.rateCard')}>
+              {t('bill.onCard', { name: bill.rateCard.name, kind: t(`pricing:cards.kinds.${bill.rateCard.kind}`) })}
+            </Detail>
+          )}
+          {bill.rateCard?.reference === undefined ? null : (
+            <Detail term={bill.rateCard.referenceLabel ?? t('bill.reference')}>
+              <span className="font-mono">{bill.rateCard.reference}</span>
+            </Detail>
+          )}
         </dl>
         <Table>
           <TableHead>
@@ -231,7 +241,7 @@ interface PaymentFormProps {
  * covers the form, so a retry after a lost response never records the payment twice.
  */
 function PaymentForm({ bill, onReceived }: PaymentFormProps) {
-  const { t } = useTranslation(['billing', 'common']);
+  const { t } = useTranslation(['billing', 'pricing', 'common']);
   const id = useId();
   const queryClient = useQueryClient();
   const [idempotencyKey] = useState(newIdempotencyKey);

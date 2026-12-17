@@ -34,7 +34,16 @@
     "submit": "विज़िट बनाएँ",
     "submitting": "बनाई जा रही है…",
     "back": "मरीज़ पर वापस जाएँ",
-    "testsRequired": "कम से कम एक जाँच जोड़ें।"
+    "testsRequired": "कम से कम एक जाँच जोड़ें।",
+    "rateCard": "रेट कार्ड",
+    "rateCardHint": "किसी योजना, कंपनी, B2B क्लाइंट या कैंप के लिए। नहीं तो वॉक-इन दरें रहने दें।",
+    "walkIn": "वॉक-इन दरें",
+    "reference": {
+      "required": "{{label}} लिखें।",
+      "format": "{{label}} अधिकतम 40 अक्षरों, अंकों, स्पेस, बिंदुओं, स्लैश या हाइफ़न में लिखें।"
+    },
+    "notOnCard": "इस कार्ड पर नहीं",
+    "atWalkInRate": "वॉक-इन दर"
   },
   "visit": {
     "title": "विज़िट {{number}}",
@@ -58,7 +67,11 @@
       "price": "मूल्य"
     },
     "total": "कुल",
-    "openPatient": "मरीज़ खोलें"
+    "openPatient": "मरीज़ खोलें",
+    "rateCard": "रेट कार्ड",
+    "walkIn": "वॉक-इन दरें",
+    "onCard": "{{name}} ({{kind}})",
+    "reference": "संदर्भ"
   },
   "priority": {
     "routine": "सामान्य",

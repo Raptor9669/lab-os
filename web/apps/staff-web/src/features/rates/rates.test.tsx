@@ -4,18 +4,25 @@ import { fakeApi, json, problem } from '../../test/fake-api';
 import {
   aboRate,
   adminSession,
+  cardSummaryOf,
   cbcRate,
+  companyCard,
   collectionCentre,
   complyEntitlements,
   deskSession,
   mainSite,
+  RATE_CARDS_PATH,
   RATES_PATH,
+  schemeCard,
   signedIn,
   SITES_PATH,
 } from '../../test/fixtures';
 import { renderApp } from '../../test/render-app';
 
 const RATES = `GET ${RATES_PATH}`;
+const CARDS = `GET ${RATE_CARDS_PATH}`;
+const CREATE_CARD = `POST ${RATE_CARDS_PATH}`;
+const SCHEME = `${RATE_CARDS_PATH}/${schemeCard.id}`;
 const SET_PRICE = `POST ${RATES_PATH}/prices`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -35,6 +42,7 @@ describe('the walk-in rates', () => {
     const tomorrow = daysFromToday(1);
     fakeApi({
       ...signedIn(deskSession),
+      [CARDS]: json({ items: [] }),
       [RATES]: json({
         items: [aboRate, { ...cbcRate, next: { amountPaise: 50000, effectiveFrom: `${tomorrow}T00:00:00+05:30` } }],
       }),
@@ -56,6 +64,7 @@ describe('the walk-in rates', () => {
   it('lets the admin set a price from now', async () => {
     const api = fakeApi({
       ...signedIn(adminSession),
+      [CARDS]: json({ items: [] }),
       [RATES]: json({ items: [aboRate, cbcRate] }),
       [SET_PRICE]: json({ ...aboRate, current: { amountPaise: 15050, effectiveFrom: new Date().toISOString() } }, 201),
     });
@@ -80,6 +89,7 @@ describe('the walk-in rates', () => {
     const tomorrow = daysFromToday(1);
     const api = fakeApi({
       ...signedIn(adminSession),
+      [CARDS]: json({ items: [] }),
       [RATES]: json({ items: [cbcRate] }),
       [SET_PRICE]: json({ ...cbcRate, next: { amountPaise: 50000, effectiveFrom: `${tomorrow}T00:00:00+05:30` } }, 201),
     });
@@ -114,6 +124,7 @@ describe('the walk-in rates', () => {
   it("shows the server's reason when a price can't be set", async () => {
     fakeApi({
       ...signedIn(adminSession),
+      [CARDS]: json({ items: [] }),
       [RATES]: json({ items: [aboRate] }),
       [SET_PRICE]: problem(422, 'PRICING_TEST_NOT_ORDERABLE'),
     });
@@ -137,11 +148,136 @@ describe('the walk-in rates', () => {
   });
 });
 
+describe('rate cards', () => {
+  it('lists the cards in use first, and only the admin makes one', async () => {
+    fakeApi({
+      ...signedIn(deskSession),
+      [CARDS]: json({ items: [{ ...cardSummaryOf(companyCard), status: 'retired' }, cardSummaryOf(schemeCard)] }),
+      [RATES]: json({ items: [cbcRate] }),
+    });
+    renderApp('/rates');
+
+    const cards = within(await screen.findByRole('region', { name: 'Rate cards' }));
+    const rows = await cards.findAllByRole('row');
+    expect(rows[1]).toHaveAccessibleName('Fixture Scheme Scheme Other tests refused In use');
+    expect(rows[2]).toHaveAccessibleName('Fixture Company Company Other tests at walk-in rates Retired');
+    expect(cards.getByRole('link', { name: 'Fixture Scheme' })).toHaveAttribute(
+      'href',
+      `/rates/cards/${schemeCard.id}`,
+    );
+    expect(cards.queryByRole('link', { name: 'New rate card' })).not.toBeInTheDocument();
+  });
+
+  it('lets the admin make a card, once for a retry, and says when its name is taken', async () => {
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [CREATE_CARD]: [
+        problem(400, 'PRICING_RATE_CARD_INVALID', [{ field: 'name', code: 'Taken' }]),
+        json(schemeCard, 201),
+      ],
+      [`GET ${SCHEME}`]: json(schemeCard),
+      [CARDS]: json({ items: [cardSummaryOf(schemeCard)] }),
+    });
+    const { user } = renderApp('/rates/cards/new');
+
+    const form = within(await screen.findByRole('form', { name: 'New rate card' }));
+    await user.click(form.getByRole('button', { name: 'Make card' }));
+    expect(form.getByText("Enter the card's name.")).toBeInTheDocument();
+    expect(api.sentTo(CREATE_CARD)).toEqual([]);
+
+    await user.type(form.getByLabelText(/^Name/), ' Fixture Scheme ');
+    await user.type(form.getByLabelText(/^What the desk notes/), 'Scheme card number');
+    await user.click(form.getByRole('button', { name: 'Make card' }));
+    expect(await form.findByText('Another card of the lab has this name.')).toBeInTheDocument();
+    await user.click(form.getByRole('button', { name: 'Make card' }));
+
+    expect(await screen.findByRole('heading', { name: /Fixture Scheme/ })).toBeInTheDocument();
+    const [first, second] = api.sentTo(CREATE_CARD);
+    expect(first?.body).toEqual({
+      kind: 'scheme',
+      name: 'Fixture Scheme',
+      referenceLabel: 'Scheme card number',
+      unlistedTests: 'refused',
+    });
+    expect(first?.headers.get('Idempotency-Key')).toMatch(UUID);
+    expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
+  });
+
+  it("shows a card's prices, and lets the admin price a test on it and take one off", async () => {
+    const tomorrow = daysFromToday(1);
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [`GET ${SCHEME}`]: json(schemeCard),
+      [`POST ${SCHEME}/prices`]: json(
+        { ...aboRate, current: { amountPaise: 10000, effectiveFrom: new Date().toISOString() } },
+        201,
+      ),
+      [`POST ${SCHEME}/withdrawals`]: json(
+        { ...schemeCard.items[0], next: { effectiveFrom: `${tomorrow}T00:00:00+05:30` } },
+        201,
+      ),
+    });
+    const { user } = renderApp(`/rates/cards/${schemeCard.id}`);
+
+    expect(
+      await screen.findByText(/Scheme · Other tests refused · asks for the Scheme card number/),
+    ).toBeInTheDocument();
+    expect(row('ABO').getByText('Not on this card')).toBeInTheDocument();
+    expect(row('CBC').getByText('₹300')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Take off ABO from this card' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Change price of ABO' }));
+    await user.type(screen.getByLabelText(/^Price/), '100');
+    await user.click(screen.getByRole('button', { name: 'Set price' }));
+    expect(await screen.findByText('ABO now costs ₹100.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${SCHEME}/prices`)[0]?.body).toEqual({ testId: aboRate.testId, amountPaise: 10000 });
+
+    await user.click(screen.getByRole('button', { name: 'Take off CBC from this card' }));
+    const form = within(screen.getByRole('form', { name: 'Take CBC off this card' }));
+    await user.click(form.getByLabelText('From the start of a later day'));
+    await user.type(form.getByLabelText(/^Day/), formatDate(tomorrow));
+    await user.click(form.getByRole('button', { name: 'Take off' }));
+    expect(await screen.findByText(`CBC comes off this card from ${formatDate(tomorrow)}.`)).toBeInTheDocument();
+    expect(row('CBC').getByText(`Comes off from ${formatDate(tomorrow)}`)).toBeInTheDocument();
+    expect(api.sentTo(`POST ${SCHEME}/withdrawals`)[0]?.body).toEqual({
+      testId: cbcRate.testId,
+      effectiveOn: tomorrow,
+    });
+  });
+
+  it('lets the admin retire a card at its version', async () => {
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [`GET ${SCHEME}`]: json(schemeCard),
+      [`PUT ${SCHEME}`]: json({ ...schemeCard, status: 'retired', version: 1 }),
+    });
+    const { user } = renderApp(`/rates/cards/${schemeCard.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Change card' }));
+    const form = within(screen.getByRole('form', { name: 'Change Fixture Scheme' }));
+    expect(form.queryByRole('group', { name: 'Kind' })).not.toBeInTheDocument();
+    await user.click(form.getByLabelText('Retired: no new visits on it'));
+    await user.click(form.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Fixture Scheme is saved.')).toBeInTheDocument();
+    expect(screen.getByText(/This card is retired/)).toBeInTheDocument();
+    const [sent] = api.sentTo(`PUT ${SCHEME}`);
+    expect(sent?.headers.get('If-Match')).toBe('"0"');
+    expect(sent?.body).toEqual({
+      name: 'Fixture Scheme',
+      referenceLabel: 'Scheme card number',
+      unlistedTests: 'refused',
+      status: 'retired',
+    });
+  });
+});
+
 describe("a site's rate list", () => {
   it('lists every priced test for the site, with headings in English and Hindi, to print', async () => {
     fakeApi({
       ...signedIn(deskSession),
       [`GET ${SITES_PATH}`]: json({ items: [mainSite, collectionCentre] }),
+      [CARDS]: json({ items: [] }),
       [RATES]: json({ items: [aboRate, cbcRate] }),
     });
     const { user, print } = renderApp('/rates/list');

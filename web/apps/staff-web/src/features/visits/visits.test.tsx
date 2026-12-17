@@ -7,13 +7,17 @@ import {
   SPECIMENS_PATH,
   cbcRate,
   cbcVisit,
+  cardSummaryOf,
   collectionCentre,
+  companyCard,
   complyEntitlements,
   deskSession,
   mainSite,
   patient,
   patientRecord,
+  RATE_CARDS_PATH,
   RATES_PATH,
+  schemeCard,
   signedIn,
   SITES_PATH,
   VISITS_PATH,
@@ -26,12 +30,21 @@ const CREATE = `POST ${VISITS_PATH}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const pricedAbo = { ...aboRate, current: { amountPaise: 15050, effectiveFrom: '2026-12-01T04:30:00Z' } };
 
-/** The quote the server gives for the tests a request names, at the fixtures' prices. */
+/** The quote the server gives for the tests a request names, at the fixtures' prices on the card it names. */
 function quoteOf(request: SentRequest): Response {
-  const prices = new Map([cbcRate, pricedAbo].map((rate) => [rate.testId, rate]));
+  const walkIn = new Map([cbcRate, pricedAbo].map((rate) => [rate.testId, rate]));
+  const card = [schemeCard, companyCard].find((each) => each.id === request.query.get('rateCardId'));
+  const onCard = new Map(card?.items.map((item) => [item.testId, item.current?.amountPaise]));
   const lines = request.query.getAll('testId').map((testId) => {
-    const rate = prices.get(testId);
-    return { testId, code: rate?.code ?? '', name: rate?.name ?? '', amountPaise: rate?.current?.amountPaise ?? 0 };
+    const rate = walkIn.get(testId);
+    const cardPrice = onCard.get(testId);
+    return {
+      testId,
+      code: rate?.code ?? '',
+      name: rate?.name ?? '',
+      amountPaise: cardPrice ?? rate?.current?.amountPaise ?? 0,
+      atWalkInRate: card !== undefined && cardPrice === undefined,
+    };
   });
   const quote: Quote = {
     lines,
@@ -47,7 +60,18 @@ function newVisitReplies() {
     ...patientRecord(),
     [`GET ${SITES_PATH}`]: json({ items: [mainSite, collectionCentre] }),
     [`GET ${RATES_PATH}`]: json({ items: [pricedAbo, cbcRate] }),
+    [`GET ${RATE_CARDS_PATH}`]: json({ items: [] }),
     'GET /api/v1/pricing/quote': quoteOf,
+  };
+}
+
+/** The replies for a new visit where the lab has the scheme and company cards. */
+function cardReplies() {
+  return {
+    ...newVisitReplies(),
+    [`GET ${RATE_CARDS_PATH}`]: json({ items: [cardSummaryOf(companyCard), cardSummaryOf(schemeCard)] }),
+    [`GET ${RATE_CARDS_PATH}/${schemeCard.id}`]: json(schemeCard),
+    [`GET ${RATE_CARDS_PATH}/${companyCard.id}`]: json(companyCard),
   };
 }
 
@@ -153,6 +177,59 @@ describe('making a visit', () => {
   });
 });
 
+describe('making a visit on a rate card', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("prices the tests on the card chosen, offers only what it prices, and asks for the card's reference", async () => {
+    const api = fakeApi({ ...cardReplies(), [CREATE]: problem(400, 'ORDERS_VISIT_INVALID') });
+    const { user } = renderApp(NEW_VISIT);
+
+    const card = await screen.findByLabelText('Rate card');
+    expect(card).toHaveValue('');
+    await user.selectOptions(card, 'Fixture Scheme');
+    const finder = await screen.findByRole('searchbox', { name: 'Find a test' });
+    await user.type(finder, 'ABO');
+    expect(screen.getByText('No priced test matches.')).toBeInTheDocument();
+    await user.clear(finder);
+    await user.type(finder, 'CBC{Enter}');
+    const tests = within(screen.getByRole('region', { name: 'Tests' }));
+    expect(tests.getByRole('row', { name: /CBC Complete blood count ₹300/ })).toBeInTheDocument();
+    expect(await tests.findAllByText('₹300')).toHaveLength(2);
+    expect(api.sentTo('GET /api/v1/pricing/quote').at(-1)?.query.get('rateCardId')).toBe(schemeCard.id);
+
+    await user.click(screen.getByRole('button', { name: 'Make visit' }));
+    expect(screen.getByText('Enter the Scheme card number.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^Scheme card number/), '<12>');
+    await user.click(screen.getByRole('button', { name: 'Make visit' }));
+    expect(screen.getByText(/Enter the Scheme card number as up to 40 letters/)).toBeInTheDocument();
+    expect(api.sentTo(CREATE)).toEqual([]);
+
+    await user.clear(screen.getByLabelText(/^Scheme card number/));
+    await user.type(screen.getByLabelText(/^Scheme card number/), ' SC/2027/0042 ');
+    await user.click(screen.getByRole('button', { name: 'Make visit' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(api.sentTo(CREATE)[0]?.body).toMatchObject({
+      testIds: [cbcRate.testId],
+      rateCardId: schemeCard.id,
+      rateCardReference: 'SC/2027/0042',
+    });
+  });
+
+  it("marks a test at its walk-in price on a card that charges it, and asks for no reference the card doesn't", async () => {
+    const api = fakeApi(cardReplies());
+    const { user } = renderApp(NEW_VISIT);
+
+    await user.selectOptions(await screen.findByLabelText('Rate card'), 'Fixture Company');
+    await user.type(await screen.findByRole('searchbox', { name: 'Find a test' }), 'ABO{Enter}');
+    const tests = within(screen.getByRole('region', { name: 'Tests' }));
+    expect(tests.getByRole('row', { name: /ABO Blood group ₹150.50 Walk-in rate/ })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/card number/)).not.toBeInTheDocument();
+    expect(api.unexpected).toEqual([]);
+  });
+});
+
 describe('a visit', () => {
   it('shows who the patient was at the visit, where, and each test at its price', async () => {
     const api = fakeApi({
@@ -173,6 +250,7 @@ describe('a visit', () => {
     expect(screen.getByRole('row', { name: 'CBC Complete blood count Ordered ₹450' })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: 'Total ₹450' })).toBeInTheDocument();
     expect(screen.queryByText('Pregnant')).not.toBeInTheDocument();
+    expect(screen.getByText('Walk-in rates')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Make bill' })).toBeInTheDocument();
     expect(api.sentTo(`GET ${BILLS_PATH}`)[0]?.query.get('visitId')).toBe(cbcVisit.id);
   });
@@ -186,5 +264,31 @@ describe('the age at a visit', () => {
     ['2024-02-29', '2025-02-28', { years: 0, months: 11, days: 30 }],
   ])('from %s to %s', (born, on, age) => {
     expect(ageOn(born, on)).toEqual(age);
+  });
+});
+
+describe('a visit on a rate card', () => {
+  it('shows the card it was priced on, and the reference the desk noted', async () => {
+    fakeApi({
+      ...signedIn(deskSession),
+      [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json({
+        ...cbcVisit,
+        rateCard: {
+          id: schemeCard.id,
+          kind: 'scheme',
+          name: 'Fixture Scheme',
+          referenceLabel: 'Scheme card number',
+          reference: 'SC/2027/0042',
+        },
+      }),
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+    });
+
+    renderApp(`/visits/${cbcVisit.id}`);
+
+    expect(await screen.findByText('Fixture Scheme (Scheme)')).toBeInTheDocument();
+    expect(screen.getByText('Scheme card number')).toBeInTheDocument();
+    expect(screen.getByText('SC/2027/0042')).toBeInTheDocument();
   });
 });

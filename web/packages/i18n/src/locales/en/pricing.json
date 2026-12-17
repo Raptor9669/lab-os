@@ -18,7 +18,11 @@
     "since": "since {{date}}",
     "nextChange": "{{price}} from {{date}}",
     "change": "Change price",
-    "changeOf": "Change price of {{code}}"
+    "changeOf": "Change price of {{code}}",
+    "notOnCard": "Not on this card",
+    "comesOff": "Comes off from {{date}}",
+    "withdraw": "Take off",
+    "withdrawOf": "Take off {{code}} from this card"
   },
   "price": {
     "title": "New price of {{code}}",
@@ -59,5 +63,72 @@
     "price": "Price",
     "note": "Prices include all charges. No other fee is added.",
     "empty": "No test has a walk-in price yet."
+  },
+  "withdrawal": {
+    "title": "Take {{code}} off this card",
+    "intro": "From then on, a visit on this card charges the test its walk-in price or refuses it, as the card says. Visits already made keep their price.",
+    "submit": "Take off",
+    "saving": "Taking off…",
+    "savedNow": "{{code}} is off this card.",
+    "savedLater": "{{code}} comes off this card from {{date}}."
+  },
+  "cards": {
+    "title": "Rate cards",
+    "intro": "Prices for a scheme such as CGHS or ECHS, a company, a B2B client or a camp. The desk chooses the card when making a visit; without one, the walk-in rates apply.",
+    "new": "New rate card",
+    "empty": "The lab has no rate card yet.",
+    "columns": {
+      "name": "Name",
+      "kind": "Kind",
+      "unlisted": "Tests not on the card",
+      "status": "Status"
+    },
+    "kinds": {
+      "scheme": "Scheme",
+      "corporate": "Company",
+      "b2b": "B2B client",
+      "camp": "Camp",
+      "walk_in": "Walk-in"
+    },
+    "unlisted": {
+      "refused": "Other tests refused",
+      "walk_in": "Other tests at walk-in rates"
+    },
+    "statuses": {
+      "active": "In use",
+      "retired": "Retired"
+    },
+    "asksFor": "asks for the {{label}}",
+    "change": "Change card",
+    "retiredNote": "This card is retired: the desk can't make a visit on it. Visits made on it keep their prices."
+  },
+  "cardForm": {
+    "newTitle": "New rate card",
+    "changeTitle": "Change {{name}}",
+    "kind": "Kind",
+    "name": "Name",
+    "nameHint": "As staff will know it, such as CGHS Delhi. No other card of the lab may have it.",
+    "referenceLabel": "What the desk notes for a visit",
+    "referenceLabelHint": "Such as CGHS card number or Employee ID. Leave empty if the desk notes nothing.",
+    "unlisted": "A test with no price on this card",
+    "unlistedChoices": {
+      "refused": "Can't be ordered on it",
+      "walk_in": "Is charged its walk-in price"
+    },
+    "status": "Status",
+    "statusChoices": {
+      "active": "In use",
+      "retired": "Retired: no new visits on it"
+    },
+    "create": "Make card",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "{{name}} is saved.",
+    "problems": {
+      "nameRequired": "Enter the card's name.",
+      "nameTaken": "Another card of the lab has this name.",
+      "nameTooLong": "A name can be up to 60 characters.",
+      "labelTooLong": "This can be up to 40 characters."
+    }
   }
 }

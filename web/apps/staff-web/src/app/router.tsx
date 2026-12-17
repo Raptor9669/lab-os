@@ -21,6 +21,7 @@ import { RightsRequestPage } from '../features/rights-requests/request-page';
 import { RightsRequestQueuePage } from '../features/rights-requests/request-queue-page';
 import { PrivacyNoticePage } from '../features/privacy-notice/notice-page';
 import { ProcessingRecordPage } from '../features/processing/processing-record-page';
+import { NewRateCardPage, RateCardPage } from '../features/rates/rate-card-pages';
 import { RateListPage } from '../features/rates/rate-list-page';
 import { RatesPage } from '../features/rates/rates-page';
 import { ImportPatientsPage } from '../features/patients/import-page';
@@ -241,6 +242,18 @@ const rateListRoute = createRoute({
   component: RateListPage,
 });
 
+const newRateCardRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/rates/cards/new',
+  component: NewRateCardPage,
+});
+
+const rateCardRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/rates/cards/$rateCardId',
+  component: RateCardPage,
+});
+
 const privacyNoticeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/privacy-notice',
@@ -344,6 +357,8 @@ const routeTree = rootRoute.addChildren([
   testDraftRoute,
   testVersionRoute,
   ratesRoute,
+  newRateCardRoute,
+  rateCardRoute,
   rateListRoute,
   newVisitRoute,
   visitRoute,

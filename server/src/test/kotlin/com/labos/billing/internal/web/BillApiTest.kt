@@ -215,6 +215,28 @@ internal class BillApiTest
             }
         }
 
+        @Test
+        @Verifies("REQ-BILL-006")
+        fun `a bill shows the rate card its visit was priced on, and the card's reference`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+            val card = labs.rateCard(lab.tenant, "CGHS Delhi", mapOf(lab.cbc to 30_000), referenceLabel = "CGHS card number")
+
+            createBill(desk, labs.visit(desk, patient, lab.tenant.siteId, lab.cbc, rateCard = card, reference = "DL-123")).andExpect {
+                status { isCreated() }
+                jsonPath("$.totalPaise") { value(30_000) }
+                jsonPath("$.rateCard.kind") { value("scheme") }
+                jsonPath("$.rateCard.name") { value("CGHS Delhi") }
+                jsonPath("$.rateCard.referenceLabel") { value("CGHS card number") }
+                jsonPath("$.rateCard.reference") { value("DL-123") }
+            }
+            createBill(desk, labs.visit(desk, patient, lab.tenant.siteId, lab.cbc)).andExpect {
+                jsonPath("$.totalPaise") { value(TestLabs.CBC_PAISE) }
+                jsonPath("$.rateCard") { doesNotExist() }
+            }
+        }
+
         private fun createBill(
             staff: RequestPostProcessor,
             visit: UUID,

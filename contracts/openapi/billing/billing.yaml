@@ -373,6 +373,25 @@ components:
           description: Oldest first.
           items:
             $ref: '#/components/schemas/Payment'
+        rateCard:
+          $ref: '#/components/schemas/BillRateCard'
+    BillRateCard:
+      type: object
+      description: The rate card the visit was priced on, as the bill copied it. Absent at the walk-in rate.
+      required: [kind, name]
+      properties:
+        kind:
+          type: string
+          enum: [scheme, corporate, b2b, camp]
+        name:
+          type: string
+          example: CGHS Delhi
+        referenceLabel:
+          type: string
+          description: What the card asked for. Present with the reference.
+          example: CGHS card number
+        reference:
+          type: string
     BillList:
       type: object
       required: [items]

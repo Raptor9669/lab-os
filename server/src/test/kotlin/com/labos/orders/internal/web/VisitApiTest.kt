@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import tools.jackson.databind.json.JsonMapper
 import java.sql.SQLException
@@ -178,6 +179,74 @@ internal class VisitApiTest
             }
         }
 
+        @Test
+        @Verifies("REQ-ORDR-004", "REQ-PRIC-005")
+        fun `a visit is priced on the card the desk chose, with the reference it asks for, and keeps the card as it was`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+            val card = labs.rateCard(lab.tenant, "CGHS Delhi", mapOf(lab.cbc to 30_000), referenceLabel = "CGHS card number")
+
+            val visit =
+                lab.createVisit(desk, patient, lab.cbc, rateCard = card, reference = "  DL/2027/00123 ").andExpect {
+                    status { isCreated() }
+                    jsonPath("$.items[0].amountPaise") { value(30_000) }
+                    jsonPath("$.totalPaise") { value(30_000) }
+                    jsonPath("$.rateCard.id") { value(card.toString()) }
+                    jsonPath("$.rateCard.kind") { value("scheme") }
+                    jsonPath("$.rateCard.name") { value("CGHS Delhi") }
+                    jsonPath("$.rateCard.referenceLabel") { value("CGHS card number") }
+                    jsonPath("$.rateCard.reference") { value("DL/2027/00123") }
+                }.id()
+            lab.createVisit(desk, patient, lab.cbc).andExpect { jsonPath("$.rateCard") { doesNotExist() } }
+
+            // Renamed and retired later, the card still reads as it was on the visit, and prices no new one.
+            val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
+            mvc.put("/api/v1/pricing/rate-cards/$card") {
+                with(admin)
+                with(csrfToken())
+                header("If-Match", "\"0\"")
+                contentType = MediaType.APPLICATION_JSON
+                content = json.writeValueAsString(mapOf("name" to "CGHS (old)", "status" to "retired", "unlistedTests" to "refused"))
+            }.andExpect { status { isOk() } }
+            mvc.get("$VISITS/$visit") { with(desk) }.andExpect { jsonPath("$.rateCard.name") { value("CGHS Delhi") } }
+            lab.createVisit(desk, patient, lab.cbc, rateCard = card, reference = "DL/2027/00123").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("ORDERS_VISIT_INVALID") }
+                jsonPath("$.errors[0].field") { value("rateCardId") }
+                jsonPath("$.errors[0].code") { value("Unavailable") }
+            }
+        }
+
+        @Test
+        @Verifies("REQ-ORDR-004")
+        fun `a visit on a card names a missing or malformed reference, one the card doesn't ask for, and a test it doesn't price`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+            val asking = labs.rateCard(lab.tenant, "ECHS", mapOf(lab.cbc to 30_000), referenceLabel = "ECHS card number")
+            val plain = labs.rateCard(lab.tenant, "Acme Steel", mapOf(lab.cbc to 35_000), kind = "corporate")
+
+            fun refused(
+                card: UUID?,
+                reference: String?,
+                vararg tests: UUID,
+            ) = lab.createVisit(desk, patient, *tests, rateCard = card, reference = reference).andExpect { status { isBadRequest() } }
+
+            refused(asking, null, lab.cbc).andExpect { jsonPath("$.errors[0].code") { value("Required") } }
+            refused(asking, "<script>", lab.cbc).andExpect {
+                jsonPath("$.errors[0].field") { value("rateCardReference") }
+                jsonPath("$.errors[0].code") { value("Format") }
+            }
+            refused(plain, "EMP-1", lab.cbc).andExpect { jsonPath("$.errors[0].code") { value("NotAllowed") } }
+            refused(null, "EMP-1", lab.cbc).andExpect { jsonPath("$.errors[0].code") { value("NotAllowed") } }
+            refused(plain, null, lab.cbc, lab.abo).andExpect {
+                jsonPath("$.errors[0].field") { value("testIds[1]") }
+                jsonPath("$.errors[0].code") { value("NotPriced") }
+            }
+            labs.visitsThisMonth(lab.tenant) shouldBe 0
+        }
+
         private fun PricedLab.createVisit(
             staff: RequestPostProcessor,
             patient: UUID,
@@ -185,6 +254,8 @@ internal class VisitApiTest
             site: SiteId = tenant.siteId,
             pregnant: Boolean? = null,
             key: UUID = UUID.randomUUID(),
+            rateCard: UUID? = null,
+            reference: String? = null,
         ): ResultActionsDsl =
             mvc.post(VISITS) {
                 with(staff)
@@ -199,6 +270,8 @@ internal class VisitApiTest
                             "priority" to "routine",
                             "testIds" to tests.toList(),
                             "pregnant" to pregnant,
+                            "rateCardId" to rateCard,
+                            "rateCardReference" to reference,
                         ).filterValues { it != null },
                     )
             }

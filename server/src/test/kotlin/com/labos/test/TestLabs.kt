@@ -117,21 +117,57 @@ class TestLabs(
         return test
     }
 
-    /** A routine visit [desk] made for [patient] at [site], with [tests]. */
+    /** A routine visit [desk] made for [patient] at [site], with [tests], at the walk-in rate or on [rateCard] with its [reference]. */
     fun visit(
         desk: RequestPostProcessor,
         patient: UUID,
         site: SiteId,
         vararg tests: UUID,
+        rateCard: UUID? = null,
+        reference: String? = null,
     ): UUID =
         id(
             mvc.post("/api/v1/orders/visits") {
                 sendJson(
                     desk,
-                    mapOf("siteId" to site.value, "patientId" to patient, "priority" to "routine", "testIds" to tests.toList()),
+                    mapOf(
+                        "siteId" to site.value,
+                        "patientId" to patient,
+                        "priority" to "routine",
+                        "testIds" to tests.toList(),
+                        "rateCardId" to rateCard,
+                        "rateCardReference" to reference,
+                    ).filterValues { it != null },
                 )
             },
         )
+
+    /**
+     * A rate card of [kind] the lab admin made, named [name], asking for [referenceLabel] if given,
+     * with [prices] by test and [unlisted] tests refused or at the walk-in price.
+     */
+    fun rateCard(
+        tenant: TestTenant,
+        name: String,
+        prices: Map<UUID, Long>,
+        kind: String = "scheme",
+        referenceLabel: String? = null,
+        unlisted: String = "refused",
+    ): UUID {
+        val admin = staff(tenant, StandardRole.LAB_ADMIN)
+        val card =
+            id(
+                mvc.post("/api/v1/pricing/rate-cards") {
+                    sendJson(admin, mapOf("kind" to kind, "name" to name, "referenceLabel" to referenceLabel, "unlistedTests" to unlisted))
+                },
+            )
+        prices.forEach { (test, amountPaise) ->
+            mvc
+                .post("/api/v1/pricing/rate-cards/$card/prices") { sendJson(admin, mapOf("testId" to test, "amountPaise" to amountPaise)) }
+                .andExpect { status { isCreated() } }
+        }
+        return card
+    }
 
     /** Another open site of [tenant], with [code], in [stateCode]. */
     fun addSite(

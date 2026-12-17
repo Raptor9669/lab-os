@@ -6,6 +6,7 @@ import com.labos.identity.PatientId
 import com.labos.identity.Sex
 import com.labos.orders.OrderItemId
 import com.labos.orders.VisitId
+import com.labos.orders.VisitRateCard
 import com.labos.orders.internal.db.jooq.Tables.ORDER_ITEM
 import com.labos.orders.internal.db.jooq.Tables.VISIT
 import com.labos.orders.internal.db.jooq.Tables.VISIT_COUNTER
@@ -21,6 +22,8 @@ import com.labos.platform.SiteId
 import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
+import com.labos.pricing.RateCardId
+import com.labos.pricing.RateCardKind
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
 import java.time.LocalDate
@@ -69,6 +72,11 @@ internal class VisitRepository(
             .set(VISIT.PATIENT_PREGNANT, visit.patient.pregnant)
             .set(VISIT.CREATED_AT, visit.createdAt.atUtc())
             .set(VISIT.CREATED_BY, visit.createdBy?.value)
+            .set(VISIT.RATE_CARD_KIND, visit.rateCard?.kind?.code ?: RateCardKind.WALK_IN.code)
+            .set(VISIT.RATE_CARD_ID, visit.rateCard?.id?.value)
+            .set(VISIT.RATE_CARD_NAME, visit.rateCard?.name)
+            .set(VISIT.RATE_CARD_REFERENCE_LABEL, visit.rateCard?.referenceLabel)
+            .set(VISIT.RATE_CARD_REFERENCE, visit.rateCard?.reference)
             .execute()
         dsl
             .batchInsert(
@@ -157,7 +165,20 @@ internal class VisitRepository(
             items = items,
             createdAt = record.createdAt.toInstant(),
             createdBy = record.createdBy?.let(::UserId),
+            rateCard = toRateCard(record),
         )
+
+    /** The card [record] was priced on; null at the walk-in rate, which names none. */
+    private fun toRateCard(record: VisitRecord): VisitRateCard? =
+        record.rateCardId?.let { id ->
+            VisitRateCard(
+                id = RateCardId(id),
+                kind = RateCardKind.fromCode(record.rateCardKind),
+                name = checkNotNull(record.rateCardName) { "A visit on a card names it" },
+                referenceLabel = record.rateCardReferenceLabel,
+                reference = record.rateCardReference,
+            )
+        }
 
     private fun toItem(record: OrderItemRecord): OrderItem =
         OrderItem(

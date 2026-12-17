@@ -32,3 +32,27 @@
   source: [guide §22.10, Clinical Establishments Rules 2012 rule 9(i)]
   risk: high
   verify: automated
+
+- id: REQ-PRIC-004
+  title: The lab keeps rate cards for schemes, companies, B2B clients and camps, each with its own dated prices
+  statement: >
+    Besides the walk-in card, the lab admin keeps rate cards of four kinds: a scheme (such as CGHS
+    or ECHS), a company, a B2B client and a camp. Each has a name of its own in the lab, says
+    whether a test not on it is refused or charged at the walk-in price, and may ask the desk for
+    a reference under a label the lab sets, such as a beneficiary ID. Its prices follow the walk-in
+    card's rules, and a test can also come off it from a moment on. A card is retired rather than
+    deleted. Every card made or changed, price set and price withdrawn is audited.
+  source: [guide §22.10, plan §3.1, plan §4.5, ADR-051]
+  risk: medium
+  verify: automated
+
+- id: REQ-PRIC-005
+  title: A quote on a rate card uses its prices, and a retired card quotes nothing
+  statement: >
+    A quote on a rate card gives each test the card's price in effect now. A test the card has no
+    price for is refused, or quoted at the walk-in price in effect and marked so, as the card says.
+    A quote on a retired card, or a card the lab doesn't have, is refused. The walk-in rate list
+    each site prints is not affected by other cards.
+  source: [guide §22.10, plan §4.5, ADR-051]
+  risk: high
+  verify: automated

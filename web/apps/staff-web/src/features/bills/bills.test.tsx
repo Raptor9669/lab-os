@@ -108,6 +108,21 @@ describe('a bill', () => {
     expect(print).toHaveBeenCalledOnce();
   });
 
+  it('shows the rate card its visit was priced on, and the reference', async () => {
+    fakeApi({
+      ...signedIn(deskSession),
+      [`GET ${BILLS_PATH}/${cbcBill.id}`]: json({
+        ...cbcBill,
+        rateCard: { kind: 'corporate', name: 'Fixture Company', referenceLabel: 'Employee ID', reference: 'EMP-0042' },
+      }),
+    });
+    renderApp(BILL);
+
+    expect(await screen.findByText('Fixture Company (Company)')).toBeInTheDocument();
+    expect(screen.getByText('Employee ID')).toBeInTheDocument();
+    expect(screen.getByText('EMP-0042')).toBeInTheDocument();
+  });
+
   it('takes cash, then starts a new payment for the rest', async () => {
     const part = paidBill(cbcBill, 20000, 'cash');
     const api = fakeApi({

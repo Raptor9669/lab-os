@@ -24,7 +24,7 @@ import type { Bill } from '@labos/api-client/billing';
 import type { Visit } from '@labos/api-client/orders';
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
-import type { RateItem } from '@labos/api-client/pricing';
+import type { RateCardDetails, RateCardSummary, RateItem } from '@labos/api-client/pricing';
 import type { PlanEntitlements } from '@labos/api-client/saas';
 import type { LabelPrint, Specimen, SpecimenStatus } from '@labos/api-client/specimen';
 import type {
@@ -363,6 +363,51 @@ export const aboRate: RateItem = {
   code: 'ABO',
   name: 'Blood group',
 };
+
+// Rate cards (ADR-051): an invented scheme card and company card.
+
+export const RATE_CARDS_PATH = '/api/v1/pricing/rate-cards';
+
+/** A scheme card asking for the beneficiary's card number, with the CBC at ₹300 and nothing else. */
+export const schemeCard: RateCardDetails = {
+  id: 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f',
+  kind: 'scheme',
+  name: 'Fixture Scheme',
+  status: 'active',
+  referenceLabel: 'Scheme card number',
+  unlistedTests: 'refused',
+  version: 0,
+  items: [
+    { ...cbcRate, current: { amountPaise: 30000, effectiveFrom: '2026-12-01T04:30:00Z' } },
+    { testId: aboRate.testId, code: aboRate.code, name: aboRate.name },
+  ],
+};
+
+/** A company card that charges a test it doesn't list at its walk-in price, with the CBC at ₹350. */
+export const companyCard: RateCardDetails = {
+  id: 'd2e3f4a5-b6c7-4d8e-9f0a-1b2c3d4e5f60',
+  kind: 'corporate',
+  name: 'Fixture Company',
+  status: 'active',
+  unlistedTests: 'walk_in',
+  version: 3,
+  items: [
+    { ...cbcRate, current: { amountPaise: 35000, effectiveFrom: '2026-12-01T04:30:00Z' } },
+    { testId: aboRate.testId, code: aboRate.code, name: aboRate.name },
+  ],
+};
+
+export function cardSummaryOf(card: RateCardDetails): RateCardSummary {
+  return {
+    id: card.id,
+    kind: card.kind,
+    name: card.name,
+    status: card.status,
+    unlistedTests: card.unlistedTests,
+    version: card.version,
+    ...(card.referenceLabel === undefined ? {} : { referenceLabel: card.referenceLabel }),
+  };
+}
 
 export function testSummaryOf(test: Test): TestSummary {
   return {

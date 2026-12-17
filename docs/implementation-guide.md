@@ -1141,18 +1141,18 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** Rate cards and prices.
 
-- **Owns:** `rate_card` (walk-in, CGHS/ECHS, corporate, B2B or camp; effective-dated), `rate_card_item`, `discount_rule` (limits and approvers), `price_cap` (from the rule-pack, and empty until ranges are notified)
+- **Owns:** `rate_card` (one walk-in card per lab, plus named cards of kind scheme for CGHS/ECHS, corporate, B2B or camp, each with a reference label the desk notes and a rule for tests it doesn't list; ADR-051), `rate_card_item` (effective-dated prices; a named card's withdrawals are rows with no amount), `discount_rule` (limits and approvers), `price_cap` (from the rule-pack, and empty until ranges are notified)
 - **Must always hold:**
   - the price shown is the price billed: all-inclusive, with no drip pricing (plan §4.5)
   - a discount above a user's limit needs approval
   - each site's public rate list is always available (Clinical Establishments Rule 9(i))
-- **API:** `Pricing.quote(order, rateCard)`, which returns lines in paise; rate-card admin; each site's public rate list
+- **API:** `Pricing.quote(tests, rateCard)`, which returns lines in paise, each marked when it is a walk-in price on a named card; `Pricing.card(id)`; rate-card admin; each site's public rate list, from the walk-in card
 
 ### 22.11 `orders` (ORDR)
 
 **Purpose.** Visits and test orders.
 
-- **Owns:** `visit`, `order_item` (tests, with panels and packages expanded), `prescription_image`, `send_out` (reference lab, dispatch, result received). A visit holds the patient, site, visit number, priority, referring doctor, and a snapshot of the patient at the visit: name, age, sex and pregnancy.
+- **Owns:** `visit`, `order_item` (tests, with panels and packages expanded), `prescription_image`, `send_out` (reference lab, dispatch, result received). A visit holds the patient, site, visit number, priority, referring doctor, the rate card it was priced on (kind, name, reference label and the reference the desk noted; none at the walk-in rate, ADR-051), and a snapshot of the patient at the visit: name, age, sex and pregnancy.
 - **Order item status** (plan §3.2): Ordered → In process → Resulted → Technically validated → Authorised → Released → Delivered. The side paths are Cancelled, and Sent out → Result received.
 - **Status changes.** Downstream modules move an item's status through `OrdersApi`, inside their own transaction. `orders` doesn't listen to their events, because that would create a dependency cycle.
 - **Must always hold:**
@@ -1169,7 +1169,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 - **Owns:**
   - `bill_series` (site, financial year, prefix, next value)
-  - `bill` (number, visit, lines, totals in paise; Draft → Issued → Cancelled)
+  - `bill` (number, visit, lines, totals in paise, and a copy of the visit's rate card and reference; Draft → Issued → Cancelled)
   - `payment` (cash, UPI through the gateway, UPI recorded by hand with its reference, or card; who received it)
   - `refund`, `advance`
   - `day_end_close` (for each counter and user: the expected and counted amounts, and the reason for any difference)

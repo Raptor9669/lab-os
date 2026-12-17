@@ -52,3 +52,12 @@
   source: [guide §6.4, CGST Rule 49, ADR-040]
   risk: medium
   verify: automated
+
+- id: REQ-BILL-006
+  title: A bill shows the rate card its visit was priced on, and the card's reference
+  statement: >
+    A bill copies the rate card's kind and name, and the reference with its label, from its visit
+    when it is issued, and shows them; a bill at the walk-in rate shows no card.
+  source: [guide §22.12, plan §3.1, ADR-051]
+  risk: low
+  verify: automated

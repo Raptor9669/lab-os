@@ -4,18 +4,66 @@ import com.labos.catalog.OrderableTest
 import com.labos.catalog.TestId
 import com.labos.platform.Paise
 import java.time.Instant
+import java.util.UUID
 
-/** One test of a quote, at its walk-in price. */
+/** A rate card of the lab's, other than its walk-in card (ADR-051). Never shared across labs. */
+@JvmInline
+value class RateCardId(
+    val value: UUID,
+) {
+    override fun toString(): String = value.toString()
+}
+
+/** Whom a rate card prices for (guide §22.10, plan §3.1). */
+enum class RateCardKind(
+    val code: String,
+) {
+    /** The lab's own prices, for every visit not made on another card. */
+    WALK_IN("walk_in"),
+
+    /** A government or insurance scheme, such as CGHS or ECHS. */
+    SCHEME("scheme"),
+
+    /** A company whose staff the lab tests. */
+    CORPORATE("corporate"),
+
+    /** A hospital, clinic or lab that sends the lab its samples. */
+    B2B("b2b"),
+
+    /** A health camp. */
+    CAMP("camp"),
+    ;
+
+    companion object {
+        fun fromCode(code: String): RateCardKind = entries.first { it.code == code }
+    }
+}
+
+/** A rate card other than the walk-in card, as a visit is priced on it. */
+data class RateCardInfo(
+    val id: RateCardId,
+    val kind: RateCardKind,
+    val name: String,
+    /** Whether new visits may be priced on it. */
+    val active: Boolean,
+    /** What the desk must enter for a visit on the card, such as "CGHS card number"; null when it asks for nothing. */
+    val referenceLabel: String?,
+)
+
+/** One test of a quote, at its price. */
 data class QuoteLine(
     val test: OrderableTest,
     val amount: Paise,
+    /** Whether the card has no price for the test, so it is at the walk-in price, as the card allows. */
+    val atWalkInRate: Boolean = false,
 )
 
-/** What a list of tests costs at the walk-in rate at [pricedAt] (REQ-PRIC-002). */
+/** What a list of tests costs at [pricedAt], on [card], or at the walk-in rate when it is null (REQ-PRIC-002, REQ-PRIC-005). */
 data class Quote(
     val lines: List<QuoteLine>,
     val total: Paise,
     val pricedAt: Instant,
+    val card: RateCardInfo? = null,
 )
 
 /** Why a test on a list can't be quoted. */
@@ -26,31 +74,44 @@ enum class QuoteProblem(
     /** The lab has no such test with an active version. */
     NOT_ORDERABLE("NotOrderable"),
 
-    /** The test has no walk-in price in effect. */
+    /** The test has no price in effect on the card, nor at the walk-in rate where the card allows it. */
     NOT_PRICED("NotPriced"),
 
     /** The test is on the list already. */
     DUPLICATE("Duplicate"),
 }
 
-/** A quote, or why some tests on the list can't be quoted, by their place in it. */
+/** A quote, or why it can't be given. */
 sealed interface QuoteResult {
     data class Priced(
         val quote: Quote,
     ) : QuoteResult
 
+    /** Some tests on the list can't be quoted, by their place in it. */
     data class Refused(
         val problems: Map<Int, QuoteProblem>,
     ) : QuoteResult
+
+    /** The lab has no such card, or it is retired. */
+    data object CardUnavailable : QuoteResult
 }
 
 /**
- * Prices tests for the modules that order and bill them (ADR-038). It checks no permission: the use
- * case calling it has checked its own, and refuses the list in its own words.
+ * Prices tests for the modules that order and bill them (ADR-038, ADR-051). It checks no
+ * permission: the use case calling it has checked its own, and refuses the list in its own words.
  */
 interface Pricing {
-    /** [tests], from 1 to [MAX_TESTS] of them, at the walk-in prices in effect now, a line for each in the same order. */
-    fun quote(tests: List<TestId>): QuoteResult
+    /**
+     * [tests], from 1 to [MAX_TESTS] of them, at the prices in effect now on [card], or at the
+     * walk-in rate when it is null, a line for each in the same order.
+     */
+    fun quote(
+        tests: List<TestId>,
+        card: RateCardId? = null,
+    ): QuoteResult
+
+    /** The lab's rate card [id], other than the walk-in card, or null when it has none such. */
+    fun card(id: RateCardId): RateCardInfo?
 
     companion object {
         /** The most tests one quote, or one visit, prices. */

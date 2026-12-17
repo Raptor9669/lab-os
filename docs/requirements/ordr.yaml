@@ -34,3 +34,14 @@
   source: [guide §22.11, guide §22.4, plan §5.2, ADR-039]
   risk: medium
   verify: automated
+
+- id: REQ-ORDR-004
+  title: A visit is priced on the rate card the desk chooses, with the reference the card asks for
+  statement: >
+    The desk makes a visit at the walk-in rate, or on an active rate card of the lab. A card that
+    asks for a reference needs one, of 1 to 40 letters, digits, spaces, dots, slashes or hyphens.
+    The visit keeps the card's kind and name as they were, and the reference, so they read the same
+    after the card changes.
+  source: [guide §22.11, plan §3.1, ADR-051]
+  risk: medium
+  verify: automated

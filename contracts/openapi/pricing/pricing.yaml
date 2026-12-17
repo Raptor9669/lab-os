@@ -3,8 +3,9 @@ info:
   title: Lab OS staff API, pricing module
   version: v1
   description: >
-    The lab's walk-in rate card and quotes (implementation guide §22.10, ADR-038). Every price is
-    in whole paise and includes everything the patient pays. Prices are not personal data.
+    The lab's walk-in rate card, its rate cards for schemes, companies, B2B clients and camps, and
+    quotes (implementation guide §22.10, ADR-038, ADR-051). Every price is in whole paise and
+    includes everything the patient pays. Prices are not personal data.
 servers:
   - url: /
 security:
@@ -12,8 +13,12 @@ security:
 tags:
   - name: rates
     description: The walk-in price of each test the lab can order, and its changes.
+  - name: rate-cards
+    description: >
+      The lab's rate cards other than the walk-in card, each with its own prices: for a scheme,
+      a company, a B2B client or a camp.
   - name: quotes
-    description: What a list of tests costs at the walk-in rate now.
+    description: What a list of tests costs now, at the walk-in rate or on a rate card.
 paths:
   /api/v1/pricing/walk-in-rates:
     get:
@@ -70,17 +75,235 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/pricing/rate-cards:
+    get:
+      tags: [rate-cards]
+      operationId: listRateCards
+      summary: List the lab's rate cards
+      description: The lab's rate cards other than the walk-in card, by name.
+      x-permission: pricing.rate.view
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Only the cards with this status. Absent for all.
+          schema:
+            $ref: '#/components/schemas/RateCardStatus'
+      responses:
+        '200':
+          description: The cards.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateCardList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [rate-cards]
+      operationId: createRateCard
+      summary: Make a rate card
+      description: >
+        An active card with no prices yet. PRICING_RATE_CARD_INVALID, naming the field, for a name
+        that is empty, too long or another card's (Taken), or a label that is too long.
+      x-permission: pricing.rate.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewRateCard'
+      responses:
+        '201':
+          description: The card, with every orderable test and no prices.
+          headers:
+            Location:
+              description: The card's address.
+              schema:
+                type: string
+            ETag:
+              description: The card's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateCardDetails'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+  /api/v1/pricing/rate-cards/{rateCardId}:
+    parameters:
+      - $ref: '#/components/parameters/RateCardId'
+    get:
+      tags: [rate-cards]
+      operationId: getRateCard
+      summary: Get a rate card
+      description: The card, with every test the lab can order at its price on the card now and the next change scheduled.
+      x-permission: pricing.rate.view
+      responses:
+        '200':
+          description: The card.
+          headers:
+            ETag:
+              description: The card's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateCardDetails'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+    put:
+      tags: [rate-cards]
+      operationId: changeRateCard
+      summary: Change or retire a rate card
+      description: >
+        Changes the card's name, label, rule for unlisted tests and status. Visits already made keep
+        the card's name as it was. A retired card prices no new visit. PRICING_RATE_CARD_INVALID as
+        for making one.
+      x-permission: pricing.rate.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RateCardChange'
+      responses:
+        '200':
+          description: The card as changed.
+          headers:
+            ETag:
+              description: The card's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateCardDetails'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/pricing/rate-cards/{rateCardId}/prices:
+    parameters:
+      - $ref: '#/components/parameters/RateCardId'
+    post:
+      tags: [rate-cards]
+      operationId: setRateCardPrice
+      summary: Set a test's price on a rate card
+      description: >
+        As for the walk-in card: from now, or from the start of a later day in IST, and never
+        changed after. PRICING_TEST_NOT_ORDERABLE when the lab has no such test with an active
+        version.
+      x-permission: pricing.rate.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPrice'
+      responses:
+        '201':
+          description: The test's prices on the card, with the price set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateItem'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/pricing/rate-cards/{rateCardId}/withdrawals:
+    parameters:
+      - $ref: '#/components/parameters/RateCardId'
+    post:
+      tags: [rate-cards]
+      operationId: withdrawRateCardPrice
+      summary: Take a test off a rate card
+      description: >
+        From now, or from the start of a later day in IST. From then the test is refused on the
+        card, or charged at its walk-in price, as the card says. Setting a price again puts it back.
+      x-permission: pricing.rate.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriceWithdrawal'
+      responses:
+        '201':
+          description: The test's prices on the card, with the withdrawal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateItem'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/pricing/quote:
     get:
       tags: [quotes]
       operationId: getQuote
       summary: Price a list of tests
       description: >
-        Each test's walk-in price in effect now, and the total. PRICING_QUOTE_INVALID, naming each
-        `testId[i]`, when a test can't be ordered (NotOrderable), has no price (NotPriced) or is
-        listed twice (Duplicate).
+        Each test's price in effect now, at the walk-in rate or on a rate card, and the total.
+        PRICING_QUOTE_INVALID, naming each `testId[i]`, when a test can't be ordered
+        (NotOrderable), has no price (NotPriced) or is listed twice (Duplicate), or naming
+        `rateCardId` when the lab has no such card or it is retired (Unavailable).
       x-permission: pricing.quote.view
       parameters:
+        - name: rateCardId
+          in: query
+          required: false
+          description: The rate card to price on. Absent for the walk-in rate.
+          schema:
+            type: string
+            format: uuid
         - name: testId
           in: query
           required: true
@@ -113,6 +336,14 @@ components:
       type: apiKey
       in: cookie
       name: LABOS_SESSION
+  parameters:
+    RateCardId:
+      name: rateCardId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   schemas:
     Paise:
       type: integer
@@ -148,7 +379,20 @@ components:
         current:
           $ref: '#/components/schemas/Price'
         next:
-          $ref: '#/components/schemas/Price'
+          $ref: '#/components/schemas/ScheduledPrice'
+    ScheduledPrice:
+      type: object
+      description: The next change to a test's price on a card.
+      required: [effectiveFrom]
+      properties:
+        amountPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: The price from then. Absent when the test comes off the card from then.
+        effectiveFrom:
+          type: string
+          format: date-time
+          description: When the change takes effect.
     RateCard:
       type: object
       required: [items]
@@ -175,7 +419,7 @@ components:
             Absent, or today, for now.
     QuoteLine:
       type: object
-      required: [testId, code, name, amountPaise]
+      required: [testId, code, name, amountPaise, atWalkInRate]
       properties:
         testId:
           type: string
@@ -186,10 +430,26 @@ components:
           type: string
         amountPaise:
           $ref: '#/components/schemas/Paise'
+        atWalkInRate:
+          type: boolean
+          description: Whether the rate card has no price for the test, so it is at its walk-in price, as the card allows.
+    QuotedRateCard:
+      type: object
+      required: [id, kind, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/RateCardKind'
+        name:
+          type: string
     Quote:
       type: object
       required: [lines, totalPaise, pricedAt]
       properties:
+        rateCard:
+          $ref: '#/components/schemas/QuotedRateCard'
         lines:
           type: array
           items:
@@ -202,3 +462,103 @@ components:
           type: string
           format: date-time
           description: The moment whose prices the quote gives.
+    RateCardKind:
+      type: string
+      description: >
+        Whom a rate card prices for: a government or insurance scheme such as CGHS or ECHS, a
+        company, a B2B client (a hospital, clinic or lab that sends samples), or a camp.
+      enum: [scheme, corporate, b2b, camp]
+    RateCardStatus:
+      type: string
+      description: An active card prices new visits; a retired one doesn't.
+      enum: [active, retired]
+    UnlistedTests:
+      type: string
+      description: What the card does with a test it has no price for. It refuses it, or charges its walk-in price.
+      enum: [refused, walk_in]
+    RateCardSummary:
+      type: object
+      required: [id, kind, name, status, unlistedTests, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/RateCardKind'
+        name:
+          type: string
+          example: CGHS Delhi
+        status:
+          $ref: '#/components/schemas/RateCardStatus'
+        referenceLabel:
+          type: string
+          description: What the desk enters for a visit on the card, such as "CGHS card number". Absent when it asks for nothing.
+        unlistedTests:
+          $ref: '#/components/schemas/UnlistedTests'
+        version:
+          type: integer
+          format: int32
+          description: Send it back in If-Match to change the card.
+    RateCardList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RateCardSummary'
+    RateCardDetails:
+      allOf:
+        - $ref: '#/components/schemas/RateCardSummary'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              description: Every test the lab can order, by code, at its price on the card.
+              items:
+                $ref: '#/components/schemas/RateItem'
+    RateCardSettings:
+      type: object
+      required: [name, unlistedTests]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Unique in the lab, whatever its case.
+        referenceLabel:
+          type: string
+          maxLength: 40
+          description: What the desk must enter for a visit on the card. Absent, or empty, for nothing.
+        unlistedTests:
+          $ref: '#/components/schemas/UnlistedTests'
+    NewRateCard:
+      allOf:
+        - $ref: '#/components/schemas/RateCardSettings'
+        - type: object
+          required: [kind]
+          properties:
+            kind:
+              $ref: '#/components/schemas/RateCardKind'
+    RateCardChange:
+      allOf:
+        - $ref: '#/components/schemas/RateCardSettings'
+        - type: object
+          required: [status]
+          properties:
+            status:
+              $ref: '#/components/schemas/RateCardStatus'
+    PriceWithdrawal:
+      type: object
+      required: [testId]
+      properties:
+        testId:
+          type: string
+          format: uuid
+        effectiveOn:
+          type: string
+          format: date
+          description: >
+            The day in IST the test comes off the card, at its start: a later day than today.
+            Absent, or today, for now.

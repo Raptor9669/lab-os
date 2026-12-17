@@ -2,6 +2,7 @@ package com.labos.orders.internal.web
 
 import com.labos.catalog.TestId
 import com.labos.identity.PatientId
+import com.labos.orders.VisitRateCard
 import com.labos.orders.internal.app.VisitDetails
 import com.labos.orders.internal.domain.OrderItem
 import com.labos.orders.internal.domain.Priority
@@ -9,12 +10,14 @@ import com.labos.orders.internal.domain.VisitForm
 import com.labos.orders.internal.web.api.model.NewVisit
 import com.labos.platform.SiteId
 import com.labos.platform.atUtc
+import com.labos.pricing.RateCardId
 import com.labos.orders.internal.web.api.model.OrderItem as OrderItemView
 import com.labos.orders.internal.web.api.model.OrderItemStatus as OrderItemStatusView
 import com.labos.orders.internal.web.api.model.Priority as PriorityView
 import com.labos.orders.internal.web.api.model.Sex as SexView
 import com.labos.orders.internal.web.api.model.Visit as VisitView
 import com.labos.orders.internal.web.api.model.VisitPatient as VisitPatientView
+import com.labos.orders.internal.web.api.model.VisitRateCard as VisitRateCardView
 import com.labos.orders.internal.web.api.model.VisitSite as VisitSiteView
 
 internal fun NewVisit.toForm(): VisitForm =
@@ -24,6 +27,8 @@ internal fun NewVisit.toForm(): VisitForm =
         priority = Priority.fromCode(priority.value),
         tests = testIds.map(::TestId),
         pregnant = pregnant,
+        rateCard = rateCardId?.let(::RateCardId),
+        reference = rateCardReference,
     )
 
 internal fun VisitDetails.toView(): VisitView =
@@ -52,6 +57,16 @@ internal fun VisitDetails.toView(): VisitView =
         totalPaise = visit.total.value,
         createdAt = visit.createdAt.atUtc(),
         createdBy = createdByName,
+        rateCard = visit.rateCard?.toView(),
+    )
+
+private fun VisitRateCard.toView(): VisitRateCardView =
+    VisitRateCardView(
+        id = id.value,
+        kind = VisitRateCardView.Kind.forValue(kind.code),
+        name = name,
+        referenceLabel = referenceLabel,
+        reference = reference,
     )
 
 private fun OrderItem.toView(): OrderItemView =

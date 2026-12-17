@@ -41,7 +41,7 @@ export function VisitPage() {
 }
 
 function VisitRecord({ visitId }: { visitId: string }) {
-  const { t } = useTranslation(['orders', 'common']);
+  const { t } = useTranslation(['orders', 'pricing', 'common']);
   const visit = useGetVisit(visitId);
   const made = useRouterState({ select: (state) => state.location.state.visitMade });
   const billsIncluded = useIncludes(BILLS_FEATURE);
@@ -71,7 +71,7 @@ function VisitRecord({ visitId }: { visitId: string }) {
 
 /** The visit as it was made: who the patient was then, where, and each test at its price. */
 function VisitDetails({ visit }: { visit: Visit }) {
-  const { t } = useTranslation(['orders', 'common']);
+  const { t } = useTranslation(['orders', 'pricing', 'common']);
   const format = usePatientFormat();
   const clock = useLabClock();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -110,6 +110,16 @@ function VisitDetails({ visit }: { visit: Visit }) {
             </Detail>
           )}
           <Detail term={t('visit.site')}>{visit.site.name}</Detail>
+          <Detail term={t('visit.rateCard')}>
+            {visit.rateCard === undefined
+              ? t('visit.walkIn')
+              : t('visit.onCard', { name: visit.rateCard.name, kind: t(`pricing:cards.kinds.${visit.rateCard.kind}`) })}
+          </Detail>
+          {visit.rateCard?.reference === undefined ? null : (
+            <Detail term={visit.rateCard.referenceLabel ?? t('visit.reference')}>
+              <span className="font-mono">{visit.rateCard.reference}</span>
+            </Detail>
+          )}
           <Detail term={t('visit.priority')}>{t(`priority.${visit.priority}`)}</Detail>
           <Detail term={t('visit.madeAt')}>
             {visit.createdBy === undefined ? madeAt : t('visit.madeBy', { time: madeAt, name: visit.createdBy })}

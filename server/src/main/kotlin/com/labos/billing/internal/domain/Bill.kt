@@ -8,7 +8,18 @@ import com.labos.platform.Paise
 import com.labos.platform.SiteId
 import com.labos.platform.UserId
 import com.labos.platform.total
+import com.labos.pricing.RateCardKind
 import java.time.Instant
+
+/** The rate card a bill's visit was priced on, copied when the bill was issued (ADR-051). */
+internal data class BillRateCard(
+    val kind: RateCardKind,
+    val name: String,
+    val referenceLabel: String?,
+    val reference: String?,
+) {
+    override fun toString(): String = "BillRateCard($kind)"
+}
 
 /** A visit's Bill of Supply, as it was issued; it never changes (ADR-040). */
 internal data class Bill(
@@ -25,6 +36,8 @@ internal data class Bill(
     val lines: List<BillLine>,
     val issuedAt: Instant,
     val issuedBy: UserId?,
+    /** The rate card the visit was priced on; null at the walk-in rate. */
+    val rateCard: BillRateCard? = null,
 ) {
     val total: Paise get() = lines.map { it.amount }.total()
 

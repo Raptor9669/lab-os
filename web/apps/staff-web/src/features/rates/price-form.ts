@@ -65,3 +65,33 @@ export function priceSchema(today: string) {
       return day === undefined ? { amountPaise } : { amountPaise, effectiveOn: day };
     });
 }
+
+/** The withdrawal form as typed: now, or a DD-MM-YYYY day. */
+export interface WithdrawalValues {
+  timing: PriceTiming;
+  day: string;
+}
+
+export const emptyWithdrawal: WithdrawalValues = { timing: 'now', day: '' };
+
+/** When a test comes off a card: now, or from the start of a later day, given as an ISO date. */
+export interface WithdrawalChange {
+  effectiveOn?: string;
+}
+
+/** Checks when a test comes off a card, given today's date in India: now, or a later day within a year. */
+export function withdrawalSchema(today: string) {
+  return z
+    .object({ timing: z.enum(['now', 'day']), day: z.string() })
+    .superRefine((values, context) => {
+      if (values.timing === 'now') return;
+      const day = parseDate(values.day);
+      const message: PriceValidationKey | undefined =
+        day === undefined ? 'dayInvalid' : day <= today ? 'dayPast' : day > aYearAfter(today) ? 'dayTooFar' : undefined;
+      if (message !== undefined) context.addIssue({ code: 'custom', path: ['day'], message });
+    })
+    .transform((values): WithdrawalChange => {
+      const day = values.timing === 'day' ? parseDate(values.day) : undefined;
+      return day === undefined ? {} : { effectiveOn: day };
+    });
+}

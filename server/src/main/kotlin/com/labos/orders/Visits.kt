@@ -5,7 +5,24 @@ import com.labos.identity.PatientId
 import com.labos.identity.Sex
 import com.labos.platform.Paise
 import com.labos.platform.SiteId
+import com.labos.pricing.RateCardId
+import com.labos.pricing.RateCardKind
 import java.time.LocalDate
+
+/**
+ * The rate card a visit was priced on, as it was when the visit was made, and the reference the
+ * card asked for (ADR-051).
+ */
+data class VisitRateCard(
+    val id: RateCardId,
+    val kind: RateCardKind,
+    val name: String,
+    /** What the card asked the desk for, such as "CGHS card number"; null with [reference] when it asked for nothing. */
+    val referenceLabel: String?,
+    val reference: String?,
+) {
+    override fun toString(): String = "VisitRateCard($id)"
+}
 
 /** A visit as other modules bill and work on it: where, for whom, and each test at its version and price. */
 data class VisitSummary(
@@ -20,6 +37,8 @@ data class VisitSummary(
     val patientBirthDate: LocalDate,
     val patientBirthDateApproximate: Boolean,
     val items: List<Item>,
+    /** The rate card the visit was priced on; null at the walk-in rate. */
+    val rateCard: VisitRateCard? = null,
 ) {
     data class Item(
         val id: OrderItemId,

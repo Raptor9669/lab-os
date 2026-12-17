@@ -12,9 +12,10 @@ import org.springframework.context.annotation.Configuration
 @Configuration(proxyBeanMethods = false)
 internal class PricingConfiguration {
     /**
-     * Who sees the rates, quotes, and sets prices (implementation guide §8.4, ADR-038). Everyone on
-     * staff sees the rates, so anyone can print a site's rate list; the desk, accounts and the
-     * admin quote; only the admin sets prices.
+     * Who sees the rates, quotes, and sets prices (implementation guide §8.4, ADR-038, ADR-051).
+     * Everyone on staff sees the rate cards, so anyone can print a site's rate list and the desk can
+     * price a visit on a card; the desk, accounts and the admin quote; only the admin makes cards and
+     * sets prices.
      */
     @Bean
     fun pricingPermissions(): PermissionSet =
@@ -31,12 +32,12 @@ internal class PricingConfiguration {
             ),
         )
 
-    /** What plans include of the pricing module (plan §5.3): the walk-in rate card is part of the LIS. */
+    /** What plans include of the pricing module (plan §5.3): rate cards are part of the LIS. */
     @Bean
     fun pricingEntitlements(): EntitlementSet =
         EntitlementSet(
             "pricing",
-            features = listOf(FeatureDefinition(PricingFeatures.RATES, "The walk-in rate card, quotes and each site's rate list")),
+            features = listOf(FeatureDefinition(PricingFeatures.RATES, "Rate cards, quotes and each site's rate list")),
         )
 }
 
