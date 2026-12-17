@@ -116,3 +116,15 @@
   source: [plan §3.1, plan §11, ADR-018, ADR-057]
   risk: medium
   verify: automated
+
+- id: REQ-IDEN-012
+  title: A supervisor merges a duplicate record into the one kept, and can undo it exactly
+  statement: >
+    The lab admin merges one patient record into another with a reason, never automatically and
+    never into a merged record or one with merges of its own. Nothing is deleted or rewritten: the
+    kept record's visits, dues and advances include the merged record's, the cash limit counts them
+    together, and the merged record takes no new visit or advance. Undoing the merge, with a
+    reason, makes the merged record its own again. Both are audited.
+  source: [plan §6.1, guide §22.7, ADR-036, ADR-059]
+  risk: high
+  verify: automated

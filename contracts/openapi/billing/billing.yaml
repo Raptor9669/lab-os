@@ -67,8 +67,9 @@ paths:
         bill prefix and the financial year in IST. 404 when the lab has no such patient, or no such
         site where the staff member takes payments. BILLING_ADVANCE_INVALID names `reference` when
         it is missing for UPI (Required), given for cash (NotAllowed), not 6 to 35 letters or digits
-        (Format) or already recorded (Used). BILLING_CASH_LIMIT when the cash, or the cash from the
-        patient that day in IST, would reach ₹2 lakh. BILLING_PREFIX_REQUIRED when the site has no
+        (Format) or already recorded (Used), and `patientId` when the record is merged into another
+        (Merged; ADR-059). BILLING_CASH_LIMIT when the cash, or the cash from the patient that day in
+        IST on any of their records, would reach ₹2 lakh. BILLING_PREFIX_REQUIRED when the site has no
         bill prefix; BILLING_SERIES_FULL when it has taken its 99,999th advance of the year.
       x-permission: billing.payment.create
       parameters:

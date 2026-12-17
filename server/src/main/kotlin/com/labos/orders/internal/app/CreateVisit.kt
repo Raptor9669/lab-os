@@ -127,7 +127,9 @@ internal class CreateVisit(
         val site = sites.find(form.siteId)
         if (site == null) errors += FieldError("siteId", "Unknown")
         val patient = patients.demographics(form.patientId)
-        if (patient == null) errors += FieldError("patientId", "Unknown")
+        if (patient == null) errors += FieldError(PATIENT, "Unknown")
+        // A merged record takes nothing new: the desk makes the visit on the record kept (ADR-059).
+        if (patient != null && patients.records(form.patientId)?.kept != form.patientId) errors += FieldError(PATIENT, "Merged")
         val referring = form.referringPractitioner?.let(practitioners::referring)
         if (form.referringPractitioner != null && referring == null) errors += FieldError(REFERRING, "Unknown")
         val card = form.rateCard?.let { rateCard(it, form.reference, errors) }
@@ -243,6 +245,7 @@ internal class CreateVisit(
     private companion object {
         /** The request's fields the tests, the rate card and its reference come in. */
         const val TESTS = "testIds"
+        const val PATIENT = "patientId"
         const val PACKAGES = "packageIds"
         const val RATE_CARD = "rateCardId"
         const val REFERENCE = "rateCardReference"

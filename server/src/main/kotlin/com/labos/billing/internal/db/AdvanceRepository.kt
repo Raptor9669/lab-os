@@ -66,11 +66,11 @@ internal class AdvanceRepository(
 
     fun find(id: AdvanceId): Advance? = dsl.selectFrom(ADVANCE).where(ADVANCE.ID.eq(id.value)).fetchOne()?.let(::toAdvance)
 
-    /** [patient]'s advances, newest first. */
-    fun ofPatient(patient: PatientId): List<Advance> =
+    /** The advances of [patients], newest first. */
+    fun ofPatients(patients: Collection<PatientId>): List<Advance> =
         dsl
             .selectFrom(ADVANCE)
-            .where(ADVANCE.PATIENT_ID.eq(patient.value))
+            .where(ADVANCE.PATIENT_ID.`in`(patients.map { it.value }))
             .orderBy(ADVANCE.RECEIVED_AT.desc(), ADVANCE.ID.desc())
             .fetch(::toAdvance)
 
@@ -117,9 +117,9 @@ internal class AdvanceRepository(
     /** Whether an advance with this UPI reference is already recorded. */
     fun isRecorded(reference: String): Boolean = dsl.fetchExists(ADVANCE, ADVANCE.REFERENCE.eq(reference))
 
-    /** The cash [patient] paid in advances from [from] until [until]. */
+    /** The cash [patients] paid in advances from [from] until [until]. */
     fun cashFrom(
-        patient: PatientId,
+        patients: Collection<PatientId>,
         from: Instant,
         until: Instant,
     ): Paise =
@@ -127,7 +127,7 @@ internal class AdvanceRepository(
             dsl
                 .select(DSL.sum(ADVANCE.AMOUNT_PAISE))
                 .from(ADVANCE)
-                .where(ADVANCE.PATIENT_ID.eq(patient.value))
+                .where(ADVANCE.PATIENT_ID.`in`(patients.map { it.value }))
                 .and(ADVANCE.METHOD.eq(PaymentMethod.CASH.code))
                 .and(ADVANCE.RECEIVED_AT.ge(from.atUtc()))
                 .and(ADVANCE.RECEIVED_AT.lt(until.atUtc()))

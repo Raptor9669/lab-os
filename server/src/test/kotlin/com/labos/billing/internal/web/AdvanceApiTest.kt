@@ -107,6 +107,37 @@ internal class AdvanceApiTest
         }
 
         @Test
+        @Verifies("REQ-IDEN-012", "REQ-BILL-010")
+        fun `merged records pay as one person - an advance on either pays the other's bill, and their cash counts together`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val kept = labs.patient(desk)
+            val duplicate = labs.patient(desk)
+            val site = lab.tenant.siteId.value
+            val onDuplicate = takeAdvance(desk, duplicate, site, "cash", LIMIT - 10_000).andExpect { status { isCreated() } }.id()
+            val bill = createBill(desk, labs.visit(desk, kept, lab.tenant.siteId, lab.cbc))
+            createBill(desk, labs.visit(desk, duplicate, lab.tenant.siteId, lab.abo))
+            pay(desk, bill, "advance", 100, advance = onDuplicate).andExpect { payRefused("advanceId", "Unknown") }
+            pay(desk, bill, "cash", 10_000).andExpect { status { isCreated() } }
+
+            labs.merge(labs.staff(lab.tenant, StandardRole.LAB_ADMIN), kept, duplicate)
+            pay(desk, bill, "advance", 100, advance = onDuplicate).andExpect { status { isCreated() } }
+            pay(desk, bill, "cash", 100).andExpect { refused("BILLING_CASH_LIMIT") }
+            mvc.get("$ADVANCES?patientId=$kept") { with(desk) }.andExpect {
+                jsonPath("$.items[*].id") { value(contains(onDuplicate.toString())) }
+            }
+            mvc.get("$DUES?patientId=$kept") { with(desk) }.andExpect {
+                jsonPath("$.count") { value(2) }
+                jsonPath("$.totalDuePaise") { value(TestLabs.CBC_PAISE - 10_100 + TestLabs.ABO_PAISE) }
+            }
+            takeAdvance(desk, duplicate, site, "upi", 100, reference = "UPI555555").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].field") { value("patientId") }
+                jsonPath("$.errors[0].code") { value("Merged") }
+            }
+        }
+
+        @Test
         @Verifies("REQ-BILL-010")
         fun `cash in advances counts toward the patient's cash of the day, and a UPI reference is recorded once`() {
             val lab = labs.withPricedTests()

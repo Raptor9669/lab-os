@@ -1,6 +1,7 @@
 package com.labos.identity.internal.web
 
 import com.labos.identity.Sex
+import com.labos.identity.internal.app.MergeDetails
 import com.labos.identity.internal.app.PatientMatch
 import com.labos.identity.internal.domain.AgeUnit
 import com.labos.identity.internal.domain.BirthDate
@@ -18,6 +19,7 @@ import com.labos.identity.internal.web.api.model.Age as AgeView
 import com.labos.identity.internal.web.api.model.BirthDate as BirthDateView
 import com.labos.identity.internal.web.api.model.BirthInput as BirthInputView
 import com.labos.identity.internal.web.api.model.Contact as ContactView
+import com.labos.identity.internal.web.api.model.MergedInto as MergedIntoView
 import com.labos.identity.internal.web.api.model.Patient as PatientView
 import com.labos.identity.internal.web.api.model.PatientMatch as PatientMatchView
 import com.labos.identity.internal.web.api.model.PatientSummary as PatientSummaryView
@@ -48,7 +50,10 @@ private fun BirthInputView.toInput(): BirthInput {
     return given.singleOrNull() ?: throw InvalidBirthInput()
 }
 
-internal fun Patient.toView(today: LocalDate): PatientView =
+internal fun Patient.toView(
+    today: LocalDate,
+    merge: MergeDetails? = null,
+): PatientView =
     PatientView(
         id = id.value,
         patientNumber = number.value,
@@ -62,6 +67,16 @@ internal fun Patient.toView(today: LocalDate): PatientView =
         labReference = details.labReference?.value,
         registeredAt = registeredAt.atUtc(),
         version = version,
+        mergedInto =
+            merge?.let {
+                MergedIntoView(
+                    mergeId = it.merge.id.value,
+                    patientId = it.kept.id.value,
+                    patientNumber = it.kept.number.value,
+                    fullName = it.kept.fullName,
+                    mergedAt = it.merge.mergedAt.atUtc(),
+                )
+            },
     )
 
 internal fun PatientSummary.toView(today: LocalDate): PatientSummaryView =
@@ -75,6 +90,7 @@ internal fun PatientSummary.toView(today: LocalDate): PatientSummaryView =
         mobileEndings = mobileEndings,
         pincode = pincode?.value,
         labReference = labReference?.value,
+        mergedIntoNumber = mergedIntoNumber?.value,
     )
 
 internal fun PatientMatch.toView(today: LocalDate): PatientMatchView =

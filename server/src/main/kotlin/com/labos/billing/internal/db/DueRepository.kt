@@ -76,10 +76,10 @@ internal class DueRepository(
         dsl.update(BILL_DUE).set(BILL_DUE.DUE_PAISE, 0L).where(BILL_DUE.BILL_ID.eq(bill.value)).execute()
     }
 
-    /** The oldest of the bills due at [sites] and, when given, for [patient]; at most [limit]. */
+    /** The oldest of the bills due at [sites] and, when given, for [patients]; at most [limit]. */
     fun oldest(
         sites: Collection<SiteId>,
-        patient: PatientId?,
+        patients: Collection<PatientId>?,
         limit: Int,
     ): List<DueBill> =
         dsl
@@ -96,7 +96,7 @@ internal class DueRepository(
             ).from(BILL_DUE)
             .join(BILL)
             .on(BILL.ID.eq(BILL_DUE.BILL_ID))
-            .where(of(sites, patient))
+            .where(of(sites, patients))
             .orderBy(BILL_DUE.ISSUED_AT, BILL_DUE.BILL_ID)
             .limit(limit)
             .fetch { record ->
@@ -113,25 +113,25 @@ internal class DueRepository(
                 )
             }
 
-    /** How many bills are due at [sites] and, when given, for [patient], and what is due on them all. */
+    /** How many bills are due at [sites] and, when given, for [patients], and what is due on them all. */
     fun summary(
         sites: Collection<SiteId>,
-        patient: PatientId?,
+        patients: Collection<PatientId>?,
     ): DueSummary {
         val (count, total) =
             dsl
                 .select(DSL.count(), DSL.sum(BILL_DUE.DUE_PAISE))
                 .from(BILL_DUE)
-                .where(of(sites, patient))
+                .where(of(sites, patients))
                 .fetchSingle()
         return DueSummary(count, Paise(total?.longValueExact() ?: 0L))
     }
 
     private fun of(
         sites: Collection<SiteId>,
-        patient: PatientId?,
+        patients: Collection<PatientId>?,
     ): Condition {
         val atSites = BILL_DUE.DUE_PAISE.gt(0L).and(BILL_DUE.SITE_ID.`in`(sites.map { it.value }))
-        return if (patient == null) atSites else atSites.and(BILL_DUE.PATIENT_ID.eq(patient.value))
+        return if (patients == null) atSites else atSites.and(BILL_DUE.PATIENT_ID.`in`(patients.map { it.value }))
     }
 }

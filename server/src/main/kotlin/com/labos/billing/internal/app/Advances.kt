@@ -14,6 +14,7 @@ import com.labos.billing.internal.domain.InvalidAdvance
 import com.labos.billing.internal.domain.PaymentMethod
 import com.labos.billing.internal.domain.SeriesFull
 import com.labos.identity.PatientId
+import com.labos.identity.PatientRecords
 import com.labos.identity.Patients
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
@@ -80,12 +81,11 @@ internal class Advances(
         require(form.method != PaymentMethod.ADVANCE) { "An advance is cash or UPI" }
         // The site's lock keeps its receipt numbers and prefix true; the patient's, the cash counted.
         bills.lockSite(site.id)
-        bills.lockPayer(form.patientId)
-        val (reference, problem) = money.reference(form.method, form.reference)
-        if (problem != null) throw InvalidAdvance(listOf(FieldError("reference", problem)))
+        val payer = money.lockPayer(form.patientId)
+        val reference = checked(form, payer)
         val now = clock.nowMicros()
         money.checkDayOpen(site.id, ActorContext.current().userId, now)
-        if (form.method == PaymentMethod.CASH) money.checkCashLimit(form.patientId, Paise.ZERO, form.amount, now)
+        if (form.method == PaymentMethod.CASH) money.checkCashLimit(payer, Paise.ZERO, form.amount, now)
         val prefix = prefixes.forBilling(site)
         val year = FinancialYear.of(now.atZone(IST).toLocalDate())
         // Refused after the number is drawn, the advance rolls back with it, leaving no gap.
@@ -133,11 +133,26 @@ internal class Advances(
         return details(listOf(advance)).single()
     }
 
-    /** [patient]'s advances at the staff member's sites, newest first. */
+    /** [form]'s UPI reference, or every reason the advance can't be taken as asked. */
+    private fun checked(
+        form: AdvanceForm,
+        payer: PatientRecords,
+    ): String? {
+        val errors = mutableListOf<FieldError>()
+        // A merged record takes nothing new: the desk takes the advance on the record kept (ADR-059).
+        if (payer.kept != form.patientId) errors += FieldError("patientId", "Merged")
+        val (reference, problem) = money.reference(form.method, form.reference)
+        if (problem != null) errors += FieldError("reference", problem)
+        if (errors.isNotEmpty()) throw InvalidAdvance(errors)
+        return reference
+    }
+
+    /** The advances of the person [patient] is, on any of their records (ADR-059), at the staff member's sites, newest first. */
     @Transactional(readOnly = true)
     fun ofPatient(patient: PatientId): List<AdvanceDetails> {
         allowed(BillingPermissions.VIEW_BILLS)
-        return details(advances.ofPatient(patient).filter(::visible))
+        val records = patients.records(patient)?.all ?: setOf(patient)
+        return details(advances.ofPatients(records).filter(::visible))
     }
 
     private fun details(advances: List<Advance>): List<AdvanceDetails> {

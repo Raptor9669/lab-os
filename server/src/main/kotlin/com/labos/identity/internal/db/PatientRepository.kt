@@ -27,6 +27,7 @@ import com.labos.identity.internal.domain.Pincode
 import com.labos.identity.internal.domain.SearchCursor
 import com.labos.platform.Ids
 import com.labos.platform.TenantContext
+import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import org.jooq.Condition
 import org.jooq.DSLContext
@@ -218,9 +219,19 @@ internal class PatientRepository(
     ): PatientPage {
         val (found, score) =
             when (query) {
-                is PatientQuery.ByNumber -> PATIENT.PATIENT_NUMBER.eq(query.number.value) to EXACT
-                is PatientQuery.ByMobile -> hasMobile(listOf(query.mobile.digits)) to EXACT
-                is PatientQuery.ByName -> DSL.and(query.wordPrefixes.map(::hasWordStartingWithAnyOf)) to similarity(query.key)
+                is PatientQuery.ByNumber -> {
+                    PATIENT.PATIENT_NUMBER.eq(query.number.value) to EXACT
+                }
+
+                // Only a patient ID leads to a merged record, which shows the one kept (ADR-059).
+                is PatientQuery.ByMobile -> {
+                    hasMobile(listOf(query.mobile.digits)).and(NOT_MERGED) to EXACT
+                }
+
+                is PatientQuery.ByName -> {
+                    DSL.and(query.wordPrefixes.map(::hasWordStartingWithAnyOf)).and(NOT_MERGED) to
+                        similarity(query.key)
+                }
             }
         val afterCursor = after?.let { score.lt(it.score).or(score.eq(it.score).and(PATIENT.ID.gt(it.id))) } ?: DSL.noCondition()
         val rows =
@@ -254,6 +265,7 @@ internal class PatientRepository(
             .select(PATIENT.ID, PATIENT.BIRTH_DATE, PATIENT.BIRTH_DATE_PRECISION, PATIENT.PINCODE, nameSimilarity, sharesMobile)
             .from(PATIENT)
             .where(PATIENT.ID.`in`(candidateIds(details, rules, mobiles)))
+            .and(NOT_MERGED)
             .orderBy(nameSimilarity.desc(), PATIENT.ID.asc())
             .limit(rules.maxCandidates)
             .fetch {
@@ -265,6 +277,31 @@ internal class PatientRepository(
                     sharesMobile = it.value6(),
                 )
             }
+    }
+
+    /** The records merged into [kept], while they are (ADR-059). */
+    fun mergedInto(kept: PatientId): Set<PatientId> =
+        dsl
+            .select(PATIENT.ID)
+            .from(PATIENT)
+            .where(PATIENT.MERGED_INTO.eq(kept.value))
+            .fetchSet { PatientId(it.value1()) }
+
+    /** Marks [patient] merged into [kept], or its own again when [kept] is null: a change to its record, by [by] at [at]. */
+    fun markMerged(
+        patient: PatientId,
+        kept: PatientId?,
+        at: Instant,
+        by: UserId?,
+    ) {
+        dsl
+            .update(PATIENT)
+            .set(PATIENT.MERGED_INTO, kept?.value)
+            .set(PATIENT.VERSION, PATIENT.VERSION.plus(1))
+            .set(PATIENT.UPDATED_AT, at.atUtc())
+            .set(PATIENT.UPDATED_BY, by?.value)
+            .where(PATIENT.ID.eq(patient.value))
+            .execute()
     }
 
     /** The summaries of [ids], by ID. IDs of no patient of this tenant are left out. */
@@ -361,6 +398,7 @@ internal class PatientRepository(
             mobileEndings = endings[id].orEmpty(),
             pincode = get(PATIENT.PINCODE)?.let(Pincode::of),
             labReference = get(PATIENT.LAB_REFERENCE)?.let(LabReference::fromStored),
+            mergedIntoNumber = get(MERGED_INTO_NUMBER)?.let(PatientNumber::fromStored),
         )
     }
 
@@ -379,6 +417,7 @@ internal class PatientRepository(
                 ),
             registeredAt = createdAt.toInstant(),
             version = version,
+            mergedInto = mergedInto?.let(::PatientId),
         )
 
     private companion object {
@@ -394,6 +433,17 @@ internal class PatientRepository(
         /** Number and mobile searches match exactly; every result scores 1 and they come in ID order. */
         val EXACT: Field<Double> = DSL.inline(1.0)
 
+        /** Records merged into another are left out of searches by name or mobile number, and of matches (ADR-059). */
+        val NOT_MERGED: Condition = PATIENT.MERGED_INTO.isNull
+
+        private val KEPT = PATIENT.`as`("kept")
+
+        /** The patient ID of the record a patient is merged into. */
+        val MERGED_INTO_NUMBER: Field<String> =
+            DSL
+                .field(DSL.select(KEPT.PATIENT_NUMBER).from(KEPT).where(KEPT.ID.eq(PATIENT.MERGED_INTO)))
+                .`as`("merged_into_number")
+
         val SUMMARY_FIELDS =
             listOf(
                 PATIENT.ID,
@@ -404,6 +454,7 @@ internal class PatientRepository(
                 PATIENT.BIRTH_DATE_PRECISION,
                 PATIENT.PINCODE,
                 PATIENT.LAB_REFERENCE,
+                MERGED_INTO_NUMBER,
             )
 
         /** Few enough rows that one statement stays well under PostgreSQL's 65,535 parameters. */

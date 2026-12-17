@@ -100,6 +100,18 @@ class TestLabs(
             },
         )
 
+    /** [admin] merges patient [merged] into [kept], with a reason (ADR-059); the merge's ID. */
+    fun merge(
+        admin: RequestPostProcessor,
+        kept: UUID,
+        merged: UUID,
+    ): UUID =
+        id(
+            mvc.post("/api/v1/identity/patient-merges") {
+                sendJson(admin, mapOf("keptPatientId" to kept, "mergedPatientId" to merged, "reason" to "Same mobile and birth year"))
+            },
+        )
+
     /**
      * A test [tenant] can order, collected in [tube] and measuring [parameters], priced by its admin
      * at [amountPaise]; [sensitive], whose reports never go out on their own, if asked.

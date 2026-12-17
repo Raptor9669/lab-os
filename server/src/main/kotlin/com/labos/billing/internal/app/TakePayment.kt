@@ -16,6 +16,7 @@ import com.labos.billing.internal.domain.Payment
 import com.labos.billing.internal.domain.PaymentForm
 import com.labos.billing.internal.domain.PaymentMethod
 import com.labos.billing.internal.domain.RefundPending
+import com.labos.identity.PatientRecords
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -62,14 +63,14 @@ internal class TakePayment(
             bills.find(billId)?.takeIf { policy.allows(BillingPermissions.TAKE_PAYMENTS, it.siteId) } ?: throw ResourceNotFound("bill")
         // What is due, what is left of an advance, and the cash taken, are read under the patient's
         // lock, so they stay true until this payment is recorded.
-        bills.lockPayer(bill.patientId)
+        val payer = money.lockPayer(bill.patientId)
         if (refunds.cancelled(listOf(bill.id)).isNotEmpty()) throw BillCancelled()
         if (refunds.isCancellationWaiting(bill.id)) throw RefundPending()
         val due = bill.total - bills.paid(bill.id)
-        val reference = checked(bill, form, due)
+        val reference = checked(bill, form, due, payer)
         val now = clock.nowMicros()
         money.checkDayOpen(bill.siteId, ActorContext.current().userId, now)
-        if (form.method == PaymentMethod.CASH) money.checkCashLimit(bill.patientId, bills.cashFor(bill.id), form.amount, now)
+        if (form.method == PaymentMethod.CASH) money.checkCashLimit(payer, bills.cashFor(bill.id), form.amount, now)
         val payment =
             Payment(
                 id = PaymentId(Ids.new()),
@@ -93,6 +94,7 @@ internal class TakePayment(
         bill: Bill,
         form: PaymentForm,
         due: Paise,
+        payer: PatientRecords,
     ): String? {
         val errors = mutableListOf<FieldError>()
         if (form.amount <= Paise.ZERO) {
@@ -102,20 +104,20 @@ internal class TakePayment(
         }
         val (reference, problem) = money.reference(form.method, form.reference)
         if (problem != null) errors += FieldError(REFERENCE, problem)
-        advanceProblem(bill, form)?.let(errors::add)
+        advanceProblem(form, payer)?.let(errors::add)
         if (errors.isNotEmpty()) throw InvalidPayment(errors)
         return reference
     }
 
-    /** Why [form]'s advance can't pay [bill]: missing, not asked for, not the patient's, or too little left. */
+    /** Why [form]'s advance can't pay the bill: missing, not asked for, not the [payer]'s on any of their records, or too little left. */
     private fun advanceProblem(
-        bill: Bill,
         form: PaymentForm,
+        payer: PatientRecords,
     ): FieldError? {
         if (form.method != PaymentMethod.ADVANCE) return form.advanceId?.let { FieldError(ADVANCE, "NotAllowed") }
         val advance =
             form.advanceId?.let(advances::find) ?: return FieldError(ADVANCE, if (form.advanceId == null) "Required" else "Unknown")
-        if (advance.patientId != bill.patientId) return FieldError(ADVANCE, "Unknown")
+        if (advance.patientId !in payer.all) return FieldError(ADVANCE, "Unknown")
         val spent = advances.spent(listOf(advance.id))[advance.id] ?: Paise.ZERO
         val left = advance.amount - spent - (refunds.reserved(listOf(advance.id))[advance.id] ?: Paise.ZERO)
         return if (form.amount > left) FieldError(AMOUNT, "MoreThanLeft") else null

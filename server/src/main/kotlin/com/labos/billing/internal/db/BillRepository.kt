@@ -202,15 +202,15 @@ internal class BillRepository(
     /** The cash taken for [bill]. */
     fun cashFor(bill: BillId): Paise = sum(PAYMENT.BILL_ID.eq(bill.value).and(PAYMENT.METHOD.eq(PaymentMethod.CASH.code)))
 
-    /** The cash taken from [patient] from [from] until [until]. */
+    /** The cash taken from [patients] from [from] until [until]. */
     fun cashFrom(
-        patient: PatientId,
+        patients: Collection<PatientId>,
         from: Instant,
         until: Instant,
     ): Paise =
         sum(
             PAYMENT.PATIENT_ID
-                .eq(patient.value)
+                .`in`(patients.map { it.value })
                 .and(PAYMENT.METHOD.eq(PaymentMethod.CASH.code))
                 .and(PAYMENT.RECEIVED_AT.ge(from.atUtc()))
                 .and(PAYMENT.RECEIVED_AT.lt(until.atUtc())),

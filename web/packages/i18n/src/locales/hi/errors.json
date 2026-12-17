@@ -79,6 +79,8 @@
   "IDENTITY_CONTACT_DUPLICATE": "एक ही मोबाइल नंबर दो बार लिखा है।",
   "IDENTITY_LAB_REFERENCE_INVALID": "ID वैसे ही लिखें जैसे आपका LIS दिखाता है: 40 तक अक्षर, अंक और / . _ -",
   "IDENTITY_LAB_REFERENCE_TAKEN": "आपके LIS की यह ID किसी और मरीज़ की है।",
+  "IDENTITY_MERGE_INVALID": "ये रिकॉर्ड इस तरह नहीं मिलाए जा सकते।",
+  "IDENTITY_MERGE_UNDONE": "यह मिलाना पहले ही वापस लिया जा चुका है।",
   "IDENTITY_MOBILE_INVALID": "6, 7, 8 या 9 से शुरू होने वाला 10 अंकों का मोबाइल नंबर डालें।",
   "IDENTITY_NAME_INVALID": "नाम अक्षरों में डालें, 200 अक्षरों तक।",
   "IDENTITY_PATIENT_IMPORT_INVALID": "मरीज़ों की सूची की कुछ पंक्तियाँ गलत हैं, इसलिए कुछ भी आयात नहीं हुआ।",

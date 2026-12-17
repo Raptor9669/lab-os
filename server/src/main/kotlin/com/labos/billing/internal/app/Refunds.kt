@@ -163,7 +163,7 @@ internal class Refunds(
     /** Locks what the refund reads and numbers: the site's series and prefix, then the patient's payments. */
     private fun lock(subject: Subject) {
         bills.lockSite(subject.siteId)
-        bills.lockPayer(subject.patientId)
+        money.lockPayer(subject.patientId)
     }
 
     /** What [form] gives back of [subject] now, or why it can't. */

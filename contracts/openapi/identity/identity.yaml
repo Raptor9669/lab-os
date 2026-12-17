@@ -19,6 +19,10 @@ security:
 tags:
   - name: patients
     description: The lab's patients.
+  - name: merges
+    description: >
+      Duplicate records merged into the one kept, and undone (ADR-059). Nothing is deleted or
+      rewritten: other modules read a person's records together.
   - name: practitioners
     description: >
       The lab's referring doctors, each known by where they are registered and their number there
@@ -103,6 +107,110 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/identity/patients/{patientId}/merges:
+    get:
+      tags: [merges]
+      operationId: listPatientMerges
+      summary: List the merges into a patient's record
+      description: Every record merged into this one, the current ones first, then those undone, newest first.
+      x-permission: identity.patient.view
+      parameters:
+        - name: patientId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The merges.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientMergeList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/identity/patient-merges:
+    post:
+      tags: [merges]
+      operationId: mergePatients
+      summary: Merge a duplicate record into the one kept
+      description: >
+        Marks the duplicate merged into the record kept; nothing else changes. IDENTITY_MERGE_INVALID
+        names each field it can't accept: `keptPatientId` or `mergedPatientId` the lab has no such
+        record (Unknown), or one already merged (Merged); `mergedPatientId` the same record as the
+        one kept (Same), or one with records merged into it (HasMerges); `reason` empty (Required) or
+        longer than 500 characters (Size).
+      x-permission: identity.patient.merge
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPatientMerge'
+      responses:
+        '201':
+          description: The records are merged.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientMerge'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/identity/patient-merges/{mergeId}/undo:
+    post:
+      tags: [merges]
+      operationId: undoPatientMerge
+      summary: Undo a merge
+      description: >
+        Makes the merged record its own again. IDENTITY_MERGE_INVALID names `reason` when it is
+        empty (Required) or longer than 500 characters (Size); IDENTITY_MERGE_UNDONE when the merge
+        is already undone.
+      x-permission: identity.patient.merge
+      parameters:
+        - name: mergeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergeUndo'
+      responses:
+        '200':
+          description: The merge is undone.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientMerge'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/identity/patient-lookups:
     post:
       tags: [patients]
@@ -484,6 +592,91 @@ components:
           format: date-time
         version:
           type: integer
+        mergedInto:
+          $ref: '#/components/schemas/MergedInto'
+    MergedInto:
+      type: object
+      description: The record this one is merged into, while it is (ADR-059).
+      required: [mergeId, patientId, patientNumber, fullName, mergedAt]
+      properties:
+        mergeId:
+          type: string
+          format: uuid
+        patientId:
+          type: string
+          format: uuid
+        patientNumber:
+          type: string
+        fullName:
+          type: string
+        mergedAt:
+          type: string
+          format: date-time
+    MergeParty:
+      type: object
+      required: [patientId, patientNumber, fullName]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        patientNumber:
+          type: string
+        fullName:
+          type: string
+    PatientMerge:
+      type: object
+      required: [id, kept, merged, reason, mergedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kept:
+          $ref: '#/components/schemas/MergeParty'
+        merged:
+          $ref: '#/components/schemas/MergeParty'
+        reason:
+          type: string
+        mergedAt:
+          type: string
+          format: date-time
+        mergedByName:
+          type: string
+        undoneAt:
+          type: string
+          format: date-time
+        undoneByName:
+          type: string
+        undoReason:
+          type: string
+    PatientMergeList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientMerge'
+    NewPatientMerge:
+      type: object
+      required: [keptPatientId, mergedPatientId, reason]
+      properties:
+        keptPatientId:
+          type: string
+          format: uuid
+        mergedPatientId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          maxLength: 2000
+          description: Why they are one person, such as the same mobile number and birth date confirmed with the patient.
+    MergeUndo:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          maxLength: 2000
     PatientSummary:
       type: object
       required: [id, patientNumber, fullName, sex, birthDate, age, mobileEndings]
@@ -510,6 +703,11 @@ components:
           type: string
         labReference:
           $ref: '#/components/schemas/LabReference'
+        mergedIntoNumber:
+          type: string
+          description: >
+            The patient ID of the record this one is merged into. Only a search by patient ID finds
+            a merged record.
     LabReference:
       type: string
       minLength: 1

@@ -10,6 +10,9 @@ import { useCan, useIncludes } from '../../app/session';
 import { ScreenAccess } from '../../app/screen-access';
 import { ProblemAlert } from '../../app/problem-alert';
 import { PatientAdvances } from '../advances/patient-advances';
+import { MergedNotice } from '../merges/merged-notice';
+import { PatientMerges } from '../merges/patient-merges';
+import { MergePermissions } from '../merges/permissions';
 import { BILLS_FEATURE, BillPermissions } from '../bills/permissions';
 import { PatientConsents } from '../consent/patient-consents';
 import { PatientRightsRequests } from '../rights-requests/patient-rights-requests';
@@ -33,6 +36,8 @@ function PatientRecord({ patientId }: { patientId: string }) {
   const { t } = useTranslation(['identity', 'common']);
   const patient = useGetPatient(patientId);
   const registeredNumber = useRouterState({ select: (state) => state.location.state.registeredNumber });
+  const mergedNumber = useRouterState({ select: (state) => state.location.state.mergedNumber });
+  const canMerge = useCan(MergePermissions.merge);
   const canViewConsents = useCan(ConsentPermissions.viewConsents);
   const canOpenRights = useCan(ConsentPermissions.openRights);
   const indexIncluded = useIncludes(PATIENTS_FEATURE);
@@ -47,6 +52,7 @@ function PatientRecord({ patientId }: { patientId: string }) {
       {registeredNumber === undefined ? null : (
         <Alert tone="success">{t('register.registered', { number: registeredNumber })}</Alert>
       )}
+      {mergedNumber === undefined ? null : <Alert tone="success">{t('merges.merged', { number: mergedNumber })}</Alert>}
       {patient.isPending ? (
         <p aria-busy className="text-muted-foreground">
           {t('common:status.loading')}
@@ -55,16 +61,31 @@ function PatientRecord({ patientId }: { patientId: string }) {
         <ProblemAlert problem={patient.error} />
       ) : (
         <>
+          {patient.data.mergedInto === undefined ? null : <MergedNotice mergedInto={patient.data.mergedInto} />}
           <PatientDetails patient={patient.data} />
-          {canViewVisits ? <PatientVisits patientId={patient.data.id} /> : null}
-          {canViewMoney ? <PatientAdvances patientId={patient.data.id} /> : null}
+          {canViewVisits ? (
+            <PatientVisits patientId={patient.data.id} merged={patient.data.mergedInto !== undefined} />
+          ) : null}
+          {canViewMoney ? (
+            <PatientAdvances patientId={patient.data.id} merged={patient.data.mergedInto !== undefined} />
+          ) : null}
+          {indexIncluded ? <PatientMerges patientId={patient.data.id} /> : null}
           {canViewConsents ? <PatientConsents patientId={patient.data.id} /> : null}
           {canOpenRights ? <PatientRightsRequests patientId={patient.data.id} /> : null}
         </>
       )}
-      <Button asChild variant="secondary" className="w-fit">
-        <Link to="/patients">{t(indexIncluded ? 'search.title' : 'lookup.title')}</Link>
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild variant="secondary" className="w-fit">
+          <Link to="/patients">{t(indexIncluded ? 'search.title' : 'lookup.title')}</Link>
+        </Button>
+        {canMerge && indexIncluded && patient.data?.mergedInto === undefined ? (
+          <Button asChild variant="secondary" className="w-fit">
+            <Link to="/patients/$patientId/merge" params={{ patientId }}>
+              {t('merges.action')}
+            </Link>
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

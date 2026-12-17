@@ -72,3 +72,4 @@ Number new records from the next free number.
 | [ADR-056](ADR-056-day-end-close-and-payment-receipts.md) | Day-end close and payment receipts | Proposed |
 | [ADR-057](ADR-057-referring-doctors.md) | Referring doctors | Proposed |
 | [ADR-058](ADR-058-prescription-capture.md) | Prescription capture | Proposed |
+| [ADR-059](ADR-059-patient-merges.md) | Patient merges | Proposed |

@@ -49,7 +49,8 @@ paths:
         Makes the patient's visit to the site, with each test at its active version and its price
         in effect now, each package expanded into its tests at the package's price (ADR-052), and
         gives it the site's next visit number of the day in IST. ORDERS_VISIT_INVALID names each
-        field it can't accept: `siteId` or `patientId` the lab has no such one (Unknown),
+        field it can't accept: `siteId` or `patientId` the lab has no such one (Unknown), a
+        `patientId` merged into another record (Merged; ADR-059),
         `testIds` when there is no test or package, or more than 50 tests counting each
         package's (Size), or a test at `testIds[i]` or a package at `packageIds[i]` that can't be
         ordered (NotOrderable), has no price (NotPriced) or is listed twice (Duplicate; a test in a

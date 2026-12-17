@@ -1,6 +1,7 @@
 package com.labos.orders.internal.app
 
 import com.labos.identity.PatientId
+import com.labos.identity.Patients
 import com.labos.orders.VisitId
 import com.labos.orders.internal.OrdersFeatures
 import com.labos.orders.internal.OrdersPermissions
@@ -36,6 +37,7 @@ internal class FindVisits(
     private val visits: VisitRepository,
     private val sites: Sites,
     private val names: StaffNames,
+    private val patients: Patients,
 ) {
     @Transactional(readOnly = true)
     fun get(id: VisitId): VisitDetails {
@@ -45,12 +47,13 @@ internal class FindVisits(
         return details(listOf(visit)).single()
     }
 
-    /** [patient]'s latest visits, newest first. */
+    /** The latest visits of the person [patient] is, on any of their records (ADR-059), newest first. */
     @Transactional(readOnly = true)
     fun ofPatient(patient: PatientId): List<VisitDetails> {
         entitlements.require(OrdersFeatures.VISITS)
         policy.require(OrdersPermissions.VIEW_VISITS, Purpose.CARE)
-        return details(visits.ofPatient(patient, LATEST).filter { policy.allows(OrdersPermissions.VIEW_VISITS, it.siteId) })
+        val records = patients.records(patient)?.all ?: setOf(patient)
+        return details(visits.ofPatients(records, LATEST).filter { policy.allows(OrdersPermissions.VIEW_VISITS, it.siteId) })
     }
 
     /** [visits] as their screen shows them; also for a visit just made. */

@@ -243,5 +243,48 @@
       "registrationFormat": "Use letters, digits, / . and - only, at most 30.",
       "hprFormat": "An HPR ID has 14 digits."
     }
+  },
+  "merges": {
+    "action": "Merge a duplicate into this record",
+    "title": "Records merged into this one",
+    "pageTitle": "Merge a duplicate record",
+    "intro": "Find the patient's other record and compare the two. The other record is merged into this one: nothing is deleted, and you can undo it.",
+    "findTitle": "Find the duplicate of {{number}}",
+    "findLabel": "Name, mobile number or patient ID",
+    "noneFound": "No other record matches. A record already merged can't be merged again.",
+    "compareTitle": "The two records",
+    "detail": "Detail",
+    "keptColumn": "Kept",
+    "duplicateColumn": "Merged into it",
+    "name": "Name",
+    "reason": "Why they are one person",
+    "reasonHint": "Such as the same mobile number and birth date, confirmed with the patient. At most 500 characters.",
+    "confirm": "Merge {{duplicate}} into {{kept}}",
+    "merging": "Merging…",
+    "merged": "{{number}} is merged into this record. Its visits, dues and advances are shown here.",
+    "keptIsMerged": "This record is merged into another one. Merge the duplicate into that record instead.",
+    "back": "Back to the record",
+    "mergedNotice": "This record was merged into another one on {{time}}. It takes no new visit or advance.",
+    "openKept": "Open {{number}} {{name}}",
+    "mergedIntoShort": "Merged into {{number}}",
+    "mergedAt": "Merged {{time}}",
+    "mergedBy": "Merged {{time}} by {{name}}",
+    "undone": "Undone {{time}} by {{name}}: {{reason}}",
+    "someone": "someone",
+    "undo": "Undo merge",
+    "undoTitle": "Undo the merge of {{number}}",
+    "undoReason": "Why the merge is undone",
+    "undoHint": "Such as two different people. At most 500 characters.",
+    "confirmUndo": "Undo merge",
+    "undoing": "Undoing…",
+    "reasonProblem": {
+      "Required": "Give the reason.",
+      "Size": "Keep the reason to 500 characters."
+    },
+    "refused": {
+      "Merged": "One of these records is already merged. Open the record it was merged into.",
+      "HasMerges": "Records are merged into the duplicate. Undo those merges first, or merge them into this record directly.",
+      "Unknown": "The lab has no such record."
+    }
   }
 }

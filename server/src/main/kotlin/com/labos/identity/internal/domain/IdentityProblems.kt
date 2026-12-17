@@ -54,3 +54,11 @@ class PractitionerRegistered : BusinessRuleViolation(
     "IDENTITY_PRACTITIONER_REGISTERED",
     "The lab has a practitioner with that registration",
 )
+
+/** A merge, or its undoing, that can't be made as asked, each reason at the field it concerns (ADR-059). */
+internal class InvalidMerge(
+    errors: List<FieldError>,
+) : InvalidInput("IDENTITY_MERGE_INVALID", "The records can't be merged as asked", errors)
+
+/** The merge is already undone. */
+internal class MergeUndone : BusinessRuleViolation("IDENTITY_MERGE_UNDONE", "The merge is already undone")

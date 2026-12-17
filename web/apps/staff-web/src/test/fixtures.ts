@@ -187,6 +187,7 @@ export const adminSession: StaffSession = {
     'consent.rights.manage',
     'consent.rights.open',
     'identity.patient.import',
+    'identity.patient.merge',
     'identity.patient.view',
     'identity.practitioner.register',
     'identity.practitioner.view',
@@ -571,6 +572,7 @@ export function patientRecord(
 ) {
   return {
     [`GET /api/v1/identity/patients/${of.id}`]: json(of),
+    [`GET /api/v1/identity/patients/${of.id}/merges`]: json({ items: [] }),
     [`GET ${CONSENTS_PATH}/${of.id}`]: json(consents),
     [`GET ${CONSENTS_PATH}/${of.id}/rights-requests`]: json(requests),
     // Every patient's visits come from one path; the query names the patient.

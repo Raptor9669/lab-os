@@ -4,6 +4,7 @@ import com.labos.identity.PatientId
 import com.labos.identity.internal.IdentityPermissions
 import com.labos.identity.internal.app.FindPatients
 import com.labos.identity.internal.app.ImportPatients
+import com.labos.identity.internal.app.PatientMerges
 import com.labos.identity.internal.app.RegisterPatient
 import com.labos.identity.internal.web.api.PatientsApi
 import com.labos.identity.internal.web.api.model.PatientImport
@@ -32,6 +33,7 @@ internal class PatientController(
     private val registration: RegisterPatient,
     private val patients: FindPatients,
     private val importer: ImportPatients,
+    private val merges: PatientMerges,
     private val idempotency: Idempotency,
     private val clock: Clock,
 ) : PatientsApi {
@@ -55,7 +57,7 @@ internal class PatientController(
         return ResponseEntity
             .ok()
             .eTag(ETags.of(patient.version))
-            .body(patient.toView(clock.todayInIst()))
+            .body(patient.toView(clock.todayInIst(), merges.currentOf(patient)))
     }
 
     @Requires(IdentityPermissions.VIEW)

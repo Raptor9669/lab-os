@@ -20,8 +20,11 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { useCan } from '../../app/session';
 import { VisitPermissions } from './permissions';
 
-/** The patient's latest visits, newest first, and the way to make another. */
-export function PatientVisits({ patientId }: { patientId: string }) {
+/**
+ * The latest visits of the person, on any of their records (ADR-059), newest first, and the way to
+ * make another; a record [merged] into another takes none.
+ */
+export function PatientVisits({ patientId, merged = false }: { patientId: string; merged?: boolean }) {
   const { t } = useTranslation(['orders', 'common']);
   const titleId = useId();
   const clock = useLabClock();
@@ -34,7 +37,7 @@ export function PatientVisits({ patientId }: { patientId: string }) {
         <h2 id={titleId} className="text-lg font-semibold">
           {t('visits.title')}
         </h2>
-        {canCreate ? (
+        {canCreate && !merged ? (
           <Button asChild variant="secondary">
             <Link to="/patients/$patientId/visits/new" params={{ patientId }}>
               {t('visits.new')}

@@ -34,6 +34,21 @@ interface Patients {
 
     /** [patient]'s details as they stand, for a record that keeps a copy of them; null when the lab has no such patient. */
     fun demographics(patient: PatientId): PatientDemographics?
+
+    /**
+     * The records of the person [patient] is (ADR-059): the record kept and every record merged
+     * into it, whichever of them [patient] is; null when the lab has no such patient. A person's
+     * history, dues and money are those of all their records.
+     */
+    fun records(patient: PatientId): PatientRecords?
+}
+
+/** One person's records: the one kept, and those merged into it, which take nothing new (ADR-059). */
+data class PatientRecords(
+    val kept: PatientId,
+    val merged: Set<PatientId> = emptySet(),
+) {
+    val all: Set<PatientId> get() = merged + kept
 }
 
 /**

@@ -1085,7 +1085,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** The patient master index.
 
-- **Owns:** `patient`, `patient_link` (guardians and family), `merge_record`, and `practitioner` (referring doctors: name, qualification, the register and state they are on, their registration number and HPR ID; one registration is one practitioner; ADR-057). A patient record holds:
+- **Owns:** `patient`, `patient_link` (guardians and family), `patient_merge` (each duplicate merged into the record kept, why and by whom, and its undoing; the duplicate is marked, never deleted or rewritten; ADR-059), and `practitioner` (referring doctors: name, qualification, the register and state they are on, their registration number and HPR ID; one registration is one practitioner; ADR-057). A patient record holds:
   - the patient ID
   - the full name as entered, its script, and a normalised Latin form
   - sex
@@ -1097,13 +1097,14 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - Names are normalised with ICU4J transliteration: any script to Latin, then to ASCII, in lower case.
   - Candidates come from trigram similarity (`pg_trgm`) within blocking keys: birth year within a tolerance, sex, and pincode or mobile number.
   - Candidates are scored with documented weights against thresholds each tenant can tune. The weights and thresholds are versioned configuration (plan §6.1 principle 10).
-  - Nothing is merged automatically. The desk sees likely matches while registering. A supervisor approves merges and can undo them, and both are audited.
+  - Nothing is merged automatically. The desk sees likely matches while registering. A supervisor (the lab admin) merges after seeing both records and can undo it, and both are audited. Searches by name or mobile number, and matches, leave merged records out; a search by patient ID finds one and shows the record kept.
 - **Must always hold:**
   - the mobile number is never a key, and one number can belong to many patients
   - Aadhaar numbers are never stored, at most a masked number (plan §4.2)
-  - every merge can be undone
+  - every merge can be undone, exactly: other modules' records are never rewritten, and they read a person's records together through `Patients.records`
+  - no merge chains: a merged record is never kept, and a record with merges is never merged
 - **Publishes:** `PatientRegistered`, `PatientUpdated`, `PatientsMerged`, `PatientsUnmerged`
-- **API:** register; search by name, mobile number, patient ID or ABHA; update; find matches; merge; unmerge; add practitioners and find them by name or registration number, and `Practitioners.referring(id)` for visits
+- **API:** register; search by name, mobile number, patient ID or ABHA; update; find matches; merge; unmerge; `Patients.records(id)` (the record kept and those merged into it); add practitioners and find them by name or registration number, and `Practitioners.referring(id)` for visits
 
 ### 22.8 `consent` (CONS)
 

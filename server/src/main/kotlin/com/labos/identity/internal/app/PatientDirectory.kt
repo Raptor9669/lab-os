@@ -4,6 +4,7 @@ import com.labos.identity.PatientDemographics
 import com.labos.identity.PatientId
 import com.labos.identity.PatientLabel
 import com.labos.identity.PatientMobile
+import com.labos.identity.PatientRecords
 import com.labos.identity.Patients
 import com.labos.identity.internal.db.PatientRepository
 import com.labos.identity.internal.domain.BirthDatePrecision
@@ -60,4 +61,11 @@ internal class PatientDirectory(
                 birthDateApproximate = it.details.birthDate.precision != BirthDatePrecision.EXACT,
             )
         }
+
+    @Transactional(readOnly = true)
+    override fun records(patient: PatientId): PatientRecords? {
+        val record = patients.findById(patient) ?: return null
+        val kept = record.mergedInto ?: record.id
+        return PatientRecords(kept, patients.mergedInto(kept))
+    }
 }

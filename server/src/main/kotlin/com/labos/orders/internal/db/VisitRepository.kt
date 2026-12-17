@@ -156,15 +156,15 @@ internal class VisitRepository(
     fun findAll(ids: Collection<VisitId>): List<Visit> =
         if (ids.isEmpty()) emptyList() else withItems(dsl.selectFrom(VISIT).where(VISIT.ID.`in`(ids.map { it.value })).fetch())
 
-    /** [patient]'s latest [limit] visits, newest first. */
-    fun ofPatient(
-        patient: PatientId,
+    /** The latest visits of [patients], newest first; at most [limit]. */
+    fun ofPatients(
+        patients: Collection<PatientId>,
         limit: Int,
     ): List<Visit> =
         withItems(
             dsl
                 .selectFrom(VISIT)
-                .where(VISIT.PATIENT_ID.eq(patient.value))
+                .where(VISIT.PATIENT_ID.`in`(patients.map { it.value }))
                 .orderBy(VISIT.CREATED_AT.desc(), VISIT.ID.desc())
                 .limit(limit)
                 .fetch(),

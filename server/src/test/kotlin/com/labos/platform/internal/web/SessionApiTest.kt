@@ -257,6 +257,7 @@ class SessionApiTest
                     "consent.rights.manage",
                     "consent.rights.open",
                     "identity.patient.import",
+                    "identity.patient.merge",
                     "identity.patient.register",
                     "identity.patient.view",
                     "identity.practitioner.register",

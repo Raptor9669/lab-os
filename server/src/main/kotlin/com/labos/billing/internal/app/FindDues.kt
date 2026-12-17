@@ -6,6 +6,8 @@ import com.labos.billing.internal.db.DueBill
 import com.labos.billing.internal.db.DueRepository
 import com.labos.billing.internal.db.DueSummary
 import com.labos.identity.PatientId
+import com.labos.identity.PatientRecords
+import com.labos.identity.Patients
 import com.labos.platform.Entitlements
 import com.labos.platform.Paise
 import com.labos.platform.Policy
@@ -30,8 +32,12 @@ internal class FindDues(
     private val policy: Policy,
     private val sites: Sites,
     private val dues: DueRepository,
+    private val patients: Patients,
 ) {
-    /** The oldest bills due, at most [MAX_LISTED], at [site] or every site the staff member sees bills at, and for [patient] when given. */
+    /**
+     * The oldest bills due, at most [MAX_LISTED], at [site] or every site the staff member sees bills
+     * at, and for the person [patient] is when given: any of their records (ADR-059).
+     */
     @Transactional(readOnly = true)
     fun list(
         site: SiteId?,
@@ -45,7 +51,8 @@ internal class FindDues(
                 .filter { (site == null || it.id == site) && policy.allows(BillingPermissions.VIEW_BILLS, it.id) }
                 .associateBy { it.id }
         if (visible.isEmpty()) return Dues(emptyList(), emptyMap(), DueSummary(0, Paise.ZERO))
-        return Dues(dues.oldest(visible.keys, patient, MAX_LISTED), visible, dues.summary(visible.keys, patient))
+        val records = patient?.let { (patients.records(it) ?: PatientRecords(it)).all }
+        return Dues(dues.oldest(visible.keys, records, MAX_LISTED), visible, dues.summary(visible.keys, records))
     }
 
     private companion object {

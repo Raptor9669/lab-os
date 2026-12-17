@@ -86,6 +86,8 @@ data class Patient(
     val details: PatientDetails,
     val registeredAt: Instant,
     val version: Int,
+    /** The record this one is merged into, while it is (ADR-059). */
+    val mergedInto: PatientId? = null,
 )
 
 /** What a search result or a match shows of a patient: enough for the desk to confirm who it is. */
@@ -99,4 +101,6 @@ data class PatientSummary(
     val mobileEndings: List<String>,
     val pincode: Pincode?,
     val labReference: LabReference? = null,
+    /** The patient ID of the record this one is merged into, while it is (ADR-059). */
+    val mergedIntoNumber: PatientNumber? = null,
 )

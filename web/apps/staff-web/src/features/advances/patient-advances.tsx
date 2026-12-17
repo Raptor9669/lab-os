@@ -45,8 +45,11 @@ import {
   serverReferenceError,
 } from './advance-form';
 
-/** The patient's advances with what is left of them, the bills they owe on, and the way to take an advance (ADR-054). */
-export function PatientAdvances({ patientId }: { patientId: string }) {
+/**
+ * The person's advances, on any of their records, with what is left of them, the bills they owe on,
+ * and the way to take an advance (ADR-054, ADR-059); a record [merged] into another takes none.
+ */
+export function PatientAdvances({ patientId, merged = false }: { patientId: string; merged?: boolean }) {
   const { t } = useTranslation(['billing', 'common']);
   const titleId = useId();
   const canTake = useCan(BillPermissions.takePayment);
@@ -58,7 +61,7 @@ export function PatientAdvances({ patientId }: { patientId: string }) {
         <h2 id={titleId} className="text-lg font-semibold">
           {t('advances.title')}
         </h2>
-        {canTake && !taking ? (
+        {canTake && !taking && !merged ? (
           <Button
             variant="secondary"
             onClick={() => {

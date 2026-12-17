@@ -26,6 +26,7 @@ import { PackagesPage } from '../features/packages/packages-page';
 import { NewRateCardPage, RateCardPage } from '../features/rates/rate-card-pages';
 import { RateListPage } from '../features/rates/rate-list-page';
 import { RatesPage } from '../features/rates/rates-page';
+import { MergePage } from '../features/merges/merge-page';
 import { ImportPatientsPage } from '../features/patients/import-page';
 import { PatientPage } from '../features/patients/patient-page';
 import { RegisterPatientPage } from '../features/patients/register-page';
@@ -95,6 +96,12 @@ export const patientRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/patients/$patientId',
   component: PatientPage,
+});
+
+const mergePatientsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/patients/$patientId/merge',
+  component: MergePage,
 });
 
 const consentCaptureRoute = createRoute({
@@ -427,6 +434,7 @@ const routeTree = rootRoute.addChildren([
   registerPatientRoute,
   importPatientsRoute,
   patientRoute,
+  mergePatientsRoute,
   consentCaptureRoute,
   consentInvitationRoute,
   consentWithdrawalRoute,
@@ -495,6 +503,8 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     /** The number of a patient just registered, for the patient screen to confirm. */
     registeredNumber?: string;
+    /** The number of a record just merged into this one, for the patient screen to confirm (ADR-059). */
+    mergedNumber?: string;
     /** The patient's ID in the lab's own LIS, handed between the lookup and registering (ADR-036). */
     labReference?: string;
     /** Whether the staff member was added just now, for their screen to confirm. */

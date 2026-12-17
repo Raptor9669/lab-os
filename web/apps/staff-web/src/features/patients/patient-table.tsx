@@ -39,7 +39,14 @@ export function PatientTable({ patients, showLabReference = false }: PatientTabl
               </Link>
             </TableCell>
             {showLabReference ? <TableCell className="font-mono">{patient.labReference ?? ''}</TableCell> : null}
-            <TableCell>{patient.fullName}</TableCell>
+            <TableCell>
+              {patient.fullName}
+              {patient.mergedIntoNumber === undefined ? null : (
+                <span className="block text-xs text-muted-foreground">
+                  {t('merges.mergedIntoShort', { number: patient.mergedIntoNumber })}
+                </span>
+              )}
+            </TableCell>
             <TableCell>{format.sexAndAge(patient.sex, patient.age)}</TableCell>
             <TableCell>
               {patient.mobileEndings
