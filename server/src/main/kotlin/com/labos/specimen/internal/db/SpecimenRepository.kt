@@ -8,9 +8,15 @@ import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.specimen.SpecimenId
+import com.labos.specimen.internal.db.jooq.Tables.REJECTION
 import com.labos.specimen.internal.db.jooq.Tables.SPECIMEN_ITEM
+import com.labos.specimen.internal.db.jooq.tables.records.RejectionRecord
 import com.labos.specimen.internal.db.jooq.tables.records.SpecimenRecord
+import com.labos.specimen.internal.domain.RecollectionStatus
+import com.labos.specimen.internal.domain.Rejection
+import com.labos.specimen.internal.domain.RejectionReason
 import com.labos.specimen.internal.domain.SampleId
+import com.labos.specimen.internal.domain.SampleRef
 import com.labos.specimen.internal.domain.Specimen
 import com.labos.specimen.internal.domain.SpecimenStatus
 import com.labos.specimen.internal.domain.Step
@@ -40,6 +46,11 @@ internal class SpecimenRepository(
     }
 
     fun isLabelled(visit: VisitId): Boolean = dsl.fetchExists(SPECIMEN, SPECIMEN.VISIT_ID.eq(visit.value))
+
+    /** The place after [visit]'s last sample; call it under [lockVisit], so two samples never take one place. */
+    fun nextPosition(visit: VisitId): Int =
+        (dsl.select(DSL.max(SPECIMEN.POSITION)).from(SPECIMEN).where(SPECIMEN.VISIT_ID.eq(visit.value)).fetchOne(0, Int::class.java) ?: 0) +
+            1
 
     fun insert(specimens: List<Specimen>) {
         val tenant = TenantContext.current().value
@@ -86,6 +97,23 @@ internal class SpecimenRepository(
     /** [visit]'s samples, in the order of draw. */
     fun ofVisit(visit: VisitId): List<Specimen> = all(SPECIMEN.VISIT_ID.eq(visit.value))
 
+    /** The rejected samples at [sites] whose recollection task is open, the oldest rejection first, at most [limit]. */
+    fun toRecollect(
+        sites: Collection<SiteId>,
+        limit: Int,
+    ): List<Specimen> =
+        withItems(
+            dsl
+                .select(SPECIMEN.asterisk())
+                .from(SPECIMEN)
+                .join(REJECTION)
+                .on(REJECTION.TENANT_ID.eq(SPECIMEN.TENANT_ID), REJECTION.SPECIMEN_ID.eq(SPECIMEN.ID))
+                .where(SPECIMEN.SITE_ID.`in`(sites.map { it.value }), REJECTION.TASK_STATUS.eq(RecollectionStatus.OPEN.code))
+                .orderBy(REJECTION.REJECTED_AT, SPECIMEN.ID)
+                .limit(limit)
+                .fetchInto(SPECIMEN),
+        )
+
     /** Records [specimen]'s status and steps as they now are; the steps already recorded never change. */
     fun update(specimen: Specimen) {
         dsl
@@ -106,14 +134,56 @@ internal class SpecimenRepository(
 
     private fun withItems(records: List<SpecimenRecord>): List<Specimen> {
         if (records.isEmpty()) return emptyList()
+        val ids = records.map { it.id }
         val items =
             dsl
                 .selectFrom(SPECIMEN_ITEM)
-                .where(SPECIMEN_ITEM.SPECIMEN_ID.`in`(records.map { it.id }))
+                .where(SPECIMEN_ITEM.SPECIMEN_ID.`in`(ids))
                 .fetch()
                 .groupBy({ it.specimenId }, { OrderItemId(it.orderItemId) })
-        return records.map { toSpecimen(it, items[it.id].orEmpty()) }
+        // The rejections of these samples, and of the samples these recollect.
+        val rejections = dsl.selectFrom(REJECTION).where(REJECTION.SPECIMEN_ID.`in`(ids).or(REJECTION.RECOLLECTED_AS.`in`(ids))).fetch()
+        val named = sampleIds(rejections.flatMap { listOfNotNull(it.specimenId, it.recollectedAs) })
+        val rejected = rejections.associateBy { it.specimenId }
+        val recollecting = rejections.filter { it.recollectedAs != null }.associateBy { it.recollectedAs }
+        return records.map { record ->
+            toSpecimen(record, items[record.id].orEmpty()).copy(
+                rejection = rejected[record.id]?.let { toRejection(it, named) },
+                recollectionOf = recollecting[record.id]?.let { ref(it.specimenId, named) },
+            )
+        }
     }
+
+    private fun sampleIds(ids: Collection<UUID>): Map<UUID, SampleId> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .select(SPECIMEN.ID, SPECIMEN.SAMPLE_ID)
+                .from(SPECIMEN)
+                .where(SPECIMEN.ID.`in`(ids.toSet()))
+                .fetchMap({ it.value1() }, { SampleId.stored(it.value2()) })
+        }
+
+    private fun ref(
+        id: UUID,
+        named: Map<UUID, SampleId>,
+    ): SampleRef = SampleRef(SpecimenId(id), named.getValue(id))
+
+    private fun toRejection(
+        record: RejectionRecord,
+        named: Map<UUID, SampleId>,
+    ): Rejection =
+        Rejection(
+            specimenId = SpecimenId(record.specimenId),
+            reason = RejectionReason.fromCode(record.reason),
+            note = record.note,
+            rejected = checkNotNull(step(record.rejectedAt, record.rejectedBy)),
+            task = RecollectionStatus.fromCode(record.taskStatus),
+            recollectedAs = record.recollectedAs?.let { ref(it, named) },
+            closingNote = record.closingNote,
+            settled = step(record.settledAt, record.settledBy),
+        )
 
     private fun toSpecimen(
         record: SpecimenRecord,

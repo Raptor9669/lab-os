@@ -7,7 +7,8 @@ const TONES = {
   collected: 'info',
   received: 'warning',
   accepted: 'success',
-} as const satisfies Record<SpecimenStatus, 'neutral' | 'info' | 'warning' | 'success'>;
+  rejected: 'danger',
+} as const satisfies Record<SpecimenStatus, 'neutral' | 'info' | 'warning' | 'success' | 'danger'>;
 
 /** The last step recorded for a sample. */
 export function SampleStatus({ status }: { status: SpecimenStatus }) {

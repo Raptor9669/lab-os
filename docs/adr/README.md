@@ -76,3 +76,4 @@ Number new records from the next free number.
 | [ADR-060](ADR-060-fast-user-switching.md) | Fast user switching on shared PCs | Proposed |
 | [ADR-061](ADR-061-tenant-secrets.md) | Tenant secrets, sealed with each lab's own keyset | Proposed |
 | [ADR-062](ADR-062-upi-qr-through-the-lab-gateway.md) | A UPI QR for the exact amount, through the lab's own payment gateway | Proposed |
+| [ADR-063](ADR-063-rejection-and-recollection.md) | Rejection and recollection | Proposed |

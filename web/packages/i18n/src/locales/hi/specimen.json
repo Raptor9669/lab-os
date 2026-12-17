@@ -1,6 +1,7 @@
 {
   "nav": {
-    "samples": "सैंपल प्राप्ति"
+    "samples": "सैंपल प्राप्ति",
+    "recollections": "दोबारा सैंपल"
   },
   "tubes": {
     "citrate": "साइट्रेट (हल्का नीला ढक्कन)",
@@ -16,7 +17,8 @@
     "labelled": "लेबल लगा",
     "collected": "लिया गया",
     "received": "प्राप्त",
-    "accepted": "स्वीकार"
+    "accepted": "स्वीकार",
+    "rejected": "अस्वीकृत"
   },
   "visitSamples": {
     "title": "सैंपल",
@@ -49,7 +51,13 @@
       "printed_other": "{{printer}} पर {{count}} लेबल प्रिंट हुए।",
       "failed": "{{printer}} प्रिंट नहीं कर पाया: {{reason}}",
       "expired": "कुछ प्रिंट नहीं हुआ: लैब कनेक्ट PC ने समय पर जॉब नहीं लिया। देखें कि वह चालू और जुड़ा है, फिर दोबारा प्रिंट करें।"
-    }
+    },
+    "recollect": "दोबारा लें",
+    "recollectLabel": "सैंपल {{sampleId}} दोबारा लें",
+    "recollected": "{{rejected}} के बदले सैंपल {{sampleId}} का लेबल बना। इसका लेबल प्रिंट करें, फिर सैंपल लें।",
+    "recollectedAs": "{{sampleId}} के रूप में दोबारा लिया गया",
+    "closedWithout": "दोबारा नहीं लिया गया: {{note}}",
+    "recollectionOf": "{{sampleId}} के बदले"
   },
   "receipt": {
     "title": "सैंपल प्राप्ति",
@@ -74,10 +82,70 @@
       "actions": "कार्य"
     },
     "accept": "स्वीकार करें",
-    "acceptLabel": "सैंपल {{sampleId}} स्वीकार करें"
+    "acceptLabel": "सैंपल {{sampleId}} स्वीकार करें",
+    "rejected": "सैंपल {{sampleId}} अस्वीकार किया गया। डेस्क इसे दोबारा लेगा।"
   },
   "validation": {
     "sampleIdFormat": "सैंपल ID के 10 अंक लिखें।",
     "sampleIdCheckDigit": "यह सैंपल ID नहीं है: कोई अंक ग़लत लिखा हो सकता है।"
+  },
+  "reasons": {
+    "label": "बिना लेबल या गलत लेबल",
+    "haemolysed": "हीमोलाइज़्ड",
+    "clotted": "थक्का जमा",
+    "insufficient": "सैंपल बहुत कम",
+    "wrong-tube": "गलत ट्यूब",
+    "leaked": "लीक हुआ",
+    "past-stability": "स्थिरता सीमा पार"
+  },
+  "reject": {
+    "action": "अस्वीकार करें",
+    "actionLabel": "सैंपल {{sampleId}} अस्वीकार करें",
+    "title": "सैंपल {{sampleId}} अस्वीकार करें",
+    "reason": "इसे क्यों अस्वीकार किया जा रहा है?",
+    "reasonRequired": "चुनें कि सैंपल क्यों अस्वीकार किया जा रहा है।",
+    "note": "नोट",
+    "noteHint": "वैकल्पिक: आपने क्या देखा।",
+    "submit": "सैंपल अस्वीकार करें",
+    "submitting": "अस्वीकार किया जा रहा है…",
+    "cancel": "रद्द करें"
+  },
+  "recollections": {
+    "title": "दोबारा लेने वाले सैंपल",
+    "intro": "आपकी साइटों के अस्वीकृत सैंपल, सबसे पुराने पहले। मरीज़ को वापस बुलाएँ, फिर सैंपल दोबारा लें: उसे नई सैंपल ID और लेबल मिलता है।",
+    "empty": "दोबारा लेने के लिए कोई सैंपल नहीं।",
+    "columns": {
+      "rejectedAt": "अस्वीकृत",
+      "sampleId": "सैंपल ID",
+      "patient": "मरीज़",
+      "visit": "विज़िट",
+      "tube": "ट्यूब",
+      "tests": "जाँचें",
+      "reason": "कारण",
+      "actions": "कार्य"
+    },
+    "made": "विज़िट {{visit}} के लिए सैंपल {{sampleId}} का लेबल बना। विज़िट से इसका लेबल प्रिंट करें।",
+    "openVisit": "विज़िट {{visit}} खोलें",
+    "close": "बंद करें",
+    "closeLabel": "सैंपल {{sampleId}} का काम बिना दोबारा लिए बंद करें",
+    "closeTitle": "सैंपल {{sampleId}} का काम बंद करें",
+    "closeNote": "इसे दोबारा क्यों नहीं लिया जाएगा?",
+    "closeNoteRequired": "बताएँ कि इसे दोबारा क्यों नहीं लिया जाएगा।",
+    "closeSubmit": "काम बंद करें",
+    "closing": "बंद किया जा रहा है…",
+    "cancel": "रद्द करें",
+    "closed": "सैंपल {{sampleId}} का काम बंद हो गया।"
+  },
+  "rate": {
+    "title": "अस्वीकृति दर",
+    "from": "से",
+    "until": "तक",
+    "show": "दिखाएँ",
+    "summary": "प्राप्त {{received}} सैंपल में से {{rejected}} अस्वीकार किए गए ({{percent}})।",
+    "none": "इस अवधि में कोई सैंपल प्राप्त नहीं हुआ।",
+    "columns": {
+      "reason": "कारण",
+      "count": "अस्वीकृत"
+    }
   }
 }

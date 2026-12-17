@@ -4,6 +4,7 @@ export const SamplePermissions = {
   makeLabels: 'specimen.label.create',
   collect: 'specimen.sample.collect',
   receive: 'specimen.sample.receive',
+  /** Also rejects a received sample (ADR-063). */
   accept: 'specimen.sample.accept',
 } as const;
 

@@ -3,11 +3,12 @@ info:
   title: Lab OS staff API, specimen module
   version: v1
   description: >
-    Samples, from their labels to their acceptance at the bench (implementation guide §22.13,
-    ADR-041, ADR-042). Making a visit's labels draws a sample for each tube, each with a 10-digit
-    sample ID from its site's block, and prints them on a label printer of the visit's site. Staff
-    then record each sample's collection, receipt and acceptance, in
-    that order. Samples name their patients: staff see them at the sites they work at.
+    Samples, from their labels to their acceptance or rejection at the bench (implementation guide
+    §22.13, ADR-041, ADR-042, ADR-063). Making a visit's labels draws a sample for each tube, each
+    with a 10-digit sample ID from its site's block, and prints them on a label printer of the
+    visit's site. Staff then record each sample's collection, receipt and acceptance, in that order,
+    or reject a received sample, which opens a task to recollect it. Samples name their patients:
+    staff see them at the sites they work at.
 servers:
   - url: /
 security:
@@ -15,6 +16,8 @@ security:
 tags:
   - name: specimens
     description: A visit's samples, and the steps each one goes through.
+  - name: rejections
+    description: Rejected samples, their recollection, and the rejection rate.
 paths:
   /api/v1/specimen/specimens:
     get:
@@ -179,8 +182,8 @@ paths:
       operationId: recordReceipt
       summary: Record that the lab has received the sample
       description: >
-        Records the sample's receipt now, by the staff member. A sample already received stays as
-        it is. SPECIMEN_NOT_COLLECTED when its collection isn't recorded yet.
+        Records the sample's receipt now, by the staff member. A sample already received, accepted
+        or rejected stays as it is. SPECIMEN_NOT_COLLECTED when its collection isn't recorded yet.
       x-permission: specimen.sample.receive
       parameters:
         - $ref: '#/components/parameters/SpecimenId'
@@ -207,7 +210,7 @@ paths:
       description: >
         Records the sample's acceptance now, by the staff member, and moves its tests from ordered
         to in process. A sample already accepted stays as it is. SPECIMEN_NOT_RECEIVED when its
-        receipt isn't recorded yet.
+        receipt isn't recorded yet; SPECIMEN_REJECTED when it was rejected.
       x-permission: specimen.sample.accept
       parameters:
         - $ref: '#/components/parameters/SpecimenId'
@@ -226,6 +229,166 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/specimens/{specimenId}/rejection:
+    put:
+      tags: [rejections]
+      operationId: rejectSpecimen
+      summary: Reject the sample
+      description: >
+        Rejects a received sample now, by the staff member, for a coded reason, and opens a task to
+        recollect it. Its tests stay ordered, for the recollected sample. A sample already rejected
+        stays as it is. SPECIMEN_NOT_RECEIVED when its receipt isn't recorded yet;
+        SPECIMEN_ALREADY_ACCEPTED when it was accepted; SPECIMEN_REJECTION_INVALID when the note
+        given is blank (Size).
+      x-permission: specimen.sample.accept
+      parameters:
+        - $ref: '#/components/parameters/SpecimenId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewRejection'
+      responses:
+        '200':
+          description: The sample, rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Specimen'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/specimens/{specimenId}/recollection:
+    put:
+      tags: [rejections]
+      operationId: recollectSpecimen
+      summary: Recollect a rejected sample
+      description: >
+        Labels a new sample for the rejected one: for the same visit and site, with the next sample
+        ID of the site, the same tube and the same tests. Recollecting again returns the same new
+        sample. 404 when the lab has no such rejected sample at a site the staff member makes
+        labels at. SPECIMEN_RECOLLECTION_CLOSED when its task was closed without one.
+      x-permission: specimen.label.create
+      parameters:
+        - $ref: '#/components/parameters/SpecimenId'
+      responses:
+        '200':
+          description: The new sample, labelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Specimen'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/specimens/{specimenId}/recollection-closure:
+    put:
+      tags: [rejections]
+      operationId: closeRecollection
+      summary: Close a rejected sample's task without recollecting it
+      description: >
+        Closes the rejected sample's recollection task, with a note of why, such as when the patient
+        won't come back. A task already closed stays as it is. 404 when the lab has no such
+        rejected sample at a site the staff member makes labels at. SPECIMEN_RECOLLECTION_CLOSED
+        when the sample was recollected; SPECIMEN_REJECTION_INVALID when the note is blank
+        (Required).
+      x-permission: specimen.label.create
+      parameters:
+        - $ref: '#/components/parameters/SpecimenId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecollectionClosure'
+      responses:
+        '200':
+          description: The rejected sample, its task closed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Specimen'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/recollections:
+    get:
+      tags: [rejections]
+      operationId: listRecollections
+      summary: List the rejected samples still to recollect
+      description: >
+        The rejected samples whose recollection task is open, at the sites the staff member works
+        at, the oldest rejection first, at most 200.
+      x-permission: specimen.sample.view
+      responses:
+        '200':
+          description: The rejected samples to recollect.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecimenList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/specimen/rejection-summary:
+    get:
+      tags: [rejections]
+      operationId: getRejectionSummary
+      summary: How many samples were rejected, of those received
+      description: >
+        The samples received at the sites the staff member works at on the days of the period, how
+        many of them were rejected, and the rejections by reason. SPECIMEN_PERIOD_INVALID when
+        `until` is before `from` (BeforeFrom) or the period is longer than 366 days (TooLong).
+      x-permission: specimen.sample.view
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: The first day of the period, in India.
+          schema:
+            type: string
+            format: date
+        - name: until
+          in: query
+          required: true
+          description: The last day of the period, in India, at most 365 days after `from`.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The period's rejections.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RejectionSummary'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
 components:
   securitySchemes:
     session:
@@ -247,7 +410,7 @@ components:
       description: What the sample is collected in, in the order of draw.
     SpecimenStatus:
       type: string
-      enum: [labelled, collected, received, accepted]
+      enum: [labelled, collected, received, accepted, rejected]
       description: The last step recorded for the sample.
     Sex:
       type: string
@@ -346,6 +509,109 @@ components:
           $ref: '#/components/schemas/SpecimenStep'
         accepted:
           $ref: '#/components/schemas/SpecimenStep'
+        rejection:
+          $ref: '#/components/schemas/SpecimenRejection'
+        recollectionOf:
+          $ref: '#/components/schemas/SampleReference'
+    RejectionReason:
+      type: string
+      enum: [label, haemolysed, clotted, insufficient, wrong-tube, leaked, past-stability]
+      description: >
+        Why the sample was rejected (plan §3.3): unlabelled or mislabelled, haemolysed, clotted, too
+        little sample, the wrong tube, leaked, or past its stability limit.
+    NewRejection:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          $ref: '#/components/schemas/RejectionReason'
+        note:
+          type: string
+          maxLength: 500
+    RecollectionClosure:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          maxLength: 500
+          description: Why the sample won't be recollected.
+    RecollectionStatus:
+      type: string
+      enum: [open, recollected, closed]
+    SampleReference:
+      type: object
+      required: [specimenId, sampleId]
+      properties:
+        specimenId:
+          type: string
+          format: uuid
+        sampleId:
+          type: string
+          example: '0000012345'
+    SpecimenRejection:
+      type: object
+      description: Why and when the sample was rejected, and its recollection task.
+      required: [reason, at, recollection]
+      properties:
+        reason:
+          $ref: '#/components/schemas/RejectionReason'
+        note:
+          type: string
+        at:
+          type: string
+          format: date-time
+        by:
+          type: string
+          description: The staff member's name; absent for someone no longer on the staff list.
+        recollection:
+          $ref: '#/components/schemas/Recollection'
+    Recollection:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/RecollectionStatus'
+        sample:
+          $ref: '#/components/schemas/SampleReference'
+        note:
+          type: string
+          description: Why the task was closed without a recollection.
+        at:
+          type: string
+          format: date-time
+          description: When the sample was recollected or its task closed.
+        by:
+          type: string
+    RejectionSummary:
+      type: object
+      required: [from, until, received, rejected, reasons]
+      properties:
+        from:
+          type: string
+          format: date
+        until:
+          type: string
+          format: date
+        received:
+          type: integer
+          description: The samples received in the period.
+        rejected:
+          type: integer
+          description: How many of them were rejected.
+        reasons:
+          type: array
+          description: The rejections by reason, the most first; reasons with none are left out.
+          items:
+            $ref: '#/components/schemas/RejectionCount'
+    RejectionCount:
+      type: object
+      required: [reason, count]
+      properties:
+        reason:
+          $ref: '#/components/schemas/RejectionReason'
+        count:
+          type: integer
     NewLabelPrint:
       type: object
       required: [visitId, printerId]

@@ -56,6 +56,7 @@ import { DiscountLimitsPage } from '../features/discounts/discount-limits-page';
 import { DiscountsPage } from '../features/discounts/discounts-page';
 import { TestResultPage } from '../features/results/test-result-page';
 import { WorklistPage } from '../features/results/worklist-page';
+import { RecollectionsPage } from '../features/samples/recollections-page';
 import { SampleReceiptPage } from '../features/samples/sample-receipt-page';
 import { NewVisitPage } from '../features/visits/new-visit-page';
 import { VisitPage } from '../features/visits/visit-page';
@@ -260,6 +261,12 @@ const sampleReceiptRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/samples',
   component: SampleReceiptPage,
+});
+
+const recollectionsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/recollections',
+  component: RecollectionsPage,
 });
 
 const worklistRoute = createRoute({
@@ -482,6 +489,7 @@ const routeTree = rootRoute.addChildren([
   discountsRoute,
   discountLimitsRoute,
   sampleReceiptRoute,
+  recollectionsRoute,
   worklistRoute,
   testResultRoute,
   reportQueueRoute,

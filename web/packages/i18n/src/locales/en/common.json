@@ -94,5 +94,15 @@
     "IN-UK": "Uttarakhand",
     "IN-UP": "Uttar Pradesh",
     "IN-WB": "West Bengal"
+  },
+  "period": {
+    "label": "Period",
+    "from": "From",
+    "until": "Until",
+    "dateHint": "DD-MM-YYYY",
+    "dateInvalid": "Enter the date as DD-MM-YYYY.",
+    "untilBeforeFrom": "This is before the first day.",
+    "tooLong": "Choose a period of a year or less.",
+    "show": "Show"
   }
 }

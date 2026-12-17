@@ -596,16 +596,6 @@
   "coverage": {
     "title": "Consent coverage",
     "intro": "How many of the patients registered each day have consent captured, and who has none, to follow up. Patients imported from your LIS are not registrations, and don't count.",
-    "period": {
-      "label": "Period",
-      "from": "From",
-      "until": "Until",
-      "dateHint": "DD-MM-YYYY",
-      "dateInvalid": "Enter the date as DD-MM-YYYY.",
-      "untilBeforeFrom": "This is before the first day.",
-      "tooLong": "Choose a period of a year or less.",
-      "show": "Show"
-    },
     "totals": {
       "registered": "Registered",
       "consented": "With consent",

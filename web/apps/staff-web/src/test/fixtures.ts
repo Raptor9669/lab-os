@@ -1163,6 +1163,33 @@ export function sampleAt(sample: Specimen, status: SpecimenStatus): Specimen {
   };
 }
 
+export const RECOLLECTIONS_PATH = '/api/v1/specimen/recollections';
+export const REJECTION_SUMMARY_PATH = '/api/v1/specimen/rejection-summary';
+
+/** [sample], received and then rejected as haemolysed at 10:10 AM, its recollection task open. */
+export function rejectedSample(sample: Specimen): Specimen {
+  return {
+    ...sampleAt(sample, 'received'),
+    status: 'rejected',
+    rejection: {
+      reason: 'haemolysed',
+      note: 'Pink serum',
+      at: '2026-12-14T04:40:00Z',
+      by: 'Bench Tester',
+      recollection: { status: 'open' },
+    },
+  };
+}
+
+/** The sample labelled at 10:15 AM to recollect the rejected CBC tube. */
+export const recollectedSample: Specimen = {
+  ...cbcSample,
+  id: 'e4f5a6b7-c8d9-4e0f-8a1b-2c3d4e5f6071',
+  sampleId: '0000000021',
+  labelled: { at: '2026-12-14T04:45:00Z', by: 'Desk Tester' },
+  recollectionOf: { specimenId: cbcSample.id, sampleId: cbcSample.sampleId },
+};
+
 // Lab Connect: an invented PC at the main site and its label printer, on a private network.
 
 export const DEVICES_PATH = '/api/v1/connect/devices';

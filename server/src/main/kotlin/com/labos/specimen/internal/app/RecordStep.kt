@@ -22,7 +22,9 @@ import com.labos.specimen.internal.SpecimenPermissions
 import com.labos.specimen.internal.db.SpecimenRepository
 import com.labos.specimen.internal.domain.NotCollected
 import com.labos.specimen.internal.domain.NotReceived
+import com.labos.specimen.internal.domain.SampleRejected
 import com.labos.specimen.internal.domain.Specimen
+import com.labos.specimen.internal.domain.SpecimenStatus
 import com.labos.specimen.internal.domain.SpecimenStep
 import com.labos.specimen.internal.domain.Step
 import org.springframework.context.ApplicationEventPublisher
@@ -55,6 +57,8 @@ internal class RecordStep(
         policy.require(permission, Purpose.CARE)
         // Held still, so two staff recording the same step record it once.
         val specimen = specimens.lockAndFind(id)?.takeIf { policy.allows(permission, it.siteId) } ?: throw ResourceNotFound("sample")
+        // A rejected sample has passed collection and receipt, but is never accepted (ADR-063).
+        if (specimen.status == SpecimenStatus.REJECTED && step == SpecimenStep.ACCEPTANCE) throw SampleRejected()
         if (specimen.status >= step.reaches) return specimen
         if (specimen.status != step.follows) throw step.outOfOrder()
         val now = clock.nowMicros()

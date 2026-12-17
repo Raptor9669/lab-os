@@ -5,6 +5,7 @@ import {
   type SpecimenList,
   useCreateSpecimens,
   useListSpecimens,
+  useRecollectSpecimen,
   useRecordCollection,
 } from '@labos/api-client/specimen';
 import {
@@ -27,11 +28,13 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { useCan } from '../../app/session';
 import { LabelPrinter, useCanPrintLabels, useLabelPrinting } from './label-printing';
 import { SamplePermissions } from './permissions';
+import { RejectionNote } from './rejection-note';
 import { SampleStatus } from './sample-status';
 
 /**
  * The visit's samples, one per tube, or the way to make their labels, and then to print them at the
- * visit's site. One idempotency key covers making them, so a retry never makes them twice.
+ * visit's site. One idempotency key covers making them, so a retry never makes them twice. A
+ * rejected sample is recollected here under a new sample ID, whose label then prints like any other.
  */
 export function VisitSamples({ visitId, siteId }: { visitId: string; siteId: string }) {
   const { t } = useTranslation(['specimen', 'common']);
@@ -64,6 +67,19 @@ export function VisitSamples({ visitId, siteId }: { visitId: string; siteId: str
       },
     },
   });
+  const recollect = useRecollectSpecimen({
+    mutation: {
+      onSuccess: (recollected) => {
+        void queryClient.invalidateQueries({ queryKey: listKey });
+        setDone(
+          t('visitSamples.recollected', {
+            sampleId: recollected.sampleId,
+            rejected: recollected.recollectionOf?.sampleId ?? '',
+          }),
+        );
+      },
+    },
+  });
   const items = samples.data?.items ?? [];
   const printing = useLabelPrinting(visitId, siteId, canPrint && items.length > 0);
   const reprint = canPrint && printing.chosen !== undefined;
@@ -78,6 +94,7 @@ export function VisitSamples({ visitId, siteId }: { visitId: string; siteId: str
       <CardContent className="flex flex-col gap-3">
         {done === undefined ? null : <Alert tone="success">{done}</Alert>}
         {collect.error === null ? null : <ProblemAlert problem={collect.error} />}
+        {recollect.error === null ? null : <ProblemAlert problem={recollect.error} />}
         {samples.isError ? (
           <ProblemAlert problem={samples.error} onRetry={() => void samples.refetch()} />
         ) : samples.isPending ? (
@@ -96,6 +113,15 @@ export function VisitSamples({ visitId, siteId }: { visitId: string; siteId: str
                   : undefined
               }
               collecting={collect.isPending ? collect.variables.specimenId : undefined}
+              onRecollect={
+                canMake
+                  ? (sample) => {
+                      setDone(undefined);
+                      recollect.mutate({ specimenId: sample.id });
+                    }
+                  : undefined
+              }
+              recollecting={recollect.isPending}
               onReprint={
                 reprint
                   ? (sample) => {
@@ -135,15 +161,27 @@ interface SampleTableProps {
   onCollect: ((sample: Specimen) => void) | undefined;
   /** The sample whose collection is being recorded. */
   collecting: string | undefined;
+  /** Labels a new sample for a rejected one; absent for staff who don't make labels. */
+  onRecollect: ((sample: Specimen) => void) | undefined;
+  /** Whether a recollection is being made. */
+  recollecting: boolean;
   /** Prints a sample's label again, such as when it jammed; absent for staff who can't print here. */
   onReprint: ((sample: Specimen) => void) | undefined;
   /** Whether a print is being sent. */
   printing: boolean;
 }
 
-function SampleTable({ samples, onCollect, collecting, onReprint, printing }: SampleTableProps) {
+function SampleTable({
+  samples,
+  onCollect,
+  collecting,
+  onRecollect,
+  recollecting,
+  onReprint,
+  printing,
+}: SampleTableProps) {
   const { t } = useTranslation('specimen');
-  const actions = onCollect !== undefined || onReprint !== undefined;
+  const actions = onCollect !== undefined || onReprint !== undefined || onRecollect !== undefined;
   return (
     <Table>
       <TableHead>
@@ -166,12 +204,25 @@ function SampleTable({ samples, onCollect, collecting, onReprint, printing }: Sa
             <TableCell className="font-mono tabular-nums">{sample.sampleId}</TableCell>
             <TableCell>{sample.tests.map((test) => test.code).join(', ')}</TableCell>
             <TableCell>
-              <SampleStatus status={sample.status} />
+              <SampleStatus status={sample.status} /> <RejectionNote sample={sample} />
             </TableCell>
             {!actions ? null : (
               <TableCell>
                 <div className="flex justify-end gap-2">
-                  {onReprint === undefined ? null : (
+                  {onRecollect !== undefined && sample.rejection?.recollection.status === 'open' ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={recollecting}
+                      aria-label={t('visitSamples.recollectLabel', { sampleId: sample.sampleId })}
+                      onClick={() => {
+                        onRecollect(sample);
+                      }}
+                    >
+                      {t('visitSamples.recollect')}
+                    </Button>
+                  ) : null}
+                  {onReprint === undefined || sample.status === 'rejected' ? null : (
                     <Button
                       variant="ghost"
                       size="sm"

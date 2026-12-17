@@ -52,3 +52,32 @@
   source: [guide §10.7, guide §22.13, plan §3.3, ADR-042]
   risk: high
   verify: automated
+
+- id: REQ-SPEC-006
+  title: A received sample is rejected with a coded reason, and is never accepted after
+  statement: >
+    The bench rejects a received sample, never an accepted one, for one of the reasons of plan
+    §3.3, with an optional note. The sample stays rejected, its tests wait for a recollected
+    sample, and the rejection is audited and announced.
+  source: [plan §3.3, guide §22.13, ADR-063]
+  risk: high
+  verify: automated
+
+- id: REQ-SPEC-007
+  title: Every rejection opens a recollection task, recollected under a new sample ID or closed with a reason
+  statement: >
+    A rejection's task is open until those who make labels recollect the sample, with a new sample
+    ID of the site for the same visit, tube and tests, or close it with a note. The desk sees the
+    open tasks at their sites, oldest first.
+  source: [plan §3.3, guide §22.13, ADR-063]
+  risk: high
+  verify: automated
+
+- id: REQ-SPEC-008
+  title: Rejections count as a quality indicator, against the samples received
+  statement: >
+    For a period of days, staff see how many samples their sites received, how many of those were
+    rejected, and the rejections by reason.
+  source: [plan §3.3, guide §22.13, ADR-063]
+  risk: medium
+  verify: automated

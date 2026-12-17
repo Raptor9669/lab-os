@@ -63,6 +63,7 @@ export function Shell() {
   const canManageRates = useCan(RatePermissions.manage) && ratesIncluded;
   const samplesIncluded = useIncludes(SAMPLES_FEATURE);
   const canReceiveSamples = useCan(SamplePermissions.receive) && samplesIncluded;
+  const canSeeRecollections = useCan(SamplePermissions.view) && samplesIncluded;
   const resultsIncluded = useIncludes(RESULTS_FEATURE);
   const canViewResults = useCan(ResultPermissions.view) && resultsIncluded;
   const reportsIncluded = useIncludes(REPORTS_FEATURE);
@@ -128,6 +129,7 @@ export function Shell() {
               {canViewTests ? <NavItem to="/packages">{t('catalog:nav.packages')}</NavItem> : null}
               {canViewRates ? <NavItem to="/rates">{t('pricing:nav.rates')}</NavItem> : null}
               {canReceiveSamples ? <NavItem to="/samples">{t('specimen:nav.samples')}</NavItem> : null}
+              {canSeeRecollections ? <NavItem to="/recollections">{t('specimen:nav.recollections')}</NavItem> : null}
               {canViewResults ? <NavItem to="/results">{t('results:nav.worklist')}</NavItem> : null}
               {canViewReports ? <NavItem to="/reports">{t('reporting:nav.reports')}</NavItem> : null}
               {canConfigureDelivery ? <NavItem to="/report-delivery">{t('reporting:nav.delivery')}</NavItem> : null}
@@ -197,6 +199,7 @@ interface NavItemProps {
     | '/day-closes'
     | '/discount-limits'
     | '/samples'
+    | '/recollections'
     | '/results'
     | '/reports'
     | '/analyzers'

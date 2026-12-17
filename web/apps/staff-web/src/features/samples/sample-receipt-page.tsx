@@ -26,6 +26,8 @@ import { useCan } from '../../app/session';
 import { usePatientFormat } from '../patients/format';
 import { ageOn } from '../visits/visit-format';
 import { SAMPLES_FEATURE, SamplePermissions } from './permissions';
+import { RejectSampleForm } from './reject-sample';
+import { RejectionNote } from './rejection-note';
 import { SampleStatus } from './sample-status';
 
 /** A sample ID as a scanner or a person types it: 10 digits; the server checks the last one. */
@@ -49,7 +51,8 @@ export function SampleReceiptPage() {
 
 /**
  * The bench's receipt: each sample ID scanned or typed receives a collected sample there and then,
- * and lists it here to accept (ADR-041). The field keeps the focus, so the next scan follows.
+ * and lists it here to accept (ADR-041) or reject (ADR-063). The field keeps the focus, so the next
+ * scan follows.
  */
 function SampleReceipt() {
   const { t } = useTranslation(['specimen', 'common']);
@@ -59,6 +62,7 @@ function SampleReceipt() {
   const [invalid, setInvalid] = useState<Invalid>();
   const [outcome, setOutcome] = useState<{ tone: 'success' | 'warning' | 'info'; text: string }>();
   const [scanned, setScanned] = useState<Specimen[]>([]);
+  const [rejecting, setRejecting] = useState<Specimen>();
 
   const remember = (sample: Specimen) => {
     setScanned((list) => [sample, ...list.filter((each) => each.id !== sample.id)]);
@@ -167,7 +171,28 @@ function SampleReceipt() {
               accepting={accept.isPending ? accept.variables.specimenId : undefined}
               onAccept={(sample) => {
                 setOutcome(undefined);
+                setRejecting(undefined);
                 accept.mutate({ specimenId: sample.id });
+              }}
+              onReject={(sample) => {
+                setOutcome(undefined);
+                setRejecting(sample);
+              }}
+            />
+          )}
+          {rejecting === undefined ? null : (
+            <RejectSampleForm
+              key={rejecting.id}
+              sample={rejecting}
+              onRejected={(rejected) => {
+                remember(rejected);
+                setRejecting(undefined);
+                setOutcome({ tone: 'success', text: t('receipt.rejected', { sampleId: rejected.sampleId }) });
+                input.current?.focus();
+              }}
+              onCancel={() => {
+                setRejecting(undefined);
+                input.current?.focus();
               }}
             />
           )}
@@ -181,10 +206,11 @@ interface ScannedSamplesProps {
   samples: Specimen[];
   accepting: string | undefined;
   onAccept: (sample: Specimen) => void;
+  onReject: (sample: Specimen) => void;
 }
 
 /** The samples scanned here, the latest first, with the patient to check each label against. */
-function ScannedSamples({ samples, accepting, onAccept }: ScannedSamplesProps) {
+function ScannedSamples({ samples, accepting, onAccept, onReject }: ScannedSamplesProps) {
   const { t } = useTranslation('specimen');
   const format = usePatientFormat();
   const canAccept = useCan(SamplePermissions.accept);
@@ -217,20 +243,33 @@ function ScannedSamples({ samples, accepting, onAccept }: ScannedSamplesProps) {
             <TableCell>{t(`tubes.${sample.tube}`)}</TableCell>
             <TableCell>{sample.tests.map((test) => test.code).join(', ')}</TableCell>
             <TableCell>
-              <SampleStatus status={sample.status} />
+              <SampleStatus status={sample.status} /> <RejectionNote sample={sample} />
             </TableCell>
-            <TableCell className="text-right">
+            <TableCell>
               {canAccept && sample.status === 'received' ? (
-                <Button
-                  size="sm"
-                  disabled={accepting !== undefined}
-                  aria-label={t('receipt.acceptLabel', { sampleId: sample.sampleId })}
-                  onClick={() => {
-                    onAccept(sample);
-                  }}
-                >
-                  {t('receipt.accept')}
-                </Button>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    disabled={accepting !== undefined}
+                    aria-label={t('receipt.acceptLabel', { sampleId: sample.sampleId })}
+                    onClick={() => {
+                      onAccept(sample);
+                    }}
+                  >
+                    {t('receipt.accept')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={accepting !== undefined}
+                    aria-label={t('reject.actionLabel', { sampleId: sample.sampleId })}
+                    onClick={() => {
+                      onReject(sample);
+                    }}
+                  >
+                    {t('reject.action')}
+                  </Button>
+                </div>
               ) : null}
             </TableCell>
           </TableRow>

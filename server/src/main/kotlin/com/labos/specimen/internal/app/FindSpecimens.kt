@@ -66,7 +66,17 @@ internal class FindSpecimens(
     fun details(specimens: List<Specimen>): List<SpecimenDetails> {
         if (specimens.isEmpty()) return emptyList()
         val visitsById = specimens.map { it.visitId }.distinct().associateWith { checkNotNull(visits.find(it)) { "No visit $it" } }
-        val staff = specimens.flatMap { listOfNotNull(it.labelled.by, it.collected?.by, it.received?.by, it.accepted?.by) }
+        val staff =
+            specimens.flatMap {
+                listOfNotNull(
+                    it.labelled.by,
+                    it.collected?.by,
+                    it.received?.by,
+                    it.accepted?.by,
+                    it.rejection?.rejected?.by,
+                    it.rejection?.settled?.by,
+                )
+            }
         val staffNames = names.of(staff.toSet())
         return specimens.map { SpecimenDetails(it, visitsById.getValue(it.visitId), staffNames) }
     }

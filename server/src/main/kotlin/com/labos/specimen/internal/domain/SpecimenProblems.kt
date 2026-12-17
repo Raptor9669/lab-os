@@ -29,3 +29,22 @@ internal class PrinterElsewhere : BusinessRuleViolation("SPECIMEN_PRINTER_ELSEWH
 
 /** A reprint names samples of the visit it prints for. */
 internal class NotOfVisit : BusinessRuleViolation("SPECIMEN_NOT_OF_VISIT", "A sample named isn't one of the visit's")
+
+/** A rejected sample stays rejected: its tests are tested on its recollection (ADR-063). */
+internal class SampleRejected : BusinessRuleViolation("SPECIMEN_REJECTED", "The sample was rejected")
+
+/** An accepted sample's tests have started, so it isn't rejected after (ADR-063). */
+internal class SampleAlreadyAccepted : BusinessRuleViolation("SPECIMEN_ALREADY_ACCEPTED", "The sample was accepted")
+
+/** A rejection's note, or a recollection task's closing note, that is blank or too long. */
+internal class InvalidRejection(
+    errors: List<FieldError>,
+) : InvalidInput("SPECIMEN_REJECTION_INVALID", "Check the note", errors)
+
+/** A recollection task is settled once: a closed task is recollected never, a recollected one closed never. */
+internal class RecollectionSettled : BusinessRuleViolation("SPECIMEN_RECOLLECTION_CLOSED", "The recollection task is already settled")
+
+/** A period of days whose end comes before its start, or that is longer than a year. */
+internal class InvalidPeriod(
+    errors: List<FieldError>,
+) : InvalidInput("SPECIMEN_PERIOD_INVALID", "Check the period", errors)

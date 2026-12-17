@@ -1,6 +1,7 @@
 {
   "nav": {
-    "samples": "Sample receipt"
+    "samples": "Sample receipt",
+    "recollections": "Recollections"
   },
   "tubes": {
     "citrate": "Citrate (light blue top)",
@@ -16,7 +17,8 @@
     "labelled": "Labelled",
     "collected": "Collected",
     "received": "Received",
-    "accepted": "Accepted"
+    "accepted": "Accepted",
+    "rejected": "Rejected"
   },
   "visitSamples": {
     "title": "Samples",
@@ -49,7 +51,13 @@
       "printed_other": "{{count}} labels printed on {{printer}}.",
       "failed": "{{printer}} couldn't print: {{reason}}",
       "expired": "Nothing printed: the Lab Connect PC didn't take the job in time. Check that it is on and connected, then print again."
-    }
+    },
+    "recollect": "Recollect",
+    "recollectLabel": "Recollect sample {{sampleId}}",
+    "recollected": "Sample {{sampleId}} labelled to recollect {{rejected}}. Print its label, then collect it.",
+    "recollectedAs": "Recollected as {{sampleId}}",
+    "closedWithout": "Not recollected: {{note}}",
+    "recollectionOf": "Recollects {{sampleId}}"
   },
   "receipt": {
     "title": "Sample receipt",
@@ -74,10 +82,70 @@
       "actions": "Actions"
     },
     "accept": "Accept",
-    "acceptLabel": "Accept sample {{sampleId}}"
+    "acceptLabel": "Accept sample {{sampleId}}",
+    "rejected": "Sample {{sampleId}} rejected. The desk will recollect it."
   },
   "validation": {
     "sampleIdFormat": "Enter the 10 digits of the sample ID.",
     "sampleIdCheckDigit": "This isn't a sample ID: a digit may be mistyped."
+  },
+  "reasons": {
+    "label": "Unlabelled or mislabelled",
+    "haemolysed": "Haemolysed",
+    "clotted": "Clotted",
+    "insufficient": "Too little sample",
+    "wrong-tube": "Wrong tube",
+    "leaked": "Leaked",
+    "past-stability": "Past its stability limit"
+  },
+  "reject": {
+    "action": "Reject",
+    "actionLabel": "Reject sample {{sampleId}}",
+    "title": "Reject sample {{sampleId}}",
+    "reason": "Why is it rejected?",
+    "reasonRequired": "Choose why the sample is rejected.",
+    "note": "Note",
+    "noteHint": "Optional: what you saw.",
+    "submit": "Reject sample",
+    "submitting": "Rejecting…",
+    "cancel": "Cancel"
+  },
+  "recollections": {
+    "title": "Samples to recollect",
+    "intro": "Rejected samples at your sites, the oldest first. Call the patient back, then recollect the sample: it gets a new sample ID and label.",
+    "empty": "No samples to recollect.",
+    "columns": {
+      "rejectedAt": "Rejected",
+      "sampleId": "Sample ID",
+      "patient": "Patient",
+      "visit": "Visit",
+      "tube": "Tube",
+      "tests": "Tests",
+      "reason": "Reason",
+      "actions": "Actions"
+    },
+    "made": "Sample {{sampleId}} labelled for visit {{visit}}. Print its label from the visit.",
+    "openVisit": "Open visit {{visit}}",
+    "close": "Close",
+    "closeLabel": "Close the task for sample {{sampleId}} without recollecting it",
+    "closeTitle": "Close the task for sample {{sampleId}}",
+    "closeNote": "Why won't it be recollected?",
+    "closeNoteRequired": "Say why it won't be recollected.",
+    "closeSubmit": "Close task",
+    "closing": "Closing…",
+    "cancel": "Cancel",
+    "closed": "The task for sample {{sampleId}} is closed."
+  },
+  "rate": {
+    "title": "Rejection rate",
+    "from": "From",
+    "until": "Until",
+    "show": "Show",
+    "summary": "{{rejected}} of {{received}} samples received were rejected ({{percent}}).",
+    "none": "No samples were received in this period.",
+    "columns": {
+      "reason": "Reason",
+      "count": "Rejected"
+    }
   }
 }
