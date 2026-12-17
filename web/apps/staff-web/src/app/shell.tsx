@@ -64,6 +64,10 @@ export function Shell() {
   const samplesIncluded = useIncludes(SAMPLES_FEATURE);
   const canReceiveSamples = useCan(SamplePermissions.receive) && samplesIncluded;
   const canSeeRecollections = useCan(SamplePermissions.view) && samplesIncluded;
+  const canStoreSamples = useCan(SamplePermissions.store) && samplesIncluded;
+  const canDisposeSamples = useCan(SamplePermissions.dispose) && samplesIncluded;
+  const canManageRacks = useCan(SamplePermissions.manageRacks);
+  const canSeeRacks = (canStoreSamples || canManageRacks) && samplesIncluded;
   const resultsIncluded = useIncludes(RESULTS_FEATURE);
   const canViewResults = useCan(ResultPermissions.view) && resultsIncluded;
   const reportsIncluded = useIncludes(REPORTS_FEATURE);
@@ -130,6 +134,9 @@ export function Shell() {
               {canViewRates ? <NavItem to="/rates">{t('pricing:nav.rates')}</NavItem> : null}
               {canReceiveSamples ? <NavItem to="/samples">{t('specimen:nav.samples')}</NavItem> : null}
               {canSeeRecollections ? <NavItem to="/recollections">{t('specimen:nav.recollections')}</NavItem> : null}
+              {canStoreSamples ? <NavItem to="/storage">{t('specimen:nav.storage')}</NavItem> : null}
+              {canSeeRacks ? <NavItem to="/racks">{t('specimen:nav.racks')}</NavItem> : null}
+              {canDisposeSamples ? <NavItem to="/disposals">{t('specimen:nav.disposals')}</NavItem> : null}
               {canViewResults ? <NavItem to="/results">{t('results:nav.worklist')}</NavItem> : null}
               {canViewReports ? <NavItem to="/reports">{t('reporting:nav.reports')}</NavItem> : null}
               {canConfigureDelivery ? <NavItem to="/report-delivery">{t('reporting:nav.delivery')}</NavItem> : null}
@@ -200,6 +207,9 @@ interface NavItemProps {
     | '/discount-limits'
     | '/samples'
     | '/recollections'
+    | '/storage'
+    | '/racks'
+    | '/disposals'
     | '/results'
     | '/reports'
     | '/analyzers'

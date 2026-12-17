@@ -1,7 +1,10 @@
 {
   "nav": {
     "samples": "Sample receipt",
-    "recollections": "Recollections"
+    "recollections": "Recollections",
+    "storage": "Store samples",
+    "racks": "Racks",
+    "disposals": "Disposal"
   },
   "tubes": {
     "citrate": "Citrate (light blue top)",
@@ -18,7 +21,9 @@
     "collected": "Collected",
     "received": "Received",
     "accepted": "Accepted",
-    "rejected": "Rejected"
+    "rejected": "Rejected",
+    "stored": "Stored",
+    "disposed": "Disposed"
   },
   "visitSamples": {
     "title": "Samples",
@@ -147,5 +152,132 @@
       "reason": "Reason",
       "count": "Rejected"
     }
+  },
+  "where": {
+    "stored": "In {{rack}} at {{position}}",
+    "disposed": "Disposed of: {{category}}"
+  },
+  "temperatures": {
+    "room": "Room temperature",
+    "fridge": "Fridge (2–8 °C)",
+    "frozen": "Frozen"
+  },
+  "categories": {
+    "yellow": "Yellow",
+    "red": "Red",
+    "white": "White (translucent)",
+    "blue": "Blue"
+  },
+  "grid": {
+    "title": "Positions of {{rack}}",
+    "cell": "{{position}}: sample {{sampleId}}",
+    "empty": "{{position}}: empty"
+  },
+  "storage": {
+    "title": "Store samples",
+    "intro": "Choose a rack, then scan each tested sample: it goes to the position you type, or to the rack's next free one.",
+    "rack": "Rack",
+    "noRacks": "No racks at your sites yet. The lab admin adds them under Racks.",
+    "rackChoice": "{{name}}, {{site}} ({{occupied}} of {{size}} used)",
+    "sampleId": "Sample ID",
+    "sampleIdHint": "The 10 digits under the barcode.",
+    "position": "Position",
+    "positionHint": "Such as B4. Leave blank for the next free one.",
+    "submit": "Store",
+    "submitting": "Storing…",
+    "stored": "Sample {{sampleId}} stored in {{rack}} at {{position}}.",
+    "notFound": "No sample {{sampleId}} at your sites."
+  },
+  "racks": {
+    "title": "Racks",
+    "intro": "Each site's racks, where tested samples are kept until they are disposed of.",
+    "empty": "No racks yet.",
+    "columns": {
+      "name": "Name",
+      "site": "Site",
+      "positions": "Positions",
+      "temperature": "Kept",
+      "occupied": "In use",
+      "actions": "Actions"
+    },
+    "size": "{{rows}} × {{columns}}",
+    "occupied": "{{occupied}} of {{size}}",
+    "open": "Open",
+    "openLabel": "Open {{name}}",
+    "retire": "Retire",
+    "retireLabel": "Retire rack {{name}}",
+    "retired": "Rack {{name}} retired.",
+    "add": {
+      "title": "Add a rack",
+      "site": "Site",
+      "name": "Name",
+      "nameHint": "Such as Fridge 1, shelf 2.",
+      "rows": "Rows",
+      "rowsHint": "From 1 to 26, lettered A to Z.",
+      "columns": "Columns",
+      "columnsHint": "From 1 to 30.",
+      "temperature": "Kept",
+      "submit": "Add rack",
+      "submitting": "Adding…",
+      "added": "Rack {{name}} added."
+    },
+    "errors": {
+      "name": {
+        "Required": "Enter a name.",
+        "Size": "Use at most 40 characters.",
+        "Taken": "Another rack at this site has this name."
+      },
+      "rows": {
+        "Range": "From 1 to 26."
+      },
+      "columns": {
+        "Range": "From 1 to 30."
+      },
+      "siteId": {
+        "Unknown": "Choose an open site."
+      }
+    }
+  },
+  "retention": {
+    "title": "How long samples are kept",
+    "intro": "The days a stored sample of each tube type is kept before it is due for disposal. Leave blank to keep it until you dispose of it.",
+    "days": "Days",
+    "kept_one": "{{count}} day",
+    "kept_other": "{{count}} days",
+    "untilDisposed": "Until disposed of",
+    "invalid": "From 1 to 3650, or blank.",
+    "submit": "Save",
+    "submitting": "Saving…",
+    "saved": "Saved.",
+    "columns": {
+      "tube": "Tube",
+      "days": "Kept"
+    }
+  },
+  "disposal": {
+    "title": "Dispose of samples",
+    "intro": "Stored samples kept as long as the lab sets, the longest stored first. Add others, such as rejected samples, by their ID.",
+    "empty": "No samples are due for disposal.",
+    "columns": {
+      "choose": "Dispose of",
+      "sampleId": "Sample ID",
+      "patient": "Patient",
+      "tube": "Tube",
+      "where": "Where",
+      "status": "Status"
+    },
+    "choose": "Dispose of sample {{sampleId}}",
+    "add": "Add a sample",
+    "addSubmit": "Add",
+    "notFound": "No sample {{sampleId}} at your sites.",
+    "already": "Sample {{sampleId}} is already in the list.",
+    "category": "Waste category",
+    "categoryRequired": "Choose the waste category.",
+    "noneChosen": "Choose the samples to dispose of.",
+    "submit_one": "Dispose of {{count}} sample",
+    "submit_other": "Dispose of {{count}} samples",
+    "submitting": "Disposing…",
+    "done_one": "{{count}} sample disposed of: {{category}}.",
+    "done_other": "{{count}} samples disposed of: {{category}}."
   }
 }

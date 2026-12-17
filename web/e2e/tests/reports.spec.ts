@@ -142,11 +142,15 @@ test.describe('Reports', () => {
       }).toPass({ timeout: 30_000 });
       await queued.getByRole('link').click();
       const signing = signatory.getByRole('region', { name: 'Signing' });
-      await expect(
-        signing.getByText(
-          `Your signing helper on ${helperName} will ask for your token's PIN. It is at the site, on the network of ${pc}.`,
-        ),
-      ).toBeVisible();
+      // Presence rests on the helper's and the PC's heartbeats, so it can take a moment to show.
+      await expect(async () => {
+        await signatory.reload();
+        await expect(
+          signing.getByText(
+            `Your signing helper on ${helperName} will ask for your token's PIN. It is at the site, on the network of ${pc}.`,
+          ),
+        ).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 30_000 });
       await signing.getByRole('button', { name: 'Authorise' }).click();
       // Once the helper has signed, the page shows the signed version in place of signing.
       const signed = signatory.getByText(new RegExp(`^Version 1, signed by ${REGISTERED_NAME} on `));

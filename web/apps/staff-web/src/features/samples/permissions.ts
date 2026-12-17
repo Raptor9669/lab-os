@@ -6,6 +6,9 @@ export const SamplePermissions = {
   receive: 'specimen.sample.receive',
   /** Also rejects a received sample (ADR-063). */
   accept: 'specimen.sample.accept',
+  store: 'specimen.sample.store',
+  dispose: 'specimen.sample.dispose',
+  manageRacks: 'specimen.rack.manage',
 } as const;
 
 /** The plan feature of samples (server: SpecimenFeatures). Every LIS plan includes it. */

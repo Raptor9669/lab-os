@@ -56,8 +56,11 @@ import { DiscountLimitsPage } from '../features/discounts/discount-limits-page';
 import { DiscountsPage } from '../features/discounts/discounts-page';
 import { TestResultPage } from '../features/results/test-result-page';
 import { WorklistPage } from '../features/results/worklist-page';
+import { DisposalPage } from '../features/samples/disposal-page';
+import { RacksPage } from '../features/samples/racks-page';
 import { RecollectionsPage } from '../features/samples/recollections-page';
 import { SampleReceiptPage } from '../features/samples/sample-receipt-page';
+import { StoragePage } from '../features/samples/storage-page';
 import { NewVisitPage } from '../features/visits/new-visit-page';
 import { VisitPage } from '../features/visits/visit-page';
 import { NotFound } from './not-found';
@@ -261,6 +264,24 @@ const sampleReceiptRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/samples',
   component: SampleReceiptPage,
+});
+
+const storageRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/storage',
+  component: StoragePage,
+});
+
+const racksRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/racks',
+  component: RacksPage,
+});
+
+const disposalRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/disposals',
+  component: DisposalPage,
 });
 
 const recollectionsRoute = createRoute({
@@ -490,6 +511,9 @@ const routeTree = rootRoute.addChildren([
   discountLimitsRoute,
   sampleReceiptRoute,
   recollectionsRoute,
+  storageRoute,
+  racksRoute,
+  disposalRoute,
   worklistRoute,
   testResultRoute,
   reportQueueRoute,

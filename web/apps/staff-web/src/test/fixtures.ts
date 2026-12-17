@@ -26,7 +26,7 @@ import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@l
 import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
 import type { PackageRateItem, RateCardDetails, RateCardSummary, RateItem } from '@labos/api-client/pricing';
 import type { PlanEntitlements } from '@labos/api-client/saas';
-import type { LabelPrint, Specimen, SpecimenStatus } from '@labos/api-client/specimen';
+import type { LabelPrint, Rack, Specimen, SpecimenStatus } from '@labos/api-client/specimen';
 import type {
   Analyzer,
   AnalyzerDetails,
@@ -221,9 +221,12 @@ export const adminSession: StaffSession = {
     'reporting.report.view',
     'results.result.view',
     'specimen.label.create',
+    'specimen.rack.manage',
     'specimen.sample.accept',
     'specimen.sample.collect',
+    'specimen.sample.dispose',
     'specimen.sample.receive',
+    'specimen.sample.store',
     'specimen.sample.view',
   ],
 };
@@ -1133,7 +1136,9 @@ export const technologistSession: StaffSession = {
     'results.result.validate',
     'results.result.view',
     'specimen.sample.accept',
+    'specimen.sample.dispose',
     'specimen.sample.receive',
+    'specimen.sample.store',
     'specimen.sample.view',
   ],
 };
@@ -1189,6 +1194,38 @@ export const recollectedSample: Specimen = {
   labelled: { at: '2026-12-14T04:45:00Z', by: 'Desk Tester' },
   recollectionOf: { specimenId: cbcSample.id, sampleId: cbcSample.sampleId },
 };
+
+export const RACKS_PATH = '/api/v1/specimen/racks';
+export const RETENTION_PATH = '/api/v1/specimen/retention';
+export const DISPOSALS_PATH = '/api/v1/specimen/disposals';
+export const DISPOSALS_DUE_PATH = '/api/v1/specimen/disposals-due';
+
+/** An invented fridge rack of 2 rows by 3 columns at the main site, empty. */
+export const fridgeRack: Rack = {
+  id: 'f5a6b7c8-d9e0-4f1a-8b2c-3d4e5f607182',
+  siteId: mainSite.id,
+  siteName: mainSite.name,
+  name: 'Fridge 1',
+  rows: 2,
+  columns: 3,
+  temperature: 'fridge',
+  occupied: 0,
+  createdAt: '2026-12-01T04:30:00Z',
+};
+
+/** [sample], accepted and then stored in the fridge rack at [position] at 10:20 AM. */
+export function storedSample(sample: Specimen, position: string): Specimen {
+  return {
+    ...sampleAt(sample, 'accepted'),
+    status: 'stored',
+    storage: {
+      rack: { id: fridgeRack.id, name: fridgeRack.name },
+      position,
+      at: '2026-12-14T04:50:00Z',
+      by: 'Bench Tester',
+    },
+  };
+}
 
 // Lab Connect: an invented PC at the main site and its label printer, on a private network.
 

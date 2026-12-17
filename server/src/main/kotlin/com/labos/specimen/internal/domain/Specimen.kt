@@ -8,7 +8,10 @@ import com.labos.platform.UserId
 import com.labos.specimen.SpecimenId
 import java.time.Instant
 
-/** The last step recorded for a sample (guide §22.13), in the order they come; a received sample is accepted or rejected (ADR-063). */
+/**
+ * The last step recorded for a sample (guide §22.13), in the order they come: a received sample is
+ * accepted or rejected (ADR-063), and an accepted one stored; either is disposed of (ADR-064).
+ */
 internal enum class SpecimenStatus(
     val code: String,
 ) {
@@ -17,6 +20,8 @@ internal enum class SpecimenStatus(
     RECEIVED("received"),
     ACCEPTED("accepted"),
     REJECTED("rejected"),
+    STORED("stored"),
+    DISPOSED("disposed"),
     ;
 
     companion object {
@@ -49,6 +54,10 @@ internal data class Specimen(
     val rejection: Rejection? = null,
     /** The rejected sample it was labelled to recollect, if it was. */
     val recollectionOf: SampleRef? = null,
+    /** Where it is stored, while it is (ADR-064). */
+    val storage: Storage? = null,
+    /** Its disposal, once disposed of. */
+    val disposal: Disposal? = null,
 ) {
     /** This sample once [step] is [recorded] for it. */
     fun after(

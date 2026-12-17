@@ -28,7 +28,7 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { useCan } from '../../app/session';
 import { LabelPrinter, useCanPrintLabels, useLabelPrinting } from './label-printing';
 import { SamplePermissions } from './permissions';
-import { RejectionNote } from './rejection-note';
+import { SampleNote } from './sample-note';
 import { SampleStatus } from './sample-status';
 
 /**
@@ -204,7 +204,7 @@ function SampleTable({
             <TableCell className="font-mono tabular-nums">{sample.sampleId}</TableCell>
             <TableCell>{sample.tests.map((test) => test.code).join(', ')}</TableCell>
             <TableCell>
-              <SampleStatus status={sample.status} /> <RejectionNote sample={sample} />
+              <SampleStatus status={sample.status} /> <SampleNote sample={sample} />
             </TableCell>
             {!actions ? null : (
               <TableCell>

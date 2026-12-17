@@ -48,3 +48,39 @@ internal class RecollectionSettled : BusinessRuleViolation("SPECIMEN_RECOLLECTIO
 internal class InvalidPeriod(
     errors: List<FieldError>,
 ) : InvalidInput("SPECIMEN_PERIOD_INVALID", "Check the period", errors)
+
+/** A rack to add that isn't at one of the lab's open sites, or whose name or grid is wrong. */
+internal class InvalidRack(
+    errors: List<FieldError>,
+) : InvalidInput("SPECIMEN_RACK_INVALID", "Check the rack", errors)
+
+/** A rack holding samples is emptied before it is retired. */
+internal class RackNotEmpty : BusinessRuleViolation("SPECIMEN_RACK_NOT_EMPTY", "The rack holds samples")
+
+/** Samples are stored once accepted for testing (ADR-064). */
+internal class NotAccepted : BusinessRuleViolation("SPECIMEN_NOT_ACCEPTED", "The sample isn't accepted yet")
+
+/** A disposed sample is gone. */
+internal class SampleDisposed : BusinessRuleViolation("SPECIMEN_DISPOSED", "The sample was disposed of")
+
+/** A sample is stored at its own site. */
+internal class RackElsewhere : BusinessRuleViolation("SPECIMEN_RACK_ELSEWHERE", "The rack is at another site")
+
+/** A position holds one sample at a time. */
+internal class PositionTaken : BusinessRuleViolation("SPECIMEN_POSITION_TAKEN", "Another sample is at that position")
+
+/** A rack with every position taken. */
+internal class RackFull : BusinessRuleViolation("SPECIMEN_RACK_FULL", "The rack has no free position")
+
+/** A storage that names no rack in use, or a position that isn't one of the rack's. */
+internal class InvalidStorage(
+    errors: List<FieldError>,
+) : InvalidInput("SPECIMEN_STORAGE_INVALID", "Check the rack and position", errors)
+
+/** Retention that names a tube type twice, or days out of range. */
+internal class InvalidRetention(
+    errors: List<FieldError>,
+) : InvalidInput("SPECIMEN_RETENTION_INVALID", "Check the days", errors)
+
+/** Only accepted, stored or rejected samples are disposed of. */
+internal class NotDisposable : BusinessRuleViolation("SPECIMEN_NOT_DISPOSABLE", "The sample isn't one to dispose of")

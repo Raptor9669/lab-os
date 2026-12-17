@@ -1195,7 +1195,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** Tubes, from label to disposal.
 
-- **Owns:** `sample_id_block` (site, range, and whether it is a normal or downtime block), `specimen` (sample ID, visit, tube type, the tests it carries, status and times), `rejection` (coded reason and the recollection task), `storage_location` (rack and position), `aliquot`
+- **Owns:** `sample_id_block` (site, range, and whether it is a normal or downtime block), `specimen` (sample ID, visit, tube type, the tests it carries, status and times), `rejection` (coded reason and the recollection task), `storage_rack` (a site's rack, its size and temperature), `storage` (a sample's rack and position), `retention` (days kept, per tube type), `disposal` (when, by whom, and the waste category), `aliquot`
 - **Status:** Labelled → Collected → In transit → Received → Accepted or Rejected → Stored → Disposed
 - **Must always hold:**
   - a sample ID is unique within the tenant and never reused

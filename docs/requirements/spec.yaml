@@ -81,3 +81,33 @@
   source: [plan §3.3, guide §22.13, ADR-063]
   risk: medium
   verify: automated
+
+- id: REQ-SPEC-009
+  title: Each site's racks are a grid of positions, kept at room temperature, in the fridge or frozen
+  statement: >
+    The lab admin adds racks for a site, each with a name unique among the site's racks in use, a
+    grid of rows and columns and where it is kept, and retires an empty one. Staff see each rack's
+    positions and the samples in them.
+  source: [plan §3.6, guide §22.13, ADR-064]
+  risk: medium
+  verify: automated
+
+- id: REQ-SPEC-010
+  title: Accepted samples are stored at a free position of their site's rack, and found there by their barcode
+  statement: >
+    The bench stores an accepted sample at a named position of a rack of its site, or the rack's
+    first free one. A position holds one sample at a time; storing again moves the sample. The
+    sample's view says where it is stored and since when.
+  source: [plan §3.6, guide §22.13, ADR-064]
+  risk: medium
+  verify: automated
+
+- id: REQ-SPEC-011
+  title: Samples are kept for the days the lab sets for their tube type, then disposed of by waste category
+  statement: >
+    The lab admin sets how many days each tube type is kept. The bench sees the stored samples past
+    them, oldest first, and disposes of samples by their biomedical waste category, which frees
+    their positions. A disposal is final and audited.
+  source: [plan §3.6, plan §4.4, guide §22.13, ADR-064]
+  risk: medium
+  verify: automated

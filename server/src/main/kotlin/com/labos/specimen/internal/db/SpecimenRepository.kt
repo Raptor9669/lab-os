@@ -8,10 +8,17 @@ import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.specimen.SpecimenId
+import com.labos.specimen.internal.db.jooq.Tables.DISPOSAL
 import com.labos.specimen.internal.db.jooq.Tables.REJECTION
 import com.labos.specimen.internal.db.jooq.Tables.SPECIMEN_ITEM
+import com.labos.specimen.internal.db.jooq.Tables.STORAGE
+import com.labos.specimen.internal.db.jooq.Tables.STORAGE_RACK
 import com.labos.specimen.internal.db.jooq.tables.records.RejectionRecord
 import com.labos.specimen.internal.db.jooq.tables.records.SpecimenRecord
+import com.labos.specimen.internal.domain.Disposal
+import com.labos.specimen.internal.domain.Position
+import com.labos.specimen.internal.domain.RackId
+import com.labos.specimen.internal.domain.RackRef
 import com.labos.specimen.internal.domain.RecollectionStatus
 import com.labos.specimen.internal.domain.Rejection
 import com.labos.specimen.internal.domain.RejectionReason
@@ -20,6 +27,8 @@ import com.labos.specimen.internal.domain.SampleRef
 import com.labos.specimen.internal.domain.Specimen
 import com.labos.specimen.internal.domain.SpecimenStatus
 import com.labos.specimen.internal.domain.Step
+import com.labos.specimen.internal.domain.Storage
+import com.labos.specimen.internal.domain.WasteCategory
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
@@ -146,13 +155,41 @@ internal class SpecimenRepository(
         val named = sampleIds(rejections.flatMap { listOfNotNull(it.specimenId, it.recollectedAs) })
         val rejected = rejections.associateBy { it.specimenId }
         val recollecting = rejections.filter { it.recollectedAs != null }.associateBy { it.recollectedAs }
+        val stored = storage(ids)
+        val disposed = disposals(ids)
         return records.map { record ->
             toSpecimen(record, items[record.id].orEmpty()).copy(
                 rejection = rejected[record.id]?.let { toRejection(it, named) },
                 recollectionOf = recollecting[record.id]?.let { ref(it.specimenId, named) },
+                storage = stored[record.id],
+                disposal = disposed[record.id],
             )
         }
     }
+
+    /** Where those of [ids] that are stored are. */
+    private fun storage(ids: Collection<UUID>): Map<UUID, Storage> =
+        dsl
+            .select(STORAGE.SPECIMEN_ID, STORAGE.RACK_ID, STORAGE_RACK.NAME, STORAGE.POSITION, STORAGE.STORED_AT, STORAGE.STORED_BY)
+            .from(STORAGE)
+            .join(STORAGE_RACK)
+            .on(STORAGE_RACK.TENANT_ID.eq(STORAGE.TENANT_ID), STORAGE_RACK.ID.eq(STORAGE.RACK_ID))
+            .where(STORAGE.SPECIMEN_ID.`in`(ids), STORAGE.FREED_AT.isNull)
+            .fetchMap({ it.value1() }) { record ->
+                Storage(
+                    rack = RackRef(RackId(record.value2()), record.value3()),
+                    position = checkNotNull(Position.parse(record.value4())),
+                    stored = checkNotNull(step(record.value5(), record.value6())),
+                )
+            }
+
+    private fun disposals(ids: Collection<UUID>): Map<UUID, Disposal> =
+        dsl
+            .selectFrom(DISPOSAL)
+            .where(DISPOSAL.SPECIMEN_ID.`in`(ids))
+            .fetchMap({ it.specimenId }) {
+                Disposal(WasteCategory.fromCode(it.category), checkNotNull(step(it.disposedAt, it.disposedBy)))
+            }
 
     private fun sampleIds(ids: Collection<UUID>): Map<UUID, SampleId> =
         if (ids.isEmpty()) {

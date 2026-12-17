@@ -1,7 +1,10 @@
 {
   "nav": {
     "samples": "सैंपल प्राप्ति",
-    "recollections": "दोबारा सैंपल"
+    "recollections": "दोबारा सैंपल",
+    "storage": "सैंपल रखें",
+    "racks": "रैक",
+    "disposals": "निपटान"
   },
   "tubes": {
     "citrate": "साइट्रेट (हल्का नीला ढक्कन)",
@@ -18,7 +21,9 @@
     "collected": "लिया गया",
     "received": "प्राप्त",
     "accepted": "स्वीकार",
-    "rejected": "अस्वीकृत"
+    "rejected": "अस्वीकृत",
+    "stored": "रखा गया",
+    "disposed": "निपटाया गया"
   },
   "visitSamples": {
     "title": "सैंपल",
@@ -147,5 +152,132 @@
       "reason": "कारण",
       "count": "अस्वीकृत"
     }
+  },
+  "where": {
+    "stored": "{{rack}} में {{position}} पर",
+    "disposed": "निपटाया गया: {{category}}"
+  },
+  "temperatures": {
+    "room": "कमरे का तापमान",
+    "fridge": "फ्रिज (2–8 °C)",
+    "frozen": "जमा हुआ"
+  },
+  "categories": {
+    "yellow": "पीला",
+    "red": "लाल",
+    "white": "सफ़ेद (पारदर्शी)",
+    "blue": "नीला"
+  },
+  "grid": {
+    "title": "{{rack}} की जगहें",
+    "cell": "{{position}}: सैंपल {{sampleId}}",
+    "empty": "{{position}}: खाली"
+  },
+  "storage": {
+    "title": "सैंपल रखें",
+    "intro": "एक रैक चुनें, फिर हर जाँचा गया सैंपल स्कैन करें: वह आपकी लिखी जगह पर जाता है, या रैक की अगली खाली जगह पर।",
+    "rack": "रैक",
+    "noRacks": "आपकी साइटों पर अभी कोई रैक नहीं है। लैब एडमिन इन्हें रैक में जोड़ते हैं।",
+    "rackChoice": "{{name}}, {{site}} ({{size}} में से {{occupied}} उपयोग में)",
+    "sampleId": "सैंपल ID",
+    "sampleIdHint": "बारकोड के नीचे के 10 अंक।",
+    "position": "जगह",
+    "positionHint": "जैसे B4। अगली खाली जगह के लिए खाली छोड़ें।",
+    "submit": "रखें",
+    "submitting": "रखा जा रहा है…",
+    "stored": "सैंपल {{sampleId}} को {{rack}} में {{position}} पर रखा गया।",
+    "notFound": "आपकी साइटों पर कोई सैंपल {{sampleId}} नहीं है।"
+  },
+  "racks": {
+    "title": "रैक",
+    "intro": "हर साइट के रैक, जहाँ जाँचे गए सैंपल निपटाए जाने तक रखे जाते हैं।",
+    "empty": "अभी कोई रैक नहीं।",
+    "columns": {
+      "name": "नाम",
+      "site": "साइट",
+      "positions": "जगहें",
+      "temperature": "कहाँ रखा",
+      "occupied": "उपयोग में",
+      "actions": "कार्य"
+    },
+    "size": "{{rows}} × {{columns}}",
+    "occupied": "{{size}} में से {{occupied}}",
+    "open": "खोलें",
+    "openLabel": "{{name}} खोलें",
+    "retire": "बंद करें",
+    "retireLabel": "रैक {{name}} बंद करें",
+    "retired": "रैक {{name}} बंद किया गया।",
+    "add": {
+      "title": "रैक जोड़ें",
+      "site": "साइट",
+      "name": "नाम",
+      "nameHint": "जैसे फ्रिज 1, शेल्फ 2।",
+      "rows": "पंक्तियाँ",
+      "rowsHint": "1 से 26, A से Z अक्षरों में।",
+      "columns": "कॉलम",
+      "columnsHint": "1 से 30।",
+      "temperature": "कहाँ रखा",
+      "submit": "रैक जोड़ें",
+      "submitting": "जोड़ा जा रहा है…",
+      "added": "रैक {{name}} जोड़ा गया।"
+    },
+    "errors": {
+      "name": {
+        "Required": "नाम दर्ज करें।",
+        "Size": "अधिकतम 40 अक्षर लिखें।",
+        "Taken": "इस साइट के एक दूसरे रैक का यही नाम है।"
+      },
+      "rows": {
+        "Range": "1 से 26।"
+      },
+      "columns": {
+        "Range": "1 से 30।"
+      },
+      "siteId": {
+        "Unknown": "कोई खुली साइट चुनें।"
+      }
+    }
+  },
+  "retention": {
+    "title": "सैंपल कितने दिन रखे जाते हैं",
+    "intro": "हर ट्यूब प्रकार का रखा गया सैंपल निपटान के लिए तय होने से पहले कितने दिन रखा जाता है। निपटाने तक रखने के लिए खाली छोड़ें।",
+    "days": "दिन",
+    "kept_one": "{{count}} दिन",
+    "kept_other": "{{count}} दिन",
+    "untilDisposed": "निपटाने तक",
+    "invalid": "1 से 3650, या खाली।",
+    "submit": "सहेजें",
+    "submitting": "सहेजा जा रहा है…",
+    "saved": "सहेजा गया।",
+    "columns": {
+      "tube": "ट्यूब",
+      "days": "कितने दिन"
+    }
+  },
+  "disposal": {
+    "title": "सैंपल निपटाएँ",
+    "intro": "लैब के तय समय तक रखे गए सैंपल, सबसे लंबे समय से रखे पहले। दूसरे सैंपल, जैसे अस्वीकृत सैंपल, उनकी ID से जोड़ें।",
+    "empty": "निपटान के लिए कोई सैंपल नहीं।",
+    "columns": {
+      "choose": "निपटाएँ",
+      "sampleId": "सैंपल ID",
+      "patient": "मरीज़",
+      "tube": "ट्यूब",
+      "where": "कहाँ",
+      "status": "स्थिति"
+    },
+    "choose": "सैंपल {{sampleId}} निपटाएँ",
+    "add": "सैंपल जोड़ें",
+    "addSubmit": "जोड़ें",
+    "notFound": "आपकी साइटों पर कोई सैंपल {{sampleId}} नहीं है।",
+    "already": "सैंपल {{sampleId}} पहले से सूची में है।",
+    "category": "कचरा श्रेणी",
+    "categoryRequired": "कचरा श्रेणी चुनें।",
+    "noneChosen": "निपटाने के लिए सैंपल चुनें।",
+    "submit_one": "{{count}} सैंपल निपटाएँ",
+    "submit_other": "{{count}} सैंपल निपटाएँ",
+    "submitting": "निपटाया जा रहा है…",
+    "done_one": "{{count}} सैंपल निपटाया गया: {{category}}।",
+    "done_other": "{{count}} सैंपल निपटाए गए: {{category}}।"
   }
 }

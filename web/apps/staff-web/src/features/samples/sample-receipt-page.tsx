@@ -27,7 +27,7 @@ import { usePatientFormat } from '../patients/format';
 import { ageOn } from '../visits/visit-format';
 import { SAMPLES_FEATURE, SamplePermissions } from './permissions';
 import { RejectSampleForm } from './reject-sample';
-import { RejectionNote } from './rejection-note';
+import { SampleNote } from './sample-note';
 import { SampleStatus } from './sample-status';
 
 /** A sample ID as a scanner or a person types it: 10 digits; the server checks the last one. */
@@ -243,7 +243,7 @@ function ScannedSamples({ samples, accepting, onAccept, onReject }: ScannedSampl
             <TableCell>{t(`tubes.${sample.tube}`)}</TableCell>
             <TableCell>{sample.tests.map((test) => test.code).join(', ')}</TableCell>
             <TableCell>
-              <SampleStatus status={sample.status} /> <RejectionNote sample={sample} />
+              <SampleStatus status={sample.status} /> <SampleNote sample={sample} />
             </TableCell>
             <TableCell>
               {canAccept && sample.status === 'received' ? (

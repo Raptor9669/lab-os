@@ -122,6 +122,88 @@ test.describe('Samples', () => {
     await expect(desk.getByRole('row', { name: new RegExp(`^${code} Blood count ${code} In process`) })).toBeVisible();
     await deskBrowser.close();
   });
+
+  test('[REQ-SPEC-009] [REQ-SPEC-010] [REQ-SPEC-011] the bench stores an accepted sample in a rack of its site, then disposes of it, and the empty rack is retired', async ({
+    browser,
+  }) => {
+    const code = inventedLabCode();
+    const rack = `E2E rack ${code}`;
+    await addOrderableTest(browser, code, `Blood count ${code}`);
+    await priceWalkIn(browser, code, '450');
+
+    const adminBrowser = await browser.newContext();
+    const admin = await adminBrowser.newPage();
+    const deskBrowser = await browser.newContext();
+    const desk = await deskBrowser.newPage();
+    const benchBrowser = await browser.newContext();
+    const bench = await benchBrowser.newPage();
+    await signIn(admin, 'admin', '/');
+    await admin.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Racks' }).click();
+    const add = admin.getByRole('region', { name: 'Add a rack' });
+    await add.getByRole('combobox', { name: 'Site' }).selectOption({ label: 'Demo Diagnostics, Sector 14' });
+    await add.getByRole('textbox', { name: /Name/ }).fill(rack);
+    await add.getByRole('textbox', { name: /Rows/ }).fill('1');
+    await add.getByRole('textbox', { name: /Columns/ }).fill('2');
+    await add.getByRole('button', { name: 'Add rack' }).click();
+    await expect(add.getByText(`Rack ${rack} added.`)).toBeVisible();
+    await expectAccessible(admin);
+
+    try {
+      await signIn(desk, 'desk', '/');
+      await makeWalkInVisit(desk, code);
+      const visit = desk.url();
+      const samples = desk.getByRole('region', { name: 'Samples' });
+      await samples.getByRole('button', { name: 'Make labels' }).click();
+      const sampleId = await labelledSampleId(samples);
+      await samples.getByRole('button', { name: `Record that sample ${sampleId} is collected` }).click();
+      await expect(samples.getByText(`Sample ${sampleId} collected.`)).toBeVisible();
+
+      await signIn(bench, 'technologist', '/samples');
+      await receive(bench, sampleId);
+      await bench.getByRole('button', { name: `Accept sample ${sampleId}` }).click();
+      await expect(bench.getByText(`Sample ${sampleId} accepted.`)).toBeVisible();
+      await bench.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Store samples' }).click();
+      await bench
+        .getByRole('combobox', { name: 'Rack' })
+        .selectOption({ label: `${rack}, Demo Diagnostics, Sector 14 (0 of 2 used)` });
+      const field = bench.getByRole('textbox', { name: /Sample ID/ });
+      await field.fill(sampleId);
+      await field.press('Enter');
+      await expect(bench.getByText(`Sample ${sampleId} stored in ${rack} at A1.`)).toBeVisible();
+      await expect(bench.getByRole('cell', { name: `A1: sample ${sampleId}` })).toBeVisible();
+      await expectAccessible(bench);
+
+      await desk.goto(visit);
+      await expect(
+        samples.getByRole('row', { name: new RegExp(`${sampleId} ${code} Stored In ${rack} at A1`) }),
+      ).toBeVisible();
+
+      await bench.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Disposal' }).click();
+      await bench.getByRole('textbox', { name: 'Add a sample' }).fill(sampleId);
+      await bench.getByRole('button', { name: 'Add', exact: true }).click();
+      await expect(bench.getByRole('checkbox', { name: `Dispose of sample ${sampleId}` })).toBeChecked();
+      // Only this run's sample goes: any others due at the demo lab are left as they are.
+      for (const other of await bench.getByRole('checkbox', { name: /^Dispose of sample / }).all()) {
+        if ((await other.getAttribute('aria-label')) !== `Dispose of sample ${sampleId}`) await other.uncheck();
+      }
+      await choose(bench, 'Waste category', 'Red');
+      await bench.getByRole('button', { name: 'Dispose of 1 sample' }).click();
+      await expect(bench.getByText('1 sample disposed of: Red.')).toBeVisible();
+      await expectAccessible(bench);
+
+      await desk.goto(visit);
+      await expect(
+        samples.getByRole('row', { name: new RegExp(`${sampleId} ${code} Disposed Disposed of: Red`) }),
+      ).toBeVisible();
+    } finally {
+      await admin.reload();
+      await admin.getByRole('button', { name: `Retire rack ${rack}` }).click();
+      await expect(admin.getByText(`Rack ${rack} retired.`)).toBeVisible();
+      await adminBrowser.close();
+      await deskBrowser.close();
+      await benchBrowser.close();
+    }
+  });
 });
 
 /** The ID of the one sample the [samples] region lists. */

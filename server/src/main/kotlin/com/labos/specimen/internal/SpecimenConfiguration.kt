@@ -14,7 +14,8 @@ internal class SpecimenConfiguration {
     /**
      * Who works on samples (implementation guide §8.4, ADR-041). The desk and the phlebotomist make
      * labels and record collection; the bench records receipt and acceptance; the lab admin does
-     * all of it. Every care role but accounts sees samples.
+     * all of it, and the bench stores and disposes of them (ADR-064). The lab admin adds the racks
+     * and sets how long samples are kept. Every care role but accounts sees samples.
      */
     @Bean
     fun specimenPermissions(): PermissionSet {
@@ -30,6 +31,9 @@ internal class SpecimenConfiguration {
                 PermissionDefinition(SpecimenPermissions.COLLECT, care, collectors),
                 PermissionDefinition(SpecimenPermissions.RECEIVE, care, bench),
                 PermissionDefinition(SpecimenPermissions.ACCEPT, care, bench),
+                PermissionDefinition(SpecimenPermissions.STORE, care, bench),
+                PermissionDefinition(SpecimenPermissions.DISPOSE, care, bench),
+                PermissionDefinition(SpecimenPermissions.MANAGE_RACKS, care, setOf(StandardRole.LAB_ADMIN)),
             ),
         )
     }
@@ -39,7 +43,13 @@ internal class SpecimenConfiguration {
     fun specimenEntitlements(): EntitlementSet =
         EntitlementSet(
             "specimen",
-            features = listOf(FeatureDefinition(SpecimenFeatures.SAMPLES, "Sample IDs, labels, collection, receipt and acceptance")),
+            features =
+                listOf(
+                    FeatureDefinition(
+                        SpecimenFeatures.SAMPLES,
+                        "Sample IDs, labels, collection, receipt, acceptance or rejection, storage and disposal",
+                    ),
+                ),
         )
 }
 
@@ -54,4 +64,7 @@ internal object SpecimenPermissions {
     const val COLLECT = "specimen.sample.collect"
     const val RECEIVE = "specimen.sample.receive"
     const val ACCEPT = "specimen.sample.accept"
+    const val STORE = "specimen.sample.store"
+    const val DISPOSE = "specimen.sample.dispose"
+    const val MANAGE_RACKS = "specimen.rack.manage"
 }

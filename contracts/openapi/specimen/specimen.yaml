@@ -3,12 +3,13 @@ info:
   title: Lab OS staff API, specimen module
   version: v1
   description: >
-    Samples, from their labels to their acceptance or rejection at the bench (implementation guide
-    §22.13, ADR-041, ADR-042, ADR-063). Making a visit's labels draws a sample for each tube, each
+    Samples, from their labels to their disposal (implementation guide §22.13, ADR-041, ADR-042,
+    ADR-063, ADR-064). Making a visit's labels draws a sample for each tube, each
     with a 10-digit sample ID from its site's block, and prints them on a label printer of the
     visit's site. Staff then record each sample's collection, receipt and acceptance, in that order,
-    or reject a received sample, which opens a task to recollect it. Samples name their patients:
-    staff see them at the sites they work at.
+    or reject a received sample, which opens a task to recollect it. Accepted samples are stored in
+    their site's racks, and disposed of once kept as long as the lab sets. Samples name their
+    patients: staff see them at the sites they work at.
 servers:
   - url: /
 security:
@@ -18,6 +19,10 @@ tags:
     description: A visit's samples, and the steps each one goes through.
   - name: rejections
     description: Rejected samples, their recollection, and the rejection rate.
+  - name: racks
+    description: Each site's racks, where tested samples are stored.
+  - name: storage
+    description: Storing samples in racks, how long they are kept, and their disposal.
 paths:
   /api/v1/specimen/specimens:
     get:
@@ -389,6 +394,259 @@ paths:
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
           $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/specimen/racks:
+    get:
+      tags: [racks]
+      operationId: listRacks
+      summary: List the racks in use
+      description: The racks in use at the sites the staff member works at, or at `siteId`, by site and name.
+      x-permission: specimen.sample.view
+      parameters:
+        - name: siteId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The racks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RackList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [racks]
+      operationId: createRack
+      summary: Add a rack
+      description: >
+        Adds a rack at a site. SPECIMEN_RACK_INVALID when the site isn't one of the lab's open sites
+        (siteId Unknown), the name is blank (Required), longer than 40 characters (Size) or that of
+        another of the site's racks in use (Taken), or the rows or columns are out of range (Range).
+      x-permission: specimen.rack.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewRack'
+      responses:
+        '201':
+          description: The rack, added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rack'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+  /api/v1/specimen/racks/{rackId}:
+    get:
+      tags: [racks]
+      operationId: getRack
+      summary: Get a rack, with the samples in it
+      x-permission: specimen.sample.view
+      parameters:
+        - $ref: '#/components/parameters/RackId'
+      responses:
+        '200':
+          description: The rack and its samples, by position.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RackContents'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/specimen/racks/{rackId}/retirement:
+    put:
+      tags: [racks]
+      operationId: retireRack
+      summary: Retire an empty rack
+      description: >
+        Retires the rack, so no sample is stored in it again and its name is free. A rack already
+        retired stays as it is. SPECIMEN_RACK_NOT_EMPTY while it holds a sample.
+      x-permission: specimen.rack.manage
+      parameters:
+        - $ref: '#/components/parameters/RackId'
+      responses:
+        '200':
+          description: The rack, retired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rack'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/specimens/{specimenId}/storage:
+    put:
+      tags: [storage]
+      operationId: storeSpecimen
+      summary: Store the sample in a rack
+      description: >
+        Stores an accepted sample at a position of a rack at its site, or at the rack's first free
+        position, row by row, when none is given. Storing a stored sample moves it.
+        SPECIMEN_NOT_ACCEPTED when it isn't accepted yet; SPECIMEN_REJECTED when it was rejected;
+        SPECIMEN_DISPOSED when it was disposed of; SPECIMEN_RACK_ELSEWHERE when the rack is at
+        another site; SPECIMEN_POSITION_TAKEN when another sample is at the position;
+        SPECIMEN_RACK_FULL when the rack has no free position; SPECIMEN_STORAGE_INVALID when the
+        rack isn't one of the lab's racks in use (rackId Unknown) or the position isn't one of the
+        rack's (position Format or OutOfRack).
+      x-permission: specimen.sample.store
+      parameters:
+        - $ref: '#/components/parameters/SpecimenId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewStorage'
+      responses:
+        '200':
+          description: The sample, stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Specimen'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/retention:
+    get:
+      tags: [storage]
+      operationId: getRetention
+      summary: How long each tube type is kept
+      x-permission: specimen.sample.view
+      responses:
+        '200':
+          description: Every tube type, with its days when the lab set them.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Retention'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    put:
+      tags: [storage]
+      operationId: setRetention
+      summary: Set how long each tube type is kept
+      description: >
+        Sets the days a stored sample of each tube type is kept; a tube type left out, or without
+        days, keeps its samples until the lab disposes of them. SPECIMEN_RETENTION_INVALID when a
+        tube type is given twice (Duplicate) or its days are out of range (Range).
+      x-permission: specimen.rack.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Retention'
+      responses:
+        '200':
+          description: The retention, as set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Retention'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/specimen/disposals-due:
+    get:
+      tags: [storage]
+      operationId: listDisposalsDue
+      summary: List the stored samples kept as long as the lab sets
+      description: >
+        The stored samples at the sites the staff member disposes of samples at, or at `siteId`,
+        whose tube type's days have passed since they were stored, the longest stored first, at most
+        200.
+      x-permission: specimen.sample.dispose
+      parameters:
+        - name: siteId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The samples due for disposal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecimenList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/specimen/disposals:
+    post:
+      tags: [storage]
+      operationId: disposeSpecimens
+      summary: Dispose of samples
+      description: >
+        Disposes of the samples, by the waste category they went to, now, by the staff member, and
+        frees their positions. A sample already disposed of stays as it is. 404 when one isn't a
+        sample of the lab at a site the staff member disposes of samples at; SPECIMEN_NOT_DISPOSABLE
+        when one is neither accepted, stored nor rejected. Either all are disposed of, or none.
+      x-permission: specimen.sample.dispose
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewDisposal'
+      responses:
+        '201':
+          description: The samples, disposed of.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecimenList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
 components:
   securitySchemes:
     session:
@@ -396,6 +654,13 @@ components:
       in: cookie
       name: LABOS_SESSION
   parameters:
+    RackId:
+      name: rackId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     SpecimenId:
       name: specimenId
       in: path
@@ -410,7 +675,7 @@ components:
       description: What the sample is collected in, in the order of draw.
     SpecimenStatus:
       type: string
-      enum: [labelled, collected, received, accepted, rejected]
+      enum: [labelled, collected, received, accepted, rejected, stored, disposed]
       description: The last step recorded for the sample.
     Sex:
       type: string
@@ -513,6 +778,179 @@ components:
           $ref: '#/components/schemas/SpecimenRejection'
         recollectionOf:
           $ref: '#/components/schemas/SampleReference'
+        storage:
+          $ref: '#/components/schemas/SpecimenStorage'
+        disposal:
+          $ref: '#/components/schemas/SpecimenDisposal'
+    SpecimenStorage:
+      type: object
+      description: Where the sample is stored, and since when.
+      required: [rack, position, at]
+      properties:
+        rack:
+          $ref: '#/components/schemas/RackReference'
+        position:
+          type: string
+          example: B4
+        at:
+          type: string
+          format: date-time
+        by:
+          type: string
+    SpecimenDisposal:
+      type: object
+      required: [category, at]
+      properties:
+        category:
+          $ref: '#/components/schemas/WasteCategory'
+        at:
+          type: string
+          format: date-time
+        by:
+          type: string
+    WasteCategory:
+      type: string
+      enum: [yellow, red, white, blue]
+      description: The biomedical waste category, under the Bio-Medical Waste Management Rules, 2016, Schedule I.
+    RackTemperature:
+      type: string
+      enum: [room, fridge, frozen]
+      description: Where the rack is kept; the fridge is 2–8 °C.
+    RackReference:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    NewRack:
+      type: object
+      required: [siteId, name, rows, columns, temperature]
+      properties:
+        siteId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Fridge 1, shelf 2
+        rows:
+          type: integer
+          description: From 1 to 26, lettered A to Z.
+        columns:
+          type: integer
+          description: From 1 to 30.
+        temperature:
+          $ref: '#/components/schemas/RackTemperature'
+    Rack:
+      type: object
+      required: [id, siteId, siteName, name, rows, columns, temperature, occupied, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        siteId:
+          type: string
+          format: uuid
+        siteName:
+          type: string
+        name:
+          type: string
+        rows:
+          type: integer
+        columns:
+          type: integer
+        temperature:
+          $ref: '#/components/schemas/RackTemperature'
+        occupied:
+          type: integer
+          description: How many of its positions hold a sample.
+        createdAt:
+          type: string
+          format: date-time
+        retiredAt:
+          type: string
+          format: date-time
+    RackList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rack'
+    RackContents:
+      type: object
+      required: [rack, placements]
+      properties:
+        rack:
+          $ref: '#/components/schemas/Rack'
+        placements:
+          type: array
+          description: The samples in the rack, row by row.
+          items:
+            $ref: '#/components/schemas/Placement'
+    Placement:
+      type: object
+      required: [position, specimenId, sampleId, tube, storedAt]
+      properties:
+        position:
+          type: string
+          example: B4
+        specimenId:
+          type: string
+          format: uuid
+        sampleId:
+          type: string
+        tube:
+          $ref: '#/components/schemas/Tube'
+        storedAt:
+          type: string
+          format: date-time
+    NewStorage:
+      type: object
+      required: [rackId]
+      properties:
+        rackId:
+          type: string
+          format: uuid
+        position:
+          type: string
+          description: A row's letter and a column's number, such as B4; the rack's first free one when absent.
+          maxLength: 3
+    Retention:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/TubeRetention'
+    TubeRetention:
+      type: object
+      required: [tube]
+      properties:
+        tube:
+          $ref: '#/components/schemas/Tube'
+        days:
+          type: integer
+          description: From 1 to 3650; absent when the lab keeps the samples until it disposes of them.
+    NewDisposal:
+      type: object
+      required: [specimenIds, category]
+      properties:
+        specimenIds:
+          type: array
+          minItems: 1
+          maxItems: 200
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        category:
+          $ref: '#/components/schemas/WasteCategory'
     RejectionReason:
       type: string
       enum: [label, haemolysed, clotted, insufficient, wrong-tube, leaked, past-stability]

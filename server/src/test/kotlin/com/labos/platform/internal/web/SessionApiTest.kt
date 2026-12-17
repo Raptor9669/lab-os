@@ -283,13 +283,16 @@ class SessionApiTest
                     "reporting.report.view",
                     "results.result.view",
                     "specimen.label.create",
+                    "specimen.rack.manage",
                     "specimen.sample.accept",
                     "specimen.sample.collect",
+                    "specimen.sample.dispose",
                     "specimen.sample.receive",
+                    "specimen.sample.store",
                     "specimen.sample.view",
                 )
 
-            /** What a technologist holds: they see much, and validate and receive samples, but register no one. */
+            /** What a technologist holds: they see much, validate, and receive, store and dispose of samples, but register no one. */
             val TECHNOLOGIST_PERMISSIONS =
                 arrayOf(
                     "catalog.mapping.view",
@@ -312,7 +315,9 @@ class SessionApiTest
                     "results.result.validate",
                     "results.result.view",
                     "specimen.sample.accept",
+                    "specimen.sample.dispose",
                     "specimen.sample.receive",
+                    "specimen.sample.store",
                     "specimen.sample.view",
                 )
         }

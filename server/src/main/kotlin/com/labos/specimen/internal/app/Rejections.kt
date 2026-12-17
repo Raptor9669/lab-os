@@ -58,7 +58,8 @@ internal class Rejections(
         val kept = RejectionNote.of(note, required = false)
         when (specimen.status) {
             SpecimenStatus.REJECTED -> return specimen
-            SpecimenStatus.ACCEPTED -> throw SampleAlreadyAccepted()
+            SpecimenStatus.DISPOSED -> if (specimen.rejection != null) return specimen else throw SampleAlreadyAccepted()
+            SpecimenStatus.ACCEPTED, SpecimenStatus.STORED -> throw SampleAlreadyAccepted()
             SpecimenStatus.RECEIVED -> Unit
             SpecimenStatus.LABELLED, SpecimenStatus.COLLECTED -> throw NotReceived()
         }
