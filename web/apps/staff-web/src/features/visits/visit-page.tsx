@@ -31,6 +31,7 @@ import { VisitSamples } from '../samples/visit-samples';
 import { groupByPackage } from './package-groups';
 import { VISITS_FEATURE, VisitPermissions } from './permissions';
 import { ageOn } from './visit-format';
+import { doctorName } from '../practitioners/practitioner-form';
 
 export function VisitPage() {
   const { visitId } = useParams({ from: '/visits/$visitId' });
@@ -121,6 +122,9 @@ function VisitDetails({ visit }: { visit: Visit }) {
             <Detail term={visit.rateCard.referenceLabel ?? t('visit.reference')}>
               <span className="font-mono">{visit.rateCard.reference}</span>
             </Detail>
+          )}
+          {visit.referringDoctor === undefined ? null : (
+            <Detail term={t('visit.referredBy')}>{doctorName(visit.referringDoctor)}</Detail>
           )}
           <Detail term={t('visit.priority')}>{t(`priority.${visit.priority}`)}</Detail>
           <Detail term={t('visit.madeAt')}>

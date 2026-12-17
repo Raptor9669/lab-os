@@ -7,12 +7,13 @@ import org.springframework.modulith.PackageInfo
  * Visits and the tests ordered at them (implementation guide §22.11). So far: the desk makes a
  * visit for a patient at a site with its tests, each at its active version and its price at the
  * walk-in rate or on the rate card chosen (ADR-051), its packages expanded into their tests at the
- * package's price (ADR-052), and a copy of who the patient was then (ADR-039). Each visit counts against the lab's monthly visits.
+ * package's price (ADR-052), a copy of who the patient was then (ADR-039), and of the practitioner
+ * who referred them, if any (ADR-057). Each visit counts against the lab's monthly visits.
  * Other modules read visits through [Visits], as billing does to bill them (ADR-040), and move
  * their items on through [OrderItems], as accepting a sample does (ADR-041).
  *
  * Still to come, in Phase 1: adding and cancelling items, their later statuses, panels,
- * prescriptions, referring doctors and send-outs.
+ * prescriptions and send-outs.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

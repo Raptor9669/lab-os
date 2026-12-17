@@ -1085,7 +1085,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** The patient master index.
 
-- **Owns:** `patient`, `patient_link` (guardians and family), `merge_record`. A patient record holds:
+- **Owns:** `patient`, `patient_link` (guardians and family), `merge_record`, and `practitioner` (referring doctors: name, qualification, the register and state they are on, their registration number and HPR ID; one registration is one practitioner; ADR-057). A patient record holds:
   - the patient ID
   - the full name as entered, its script, and a normalised Latin form
   - sex
@@ -1103,7 +1103,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - Aadhaar numbers are never stored, at most a masked number (plan §4.2)
   - every merge can be undone
 - **Publishes:** `PatientRegistered`, `PatientUpdated`, `PatientsMerged`, `PatientsUnmerged`
-- **API:** register; search by name, mobile number, patient ID or ABHA; update; find matches; merge; unmerge
+- **API:** register; search by name, mobile number, patient ID or ABHA; update; find matches; merge; unmerge; add practitioners and find them by name or registration number, and `Practitioners.referring(id)` for visits
 
 ### 22.8 `consent` (CONS)
 
@@ -1153,7 +1153,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** Visits and test orders.
 
-- **Owns:** `visit`, `visit_package` (each package ordered, at its price; ADR-052), `order_item` (tests, with panels and packages expanded: a package's tests carry no amount and point to their package), `prescription_image`, `send_out` (reference lab, dispatch, result received). A visit holds the patient, site, visit number, priority, referring doctor, the rate card it was priced on (kind, name, reference label and the reference the desk noted; none at the walk-in rate, ADR-051), and a snapshot of the patient at the visit: name, age, sex and pregnancy.
+- **Owns:** `visit`, `visit_package` (each package ordered, at its price; ADR-052), `order_item` (tests, with panels and packages expanded: a package's tests carry no amount and point to their package), `prescription_image`, `send_out` (reference lab, dispatch, result received). A visit holds the patient, site, visit number, priority, the referring practitioner with their name and qualification as they were (ADR-057), the rate card it was priced on (kind, name, reference label and the reference the desk noted; none at the walk-in rate, ADR-051), and a snapshot of the patient at the visit: name, age, sex and pregnancy.
 - **Order item status** (plan §3.2): Ordered → In process → Resulted → Technically validated → Authorised → Released → Delivered. The side paths are Cancelled, and Sent out → Result received.
 - **Status changes.** Downstream modules move an item's status through `OrdersApi`, inside their own transaction. `orders` doesn't listen to their events, because that would create a dependency cycle.
 - **Must always hold:**

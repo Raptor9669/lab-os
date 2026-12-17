@@ -3,12 +3,14 @@ package com.labos.orders.internal.web
 import com.labos.catalog.PackageId
 import com.labos.catalog.TestId
 import com.labos.identity.PatientId
+import com.labos.identity.PractitionerId
 import com.labos.orders.VisitRateCard
 import com.labos.orders.internal.app.VisitDetails
 import com.labos.orders.internal.domain.OrderItem
 import com.labos.orders.internal.domain.Priority
 import com.labos.orders.internal.domain.VisitForm
 import com.labos.orders.internal.web.api.model.NewVisit
+import com.labos.orders.internal.web.api.model.ReferringDoctor
 import com.labos.platform.SiteId
 import com.labos.platform.atUtc
 import com.labos.pricing.RateCardId
@@ -32,6 +34,7 @@ internal fun NewVisit.toForm(): VisitForm =
         pregnant = pregnant,
         rateCard = rateCardId?.let(::RateCardId),
         reference = rateCardReference,
+        referringPractitioner = referringPractitionerId?.let(::PractitionerId),
     )
 
 internal fun VisitDetails.toView(): VisitView =
@@ -71,6 +74,10 @@ internal fun VisitDetails.toView(): VisitView =
         createdAt = visit.createdAt.atUtc(),
         createdBy = createdByName,
         rateCard = visit.rateCard?.toView(),
+        referringDoctor =
+            visit.referringDoctor?.let {
+                ReferringDoctor(practitionerId = it.id.value, fullName = it.fullName, qualification = it.qualification)
+            },
     )
 
 private fun VisitRateCard.toView(): VisitRateCardView =

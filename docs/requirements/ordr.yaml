@@ -56,3 +56,13 @@
   source: [guide §22.11, plan §3.1, ADR-052]
   risk: high
   verify: automated
+
+- id: REQ-ORDR-006
+  title: A visit may name its referring doctor, whom the report shows, with no commissions
+  statement: >
+    The desk may name a referring practitioner when making a visit. The visit keeps their name and
+    qualification as they were, and the report shows them as referring. Nothing records money owed
+    to a practitioner.
+  source: [plan §3.1, plan §3.5, plan §4.3, guide §22.11, ADR-057]
+  risk: medium
+  verify: automated

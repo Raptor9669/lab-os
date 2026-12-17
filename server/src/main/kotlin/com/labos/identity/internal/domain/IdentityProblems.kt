@@ -43,3 +43,14 @@ class InvalidSearchCursor : InvalidInput("IDENTITY_SEARCH_CURSOR_INVALID", "The 
 
 /** Aadhaar numbers are never stored (plan §4.2, Aadhaar Act), not even typed into a free-text field. */
 class AadhaarNumberNotAllowed : BusinessRuleViolation("IDENTITY_AADHAAR_NOT_ALLOWED", "Aadhaar numbers may not be stored")
+
+/** A practitioner that can't be added as entered, or a search for one that can't run, each reason at its field. */
+class InvalidPractitioner(
+    errors: List<FieldError>,
+) : InvalidInput("IDENTITY_PRACTITIONER_INVALID", "The practitioner's details are invalid", errors)
+
+/** The lab has a practitioner with the same registration or HPR ID (ADR-057): the desk chooses them instead. */
+class PractitionerRegistered : BusinessRuleViolation(
+    "IDENTITY_PRACTITIONER_REGISTERED",
+    "The lab has a practitioner with that registration",
+)

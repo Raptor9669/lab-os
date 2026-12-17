@@ -74,7 +74,8 @@
     "onCard": "{{name}} ({{kind}})",
     "reference": "संदर्भ",
     "package": "पैकेज",
-    "inPackage": "पैकेज में"
+    "inPackage": "पैकेज में",
+    "referredBy": "रेफ़र करने वाले"
   },
   "priority": {
     "routine": "सामान्य",

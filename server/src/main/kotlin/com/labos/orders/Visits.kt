@@ -3,6 +3,7 @@ package com.labos.orders
 import com.labos.catalog.PackageId
 import com.labos.catalog.TestVersionId
 import com.labos.identity.PatientId
+import com.labos.identity.ReferringPractitioner
 import com.labos.identity.Sex
 import com.labos.platform.Paise
 import com.labos.platform.SiteId
@@ -43,6 +44,8 @@ data class VisitSummary(
     val rateCard: VisitRateCard? = null,
     /** The packages ordered, by line, each at its price (ADR-052). */
     val packages: List<Package> = emptyList(),
+    /** Who referred the patient, as the visit recorded them; null when the patient came on their own (ADR-057). */
+    val referringDoctor: ReferringPractitioner? = null,
 ) {
     data class Item(
         val id: OrderItemId,

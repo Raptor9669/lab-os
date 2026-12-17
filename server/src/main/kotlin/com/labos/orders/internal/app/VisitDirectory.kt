@@ -36,6 +36,7 @@ internal class VisitDirectory(
                     VisitSummary.Item(it.id, it.line, it.testVersionId, it.testCode, it.testName, it.amount, it.packageLine)
                 },
             rateCard = visit.rateCard,
+            referringDoctor = visit.referringDoctor,
             packages = visit.packages.map { VisitSummary.Package(it.line, it.packageId, it.code, it.name, it.amount) },
         )
 }

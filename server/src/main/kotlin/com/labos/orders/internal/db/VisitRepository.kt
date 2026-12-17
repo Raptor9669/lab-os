@@ -4,6 +4,8 @@ import com.labos.catalog.PackageId
 import com.labos.catalog.TestId
 import com.labos.catalog.TestVersionId
 import com.labos.identity.PatientId
+import com.labos.identity.PractitionerId
+import com.labos.identity.ReferringPractitioner
 import com.labos.identity.Sex
 import com.labos.orders.OrderItemId
 import com.labos.orders.VisitId
@@ -83,6 +85,9 @@ internal class VisitRepository(
             .set(VISIT.RATE_CARD_NAME, visit.rateCard?.name)
             .set(VISIT.RATE_CARD_REFERENCE_LABEL, visit.rateCard?.referenceLabel)
             .set(VISIT.RATE_CARD_REFERENCE, visit.rateCard?.reference)
+            .set(VISIT.REFERRING_PRACTITIONER_ID, visit.referringDoctor?.id?.value)
+            .set(VISIT.REFERRING_NAME, visit.referringDoctor?.fullName)
+            .set(VISIT.REFERRING_QUALIFICATION, visit.referringDoctor?.qualification)
             .execute()
         val packageIds = insertPackages(visit, tenant)
         dsl
@@ -206,6 +211,14 @@ internal class VisitRepository(
             createdBy = record.createdBy?.let(::UserId),
             rateCard = toRateCard(record),
             packages = packages,
+            referringDoctor =
+                record.referringPractitionerId?.let { id ->
+                    ReferringPractitioner(
+                        PractitionerId(id),
+                        checkNotNull(record.referringName) { "A visit naming its referring doctor keeps their name" },
+                        record.referringQualification,
+                    )
+                },
         )
 
     /** The card [record] was priced on; null at the walk-in rate, which names none. */

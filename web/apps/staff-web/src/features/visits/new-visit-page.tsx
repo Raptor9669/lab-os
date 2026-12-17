@@ -1,5 +1,5 @@
 import { newIdempotencyKey } from '@labos/api-client';
-import { type Patient, useGetPatient } from '@labos/api-client/identity';
+import { type Patient, type Practitioner, useGetPatient } from '@labos/api-client/identity';
 import {
   getListPatientVisitsQueryKey,
   getGetVisitQueryKey,
@@ -41,7 +41,10 @@ import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
+import { useCan } from '../../app/session';
 import { usePatientFormat } from '../patients/format';
+import { PractitionerPermissions } from '../practitioners/permissions';
+import { ReferringDoctorPicker } from '../practitioners/referring-doctor-picker';
 import { VISITS_FEATURE, VisitPermissions } from './permissions';
 import { type CardPrice, RATE_CARD_REFERENCE, useCardPrices } from './card-prices';
 import { rememberedSite, rememberSite } from './visit-format';
@@ -129,6 +132,8 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
   const [cardId, setCardId] = useState('');
   const [reference, setReference] = useState('');
   const [referenceProblem, setReferenceProblem] = useState<'required' | 'format'>();
+  const [referring, setReferring] = useState<Practitioner>();
+  const canFindDoctors = useCan(PractitionerPermissions.view);
   const prices = useCardPrices(cardId === '' ? undefined : cardId, walkIn);
   const tests = useMemo(() => walkIn.items.filter((test) => prices.of(test.testId) !== undefined), [walkIn, prices]);
   const packages = useMemo(
@@ -218,6 +223,7 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
         ...(pregnancy === 'unknown' ? {} : { pregnant: pregnancy === 'yes' }),
         ...(cardId === '' ? {} : { rateCardId: cardId }),
         ...(label === undefined ? {} : { rateCardReference: typed }),
+        ...(referring === undefined ? {} : { referringPractitionerId: referring.id }),
       },
       headers: { 'Idempotency-Key': idempotencyKey },
     });
@@ -313,6 +319,7 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
               )}
             </div>
           )}
+          {canFindDoctors ? <ReferringDoctorPicker value={referring} onChange={setReferring} /> : null}
           {prices.error === null ? null : <ProblemAlert problem={prices.error} />}
           {prices.loading ? (
             <p aria-busy className="text-muted-foreground">

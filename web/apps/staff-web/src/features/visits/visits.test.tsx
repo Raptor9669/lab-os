@@ -13,11 +13,13 @@ import {
   companyCard,
   complyEntitlements,
   deskSession,
+  fixtureDoctor,
   hcPackageRate,
   hcVisit,
   mainSite,
   patient,
   patientRecord,
+  PRACTITIONERS_PATH,
   RATE_CARDS_PATH,
   RATES_PATH,
   schemeCard,
@@ -164,6 +166,58 @@ describe('making a visit', () => {
     expect(api.unexpected).toEqual([]);
   });
 
+  it('names the referring doctor, found by name or added by their registration', async () => {
+    const api = fakeApi({
+      ...newVisitReplies(),
+      [`GET ${PRACTITIONERS_PATH}`]: (request: SentRequest) =>
+        json({ items: request.query.get('query') === 'anil' ? [fixtureDoctor] : [] }),
+      [`POST ${PRACTITIONERS_PATH}`]: json(
+        { ...fixtureDoctor, id: 'a7b8c9d0-e1f2-4a3b-8c4d-5e6f7a8b9c04', fullName: 'Sunita Fixturerao' },
+        201,
+      ),
+      [CREATE]: json(
+        { ...cbcVisit, referringDoctor: { practitionerId: fixtureDoctor.id, fullName: fixtureDoctor.fullName } },
+        201,
+      ),
+      [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+    });
+    const { user } = renderApp(NEW_VISIT);
+
+    await user.type(await screen.findByRole('searchbox', { name: 'Find a test or package' }), 'cbc{Enter}');
+    const doctor = screen.getByRole('searchbox', { name: 'Referring doctor' });
+    await user.type(doctor, 'anil');
+    await user.click(await screen.findByRole('button', { name: /^Choose ?Dr Anil Fixturemehta, MBBS, MD/ }));
+    expect(screen.getByText(/^Medical council, Maharashtra ·/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Change' }));
+
+    await user.type(screen.getByRole('searchbox', { name: 'Referring doctor' }), 'sunita');
+    expect(await screen.findByText(/No doctor in the lab's list matches/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add a doctor' }));
+    const adding = within(screen.getByRole('group', { name: 'Add a doctor' }));
+    await user.click(adding.getByRole('button', { name: 'Add doctor' }));
+    expect(adding.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription(/Enter the doctor's name\./);
+    expect(api.sentTo(CREATE)).toEqual([]);
+    await user.type(adding.getByRole('textbox', { name: 'Name' }), 'Dr Sunita Fixturerao');
+    await user.selectOptions(adding.getByRole('combobox', { name: 'State of registration' }), 'Maharashtra');
+    await user.type(adding.getByRole('textbox', { name: 'Registration number' }), 'mmc 9876{Enter}');
+    expect(await screen.findByText('Dr Sunita Fixturerao, MBBS, MD')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${PRACTITIONERS_PATH}`)[0]?.body).toEqual({
+      fullName: 'Dr Sunita Fixturerao',
+      registerKind: 'medical',
+      registerState: 'IN-MH',
+      registrationNumber: 'MMC9876',
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Make visit' }));
+    expect(await screen.findByText('Visit MAIN-261214-0001 made. Call it out to the patient.')).toBeInTheDocument();
+    expect(api.sentTo(CREATE)[0]?.body).toMatchObject({
+      referringPractitionerId: 'a7b8c9d0-e1f2-4a3b-8c4d-5e6f7a8b9c04',
+    });
+  });
+
   it('asks for a test first, and starts at the site this device used last', async () => {
     localStorage.setItem('labos.visit-site', collectionCentre.id);
     const api = fakeApi(newVisitReplies());
@@ -292,6 +346,7 @@ describe('a visit', () => {
     expect(screen.getByRole('row', { name: 'Total ₹450' })).toBeInTheDocument();
     expect(screen.queryByText('Pregnant')).not.toBeInTheDocument();
     expect(screen.getByText('Walk-in rates')).toBeInTheDocument();
+    expect(screen.queryByText('Referred by')).not.toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Make bill' })).toBeInTheDocument();
     expect(api.sentTo(`GET ${BILLS_PATH}`)[0]?.query.get('visitId')).toBe(cbcVisit.id);
   });
@@ -355,5 +410,28 @@ describe('a visit with a package', () => {
     expect(screen.getByRole('row', { name: /HC Fixture health check Package ₹500/ })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /CBC Complete blood count Ordered In package/ })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /Total ₹800/ })).toBeInTheDocument();
+  });
+});
+
+describe('a referred visit', () => {
+  it('names the doctor who referred the patient', async () => {
+    fakeApi({
+      ...signedIn(deskSession),
+      [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json({
+        ...cbcVisit,
+        referringDoctor: {
+          practitionerId: fixtureDoctor.id,
+          fullName: fixtureDoctor.fullName,
+          qualification: 'MBBS, MD',
+        },
+      }),
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+    });
+    renderApp(`/visits/${cbcVisit.id}`);
+
+    expect(await screen.findByText('Referred by')).toBeInTheDocument();
+    expect(screen.getByText('Dr Anil Fixturemehta, MBBS, MD')).toBeInTheDocument();
   });
 });

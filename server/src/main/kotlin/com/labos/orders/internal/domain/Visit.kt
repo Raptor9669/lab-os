@@ -4,6 +4,8 @@ import com.labos.catalog.PackageId
 import com.labos.catalog.TestId
 import com.labos.catalog.TestVersionId
 import com.labos.identity.PatientId
+import com.labos.identity.PractitionerId
+import com.labos.identity.ReferringPractitioner
 import com.labos.identity.Sex
 import com.labos.orders.OrderItemId
 import com.labos.orders.VisitId
@@ -110,6 +112,8 @@ internal data class Visit(
     val rateCard: VisitRateCard? = null,
     /** The packages ordered, by line (ADR-052). */
     val packages: List<VisitPackage> = emptyList(),
+    /** Who referred the patient, as they were when the visit was made; null when the patient came on their own (ADR-057). */
+    val referringDoctor: ReferringPractitioner? = null,
 ) {
     /** What the visit's tests and packages cost, as quoted when they were ordered. */
     val total: Paise get() = (items.mapNotNull { it.amount } + packages.map { it.amount }).total()
@@ -143,6 +147,8 @@ internal data class VisitForm(
     val reference: String? = null,
     /** The packages, in the order the desk added them (ADR-052). */
     val packages: List<PackageId> = emptyList(),
+    /** The practitioner who referred the patient; null when the patient came on their own (ADR-057). */
+    val referringPractitioner: PractitionerId? = null,
 )
 
 /** The reference a rate card asks for (REQ-ORDR-004): 1 to 40 letters, digits, spaces, dots, slashes or hyphens. */

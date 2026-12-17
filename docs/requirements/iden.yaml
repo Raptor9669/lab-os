@@ -105,3 +105,14 @@
   source: [guide §19 1a.5, ADR-036]
   risk: high
   verify: automated
+
+- id: REQ-IDEN-011
+  title: The desk adds and finds practitioners by their registration, never by name alone
+  statement: >
+    The desk and the lab admin add practitioners with their name, qualification, the register and
+    state they are registered in, their registration number and, when known, their HPR ID; the same
+    registration or HPR ID can't be added twice. They find practitioners by name, in any script, or
+    by registration number.
+  source: [plan §3.1, plan §11, ADR-018, ADR-057]
+  risk: medium
+  verify: automated

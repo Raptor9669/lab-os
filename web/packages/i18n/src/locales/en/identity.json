@@ -201,5 +201,47 @@
       "unreadable": "The file can't be read as CSV. Check for a quote that isn't closed.",
       "columnRequired": "The header row needs a column named {{column}}."
     }
+  },
+  "practitioners": {
+    "referring": "Referring doctor",
+    "findHint": "Their name or registration number, from the slip. Leave it empty when the patient came on their own.",
+    "found": "Doctors found",
+    "noneFound": "No doctor in the lab's list matches. Add them with their registration.",
+    "choose": "Choose",
+    "change": "Change",
+    "add": "Add a doctor",
+    "national": "National register",
+    "registeredWith": "{{register}}, {{state}}",
+    "kind": {
+      "medical": "Medical council",
+      "dental": "Dental council",
+      "ayush": "AYUSH board",
+      "homoeopathy": "Homoeopathy board"
+    },
+    "form": {
+      "title": "Add a doctor",
+      "name": "Name",
+      "nameHint": "As on the slip, without Dr.",
+      "qualification": "Qualification",
+      "qualificationHint": "Such as MBBS, MD. Optional.",
+      "kind": "Registered with",
+      "state": "State of registration",
+      "chooseState": "Choose a state",
+      "registration": "Registration number",
+      "hpr": "HPR ID",
+      "hprHint": "14 digits, from ABDM's Health Professional Registry. Optional.",
+      "save": "Add doctor",
+      "saving": "Adding…",
+      "cancel": "Cancel"
+    },
+    "validation": {
+      "nameRequired": "Enter the doctor's name.",
+      "nameFormat": "Use letters, spaces and . ' - only, at most 100.",
+      "qualificationTooLong": "Keep the qualification to 60 characters.",
+      "stateRequired": "Choose where the doctor is registered.",
+      "registrationRequired": "Enter the registration number from the slip.",
+      "registrationFormat": "Use letters, digits, / . and - only, at most 30.",
+      "hprFormat": "An HPR ID has 14 digits."
+    }
   }
 }

@@ -6,7 +6,9 @@ import org.springframework.modulith.PackageInfo
 /**
  * Each lab's patient master index (implementation guide §22.7): registering patients, finding
  * them in any script, and warning about likely duplicates. Patients are never linked across labs.
- * Other modules read patients through [Patients], and hear of new ones through its events.
+ * Other modules read patients through [Patients], and hear of new ones through its events. It also
+ * keeps the lab's practitioner index, each known by their registration (ADR-018, ADR-057), which
+ * visits read through [Practitioners].
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

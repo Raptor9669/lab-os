@@ -1,5 +1,7 @@
 package com.labos.reporting.internal.domain
 
+import com.labos.identity.PractitionerId
+import com.labos.identity.ReferringPractitioner
 import com.labos.platform.RegistrationDocument
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -7,6 +9,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import java.util.UUID
 
 /**
  * What a report's render model carries (plan §3.5, implementation guide §10.2): invented people,
@@ -72,6 +75,27 @@ class ReportModelTest {
         notGiven.missing shouldContainExactly listOf(MissingDetail.REGISTRATION_NUMBER)
         content.copy(site = content.site.copy(address = null)).missing shouldContainExactly listOf(MissingDetail.SITE_ADDRESS)
         ReportModel.of(content.copy(site = content.site.copy(address = null)), preview = true).lab.address.shouldBeEmpty()
+    }
+
+    @Test
+    @Verifies("REQ-ORDR-006")
+    fun `it names the referring doctor with their qualification, and no one when the patient came on their own`() {
+        val content = ReportContentFixture.content()
+        val referred =
+            content.copy(
+                visit =
+                    content.visit.copy(
+                        referringDoctor = ReferringPractitioner(PractitionerId(UUID.randomUUID()), "A. Fixture", "MBBS, MD"),
+                    ),
+            )
+        val unqualified =
+            content.copy(
+                visit = content.visit.copy(referringDoctor = ReferringPractitioner(PractitionerId(UUID.randomUUID()), "B. Fixture", null)),
+            )
+
+        ReportModel.of(referred, preview = true).patient.referredBy shouldBe "Dr A. Fixture, MBBS, MD"
+        ReportModel.of(unqualified, preview = true).patient.referredBy shouldBe "Dr B. Fixture"
+        ReportModel.of(content, preview = true).patient.referredBy.shouldBeNull()
     }
 
     @Test

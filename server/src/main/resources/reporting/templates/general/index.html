@@ -54,6 +54,7 @@
     <dt>Patient ID</dt><dd th:text="${patient.number}">P00000001</dd>
     <dt>Age, sex</dt><dd th:text="${patient.age + ', ' + patient.sex}">34 years, Female</dd>
     <dt>Visit</dt><dd th:text="${patient.visit}">V0001</dd>
+    <th:block th:if="${patient.referredBy != null}"><dt>Referred by</dt><dd th:text="${patient.referredBy}">Dr A. Mehta, MBBS</dd></th:block>
   </dl>
   <section class="test" th:each="test : ${report.tests}">
     <h2 th:text="${test.name}">Test</h2>

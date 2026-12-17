@@ -70,3 +70,4 @@ Number new records from the next free number.
 | [ADR-054](ADR-054-advances-and-dues.md) | Advances and dues | Proposed |
 | [ADR-055](ADR-055-refunds-and-cancellations.md) | Refunds and cancellations | Proposed |
 | [ADR-056](ADR-056-day-end-close-and-payment-receipts.md) | Day-end close and payment receipts | Proposed |
+| [ADR-057](ADR-057-referring-doctors.md) | Referring doctors | Proposed |

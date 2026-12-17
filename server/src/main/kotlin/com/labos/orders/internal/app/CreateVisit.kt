@@ -2,6 +2,8 @@ package com.labos.orders.internal.app
 
 import com.labos.identity.PatientDemographics
 import com.labos.identity.Patients
+import com.labos.identity.Practitioners
+import com.labos.identity.ReferringPractitioner
 import com.labos.orders.OrderItemId
 import com.labos.orders.VisitId
 import com.labos.orders.VisitRateCard
@@ -45,10 +47,10 @@ import java.time.Clock
 
 /**
  * Makes a patient's visit to a site with its tests and packages (REQ-ORDR-001, REQ-ORDR-002,
- * REQ-ORDR-004, REQ-ORDR-005, ADR-039, ADR-051, ADR-052): each test at its active version and the
+ * REQ-ORDR-004, REQ-ORDR-005, REQ-ORDR-006, ADR-039, ADR-051, ADR-052, ADR-057): each test at its active version and the
  * price quoted now, each package expanded into its tests at the package's price, at the walk-in
  * rate or on the rate card the desk chose with the reference it asks for, a copy of who the
- * patient is, and the site's next visit number of the day. The visit counts against the lab's monthly visits.
+ * patient is and of who referred them, and the site's next visit number of the day. The visit counts against the lab's monthly visits.
  */
 @Service
 internal class CreateVisit(
@@ -56,6 +58,7 @@ internal class CreateVisit(
     private val policy: Policy,
     private val sites: Sites,
     private val patients: Patients,
+    private val practitioners: Practitioners,
     private val pricing: Pricing,
     private val visits: VisitRepository,
     private val usage: UsageMeter,
@@ -67,7 +70,8 @@ internal class CreateVisit(
     fun create(form: VisitForm): Visit {
         entitlements.require(OrdersFeatures.VISITS)
         policy.require(OrdersPermissions.CREATE_VISITS, Purpose.CARE, form.siteId)
-        val (site, patient, quote, card) = checked(form)
+        val checked = checked(form)
+        val site = checked.site
         if (!site.open) throw SiteClosed()
         val now = clock.nowMicros()
         val day = now.atZone(IST).toLocalDate()
@@ -78,18 +82,19 @@ internal class CreateVisit(
                 number = VisitNumbers.of(site.code, day, visits.nextNumber(site.id, day)),
                 patientId = form.patientId,
                 priority = form.priority,
-                patient = patient.snapshot(form.pregnant),
-                items = itemsOf(quote),
+                patient = checked.patient.snapshot(form.pregnant),
+                items = itemsOf(checked.quote),
                 createdAt = now,
                 createdBy = ActorContext.current().userId,
-                rateCard = card,
+                rateCard = checked.card,
                 packages =
-                    quote.packages.mapIndexed {
+                    checked.quote.packages.mapIndexed {
                         index,
                         line,
                         ->
                         VisitPackage(index + 1, line.pkg.id, line.pkg.code, line.pkg.name, line.amount)
                     },
+                referringDoctor = checked.referring,
             )
         visits.insert(visit)
         usage.record(OrdersFeatures.MONTHLY_VISITS)
@@ -123,12 +128,14 @@ internal class CreateVisit(
         if (site == null) errors += FieldError("siteId", "Unknown")
         val patient = patients.demographics(form.patientId)
         if (patient == null) errors += FieldError("patientId", "Unknown")
+        val referring = form.referringPractitioner?.let(practitioners::referring)
+        if (form.referringPractitioner != null && referring == null) errors += FieldError(REFERRING, "Unknown")
         val card = form.rateCard?.let { rateCard(it, form.reference, errors) }
         if (form.rateCard == null && !form.reference.isNullOrBlank()) errors += FieldError(REFERENCE, "NotAllowed")
         val quote = if (form.rateCard != null && card == null) null else quote(form, errors)
         // Each missing part has added its reason, so no reason means every part is here.
         if (errors.isNotEmpty()) throw InvalidVisit(errors)
-        return Checked(checkNotNull(site), checkNotNull(patient), checkNotNull(quote), card)
+        return Checked(checkNotNull(site), checkNotNull(patient), checkNotNull(quote), card, referring)
     }
 
     /** [form]'s tests and packages priced on its card, or at the walk-in rate; null, with the reasons in [errors], when they can't be. */
@@ -208,6 +215,7 @@ internal class CreateVisit(
                         "packages" to visit.packages.size,
                         "totalPaise" to visit.total.value,
                         "rateCard" to (visit.rateCard?.id?.value?.toString() ?: "walk-in"),
+                        "referredBy" to visit.referringDoctor?.id?.value,
                     ),
             ),
         )
@@ -229,6 +237,7 @@ internal class CreateVisit(
         val patient: PatientDemographics,
         val quote: Quote,
         val card: VisitRateCard?,
+        val referring: ReferringPractitioner?,
     )
 
     private companion object {
@@ -237,6 +246,7 @@ internal class CreateVisit(
         const val PACKAGES = "packageIds"
         const val RATE_CARD = "rateCardId"
         const val REFERENCE = "rateCardReference"
+        const val REFERRING = "referringPractitionerId"
     }
 }
 

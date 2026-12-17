@@ -19,6 +19,10 @@ security:
 tags:
   - name: patients
     description: The lab's patients.
+  - name: practitioners
+    description: >
+      The lab's referring doctors, each known by where they are registered and their number there
+      (ADR-018, ADR-057). Their names aren't patient data, so searches for them go in the URL.
 paths:
   /api/v1/identity/patients:
     post:
@@ -221,6 +225,72 @@ paths:
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
           $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/identity/practitioners:
+    get:
+      tags: [practitioners]
+      operationId: searchPractitioners
+      summary: Find practitioners by name or registration number
+      description: >
+        At most 20 practitioners whose name has words starting as the query's do, in any script,
+        most alike first; or whose registration number starts with the query when it has a digit.
+        IDENTITY_PRACTITIONER_INVALID naming `query` when it has no letter or digit (Required).
+      x-permission: identity.practitioner.view
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      responses:
+        '200':
+          description: The practitioners found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PractitionerList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [practitioners]
+      operationId: registerPractitioner
+      summary: Add a practitioner
+      description: >
+        Adds a practitioner to the lab's index. IDENTITY_PRACTITIONER_INVALID names each field that
+        is malformed (Format), missing (Required) or too long (Size), and `registerState` when it is
+        no state of India (Unknown). IDENTITY_PRACTITIONER_REGISTERED when the lab has a practitioner
+        with the same registration or HPR ID: find them by their registration number instead.
+      x-permission: identity.practitioner.register
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPractitioner'
+      responses:
+        '201':
+          description: The practitioner is added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Practitioner'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
 components:
   securitySchemes:
     session:
@@ -228,6 +298,65 @@ components:
       in: cookie
       name: LABOS_SESSION
   schemas:
+    RegisterKind:
+      type: string
+      enum: [medical, dental, ayush, homoeopathy]
+      description: The kind of register a practitioner is on.
+    NewPractitioner:
+      type: object
+      required: [fullName, registerKind, registerState, registrationNumber]
+      properties:
+        fullName:
+          type: string
+          maxLength: 100
+          description: As on the slip, in any script; a leading title such as "Dr" is dropped.
+        qualification:
+          type: string
+          maxLength: 100
+          description: At most 60 characters once spaces are tidied.
+          example: MBBS, MD
+        registerKind:
+          $ref: '#/components/schemas/RegisterKind'
+        registerState:
+          type: string
+          description: The state or union territory, as its ISO 3166-2:IN code, or IN for a national commission's register.
+          example: IN-MH
+        registrationNumber:
+          type: string
+          maxLength: 40
+          description: Letters, digits, slashes, dots and hyphens, kept in capitals without spaces.
+          example: '2004/03/1234'
+        hprId:
+          type: string
+          maxLength: 20
+          description: Their ID in ABDM's Health Professional Registry, 14 digits; hyphens and spaces are dropped.
+    Practitioner:
+      type: object
+      required: [id, fullName, registerKind, registerState, registrationNumber]
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        qualification:
+          type: string
+        registerKind:
+          $ref: '#/components/schemas/RegisterKind'
+        registerState:
+          type: string
+        registrationNumber:
+          type: string
+        hprId:
+          type: string
+    PractitionerList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Practitioner'
     PatientRegistration:
       type: object
       required: [fullName, sex, birth]

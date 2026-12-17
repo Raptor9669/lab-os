@@ -181,6 +181,13 @@ components:
             digits, spaces, dots, slashes or hyphens. ORDERS_VISIT_INVALID naming
             `rateCardReference` when the card asks for one and it is missing (Required) or malformed
             (Format), or it is given and the card asks for none (NotAllowed).
+        referringPractitionerId:
+          type: string
+          format: uuid
+          description: >
+            The practitioner who referred the patient, from the lab's index (ADR-057); absent when the
+            patient came on their own. ORDERS_VISIT_INVALID naming `referringPractitionerId`
+            (Unknown) when the lab has no such practitioner.
     VisitSite:
       type: object
       required: [id, code, name]
@@ -308,6 +315,20 @@ components:
           description: The name of the staff member who made the visit.
         rateCard:
           $ref: '#/components/schemas/VisitRateCard'
+        referringDoctor:
+          $ref: '#/components/schemas/ReferringDoctor'
+    ReferringDoctor:
+      type: object
+      description: Who referred the patient, as they were when the visit was made; for report copies only (plan §4.3).
+      required: [practitionerId, fullName]
+      properties:
+        practitionerId:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        qualification:
+          type: string
     VisitRateCard:
       type: object
       description: The rate card the visit was priced on, as it was then. Absent at the walk-in rate.

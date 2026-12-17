@@ -19,7 +19,7 @@ import type {
   RightsRequest,
   Withdrawal,
 } from '@labos/api-client/consent';
-import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
+import type { Patient, PatientMatch, PatientSummary, Practitioner } from '@labos/api-client/identity';
 import type { Advance, Bill, DayClose, DayTakings, Discount, Due, Refund } from '@labos/api-client/billing';
 import type { Visit } from '@labos/api-client/orders';
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
@@ -69,6 +69,8 @@ export const deskSession: StaffSession = {
     'consent.rights.open',
     'identity.patient.register',
     'identity.patient.view',
+    'identity.practitioner.register',
+    'identity.practitioner.view',
     'orders.visit.create',
     'orders.visit.view',
     'platform.site.view',
@@ -185,6 +187,8 @@ export const adminSession: StaffSession = {
     'consent.rights.open',
     'identity.patient.import',
     'identity.patient.view',
+    'identity.practitioner.register',
+    'identity.practitioner.view',
     'instruments.analyzer.manage',
     'instruments.analyzer.view',
     'instruments.message.view',
@@ -900,6 +904,17 @@ export const ADVANCES_PATH = '/api/v1/billing/advances';
 export const DUES_PATH = '/api/v1/billing/dues';
 export const REFUNDS_PATH = '/api/v1/billing/refunds';
 export const DAY_CLOSE_PATH = '/api/v1/billing/day-close';
+export const PRACTITIONERS_PATH = '/api/v1/identity/practitioners';
+
+/** An invented doctor on Maharashtra's medical register. */
+export const fixtureDoctor: Practitioner = {
+  id: 'a7b8c9d0-e1f2-4a3b-8c4d-5e6f7a8b9c03',
+  fullName: 'Anil Fixturemehta',
+  qualification: 'MBBS, MD',
+  registerKind: 'medical',
+  registerState: 'IN-MH',
+  registrationNumber: 'MMC-4321',
+};
 export const DAY_CLOSES_PATH = '/api/v1/billing/day-closes';
 
 /** The desk's day at the main site: ₹300 cash and ₹50.50 UPI taken, ₹50 cash given back, one bill. */

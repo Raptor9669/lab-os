@@ -1,5 +1,6 @@
 package com.labos.reporting.internal.domain
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.labos.platform.IST
 import com.labos.platform.RegistrationDocument
 
@@ -65,6 +66,12 @@ data class ReportModel(
         val age: String,
         val sex: String,
         val visit: String,
+        /**
+         * Who referred the patient, as `Dr A. Mehta, MBBS, MD`; null when they came on their own
+         * (ADR-057). Left out of the model's JSON when null, so a report without one hashes as before.
+         */
+        @get:JsonInclude(JsonInclude.Include.NON_NULL)
+        val referredBy: String? = null,
     )
 
     data class Test(
@@ -112,6 +119,7 @@ data class ReportModel(
                             firstCollection?.let { ReportFormat.age(visit.patientBirthDate, it.atZone(IST).toLocalDate()) }.orEmpty(),
                         sex = ReportFormat.sex(visit.patientSex),
                         visit = visit.number,
+                        referredBy = visit.referringDoctor?.let { ReportFormat.practitioner(it.fullName, it.qualification) },
                     ),
                 tests = validated.map(::test),
                 pending = content.tests.filterNot { it.validated }.map { it.version.name },

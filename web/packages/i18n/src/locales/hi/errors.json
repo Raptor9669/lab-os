@@ -83,6 +83,8 @@
   "IDENTITY_NAME_INVALID": "नाम अक्षरों में डालें, 200 अक्षरों तक।",
   "IDENTITY_PATIENT_IMPORT_INVALID": "मरीज़ों की सूची की कुछ पंक्तियाँ गलत हैं, इसलिए कुछ भी आयात नहीं हुआ।",
   "IDENTITY_PINCODE_INVALID": "6 अंकों का पिनकोड डालें।",
+  "IDENTITY_PRACTITIONER_INVALID": "चिकित्सक का विवरण ऐसे सहेजा नहीं जा सकता। चिह्नित फ़ील्ड देखें।",
+  "IDENTITY_PRACTITIONER_REGISTERED": "लैब में इस पंजीकरण वाले चिकित्सक पहले से हैं। उन्हें पंजीकरण संख्या से खोजें।",
   "IDENTITY_SEARCH_CURSOR_INVALID": "नतीजे बदल गए हैं। फिर से खोजें।",
   "IDENTITY_SEARCH_QUERY_INVALID": "मरीज़ आईडी, 10 अंकों के मोबाइल नंबर, या नाम के कम से कम दो अक्षरों से खोजें।",
   "INSTRUMENTS_ANALYZER_INVALID": "एनालाइज़र की कुछ सेटिंग्स ठीक करनी हैं। कुछ भी सेव नहीं हुआ।",

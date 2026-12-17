@@ -57,6 +57,12 @@ object ReportFormat {
         }
     }
 
+    /** A referring practitioner as a report names them: `Dr A. Mehta`, with their qualification after a comma when known. */
+    fun practitioner(
+        fullName: String,
+        qualification: String?,
+    ): String = listOfNotNull("Dr $fullName", qualification).joinToString(", ")
+
     fun sex(sex: Sex): String =
         when (sex) {
             Sex.FEMALE -> "Female"

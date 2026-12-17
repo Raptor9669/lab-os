@@ -306,6 +306,7 @@ internal class VisitApiTest
             rateCard: UUID? = null,
             reference: String? = null,
             packages: List<UUID> = emptyList(),
+            referredBy: UUID? = null,
         ): ResultActionsDsl =
             mvc.post(VISITS) {
                 with(staff)
@@ -323,9 +324,52 @@ internal class VisitApiTest
                             "pregnant" to pregnant,
                             "rateCardId" to rateCard,
                             "rateCardReference" to reference,
+                            "referringPractitionerId" to referredBy,
                         ).filterValues { it != null },
                     )
             }
+
+        @Test
+        @Verifies("REQ-ORDR-006")
+        fun `a visit names its referring doctor as they were, and refuses a practitioner the lab doesn't have`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+            val doctor =
+                mvc
+                    .post("/api/v1/identity/practitioners") {
+                        with(desk)
+                        with(csrfToken())
+                        header("Idempotency-Key", UUID.randomUUID())
+                        contentType = MediaType.APPLICATION_JSON
+                        content =
+                            json.writeValueAsString(
+                                mapOf(
+                                    "fullName" to "Anil Fixturemehta",
+                                    "qualification" to "MBBS",
+                                    "registerKind" to "medical",
+                                    "registerState" to "IN-HR",
+                                    "registrationNumber" to "HMC-1001",
+                                ),
+                            )
+                    }.andExpect { status { isCreated() } }
+                    .id()
+
+            val visit =
+                lab.createVisit(desk, patient, lab.cbc, referredBy = doctor).andExpect {
+                    status { isCreated() }
+                    jsonPath("$.referringDoctor.practitionerId") { value(doctor.toString()) }
+                    jsonPath("$.referringDoctor.fullName") { value("Anil Fixturemehta") }
+                    jsonPath("$.referringDoctor.qualification") { value("MBBS") }
+                }.id()
+            mvc.get("$VISITS/$visit") { with(desk) }.andExpect { jsonPath("$.referringDoctor.fullName") { value("Anil Fixturemehta") } }
+            lab.createVisit(desk, patient, lab.cbc).andExpect { jsonPath("$.referringDoctor") { doesNotExist() } }
+            lab.createVisit(desk, patient, lab.cbc, referredBy = UUID.randomUUID()).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].field") { value("referringPractitionerId") }
+                jsonPath("$.errors[0].code") { value("Unknown") }
+            }
+        }
 
         private fun ResultActionsDsl.id(): UUID = UUID.fromString(JsonPath.read(andReturn().response.contentAsString, "$.id"))
 

@@ -83,6 +83,8 @@
   "IDENTITY_NAME_INVALID": "Enter the name in letters, up to 200 characters.",
   "IDENTITY_PATIENT_IMPORT_INVALID": "Some rows of the patient list are invalid, so nothing was imported.",
   "IDENTITY_PINCODE_INVALID": "Enter a 6-digit pincode.",
+  "IDENTITY_PRACTITIONER_INVALID": "The practitioner's details can't be saved as they are. Check the highlighted fields.",
+  "IDENTITY_PRACTITIONER_REGISTERED": "The lab already has a practitioner with that registration. Find them by their registration number.",
   "IDENTITY_SEARCH_CURSOR_INVALID": "The results have changed. Search again.",
   "IDENTITY_SEARCH_QUERY_INVALID": "Search by patient ID, a 10-digit mobile number, or at least two letters of a name.",
   "INSTRUMENTS_ANALYZER_INVALID": "Some settings of the analyzer need fixing. Nothing was saved.",
