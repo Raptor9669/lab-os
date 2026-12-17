@@ -8,10 +8,12 @@ import org.springframework.modulith.PackageInfo
  * bill is issued at once, numbered per site and financial year with no gaps, and paid by cash or
  * by UPI recorded by hand, with cash capped by law (ADR-040). A bill copies the rate card its visit
  * was priced on (ADR-051), and shows each package at its price with its tests beneath (ADR-052).
- * Neither a bill nor a payment changes.
+ * A visit's discount is settled before its bill: approved at once within the requester's limit,
+ * and otherwise by someone else whose limit covers it; the bill takes it (ADR-053). Neither a bill
+ * nor a payment changes.
  *
- * Still to come, in Phase 1: discounts with approval, advances, dues, cancellations,
- * refunds, the payment gateway's UPI QR, the day-end close, receipts and tax invoices.
+ * Still to come, in Phase 1: advances, dues, cancellations, refunds, the payment gateway's UPI QR,
+ * the day-end close, receipts and tax invoices.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

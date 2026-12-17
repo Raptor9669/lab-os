@@ -1,6 +1,7 @@
 {
   "nav": {
-    "billNumbering": "Bill numbering"
+    "billNumbering": "Bill numbering",
+    "discounts": "Discounts to approve"
   },
   "visitBill": {
     "title": "Bill",
@@ -45,7 +46,9 @@
     "onCard": "{{name}} ({{kind}})",
     "reference": "Reference",
     "package": "Package",
-    "inPackage": "In package"
+    "inPackage": "In package",
+    "subtotal": "Subtotal",
+    "discount": "Discount: {{reason}}"
   },
   "method": {
     "cash": "Cash",
@@ -99,6 +102,77 @@
     "validation": {
       "prefixFormat": "Enter a letter, then up to three letters or digits, such as GGN1.",
       "prefixTaken": "Another site uses this, as its prefix or its code."
+    }
+  },
+  "discountStatus": {
+    "pending": "Waiting for approval",
+    "approved": "Approved",
+    "refused": "Refused",
+    "withdrawn": "Withdrawn"
+  },
+  "discount": {
+    "label": "Discount",
+    "give": "Give a discount",
+    "waits": "Bill the visit once the discount is approved, or withdraw it to bill in full.",
+    "withdraw": "Withdraw discount",
+    "withdrawing": "Withdrawing…",
+    "withdrawn": "Discount withdrawn.",
+    "approvedNow": "Discount approved. It is within your limit.",
+    "sent": "Discount sent for approval. It is above your limit.",
+    "refused": "The last discount was refused by {{by}}:",
+    "form": {
+      "title": "Discount on {{total}}",
+      "kind": "Give it as",
+      "percent": "A percent",
+      "amount": "An amount",
+      "percentLabel": "Percent",
+      "percentHint": "1 to 100, of the visit's total. Rounded down to the paisa.",
+      "amountLabel": "Amount (₹)",
+      "amountHint": "Up to the visit's total.",
+      "reason": "Reason",
+      "reasonHint": "Such as senior citizen or staff family. The approver and the bill show it.",
+      "submit": "Ask for discount",
+      "asking": "Asking…",
+      "cancel": "Cancel"
+    },
+    "validation": {
+      "percentRequired": "Enter the percent.",
+      "percentInvalid": "Enter a whole percent from 1 to 100.",
+      "amountRequired": "Enter the amount.",
+      "amountInvalid": "Enter an amount in rupees, such as 50 or 90.50.",
+      "amountMoreThanTotal": "That is more than the visit's total.",
+      "tooSmall": "That comes to nothing.",
+      "reasonRequired": "Enter the reason.",
+      "reasonTooLong": "Keep the reason to 200 characters."
+    }
+  },
+  "approvals": {
+    "title": "Discounts to approve",
+    "intro": "Discounts above the desk's limit wait here, oldest first. Approve one within your own limit, or refuse it with a note. Nobody approves their own.",
+    "none": "No discount is waiting.",
+    "columns": {
+      "visit": "Visit",
+      "asked": "Asked",
+      "total": "Visit total",
+      "discount": "Discount",
+      "reason": "Reason",
+      "actions": "Actions"
+    },
+    "approve": "Approve",
+    "approveVisit": "Approve discount on visit {{visit}}",
+    "refuse": "Refuse",
+    "refuseVisit": "Refuse discount on visit {{visit}}",
+    "notYours": "Not yours to approve",
+    "approved": "Discount on visit {{visit}} approved.",
+    "refused": "Discount on visit {{visit}} refused.",
+    "refusal": {
+      "title": "Refuse discount on visit {{visit}}",
+      "note": "Why",
+      "noteHint": "The desk sees it.",
+      "noteRequired": "Enter why.",
+      "submit": "Refuse discount",
+      "refusing": "Refusing…",
+      "cancel": "Cancel"
     }
   }
 }

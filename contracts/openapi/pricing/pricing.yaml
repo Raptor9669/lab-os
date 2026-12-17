@@ -4,8 +4,9 @@ info:
   version: v1
   description: >
     The lab's walk-in rate card, its rate cards for schemes, companies, B2B clients and camps, and
-    quotes (implementation guide §22.10, ADR-038, ADR-051). Every price is in whole paise and
-    includes everything the patient pays. Prices are not personal data.
+    quotes (implementation guide §22.10, ADR-038, ADR-051), and each billing role's discount limit
+    (ADR-053). Every price is in whole paise and includes everything the patient pays. Prices are
+    not personal data.
 servers:
   - url: /
 security:
@@ -19,7 +20,64 @@ tags:
       a company, a B2B client or a camp.
   - name: quotes
     description: What a list of tests costs now, at the walk-in rate or on a rate card.
+  - name: discount-rules
+    description: The most each billing role may discount a visit without approval.
 paths:
+  /api/v1/pricing/discount-rules:
+    get:
+      tags: [discount-rules]
+      operationId: listDiscountRules
+      summary: List each billing role's discount limit
+      description: >
+        The desk's, accounts' and the lab admin's limits, in that order. A role whose limit the lab
+        admin hasn't set has the default: 0% for the desk and accounts, 100% for the lab admin.
+      x-permission: pricing.rate.view
+      responses:
+        '200':
+          description: Each billing role's limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscountRuleList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/pricing/discount-rules/{role}:
+    put:
+      tags: [discount-rules]
+      operationId: setDiscountRule
+      summary: Set a billing role's discount limit
+      description: >
+        Sets the most a holder of the role may discount a visit on their own; the request carries
+        the whole setting, so the last one sent stands. A larger discount waits for someone whose
+        limit covers it.
+      x-permission: pricing.rate.manage
+      parameters:
+        - name: role
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BillingRole'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewDiscountRule'
+      responses:
+        '200':
+          description: The role's limit, now set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscountRule'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
   /api/v1/pricing/walk-in-rates:
     get:
       tags: [rates]
@@ -468,6 +526,46 @@ components:
         type: string
         format: uuid
   schemas:
+    BillingRole:
+      type: string
+      enum: [front_desk, accounts, lab_admin]
+      description: A role that bills, and so has a discount limit.
+    NewDiscountRule:
+      type: object
+      required: [limitPercent]
+      properties:
+        limitPercent:
+          $ref: '#/components/schemas/DiscountPercent'
+    DiscountPercent:
+      type: integer
+      format: int32
+      minimum: 0
+      maximum: 100
+      description: A percent of the visit's total.
+      example: 10
+    DiscountRule:
+      type: object
+      required: [role, limitPercent]
+      properties:
+        role:
+          $ref: '#/components/schemas/BillingRole'
+        limitPercent:
+          $ref: '#/components/schemas/DiscountPercent'
+        setAt:
+          type: string
+          format: date-time
+          description: When the lab admin set it; absent while the role has the default.
+        setBy:
+          type: string
+          description: The display name of who set it; absent while the role has the default.
+    DiscountRuleList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiscountRule'
     Paise:
       type: integer
       format: int64

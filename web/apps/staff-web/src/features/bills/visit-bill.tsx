@@ -5,6 +5,7 @@ import {
   getListVisitBillsQueryKey,
   useCreateBill,
   useListVisitBills,
+  useListVisitDiscounts,
 } from '@labos/api-client/billing';
 import { formatRupees } from '@labos/i18n';
 import { Badge, Button, Card, CardContent, CardHeader } from '@labos/ui';
@@ -14,10 +15,20 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProblemAlert } from '../../app/problem-alert';
 import { useCan } from '../../app/session';
+import { VisitDiscount, liveDiscount } from '../discounts/visit-discount';
 import { BillPermissions } from './permissions';
 
-/** The visit's bill, or the way to make it. One idempotency key covers the card, so a retry never bills twice. */
-export function VisitBill({ visitId }: { visitId: string }) {
+interface VisitBillProps {
+  visitId: string;
+  /** The visit's total, before any discount. */
+  subtotalPaise: number;
+}
+
+/**
+ * The visit's bill, or its discount and the way to make the bill. One idempotency key covers the
+ * card, so a retry never bills twice.
+ */
+export function VisitBill({ visitId, subtotalPaise }: VisitBillProps) {
   const { t } = useTranslation(['billing', 'common']);
   const titleId = useId();
   const navigate = useNavigate();
@@ -35,6 +46,8 @@ export function VisitBill({ visitId }: { visitId: string }) {
     },
   });
   const bill = bills.data?.items[0];
+  const discounts = useListVisitDiscounts({ visitId }, { query: { enabled: bills.isSuccess && bill === undefined } });
+  const waiting = discounts.data === undefined ? false : liveDiscount(discounts.data.items)?.status === 'pending';
 
   return (
     <Card aria-labelledby={titleId} className="max-w-4xl print:hidden">
@@ -52,11 +65,16 @@ export function VisitBill({ visitId }: { visitId: string }) {
           <BillSummary bill={bill} />
         ) : (
           <>
+            {discounts.isError ? (
+              <ProblemAlert problem={discounts.error} onRetry={() => void discounts.refetch()} />
+            ) : discounts.isPending ? null : (
+              <VisitDiscount visitId={visitId} subtotalPaise={subtotalPaise} discounts={discounts.data.items} />
+            )}
             {create.error === null ? null : <ProblemAlert problem={create.error} />}
             {canCreate ? (
               <Button
                 className="w-fit"
-                disabled={create.isPending}
+                disabled={create.isPending || waiting}
                 onClick={() => {
                   create.mutate({ data: { visitId }, headers: { 'Idempotency-Key': idempotencyKey } });
                 }}

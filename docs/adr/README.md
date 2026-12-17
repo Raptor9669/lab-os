@@ -66,3 +66,4 @@ Number new records from the next free number.
 | [ADR-050](ADR-050-report-delivery-and-the-patient-report-page.md) | Report delivery by WhatsApp and SMS, and the patient report page | Proposed |
 | [ADR-051](ADR-051-rate-cards-for-schemes-companies-b2b-clients-and-camps.md) | Rate cards for schemes, companies, B2B clients and camps | Proposed |
 | [ADR-052](ADR-052-packages.md) | Packages | Proposed |
+| [ADR-053](ADR-053-discounts-with-approval.md) | Discounts with approval | Proposed |

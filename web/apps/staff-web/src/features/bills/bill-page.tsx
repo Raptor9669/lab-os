@@ -183,6 +183,16 @@ function BillOfSupply({ bill }: { bill: Bill }) {
                 ))}
               </Fragment>
             ))}
+            {bill.discount === undefined ? null : (
+              <>
+                <Sum label={t('bill.subtotal')} paise={bill.subtotalPaise} />
+                <Sum
+                  label={t('bill.discount', { reason: bill.discount.reason })}
+                  paise={bill.discount.amountPaise}
+                  less
+                />
+              </>
+            )}
             <Sum label={t('bill.total')} paise={bill.totalPaise} />
             <Sum label={t('bill.paid')} paise={bill.paidPaise} />
             <Sum label={t('bill.due')} paise={bill.duePaise} />
@@ -214,13 +224,16 @@ function LineRow({ line, inPackage = false }: { line: BillLine; inPackage?: bool
   );
 }
 
-function Sum({ label, paise }: { label: string; paise: number }) {
+/** A sum beneath the bill's lines; one [less] is taken off, and reads so. */
+function Sum({ label, paise, less = false }: { label: string; paise: number; less?: boolean }) {
   return (
     <TableRow>
       <TableHeader scope="row" colSpan={3}>
         {label}
       </TableHeader>
-      <TableCell className="text-right font-medium tabular-nums">{formatRupees(paise)}</TableCell>
+      <TableCell className="text-right font-medium tabular-nums">
+        {less ? `− ${formatRupees(paise)}` : formatRupees(paise)}
+      </TableCell>
     </TableRow>
   );
 }

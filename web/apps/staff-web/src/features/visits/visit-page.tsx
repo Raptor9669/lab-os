@@ -64,7 +64,7 @@ function VisitRecord({ visitId }: { visitId: string }) {
       {made === true ? <Alert tone="success">{t('visit.made', { number: visit.data.number })}</Alert> : null}
       <VisitDetails visit={visit.data} />
       {canViewSamples ? <VisitSamples visitId={visit.data.id} siteId={visit.data.site.id} /> : null}
-      {canViewBills ? <VisitBill visitId={visit.data.id} /> : null}
+      {canViewBills ? <VisitBill visitId={visit.data.id} subtotalPaise={visit.data.totalPaise} /> : null}
       {canDeliverReports ? <VisitReport visitId={visit.data.id} /> : null}
     </div>
   );

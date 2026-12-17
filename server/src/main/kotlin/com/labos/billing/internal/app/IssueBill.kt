@@ -5,11 +5,15 @@ import com.labos.billing.events.BillIssued
 import com.labos.billing.internal.BillingFeatures
 import com.labos.billing.internal.BillingPermissions
 import com.labos.billing.internal.db.BillRepository
+import com.labos.billing.internal.db.DiscountRepository
 import com.labos.billing.internal.domain.Bill
+import com.labos.billing.internal.domain.BillDiscount
 import com.labos.billing.internal.domain.BillLine
 import com.labos.billing.internal.domain.BillNumbers
 import com.labos.billing.internal.domain.BillPackage
 import com.labos.billing.internal.domain.BillRateCard
+import com.labos.billing.internal.domain.DiscountPending
+import com.labos.billing.internal.domain.DiscountStatus
 import com.labos.billing.internal.domain.FinancialYear
 import com.labos.billing.internal.domain.SeriesFull
 import com.labos.billing.internal.domain.VisitAlreadyBilled
@@ -33,9 +37,9 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 /**
- * Issues a visit's Bill of Supply (REQ-BILL-001, REQ-BILL-006, ADR-040, ADR-051): a line per item
- * at the price the visit was made at, with the rate card it was priced on, under the site's next
- * bill number of the financial year in IST.
+ * Issues a visit's Bill of Supply (REQ-BILL-001, REQ-BILL-006, REQ-BILL-009, ADR-040, ADR-051,
+ * ADR-053): a line per item at the price the visit was made at, with the rate card it was priced on
+ * and its approved discount, under the site's next bill number of the financial year in IST.
  */
 @Service
 internal class IssueBill(
@@ -45,6 +49,7 @@ internal class IssueBill(
     private val sites: Sites,
     private val prefixes: SitePrefixes,
     private val bills: BillRepository,
+    private val discounts: DiscountRepository,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -60,6 +65,10 @@ internal class IssueBill(
         bills.lockSite(site.id)
         // Checked under the site's lock, so two requests for one visit can't both pass.
         if (bills.isBilled(visit.id)) throw VisitAlreadyBilled()
+        // Also under the site's lock, which asking for a discount and withdrawing it take too.
+        val discount = discounts.live(visit.id)
+        if (discount?.status == DiscountStatus.PENDING) throw DiscountPending()
+        check(discount == null || discount.subtotal == visit.subtotal()) { "The visit's total changed after its discount" }
         val prefix = prefixes.forBilling(site)
         val now = clock.nowMicros()
         val year = FinancialYear.of(now.atZone(IST).toLocalDate())
@@ -82,6 +91,7 @@ internal class IssueBill(
                 issuedAt = now,
                 issuedBy = ActorContext.current().userId,
                 rateCard = visit.rateCard?.let { BillRateCard(it.kind, it.name, it.referenceLabel, it.reference) },
+                discount = discount?.let { BillDiscount(it.id, it.amount, it.reason) },
             )
         bills.insert(bill)
         recorded(bill)
@@ -101,7 +111,7 @@ internal class IssueBill(
                         "visit" to bill.visitId.value,
                         "site" to bill.siteId.value,
                         "totalPaise" to bill.total.value,
-                    ),
+                    ) + listOfNotNull(bill.discount?.let { "discountPaise" to it.amount.value }),
             ),
         )
         events.publishEvent(

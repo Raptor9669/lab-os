@@ -20,7 +20,7 @@ import type {
   Withdrawal,
 } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary } from '@labos/api-client/identity';
-import type { Bill } from '@labos/api-client/billing';
+import type { Bill, Discount } from '@labos/api-client/billing';
 import type { Visit } from '@labos/api-client/orders';
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
@@ -58,6 +58,7 @@ export const deskSession: StaffSession = {
   permissions: [
     'billing.bill.create',
     'billing.bill.view',
+    'billing.discount.request',
     'billing.payment.create',
     'connect.printer.view',
     'consent.breach.report',
@@ -153,6 +154,8 @@ export const adminSession: StaffSession = {
   permissions: [
     'billing.bill.create',
     'billing.bill.view',
+    'billing.discount.approve',
+    'billing.discount.request',
     'billing.payment.create',
     'billing.prefix.manage',
     'catalog.mapping.import',
@@ -886,6 +889,7 @@ export const hcVisit: Visit = {
 // Bills: an invented bill of the invented visit.
 
 export const BILLS_PATH = '/api/v1/billing/bills';
+export const DISCOUNTS_PATH = '/api/v1/billing/discounts';
 
 /** The CBC visit's Bill of Supply, issued at 10:05 AM on 14 December 2026 and not yet paid. */
 export const cbcBill: Bill = {
@@ -899,10 +903,36 @@ export const cbcBill: Bill = {
   patient: { id: patient.id, number: patient.patientNumber, fullName: patient.fullName },
   lines: [{ line: 1, testCode: 'CBC', testName: 'Complete blood count', amountPaise: 45000 }],
   packages: [],
+  subtotalPaise: 45000,
   totalPaise: 45000,
   paidPaise: 0,
   duePaise: 45000,
   payments: [],
+};
+
+/** A 10% discount on the CBC visit, asked for by the desk at 10:02 AM, above its limit and waiting. */
+export const pendingDiscount: Discount = {
+  id: 'e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a81',
+  visit: { id: cbcVisit.id, number: cbcVisit.number },
+  status: 'pending',
+  subtotalPaise: 45000,
+  amountPaise: 4500,
+  percent: 10,
+  reason: 'Senior citizen',
+  requestedAt: '2026-12-14T04:32:00Z',
+  requestedBy: 'Desk Tester',
+  approvable: true,
+  version: 1,
+};
+
+/** [pendingDiscount], approved by the admin at 10:04 AM. */
+export const approvedDiscount: Discount = {
+  ...pendingDiscount,
+  status: 'approved',
+  decidedAt: '2026-12-14T04:34:00Z',
+  decidedBy: 'Admin Tester',
+  approvable: false,
+  version: 2,
 };
 
 /** [bill] with [amountPaise] taken against it, as the server answers a payment. */
@@ -1377,6 +1407,7 @@ export const hcBill: Bill = {
     { line: 3, testCode: 'ABO', testName: 'Blood group', packageLine: 1 },
   ],
   packages: [{ line: 1, code: 'HC', name: hcPackageRate.name, amountPaise: 50000 }],
+  subtotalPaise: 80000,
   totalPaise: 80000,
   duePaise: 80000,
 };

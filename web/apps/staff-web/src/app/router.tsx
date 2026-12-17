@@ -42,6 +42,8 @@ import { TestsPage } from '../features/tests/tests-page';
 import { TestVersionPage } from '../features/tests/version-page';
 import { BillPage } from '../features/bills/bill-page';
 import { BillPrefixesPage } from '../features/bills/bill-prefixes-page';
+import { DiscountLimitsPage } from '../features/discounts/discount-limits-page';
+import { DiscountsPage } from '../features/discounts/discounts-page';
 import { TestResultPage } from '../features/results/test-result-page';
 import { WorklistPage } from '../features/results/worklist-page';
 import { SampleReceiptPage } from '../features/samples/sample-receipt-page';
@@ -182,6 +184,18 @@ const billPrefixesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/bill-numbering',
   component: BillPrefixesPage,
+});
+
+const discountsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/discounts',
+  component: DiscountsPage,
+});
+
+const discountLimitsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/discount-limits',
+  component: DiscountLimitsPage,
 });
 
 const sampleReceiptRoute = createRoute({
@@ -387,6 +401,8 @@ const routeTree = rootRoute.addChildren([
   visitRoute,
   billRoute,
   billPrefixesRoute,
+  discountsRoute,
+  discountLimitsRoute,
   sampleReceiptRoute,
   worklistRoute,
   testResultRoute,

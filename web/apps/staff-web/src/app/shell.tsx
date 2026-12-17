@@ -3,6 +3,7 @@ import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-route
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BILLS_FEATURE, BillPermissions } from '../features/bills/permissions';
+import { DiscountPermissions } from '../features/discounts/permissions';
 import { CatalogPermissions, TESTS_FEATURE } from '../features/catalogue/permissions';
 import { ANALYZERS_FEATURE, AnalyzerPermissions } from '../features/analyzers/permissions';
 import { ConnectPermissions, DEVICES_FEATURE } from '../features/lab-connect/permissions';
@@ -50,6 +51,8 @@ export function Shell() {
   const canViewRates = useCan(RatePermissions.view) && ratesIncluded;
   const billsIncluded = useIncludes(BILLS_FEATURE);
   const canManageBillPrefixes = useCan(BillPermissions.managePrefixes) && billsIncluded;
+  const canApproveDiscounts = useCan(DiscountPermissions.approve) && billsIncluded;
+  const canManageRates = useCan(RatePermissions.manage) && ratesIncluded;
   const samplesIncluded = useIncludes(SAMPLES_FEATURE);
   const canReceiveSamples = useCan(SamplePermissions.receive) && samplesIncluded;
   const resultsIncluded = useIncludes(RESULTS_FEATURE);
@@ -119,7 +122,9 @@ export function Shell() {
               {canViewReports ? <NavItem to="/reports">{t('reporting:nav.reports')}</NavItem> : null}
               {canConfigureDelivery ? <NavItem to="/report-delivery">{t('reporting:nav.delivery')}</NavItem> : null}
               {canViewAnalyzers ? <NavItem to="/analyzers">{t('instruments:nav.analyzers')}</NavItem> : null}
+              {canApproveDiscounts ? <NavItem to="/discounts">{t('billing:nav.discounts')}</NavItem> : null}
               {canManageBillPrefixes ? <NavItem to="/bill-numbering">{t('billing:nav.billNumbering')}</NavItem> : null}
+              {canManageRates ? <NavItem to="/discount-limits">{t('pricing:nav.discountLimits')}</NavItem> : null}
               {canViewNotice ? <NavItem to="/privacy-notice">{t('consent:nav.notice')}</NavItem> : null}
               {canManageRights ? <NavItem to="/rights-requests">{t('consent:nav.rights')}</NavItem> : null}
               {/* The admin reports from the register; everyone else on staff only reports. */}
@@ -168,6 +173,8 @@ interface NavItemProps {
     | '/packages'
     | '/rates'
     | '/bill-numbering'
+    | '/discounts'
+    | '/discount-limits'
     | '/samples'
     | '/results'
     | '/reports'

@@ -24,3 +24,8 @@ internal class InvalidQuote(
 internal class InvalidRateCard(
     errors: List<FieldError>,
 ) : InvalidInput("PRICING_RATE_CARD_INVALID", "The rate card can't be kept as asked", errors)
+
+/** A discount limit that can't be set as asked. */
+internal class InvalidDiscountRule(
+    errors: List<FieldError>,
+) : InvalidInput("PRICING_DISCOUNT_RULE_INVALID", "The discount limit can't be set as asked", errors)

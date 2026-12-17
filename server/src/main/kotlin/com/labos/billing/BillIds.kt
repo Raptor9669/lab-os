@@ -17,3 +17,11 @@ value class PaymentId(
 ) {
     override fun toString(): String = value.toString()
 }
+
+/** A discount asked for on a visit (ADR-053). */
+@JvmInline
+value class DiscountId(
+    val value: UUID,
+) {
+    override fun toString(): String = value.toString()
+}

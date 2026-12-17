@@ -12,8 +12,10 @@ import org.springframework.context.annotation.Configuration
 @Configuration(proxyBeanMethods = false)
 internal class BillingConfiguration {
     /**
-     * Who bills (implementation guide §8.4, ADR-040). Those who quote bill visits, take payments
-     * and see bills: the desk, accounts and the admin. Only the admin sets bill prefixes.
+     * Who bills (implementation guide §8.4, ADR-040, ADR-053). Those who quote bill visits, take
+     * payments, see bills and ask for discounts: the desk, accounts and the admin. Accounts and the
+     * admin approve discounts above others' limits, within their own. Only the admin sets bill
+     * prefixes.
      */
     @Bean
     fun billingPermissions(): PermissionSet {
@@ -25,6 +27,12 @@ internal class BillingConfiguration {
                 PermissionDefinition(BillingPermissions.VIEW_BILLS, setOf(Purpose.BILLING), billers),
                 PermissionDefinition(BillingPermissions.TAKE_PAYMENTS, setOf(Purpose.BILLING), billers),
                 PermissionDefinition(BillingPermissions.MANAGE_PREFIXES, setOf(Purpose.BILLING), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(BillingPermissions.REQUEST_DISCOUNTS, setOf(Purpose.BILLING), billers),
+                PermissionDefinition(
+                    BillingPermissions.APPROVE_DISCOUNTS,
+                    setOf(Purpose.BILLING),
+                    setOf(StandardRole.ACCOUNTS, StandardRole.LAB_ADMIN),
+                ),
             ),
         )
     }
@@ -48,4 +56,6 @@ internal object BillingPermissions {
     const val VIEW_BILLS = "billing.bill.view"
     const val TAKE_PAYMENTS = "billing.payment.create"
     const val MANAGE_PREFIXES = "billing.prefix.manage"
+    const val REQUEST_DISCOUNTS = "billing.discount.request"
+    const val APPROVE_DISCOUNTS = "billing.discount.approve"
 }

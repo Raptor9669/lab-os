@@ -4,6 +4,7 @@ import { fakeApi, json, problem, type SentRequest } from '../../test/fake-api';
 import {
   aboRate,
   BILLS_PATH,
+  DISCOUNTS_PATH,
   SPECIMENS_PATH,
   cbcRate,
   cbcVisit,
@@ -127,6 +128,7 @@ describe('making a visit', () => {
       [CREATE]: json({ ...cbcVisit, priority: 'urgent', patient: { ...cbcVisit.patient, pregnant: false } }, 201),
       [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
       [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
       [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
     });
     const { user } = renderApp(NEW_VISIT);
@@ -274,6 +276,7 @@ describe('a visit', () => {
       ...signedIn(deskSession),
       [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
       [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
       [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
     });
 
@@ -320,6 +323,7 @@ describe('a visit on a rate card', () => {
         },
       }),
       [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
       [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
     });
 
@@ -337,6 +341,7 @@ describe('a visit with a package', () => {
       ...signedIn(deskSession),
       [`GET ${VISITS_PATH}/${hcVisit.id}`]: json(hcVisit),
       [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
       [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
     });
 

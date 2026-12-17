@@ -3,10 +3,10 @@ info:
   title: Lab OS staff API, billing module
   version: v1
   description: >
-    Bills of Supply and their payments (implementation guide §22.12, ADR-040). A visit's bill is
-    issued at once, with a number of its site and financial year that leaves no gaps, and neither
-    a bill nor a payment ever changes. Bills hold personal data: staff see them at the sites they
-    work at.
+    Bills of Supply, their payments and visits' discounts (implementation guide §22.12, ADR-040,
+    ADR-053). A visit's bill is issued at once, with a number of its site and financial year that
+    leaves no gaps, and neither a bill nor a payment ever changes. A discount is settled on the
+    visit before its bill. Bills hold personal data: staff see them at the sites they work at.
 servers:
   - url: /
 security:
@@ -16,7 +16,219 @@ tags:
     description: Bills of Supply for visits, and the payments against them.
   - name: bill-prefixes
     description: How each site's bill numbers start.
+  - name: discounts
+    description: >
+      A visit's discount, asked for before its bill: approved at once within the requester's
+      limit, and otherwise by someone else whose limit covers it.
 paths:
+  /api/v1/billing/discounts:
+    get:
+      tags: [discounts]
+      operationId: listVisitDiscounts
+      summary: List a visit's discounts
+      description: Every discount asked for on the visit, newest first, when the staff member works at its site.
+      x-permission: billing.bill.view
+      parameters:
+        - name: visitId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The visit's discounts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscountList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [discounts]
+      operationId: createDiscount
+      summary: Ask for a discount on a visit
+      description: >
+        Asks for a discount on the visit's total, as a percent (rounded down to the paisa) or an
+        amount, with a reason. It is approved at once when it is within the requester's limit, and
+        otherwise waits for approval. 404 when the lab has no such visit at a site the staff member
+        bills at. BILLING_DISCOUNT_INVALID names `percent` or `amountPaise` when neither or both
+        are given (Required, NotAllowed), when the amount is more than the visit's total
+        (MoreThanTotal) or when it comes to nothing (TooSmall), and `reason` when it is blank
+        (Required). BILLING_DISCOUNT_EXISTS when the visit has a discount waiting or approved;
+        BILLING_VISIT_BILLED when it has a bill.
+      x-permission: billing.discount.request
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewDiscount'
+      responses:
+        '201':
+          description: The discount, approved or waiting.
+          headers:
+            ETag:
+              description: The discount's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Discount'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/pending-discounts:
+    get:
+      tags: [discounts]
+      operationId: listPendingDiscounts
+      summary: List the discounts waiting for approval
+      description: >
+        The discounts waiting at the sites the staff member approves at, oldest first, each marked
+        when they may approve it.
+      x-permission: billing.discount.approve
+      responses:
+        '200':
+          description: The discounts waiting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscountList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/billing/discounts/{discountId}/approval:
+    post:
+      tags: [discounts]
+      operationId: approveDiscount
+      summary: Approve a discount
+      description: >
+        Approves a waiting discount, so its visit is billed with it. BILLING_DISCOUNT_OWN when the
+        staff member asked for it; BILLING_DISCOUNT_OVER_LIMIT when it is above their limit at the
+        visit's site; BILLING_DISCOUNT_DECIDED when it no longer waits. 404 when the lab has no
+        such discount at a site the staff member approves at.
+      x-permission: billing.discount.approve
+      parameters:
+        - $ref: '#/components/parameters/DiscountId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      responses:
+        '200':
+          description: The discount, approved.
+          headers:
+            ETag:
+              description: The discount's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Discount'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/billing/discounts/{discountId}/refusal:
+    post:
+      tags: [discounts]
+      operationId: refuseDiscount
+      summary: Refuse a discount
+      description: >
+        Refuses a waiting discount with a note, so its visit is billed in full unless the desk asks
+        again. BILLING_DISCOUNT_DECIDED when it no longer waits. 404 when the lab has no such
+        discount at a site the staff member approves at.
+      x-permission: billing.discount.approve
+      parameters:
+        - $ref: '#/components/parameters/DiscountId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscountRefusal'
+      responses:
+        '200':
+          description: The discount, refused.
+          headers:
+            ETag:
+              description: The discount's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Discount'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/discounts/{discountId}/withdrawal:
+    post:
+      tags: [discounts]
+      operationId: withdrawDiscount
+      summary: Withdraw a discount
+      description: >
+        Withdraws a discount that waits or is approved, before its visit is billed, so the desk can
+        ask again. BILLING_DISCOUNT_DECIDED when it was refused or withdrawn; BILLING_VISIT_BILLED
+        when its visit has a bill. 404 when the lab has no such discount at a site the staff member
+        bills at.
+      x-permission: billing.discount.request
+      parameters:
+        - $ref: '#/components/parameters/DiscountId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      responses:
+        '200':
+          description: The discount, withdrawn.
+          headers:
+            ETag:
+              description: The discount's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Discount'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
   /api/v1/billing/bills:
     get:
       tags: [bills]
@@ -47,10 +259,11 @@ paths:
       operationId: createBill
       summary: Bill a visit
       description: >
-        Issues the visit's Bill of Supply: a line per item at the price the visit was made at, and
-        the site's next bill number of the financial year in IST. 404 when the lab has no such
-        visit at a site the staff member bills at. BILLING_VISIT_BILLED when the visit already has
-        a bill; BILLING_PREFIX_REQUIRED when the site has no bill prefix yet; BILLING_SERIES_FULL
+        Issues the visit's Bill of Supply: a line per item at the price the visit was made at, less
+        the visit's approved discount, and the site's next bill number of the financial year in IST.
+        404 when the lab has no such visit at a site the staff member bills at. BILLING_VISIT_BILLED
+        when the visit already has a bill; BILLING_DISCOUNT_PENDING when its discount waits for
+        approval; BILLING_PREFIX_REQUIRED when the site has no bill prefix yet; BILLING_SERIES_FULL
         when the site has issued its millionth bill of the year.
       x-permission: billing.bill.create
       parameters:
@@ -220,6 +433,13 @@ components:
       schema:
         type: string
         format: uuid
+    DiscountId:
+      name: discountId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   schemas:
     Paise:
       type: integer
@@ -357,7 +577,7 @@ components:
       type: object
       description: A Bill of Supply, with what has been paid against it.
       required:
-        [id, number, issuedAt, supplier, site, visit, patient, lines, packages, totalPaise, paidPaise, duePaise, payments]
+        [id, number, issuedAt, supplier, site, visit, patient, lines, packages, subtotalPaise, totalPaise, paidPaise, duePaise, payments]
       properties:
         id:
           type: string
@@ -389,8 +609,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BillPackage'
+        subtotalPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: The tests' and packages' prices together.
+        discount:
+          $ref: '#/components/schemas/BillDiscount'
         totalPaise:
-          $ref: '#/components/schemas/Paise'
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: The subtotal less the discount.
         paidPaise:
           $ref: '#/components/schemas/Paise'
         duePaise:
@@ -419,6 +647,117 @@ components:
           example: CGHS card number
         reference:
           type: string
+    BillDiscount:
+      type: object
+      description: The visit's approved discount, as the bill copied it. Absent without one.
+      required: [amountPaise, reason]
+      properties:
+        amountPaise:
+          $ref: '#/components/schemas/Paise'
+        reason:
+          type: string
+    NewDiscount:
+      type: object
+      description: A percent or an amount, never both.
+      required: [visitId, reason]
+      properties:
+        visitId:
+          type: string
+          format: uuid
+        percent:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          description: A percent of the visit's total, rounded down to the paisa.
+          example: 10
+        amountPaise:
+          type: integer
+          format: int64
+          minimum: 1
+          description: At most the visit's total.
+        reason:
+          $ref: '#/components/schemas/DiscountNote'
+    DiscountRefusal:
+      type: object
+      required: [note]
+      properties:
+        note:
+          $ref: '#/components/schemas/DiscountNote'
+    DiscountNote:
+      type: string
+      minLength: 1
+      maxLength: 200
+      example: Senior citizen
+    DiscountStatus:
+      type: string
+      enum: [pending, approved, refused, withdrawn]
+      description: Waiting for approval, approved, refused, or withdrawn by the desk.
+    DiscountVisit:
+      type: object
+      required: [id, number]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+          example: GGN1-271015-0042
+    Discount:
+      type: object
+      required:
+        [id, visit, status, subtotalPaise, amountPaise, reason, requestedAt, approvable, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        visit:
+          $ref: '#/components/schemas/DiscountVisit'
+        status:
+          $ref: '#/components/schemas/DiscountStatus'
+        subtotalPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: The visit's total when the discount was asked for.
+        amountPaise:
+          $ref: '#/components/schemas/Paise'
+        percent:
+          type: integer
+          format: int32
+          description: The percent asked for; absent when an amount was.
+        reason:
+          type: string
+        requestedAt:
+          type: string
+          format: date-time
+        requestedBy:
+          type: string
+          description: The display name of who asked for it.
+        decidedAt:
+          type: string
+          format: date-time
+          description: When it was approved, refused or withdrawn; absent while it waits.
+        decidedBy:
+          type: string
+          description: The display name of who decided it, or withdrew it.
+        note:
+          type: string
+          description: Why it was refused.
+        approvable:
+          type: boolean
+          description: Whether the staff member may approve it now. It waits, someone else asked, and it is within their limit.
+        version:
+          type: integer
+          format: int32
+          description: The discount's version, for If-Match.
+    DiscountList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Discount'
     BillList:
       type: object
       required: [items]

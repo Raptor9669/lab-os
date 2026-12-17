@@ -71,3 +71,25 @@
   source: [guide §22.12, plan §4.5, ADR-052]
   risk: high
   verify: automated
+
+- id: REQ-BILL-008
+  title: A discount above the requester's limit waits for someone else whose limit covers it
+  statement: >
+    The desk asks for a discount on a visit before billing it, as a percent or an amount up to the
+    visit's total, with a reason. Within the requester's limit it is approved at once; above it, it
+    waits until a staff member with approval permission, other than the requester, whose limit
+    covers it, approves or refuses it with a note. A visit has at most one discount waiting or
+    approved, and one that has a bill takes none.
+  source: [guide §22.10, guide §22.12, ADR-053]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-009
+  title: A bill carries its visit's approved discount, and can't be issued while one waits
+  statement: >
+    A visit whose discount waits for approval can't be billed. A visit with an approved discount is
+    billed with its amount and reason, and the bill shows its subtotal, the discount and the total,
+    which is the subtotal less the discount. A discount isn't withdrawn once its visit is billed.
+  source: [guide §22.12, plan §4.5, ADR-053]
+  risk: high
+  verify: automated

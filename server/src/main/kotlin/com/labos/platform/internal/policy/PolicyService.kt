@@ -9,6 +9,7 @@ import com.labos.platform.PermissionSet
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.SiteId
+import com.labos.platform.StandardRole
 import com.labos.platform.TenantContext
 import com.labos.platform.internal.db.ActiveGrant
 import com.labos.platform.internal.db.RoleGrantRepository
@@ -57,6 +58,11 @@ internal class PolicyService(
         permission: String,
         site: SiteId?,
     ): Boolean = holds(definitionOf(permission), site)
+
+    override fun roles(site: SiteId?): Set<StandardRole> {
+        val actor = ActorContext.currentOrNull()?.takeIf { it.type == ActorType.USER } ?: return emptySet()
+        return grantsOf(actor).filter { it.covers(site) }.mapTo(HashSet()) { it.role }
+    }
 
     /**
      * Every permission the current actor holds, at one site or more: what the staff web, or for an

@@ -22,7 +22,8 @@ Discounts, approvals, advances, dues, refunds, the day-end close and receipts co
 draft, so billing a visit issues its Bill of Supply straight away: one line per order item with the
 test's code, name and the price the visit was made at, and the visit's total. A visit has at most
 one bill. The bill copies the patient's ID, number and name from the visit, so it reads as the
-visit does. Drafts come with discounts, and cancelling and re-billing with refunds, in July.
+visit does. Drafts come with discounts, and cancelling and re-billing with refunds, in July. (ADR-053
+settles discounts on the visit before its bill instead, so no draft is needed.)
 Orders gains `Visits.find`, for a visit's site, number, patient and items.
 
 **The bill prefix is billing's, at most four characters.** `PREFIX/2627/000123` fits 16

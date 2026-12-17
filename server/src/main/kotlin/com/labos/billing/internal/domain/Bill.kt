@@ -1,6 +1,7 @@
 package com.labos.billing.internal.domain
 
 import com.labos.billing.BillId
+import com.labos.billing.DiscountId
 import com.labos.billing.PaymentId
 import com.labos.identity.PatientId
 import com.labos.orders.VisitId
@@ -40,9 +41,14 @@ internal data class Bill(
     val rateCard: BillRateCard? = null,
     /** The visit's packages, by line, each at its price (ADR-052). */
     val packages: List<BillPackage> = emptyList(),
+    /** The visit's approved discount (ADR-053). */
+    val discount: BillDiscount? = null,
 ) {
     /** The tests' and packages' prices together, so the price shown is the price billed (plan §4.5). */
-    val total: Paise get() = (lines.mapNotNull { it.amount } + packages.map { it.amount }).total()
+    val subtotal: Paise get() = (lines.mapNotNull { it.amount } + packages.map { it.amount }).total()
+
+    /** The subtotal less the discount. */
+    val total: Paise get() = subtotal - (discount?.amount ?: Paise.ZERO)
 
     override fun toString(): String = "Bill($number)"
 }
@@ -56,6 +62,13 @@ internal data class BillLine(
     val amount: Paise?,
     /** The line of the bill's package the test is in; null for a test ordered on its own. */
     val packageLine: Int? = null,
+)
+
+/** The visit's approved discount, as the bill copied it (ADR-053). */
+internal data class BillDiscount(
+    val id: DiscountId,
+    val amount: Paise,
+    val reason: String,
 )
 
 /** One of the visit's packages at the price it was ordered at (ADR-052). */

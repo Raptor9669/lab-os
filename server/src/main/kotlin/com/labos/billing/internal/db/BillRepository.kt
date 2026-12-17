@@ -1,6 +1,7 @@
 package com.labos.billing.internal.db
 
 import com.labos.billing.BillId
+import com.labos.billing.DiscountId
 import com.labos.billing.PaymentId
 import com.labos.billing.internal.db.jooq.Tables.BILL
 import com.labos.billing.internal.db.jooq.Tables.BILL_LINE
@@ -11,6 +12,7 @@ import com.labos.billing.internal.db.jooq.tables.records.BillLineRecord
 import com.labos.billing.internal.db.jooq.tables.records.BillRecord
 import com.labos.billing.internal.db.jooq.tables.records.PaymentRecord
 import com.labos.billing.internal.domain.Bill
+import com.labos.billing.internal.domain.BillDiscount
 import com.labos.billing.internal.domain.BillLine
 import com.labos.billing.internal.domain.BillPackage
 import com.labos.billing.internal.domain.BillRateCard
@@ -93,6 +95,10 @@ internal class BillRepository(
             .set(BILL.PATIENT_ID, bill.patientId.value)
             .set(BILL.PATIENT_NUMBER, bill.patientNumber)
             .set(BILL.PATIENT_NAME, bill.patientName)
+            .set(BILL.SUBTOTAL_PAISE, bill.subtotal.value)
+            .set(BILL.DISCOUNT_ID, bill.discount?.id?.value)
+            .set(BILL.DISCOUNT_PAISE, bill.discount?.amount?.value)
+            .set(BILL.DISCOUNT_REASON, bill.discount?.reason)
             .set(BILL.TOTAL_PAISE, bill.total.value)
             .set(BILL.ISSUED_AT, bill.issuedAt.atUtc())
             .set(BILL.ISSUED_BY, bill.issuedBy?.value)
@@ -238,6 +244,10 @@ internal class BillRepository(
             rateCard =
                 record.rateCardName?.let { name ->
                     BillRateCard(RateCardKind.fromCode(record.rateCardKind), name, record.rateCardReferenceLabel, record.rateCardReference)
+                },
+            discount =
+                record.discountId?.let { id ->
+                    BillDiscount(DiscountId(id), Paise(checkNotNull(record.discountPaise)), checkNotNull(record.discountReason))
                 },
         )
 

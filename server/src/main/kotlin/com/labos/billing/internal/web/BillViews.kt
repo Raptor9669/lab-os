@@ -10,6 +10,7 @@ import com.labos.platform.Paise
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.billing.internal.web.api.model.Bill as BillView
+import com.labos.billing.internal.web.api.model.BillDiscount as BillDiscountView
 import com.labos.billing.internal.web.api.model.BillLine as BillLineView
 import com.labos.billing.internal.web.api.model.BillPackage as BillPackageView
 import com.labos.billing.internal.web.api.model.BillPatient as BillPatientView
@@ -44,6 +45,8 @@ internal fun BillDetails.toView(): BillView =
                 )
             },
         packages = bill.packages.map { BillPackageView(line = it.line, code = it.code, name = it.name, amountPaise = it.amount.value) },
+        subtotalPaise = bill.subtotal.value,
+        discount = bill.discount?.let { BillDiscountView(amountPaise = it.amount.value, reason = it.reason) },
         totalPaise = bill.total.value,
         paidPaise = paid.value,
         duePaise = due.value,

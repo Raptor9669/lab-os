@@ -424,6 +424,7 @@ create table platform.audit_event (
 - **Permissions** are named `<module>.<resource>.<action>`, for example `results.result.validate`, `reporting.report.authorise` and `identity.patient.view-sensitive`.
 - **Roles** are sets of permissions. Standard roles ship with the product: front desk, phlebotomist, technologist, signatory, quality manager, accounts and lab admin. Enterprise tenants can define their own (plan §5.3).
 - **Checks.** Each use case calls `policy.require(permission, resource, purpose)`, and anything not allowed is denied. Conditions cover site membership, department, the sensitive-test flags (plan §4.8) and the purpose of access.
+- **Roles held.** `policy.roles(site)` gives the standard roles the current user holds at a site, from the same grants every check reads, for rules set per role such as discount limits (ADR-053).
 - **Purposes:** `care`, `billing`, `quality`, `statutory`, `support`, `legal` and `patient-request`.
 - **Break-glass.** Someone without access to a restricted record can open it by giving a written reason. Access is time-limited, audited, and queued for the lab admin to review.
 - **Bulk exports** need the lab admin's approval, and each file is watermarked with who exported it and when (plan §6.5).
@@ -1141,12 +1142,12 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** Rate cards and prices.
 
-- **Owns:** `rate_card` (one walk-in card per lab, plus named cards of kind scheme for CGHS/ECHS, corporate, B2B or camp, each with a reference label the desk notes and a rule for tests it doesn't list; ADR-051), `rate_card_item` (effective-dated prices; a named card's withdrawals are rows with no amount), `rate_card_package_price` (a package's prices on each card, by the same rules; ADR-052), `discount_rule` (limits and approvers), `price_cap` (from the rule-pack, and empty until ranges are notified)
+- **Owns:** `rate_card` (one walk-in card per lab, plus named cards of kind scheme for CGHS/ECHS, corporate, B2B or camp, each with a reference label the desk notes and a rule for tests it doesn't list; ADR-051), `rate_card_item` (effective-dated prices; a named card's withdrawals are rows with no amount), `rate_card_package_price` (a package's prices on each card, by the same rules; ADR-052), `discount_rule` (the most each billing role may discount a visit on its own, as a percent of its total; a larger discount needs approval by someone whose limit covers it; ADR-053), `price_cap` (from the rule-pack, and empty until ranges are notified)
 - **Must always hold:**
   - the price shown is the price billed: all-inclusive, with no drip pricing (plan §4.5)
   - a discount above a user's limit needs approval
   - each site's public rate list is always available (Clinical Establishments Rule 9(i))
-- **API:** `Pricing.quote(tests, rateCard, packages)`, which returns lines in paise for the tests on their own and for each package, each marked when it is a walk-in price on a named card, and refuses a test charged twice or more than 50 tests counting each package's; `Pricing.card(id)`; rate-card admin; each site's public rate list, from the walk-in card, with its packages
+- **API:** `Pricing.quote(tests, rateCard, packages)`, which returns lines in paise for the tests on their own and for each package, each marked when it is a walk-in price on a named card, and refuses a test charged twice or more than 50 tests counting each package's; `Pricing.card(id)`; rate-card admin; each site's public rate list, from the walk-in card, with its packages; `DiscountLimits.ofCurrentUser(site)`, the highest limit of the roles the user holds at the site, and the admin's setting of each role's limit
 
 ### 22.11 `orders` (ORDR)
 
@@ -1169,7 +1170,8 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 - **Owns:**
   - `bill_series` (site, financial year, prefix, next value)
-  - `bill` (number, visit, lines, packages, totals in paise, and a copy of the visit's rate card and reference; Draft → Issued → Cancelled). A package is one line at its price with its tests beneath (ADR-052).
+  - `bill` (number, visit, lines, packages, totals in paise, and a copy of the visit's rate card and reference; Draft → Issued → Cancelled). A package is one line at its price with its tests beneath (ADR-052). A bill copies its visit's approved discount and shows its subtotal, the discount and the total (ADR-053).
+  - `discount` (a visit's discount, asked for before its bill as a percent or an amount with a reason: approved at once within the requester's limit, and otherwise waiting until someone else whose limit covers it approves or refuses it; a visit has at most one waiting or approved, and isn't billed while one waits; ADR-053)
   - `payment` (cash, UPI through the gateway, UPI recorded by hand with its reference, or card; who received it)
   - `refund`, `advance`
   - `day_end_close` (for each counter and user: the expected and counted amounts, and the reason for any difference)
@@ -1181,7 +1183,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - exempt diagnostic services go on a Bill of Supply, and taxable lines go separately (plan §4.5)
 - **Publishes:** `BillIssued`, `PaymentReceived`, `BillCancelled`, `RefundIssued`, `DayEndClosed`
 - **Listens to:** `PaymentConfirmed`, from `integration`
-- **API:** create a bill from a visit (idempotent); take a payment; cancel or refund with approval; dues; the day-end close. The Tally export comes in Phase 2.
+- **API:** create a bill from a visit (idempotent); ask for, approve, refuse and withdraw a visit's discount; take a payment; cancel or refund with approval; dues; the day-end close. The Tally export comes in Phase 2.
 
 ### 22.13 `specimen` (SPEC)
 

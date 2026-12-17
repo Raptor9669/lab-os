@@ -4,6 +4,7 @@ import { fakeApi, json, problem } from '../../test/fake-api';
 import {
   adminSession,
   BILLS_PATH,
+  DISCOUNTS_PATH,
   SPECIMENS_PATH,
   cbcBill,
   hcBill,
@@ -57,6 +58,7 @@ describe("a visit's bill", () => {
       ...signedIn(deskSession),
       [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
       [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
       [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
       [`POST ${BILLS_PATH}`]: json(cbcBill, 201),
       [`GET ${BILLS_PATH}/${cbcBill.id}`]: json(cbcBill),
@@ -77,6 +79,7 @@ describe("a visit's bill", () => {
       ...signedIn(deskSession),
       [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
       [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
       [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
       [`POST ${BILLS_PATH}`]: problem(422, 'BILLING_PREFIX_REQUIRED'),
     });

@@ -28,3 +28,23 @@ internal class InvalidPrefix(
 
 /** A site's prefix is fixed by its first bill, so its bills always read the same. */
 internal class PrefixFixed : BusinessRuleViolation("BILLING_PREFIX_FIXED", "The site has issued a bill, so its prefix is fixed")
+
+/** A discount that can't be asked for, or refused, as asked, each reason at its field. */
+internal class InvalidDiscount(
+    errors: List<FieldError>,
+) : InvalidInput("BILLING_DISCOUNT_INVALID", "The discount can't be taken as asked", errors)
+
+/** A visit has at most one discount waiting or approved; the desk withdraws it to ask again. */
+internal class DiscountExists : BusinessRuleViolation("BILLING_DISCOUNT_EXISTS", "The visit already has a discount")
+
+/** A visit isn't billed while its discount waits, because an issued bill never changes. */
+internal class DiscountPending : BusinessRuleViolation("BILLING_DISCOUNT_PENDING", "The visit's discount waits for approval")
+
+/** The discount was already approved, refused or withdrawn. */
+internal class DiscountDecided : BusinessRuleViolation("BILLING_DISCOUNT_DECIDED", "The discount was already decided")
+
+/** The discount is more than the approver's own limit at the visit's site. */
+internal class DiscountOverLimit : BusinessRuleViolation("BILLING_DISCOUNT_OVER_LIMIT", "The discount is above your limit")
+
+/** Nobody approves their own discount. */
+internal class OwnDiscount : BusinessRuleViolation("BILLING_DISCOUNT_OWN", "You asked for this discount, so someone else approves it")

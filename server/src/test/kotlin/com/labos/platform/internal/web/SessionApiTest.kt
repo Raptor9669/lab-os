@@ -64,6 +64,7 @@ class SessionApiTest
                         contains(
                             "billing.bill.create",
                             "billing.bill.view",
+                            "billing.discount.request",
                             "billing.payment.create",
                             "connect.printer.view",
                             "consent.breach.report",
@@ -223,6 +224,8 @@ class SessionApiTest
                 arrayOf(
                     "billing.bill.create",
                     "billing.bill.view",
+                    "billing.discount.approve",
+                    "billing.discount.request",
                     "billing.payment.create",
                     "billing.prefix.manage",
                     "catalog.mapping.import",

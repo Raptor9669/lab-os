@@ -70,3 +70,13 @@
   source: [guide §22.10, plan §3.1, plan §4.5, Clinical Establishments Rule 9(i), ADR-052]
   risk: high
   verify: automated
+
+- id: REQ-PRIC-007
+  title: Each billing role has a discount limit, a percent of the visit's total, that the lab admin sets
+  statement: >
+    The desk, accounts and the lab admin each have a discount limit of 0% to 100% of a visit's
+    total, which the lab admin sets. Until it is set the desk and accounts have 0% and the lab admin
+    100%. A user's limit at a site is the highest of the limits of the roles they hold there.
+  source: [guide §22.10, ADR-053]
+  risk: high
+  verify: automated

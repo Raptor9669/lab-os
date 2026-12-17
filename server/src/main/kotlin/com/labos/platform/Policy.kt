@@ -22,6 +22,12 @@ interface Policy {
         permission: String,
         site: SiteId? = null,
     ): Boolean
+
+    /**
+     * The standard roles the current user holds for [site] (or for any site, when [site] is null),
+     * from the same active grants every check reads. Empty for any actor but a signed-in user.
+     */
+    fun roles(site: SiteId? = null): Set<StandardRole>
 }
 
 /** Why data is being accessed (guide §8.4). DPDP binds each use of personal data to a purpose. */

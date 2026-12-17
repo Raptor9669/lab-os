@@ -1,6 +1,7 @@
 {
   "nav": {
-    "rates": "Rates"
+    "rates": "Rates",
+    "discountLimits": "Discount limits"
   },
   "rates": {
     "title": "Walk-in rates",
@@ -136,6 +137,30 @@
       "nameTaken": "Another card of the lab has this name.",
       "nameTooLong": "A name can be up to 60 characters.",
       "labelTooLong": "This can be up to 40 characters."
+    }
+  },
+  "limits": {
+    "title": "Discount limits",
+    "intro": "The most each role may discount a visit on its own, as a percent of the visit's total. A larger discount waits for someone whose limit covers it. Until you set them, the desk and accounts may give nothing and the lab admin anything.",
+    "columns": {
+      "role": "Role",
+      "limit": "Limit",
+      "set": "Set",
+      "actions": "Actions"
+    },
+    "default": "The default",
+    "setBy": "{{time}} by {{name}}",
+    "edit": "Change",
+    "change": "Change limit of {{role}}",
+    "saved": "{{role}} may now discount up to {{limit}}% without approval.",
+    "form": {
+      "title": "Limit of {{role}}",
+      "limit": "Limit (%)",
+      "limitHint": "0 to 100. 0 means every discount waits for approval.",
+      "limitInvalid": "Enter a whole percent from 0 to 100.",
+      "submit": "Save limit",
+      "saving": "Saving…",
+      "cancel": "Cancel"
     }
   }
 }
