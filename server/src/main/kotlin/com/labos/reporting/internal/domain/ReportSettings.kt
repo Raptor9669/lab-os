@@ -12,6 +12,8 @@ data class ReportSettings(
     val earlierResults: Int,
     /** Zero for a lab that has never changed them, which has the defaults. */
     val version: Int,
+    /** The room the lab's pre-printed stationery takes, when it has some (ADR-077); null for plain paper only. */
+    val letterhead: Letterhead? = null,
 ) {
     init {
         require(earlierResults in EARLIER_RESULTS) { "A report shows $EARLIER_RESULTS earlier results" }
@@ -20,6 +22,24 @@ data class ReportSettings(
     companion object {
         val EARLIER_RESULTS = 0..3
         val DEFAULT = ReportSettings(earlierResults = 0, version = 0)
+    }
+}
+
+/**
+ * The room a lab's pre-printed letterhead takes at the top and bottom of an A4 page, in millimetres
+ * (plan §3.8): a copy for it prints inside these margins, without our header (ADR-077).
+ */
+data class Letterhead(
+    val topMm: Int,
+    val bottomMm: Int,
+) {
+    init {
+        require(topMm in TOP_MM && bottomMm in BOTTOM_MM) { "A letterhead takes $TOP_MM mm at the top and $BOTTOM_MM mm at the bottom" }
+    }
+
+    companion object {
+        val TOP_MM = 20..120
+        val BOTTOM_MM = 15..60
     }
 }
 

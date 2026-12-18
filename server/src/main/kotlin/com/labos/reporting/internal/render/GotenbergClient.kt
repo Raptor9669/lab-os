@@ -15,7 +15,7 @@ import java.time.Duration
 /**
  * Turns a report's HTML into a PDF with Chromium, through Gotenberg's HTML route (implementation
  * guide §10.3). Every report is A4, with room above and below the page for the running header
- * and footer. Gotenberg keeps nothing.
+ * and footer, or for a pre-printed letterhead. Gotenberg keeps nothing.
  */
 @Component
 internal class GotenbergClient(
@@ -31,13 +31,18 @@ internal class GotenbergClient(
                 },
             ).build()
 
-    /** The PDF of [html]. */
-    fun pdf(html: ReportHtml): ByteArray {
+    /** The PDF of [html], with [layout]'s margins. */
+    fun pdf(
+        html: ReportHtml,
+        layout: PageLayout,
+    ): ByteArray {
         val form = LinkedMultiValueMap<String, Any>()
         form.add("files", named("index.html", html.index))
         form.add("files", named("header.html", html.header))
         form.add("files", named("footer.html", html.footer))
         A4.forEach { (field, value) -> form.add(field, value) }
+        form.add("marginTop", "${layout.topMm}mm")
+        form.add("marginBottom", "${layout.bottomMm}mm")
         val pdf =
             try {
                 client
@@ -66,13 +71,11 @@ internal class GotenbergClient(
         val log = LoggerFactory.getLogger(GotenbergClient::class.java)
         val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(2)
 
-        /** A4, with the margins the general template's running header and footer fit in. */
+        /** A4, with the side margins of every layout; the top and bottom ones are the layout's. */
         val A4 =
             mapOf(
                 "paperWidth" to "210mm",
                 "paperHeight" to "297mm",
-                "marginTop" to "34mm",
-                "marginBottom" to "18mm",
                 "marginLeft" to "15mm",
                 "marginRight" to "15mm",
                 "printBackground" to "true",

@@ -105,7 +105,8 @@
       "verify": "Open its verification page",
       "hash": "SHA-256 of the signed PDF:",
       "amended": "Amended: {{reason}}",
-      "interim": "Interim report: some tests were still to come."
+      "interim": "Interim report: some tests were still to come.",
+      "letterhead": "Open the copy for letterhead"
     }
   },
   "authorise": {
@@ -224,7 +225,15 @@
     "earlierHint": "A cumulative report: each column is one of the patient's earlier validated results of the same test, from any of their records, headed by the date it was collected. A value in another unit is left blank.",
     "save": "Save",
     "saving": "Saving…",
-    "saved": "The report settings are saved."
+    "saved": "The report settings are saved.",
+    "paper": "Paper the lab prints reports on",
+    "paperPlain": "Plain paper only",
+    "paperLetterhead": "Also pre-printed letterhead",
+    "paperHint": "Each signed report can then be printed on the lab's stationery too: exactly what was signed, without our header, inside the room the letterhead takes. The signed PDF doesn't change.",
+    "topMm": "Room at the top (mm)",
+    "bottomMm": "Room at the bottom (mm)",
+    "mmRange": "From {{min}} to {{max}} mm.",
+    "mmInvalid": "Enter a whole number of millimetres from {{min}} to {{max}}."
   },
   "interim": {
     "intro": "You can sign the tests validated so far as an interim report, such as a culture's preliminary findings. It says some tests are still to come and lists them; the report you sign once they are validated replaces it.",

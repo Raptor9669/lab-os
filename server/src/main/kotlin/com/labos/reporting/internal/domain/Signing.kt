@@ -97,6 +97,8 @@ data class SignBatchItem(
     val toBeSigned: ByteArray,
     /** Evidence the signatory was at the report's site when the batch was made, or null when there was none. */
     val presence: PresenceShown? = null,
+    /** The render model [document] was made from, as JSON, which its version keeps (ADR-077); cleared with it. */
+    val model: String? = null,
 )
 
 /**

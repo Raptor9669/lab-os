@@ -225,3 +225,15 @@
   source: [plan §3.5, guide §22.17, ADR-076]
   risk: high
   verify: automated
+
+- id: REQ-REPT-018
+  title: A signed report prints on the lab's pre-printed letterhead, exactly as signed
+  statement: >
+    A lab with pre-printed stationery gives the room its letterhead takes at the top and bottom of
+    an A4 page. Each signed version then prints a copy for it: exactly what was signed, without our
+    running header, with the lab's registration in the page, the page numbers inside the margins,
+    and the QR code leading to the signed version's verification page. The copy is not signed
+    itself, and the signed PDF never changes.
+  source: [plan §3.5, plan §3.8, guide §10.2, ADR-077]
+  risk: medium
+  verify: automated

@@ -187,6 +187,49 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/reporting/reports/{reportId}/versions/{versionId}/letterhead-copy:
+    get:
+      tags: [reports]
+      operationId: getReportVersionLetterheadCopy
+      summary: Print a signed version on the lab's pre-printed letterhead
+      description: >
+        A copy of the signed version for the lab's pre-printed stationery: exactly what was signed,
+        without our running header, inside the margins the lab gave (ADR-077). It isn't signed
+        itself; its QR code leads to the signed version's verification page. Opened in the browser,
+        not through the API client. REPORTING_LETTERHEAD_NOT_SET when the lab has given no
+        letterhead; REPORTING_LETTERHEAD_COPY_UNAVAILABLE for a version signed before copies were kept.
+      x-permission: reporting.report.view
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The copy for letterhead.
+          headers:
+            Cache-Control:
+              description: Always `private, no-store`; it holds patient data.
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '503':
+          $ref: '../common/responses.yaml#/ServiceUnavailable'
   /api/v1/reporting/sign-batches:
     post:
       tags: [signing]
@@ -654,6 +697,25 @@ components:
             How many of the patient's earlier validated results of each test a report shows beside
             the current one, the latest first, from all of the person's records; none turns
             cumulative reports off (ADR-075).
+        letterhead:
+          $ref: '#/components/schemas/Letterhead'
+    Letterhead:
+      type: object
+      description: >
+        The room the lab's pre-printed letterhead takes on an A4 page; absent when the lab prints
+        on plain paper only. Each signed version then prints a copy for it too (ADR-077).
+      required: [topMm, bottomMm]
+      properties:
+        topMm:
+          type: integer
+          format: int32
+          minimum: 20
+          maximum: 120
+        bottomMm:
+          type: integer
+          format: int32
+          minimum: 15
+          maximum: 60
     DeliverySettingsChange:
       type: object
       required: [automatic, linkDays]
@@ -843,6 +905,9 @@ components:
         interim:
           type: boolean
           description: Signed with some of the report's tests still to come (ADR-076).
+        letterheadCopy:
+          type: boolean
+          description: It prints a copy for the lab's pre-printed letterhead (ADR-077).
     ReportVersionStatus:
       type: string
       enum: [authorised, superseded]

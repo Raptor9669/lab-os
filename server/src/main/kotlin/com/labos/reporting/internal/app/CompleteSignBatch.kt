@@ -354,6 +354,7 @@ internal class CompleteSignBatch(
                     // An amendment's version replaces the one signed before it (ADR-073), and any version an interim (ADR-076).
                     if (version.number > 1) versions.ofReport(report.id).lastOrNull()?.let { versions.supersede(it.id) }
                     versions.insert(version, now)
+                    items.getValue(version.reportId).model?.let { versions.insertModel(version.id, it) }
                     if (version.interim) {
                         reports.signInterim(report.id, version.number, version.signedAt, report.version)
                     } else {

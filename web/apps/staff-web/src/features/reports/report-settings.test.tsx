@@ -28,6 +28,36 @@ describe('the report settings', () => {
     expect(sent?.headers.get('If-Match')).toBe('"0"');
   });
 
+  it('let the lab admin give the room their pre-printed letterhead takes [REQ-REPT-018]', async () => {
+    const api = fakeApi({
+      ...signedIn(admin),
+      [`GET ${SETTINGS}`]: json({ earlierResults: 1, version: 3 }),
+      [`PUT ${SETTINGS}`]: json({ earlierResults: 1, version: 4, letterhead: { topMm: 45, bottomMm: 25 } }),
+    });
+    const { user } = renderApp('/report-settings');
+
+    const paper = await screen.findByRole('radiogroup', { name: 'Paper the lab prints reports on' });
+    expect(within(paper).getByRole('radio', { name: 'Plain paper only' })).toBeChecked();
+    expect(screen.queryByRole('textbox', { name: /Room at the top/ })).toBeNull();
+    await user.click(within(paper).getByRole('radio', { name: 'Also pre-printed letterhead' }));
+    await user.type(screen.getByRole('textbox', { name: /Room at the top/ }), '10');
+    await user.type(screen.getByRole('textbox', { name: /Room at the bottom/ }), '25');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Enter a whole number of millimetres from 20 to 120.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${SETTINGS}`)).toHaveLength(0);
+
+    const top = screen.getByRole('textbox', { name: /Room at the top/ });
+    await user.clear(top);
+    await user.type(top, '45');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('The report settings are saved.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${SETTINGS}`)[0]?.body).toEqual({
+      earlierResults: 1,
+      letterhead: { topMm: 45, bottomMm: 25 },
+    });
+  });
+
   it("aren't in the navigation of anyone but the lab admin", async () => {
     fakeApi(signedIn(pathologistSession));
     renderApp('/');

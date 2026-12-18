@@ -174,6 +174,14 @@ data class ReportTest(
 class InterimNotAllowed :
     StateConflict("REPORTING_INTERIM_NOT_ALLOWED", "Only a draft report with a validated test, not being amended, is signed as an interim")
 
+/** The lab has given no pre-printed letterhead to print on (ADR-077). */
+class LetterheadNotSet :
+    StateConflict("REPORTING_LETTERHEAD_NOT_SET", "The lab has given no pre-printed letterhead to print on")
+
+/** The version was signed before Lab OS kept what each version printed, so it has no copy for letterhead (ADR-077). */
+class LetterheadCopyUnavailable :
+    StateConflict("REPORTING_LETTERHEAD_COPY_UNAVAILABLE", "The version was signed before copies for letterhead were kept")
+
 /** Only a signed report, not already being amended, can be amended (ADR-073). */
 class ReportNotAmendable :
     StateConflict("REPORTING_REPORT_NOT_AMENDABLE", "Only a signed report, not already being amended, can be amended")

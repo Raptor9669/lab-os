@@ -4,6 +4,7 @@ import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.reporting.internal.db.jooq.Tables.REPORT_SETTINGS
+import com.labos.reporting.internal.domain.Letterhead
 import com.labos.reporting.internal.domain.ReportSettings
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
@@ -19,7 +20,14 @@ internal class ReportSettingsRepository(
         dsl
             .selectFrom(REPORT_SETTINGS)
             .fetchOne()
-            ?.let { ReportSettings(it.earlierResults, it.version) }
+            ?.let { record ->
+                ReportSettings(
+                    earlierResults = record.earlierResults,
+                    version = record.version,
+                    letterhead =
+                        record.letterheadTopMm?.let { top -> Letterhead(top, checkNotNull(record.letterheadBottomMm)) },
+                )
+            }
             ?: ReportSettings.DEFAULT
 
     /** Keeps [settings] if the lab's are still at [expectedVersion]; whether they were. */
@@ -34,6 +42,8 @@ internal class ReportSettingsRepository(
                 .insertInto(REPORT_SETTINGS)
                 .set(REPORT_SETTINGS.TENANT_ID, TenantContext.current().value)
                 .set(REPORT_SETTINGS.EARLIER_RESULTS, settings.earlierResults)
+                .set(REPORT_SETTINGS.LETTERHEAD_TOP_MM, settings.letterhead?.topMm)
+                .set(REPORT_SETTINGS.LETTERHEAD_BOTTOM_MM, settings.letterhead?.bottomMm)
                 .set(REPORT_SETTINGS.UPDATED_AT, at.atUtc())
                 .set(REPORT_SETTINGS.UPDATED_BY, by.value)
                 .set(REPORT_SETTINGS.VERSION, 1)
@@ -44,6 +54,8 @@ internal class ReportSettingsRepository(
             dsl
                 .update(REPORT_SETTINGS)
                 .set(REPORT_SETTINGS.EARLIER_RESULTS, settings.earlierResults)
+                .set(REPORT_SETTINGS.LETTERHEAD_TOP_MM, settings.letterhead?.topMm)
+                .set(REPORT_SETTINGS.LETTERHEAD_BOTTOM_MM, settings.letterhead?.bottomMm)
                 .set(REPORT_SETTINGS.UPDATED_AT, at.atUtc())
                 .set(REPORT_SETTINGS.UPDATED_BY, by.value)
                 .set(REPORT_SETTINGS.VERSION, expectedVersion + 1)

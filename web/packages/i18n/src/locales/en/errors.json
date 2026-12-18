@@ -168,6 +168,8 @@
   "REPORTING_DELIVERY_SETTINGS_INVALID": "A link can open for 1 to 90 days.",
   "REPORTING_FLAGGED_REPORT_IN_BATCH": "A report with flagged results is signed on its own, after review. Sign it separately.",
   "REPORTING_INTERIM_NOT_ALLOWED": "Only a draft report with a validated test, not being amended, can be signed as an interim. Open it again to see where it stands.",
+  "REPORTING_LETTERHEAD_COPY_UNAVAILABLE": "This version was signed before copies for letterhead were kept. Print its signed PDF instead.",
+  "REPORTING_LETTERHEAD_NOT_SET": "The lab hasn't set up pre-printed letterhead. A lab admin can add it in the report settings.",
   "REPORTING_LINK_BIRTH_DATE_WRONG": "The date of birth doesn't match the lab's record.",
   "REPORTING_LINK_CODE_SPENT": "That code can no longer be used. Send a new code.",
   "REPORTING_LINK_CODE_WRONG": "The code is wrong.",

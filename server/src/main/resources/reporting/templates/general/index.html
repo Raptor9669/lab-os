@@ -53,10 +53,12 @@
     .interim { border: 0.4mm dashed #111; padding: 2mm 3mm; margin: 0 0 4mm; }
     .interim h2 { font-size: 10pt; margin: 0 0 1mm; text-transform: uppercase; }
     .interim p { margin: 0; }
+    .letterhead-registration { text-align: right; font-size: 8pt; margin: 0 0 2mm; }
   </style>
 </head>
 <body>
   <div class="watermark" th:if="${report.preview}">PREVIEW<br>NOT SIGNED</div>
+  <p class="letterhead-registration" th:if="${report.letterhead and report.lab.registration != null}" th:text="${report.lab.registration}">Registration</p>
   <h1>Laboratory report</h1>
   <section class="amended" th:if="${report.amendment != null}" th:with="amendment=${report.amendment}">
     <h2>Amended report</h2>

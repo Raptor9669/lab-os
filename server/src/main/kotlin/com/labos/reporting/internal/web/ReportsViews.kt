@@ -118,6 +118,7 @@ private fun SignedVersion.toView(): ReportVersionView =
         verificationUrl = verificationUrl,
         amendmentReason = version.amendmentReason,
         interim = version.interim,
+        letterheadCopy = letterheadCopy,
     )
 
 private fun SigningEligibility.toView(

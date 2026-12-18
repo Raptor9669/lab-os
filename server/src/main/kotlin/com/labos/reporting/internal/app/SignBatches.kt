@@ -61,6 +61,7 @@ import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -115,6 +116,7 @@ internal class PrepareSignBatch(
     private val properties: SigningProperties,
     private val auditLog: AuditLog,
     private val clock: Clock,
+    private val mapper: JsonMapper,
     @Qualifier(SignBatchLapse.TASK_BEAN) private val lapse: OneTimeTask<Void>,
     @Value("\${db-scheduler.table-name}") table: String,
     dataSource: DataSource,
@@ -186,7 +188,8 @@ internal class PrepareSignBatch(
     ): List<SignBatchItem> =
         chosen.mapIndexed { position, (content, version) ->
             val versionId = ReportVersionId(Ids.new())
-            val pdf = renderer.pdf(signedModel(content, profile, signingTime, versionId))
+            val model = signedModel(content, profile, signingTime, versionId)
+            val pdf = renderer.pdf(model)
             SignBatchItem(
                 position = position,
                 reportId = content.report.id,
@@ -196,6 +199,7 @@ internal class PrepareSignBatch(
                 document = pdf,
                 toBeSigned = signer.prepare(pdf, certificate.chain, signingTime),
                 presence = presence[content.report.siteId],
+                model = mapper.writeValueAsString(model),
             )
         }
 

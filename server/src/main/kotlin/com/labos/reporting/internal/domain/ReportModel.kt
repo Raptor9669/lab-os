@@ -34,6 +34,12 @@ data class ReportModel(
     /** The interim version it replaces, when one was signed before it (ADR-076); left out of the JSON when null. */
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val replacesInterim: Int? = null,
+    /**
+     * Whether it is a copy for the lab's pre-printed letterhead: no running header, the lab's
+     * registration in the page instead (ADR-077). Never signed; left out of the JSON when false.
+     */
+    @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    val letterhead: Boolean = false,
 ) {
     init {
         require(!(preview && signature != null)) { "A preview is never signed" }
@@ -235,7 +241,8 @@ enum class ReportTemplate(
      * value LL or HH (ADR-068); version 6 says an amended report is one, which version it replaces
      * and why (ADR-073); version 7 shows the patient's earlier results beside each test's, when the
      * lab shows them (ADR-075); version 8 says an interim report is one, with the tests to come, and
-     * which interim version a report replaces (ADR-076).
+     * which interim version a report replaces (ADR-076); version 9 prints a copy for the lab's
+     * pre-printed letterhead (ADR-077).
      */
-    GENERAL("general", 8),
+    GENERAL("general", 9),
 }

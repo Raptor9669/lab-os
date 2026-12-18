@@ -7,10 +7,16 @@
   <style>
     .footer { font-family: 'Noto Sans', sans-serif; font-size: 8pt; color: #333; width: 100%; padding: 0 15mm; box-sizing: border-box; display: flex; justify-content: space-between; }
     .preview { color: #b00; font-weight: 700; }
+    /* Chromium sets the footer at the bottom of its margin; on letterhead that is the stationery's footer, so it goes to the top. */
+    .footer.letterhead { align-self: flex-start; }
   </style>
 </head>
 <body>
-  <div class="footer">
+  <div class="footer letterhead" th:if="${report.letterhead}">
+    <span>Printed on the lab's letterhead from its electronically signed report; scan the QR code to check it</span>
+    <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>
+  </div>
+  <div class="footer" th:unless="${report.letterhead}">
     <span th:if="${report.preview}" class="preview">Preview: not a signed report</span>
     <span th:unless="${report.preview}" th:text="${report.patient.name + ' · ' + report.patient.number}">Patient</span>
     <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>

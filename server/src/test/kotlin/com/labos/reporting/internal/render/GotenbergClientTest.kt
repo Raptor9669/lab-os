@@ -20,7 +20,7 @@ class GotenbergClientTest {
                 RendererProperties(URI.create("http://unused"), Duration.ofSeconds(2)),
             )
 
-        val problem = shouldThrow<RendererUnavailable> { client.pdf(ReportHtml(PAGE, PAGE, PAGE)) }
+        val problem = shouldThrow<RendererUnavailable> { client.pdf(ReportHtml(PAGE, PAGE, PAGE), PageLayout.STANDARD) }
 
         problem.code shouldBe "REPORTING_RENDERER_UNAVAILABLE"
         problem.httpStatus shouldBe 503

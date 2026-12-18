@@ -1,5 +1,6 @@
 import {
   getGetReportPreviewUrl,
+  getGetReportVersionLetterheadCopyUrl,
   getGetReportVersionPdfUrl,
   type ReportDetails,
   type ReportSigning,
@@ -227,6 +228,17 @@ function SignedVersionCard({ reportId, version }: { reportId: string; version: R
             {t('report.versions.download')}
           </a>
         </Button>
+        {version.letterheadCopy === true ? (
+          <Button asChild variant="secondary" className="w-fit">
+            <a
+              href={getGetReportVersionLetterheadCopyUrl(reportId, version.id)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t('report.versions.letterhead')}
+            </a>
+          </Button>
+        ) : null}
         <a
           href={version.verificationUrl}
           target="_blank"

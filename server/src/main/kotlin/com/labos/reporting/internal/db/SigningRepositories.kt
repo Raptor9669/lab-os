@@ -9,6 +9,7 @@ import com.labos.platform.atUtc
 import com.labos.reporting.ReportId
 import com.labos.reporting.ReportVersionId
 import com.labos.reporting.internal.db.jooq.Tables.REPORT_VERSION
+import com.labos.reporting.internal.db.jooq.Tables.REPORT_VERSION_MODEL
 import com.labos.reporting.internal.db.jooq.Tables.SIGNING_CERTIFICATE
 import com.labos.reporting.internal.db.jooq.Tables.SIGN_BATCH
 import com.labos.reporting.internal.db.jooq.Tables.SIGN_BATCH_ITEM
@@ -25,6 +26,7 @@ import com.labos.reporting.internal.domain.SigningEvidence
 import com.labos.reporting.internal.domain.VerificationSummary
 import com.labos.reporting.internal.signing.CertificateChecks
 import org.jooq.DSLContext
+import org.jooq.JSONB
 import org.springframework.stereotype.Repository
 import java.io.ByteArrayInputStream
 import java.security.cert.CertificateFactory
@@ -136,6 +138,7 @@ internal class SignBatchRepository(
                         .set(SIGN_BATCH_ITEM.VERSION_ID, item.versionId.value)
                         .set(SIGN_BATCH_ITEM.CONTENT_HASH, item.contentHash)
                         .set(SIGN_BATCH_ITEM.DOCUMENT, item.document)
+                        .set(SIGN_BATCH_ITEM.MODEL, item.model?.let(JSONB::valueOf))
                         .set(SIGN_BATCH_ITEM.TO_BE_SIGNED, item.toBeSigned)
                         .set(SIGN_BATCH_ITEM.PRESENCE_AGENT_ID, item.presence?.agentId?.value)
                         .set(SIGN_BATCH_ITEM.PRESENCE_ADDRESS, item.presence?.address)
@@ -171,6 +174,7 @@ internal class SignBatchRepository(
         dsl
             .update(SIGN_BATCH_ITEM)
             .setNull(SIGN_BATCH_ITEM.DOCUMENT)
+            .setNull(SIGN_BATCH_ITEM.MODEL)
             .where(SIGN_BATCH_ITEM.BATCH_ID.eq(id))
             .execute()
     }
@@ -196,6 +200,7 @@ internal class SignBatchRepository(
                         document = item.document,
                         toBeSigned = item.toBeSigned,
                         presence = item.presenceAgentId?.let { PresenceShown(DeviceId(it), checkNotNull(item.presenceAddress)) },
+                        model = item.model?.data(),
                     )
                 }
         return SignBatch(
@@ -261,6 +266,41 @@ internal class ReportVersionRepository(
             .set(REPORT_VERSION.CREATED_AT, at.atUtc())
             .execute()
     }
+
+    /** Keeps the render model [version] was signed from, as JSON (ADR-077). */
+    fun insertModel(
+        version: ReportVersionId,
+        model: String,
+    ) {
+        dsl
+            .insertInto(REPORT_VERSION_MODEL)
+            .set(REPORT_VERSION_MODEL.TENANT_ID, TenantContext.current().value)
+            .set(REPORT_VERSION_MODEL.VERSION_ID, version.value)
+            .set(REPORT_VERSION_MODEL.MODEL, JSONB.valueOf(model))
+            .execute()
+    }
+
+    /** The render model [version] was signed from, as JSON; null for a version signed before models were kept. */
+    fun modelOf(version: ReportVersionId): String? =
+        dsl
+            .select(REPORT_VERSION_MODEL.MODEL)
+            .from(REPORT_VERSION_MODEL)
+            .where(REPORT_VERSION_MODEL.VERSION_ID.eq(version.value))
+            .fetchOne(REPORT_VERSION_MODEL.MODEL)
+            ?.data()
+
+    /** Those of [versions] whose render model is kept. */
+    fun withModels(versions: Collection<ReportVersionId>): Set<ReportVersionId> =
+        if (versions.isEmpty()) {
+            emptySet()
+        } else {
+            dsl
+                .select(REPORT_VERSION_MODEL.VERSION_ID)
+                .from(REPORT_VERSION_MODEL)
+                .where(REPORT_VERSION_MODEL.VERSION_ID.`in`(versions.map { it.value }))
+                .fetchSet(REPORT_VERSION_MODEL.VERSION_ID)
+                .mapTo(mutableSetOf(), ::ReportVersionId)
+        }
 
     /** Marks [id] superseded, as the amendment that replaces it is signed (ADR-073). */
     fun supersede(id: ReportVersionId) {

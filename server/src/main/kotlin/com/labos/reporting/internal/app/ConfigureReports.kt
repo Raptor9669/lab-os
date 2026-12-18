@@ -12,6 +12,7 @@ import com.labos.platform.nowMicros
 import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.db.ReportSettingsRepository
 import com.labos.reporting.internal.domain.InvalidReportSettings
+import com.labos.reporting.internal.domain.Letterhead
 import com.labos.reporting.internal.domain.ReportSettings
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -40,12 +41,17 @@ internal class ConfigureReports(
     fun change(
         expectedVersion: Int,
         earlierResults: Int,
+        letterhead: LetterheadMargins? = null,
     ): ReportSettings {
         policy.require(ReportingPermissions.CONFIGURE_REPORTS, Purpose.CARE)
-        if (earlierResults !in ReportSettings.EARLIER_RESULTS) {
-            throw InvalidReportSettings(listOf(FieldError("earlierResults", "OutOfRange")))
-        }
-        val changed = ReportSettings(earlierResults, expectedVersion + 1)
+        val errors =
+            buildList {
+                if (earlierResults !in ReportSettings.EARLIER_RESULTS) add(FieldError("earlierResults", "OutOfRange"))
+                if (letterhead != null && letterhead.topMm !in Letterhead.TOP_MM) add(FieldError("letterhead.topMm", "OutOfRange"))
+                if (letterhead != null && letterhead.bottomMm !in Letterhead.BOTTOM_MM) add(FieldError("letterhead.bottomMm", "OutOfRange"))
+            }
+        if (errors.isNotEmpty()) throw InvalidReportSettings(errors)
+        val changed = ReportSettings(earlierResults, expectedVersion + 1, letterhead?.let { Letterhead(it.topMm, it.bottomMm) })
         val user = checkNotNull(ActorContext.current().userId) { "Staff change the settings" }
         if (!settings.save(changed, expectedVersion, clock.nowMicros(), user)) throw StaleVersion()
         auditLog.record(
@@ -54,9 +60,19 @@ internal class ConfigureReports(
                 "reporting.report-settings",
                 TenantContext.current().value,
                 Purpose.CARE,
-                mapOf("earlierResults" to earlierResults),
+                listOfNotNull(
+                    "earlierResults" to earlierResults,
+                    letterhead?.let { "letterheadTopMm" to it.topMm },
+                    letterhead?.let { "letterheadBottomMm" to it.bottomMm },
+                ).toMap(),
             ),
         )
         return changed
     }
 }
+
+/** The room asked for a letterhead, before it is checked (ADR-077). */
+internal data class LetterheadMargins(
+    val topMm: Int,
+    val bottomMm: Int,
+)

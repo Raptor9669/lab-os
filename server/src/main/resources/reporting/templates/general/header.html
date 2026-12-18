@@ -13,7 +13,8 @@
   </style>
 </head>
 <body>
-  <div class="header" th:with="lab=${report.lab}">
+  <div class="header" th:if="${report.letterhead}"></div>
+  <div class="header" th:unless="${report.letterhead}" th:with="lab=${report.lab}">
     <div class="line">
       <div>
         <div class="lab" th:text="${lab.name}">Lab name</div>

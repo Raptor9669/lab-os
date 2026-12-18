@@ -232,9 +232,9 @@ test.describe('Reports', () => {
     await expectAccessible(page);
   });
 
-  // Earlier results on a report are proved against the server (ReportCumulativeTest): saving the
-  // setting here would change the reports of the journeys running alongside this one.
-  test('[REQ-REPT-016] the lab admin finds, with the report settings, how many earlier results each test shows', async ({
+  // Earlier results and letterhead copies are proved against the server (ReportCumulativeTest,
+  // ReportLetterheadTest): saving the settings here would change the journeys running alongside.
+  test('[REQ-REPT-016] [REQ-REPT-018] the lab admin finds, with the report settings, how many earlier results each test shows, and the paper reports print on', async ({
     page,
   }) => {
     await signIn(page, 'admin', '/');
@@ -242,6 +242,9 @@ test.describe('Reports', () => {
     const earlier = page.getByRole('radiogroup', { name: 'Earlier results shown beside each test' });
     await expect(earlier.getByRole('radio', { name: 'None' })).toBeVisible();
     await expect(earlier.getByRole('radio', { name: 'The last 3' })).toBeVisible();
+    const paper = page.getByRole('radiogroup', { name: 'Paper the lab prints reports on' });
+    await expect(paper.getByRole('radio', { name: 'Plain paper only' })).toBeVisible();
+    await expect(paper.getByRole('radio', { name: 'Also pre-printed letterhead' })).toBeVisible();
     await expectAccessible(page);
   });
 });

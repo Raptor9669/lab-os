@@ -21,6 +21,7 @@ import com.labos.reporting.ReportVersionId
 import com.labos.reporting.internal.ReportingFeatures
 import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.db.ReportRepository
+import com.labos.reporting.internal.db.ReportSettingsRepository
 import com.labos.reporting.internal.db.ReportVersionRepository
 import com.labos.reporting.internal.db.SigningCertificateRepository
 import com.labos.reporting.internal.domain.Report
@@ -77,6 +78,8 @@ internal data class ReportView(
 internal data class SignedVersion(
     val version: ReportVersion,
     val verificationUrl: String,
+    /** Whether it prints a copy for the lab's pre-printed letterhead (ADR-077). */
+    val letterheadCopy: Boolean = false,
 )
 
 /**
@@ -94,6 +97,7 @@ internal class FindReports(
     private val registry: StaffRegistry,
     private val reports: ReportRepository,
     private val versions: ReportVersionRepository,
+    private val reportSettings: ReportSettingsRepository,
     private val certificates: SigningCertificateRepository,
     private val signingHelpers: SigningHelpers,
     private val files: FileStore,
@@ -139,11 +143,14 @@ internal class FindReports(
                         SignatoryEngine.check(content, profile, clock.todayInIst(), interim = true).eligible
                     } ?: false
                 val readiness = signatory?.let { readiness(it, content) }
+                val found = versions.ofReport(id)
+                val printable = if (reportSettings.current().letterhead == null) emptySet() else versions.withModels(found.map { it.id })
                 val signed =
-                    versions.ofReport(id).map { version ->
+                    found.map { version ->
                         SignedVersion(
                             version,
                             SignedVersions.verificationUrl(this.signing, VersionReference(TenantContext.current(), version.id)),
+                            letterheadCopy = version.id in printable,
                         )
                     }
                 ReportView(content, signing, readiness, signed, interim)

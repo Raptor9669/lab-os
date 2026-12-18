@@ -5,7 +5,7 @@ import {
   useChangeReportSettings,
   useGetReportSettings,
 } from '@labos/api-client/reporting';
-import { Alert, Button, Card, CardContent, CardHeader, ChoiceGroup } from '@labos/ui';
+import { Alert, Button, Card, CardContent, CardHeader, ChoiceGroup, Field, Input } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +17,16 @@ import { REPORTS_FEATURE, ReportPermissions } from './permissions';
 /** How many earlier results a report can show (contract: ReportSettingsChange). */
 const EARLIER_CHOICES = ['0', '1', '2', '3'] as const;
 const PRECONDITION_FAILED = 412;
+/** The room a letterhead may take, in millimetres (contract: Letterhead). */
+const TOP_MM = { min: 20, max: 120 } as const;
+const BOTTOM_MM = { min: 15, max: 60 } as const;
+
+/** A whole number of millimetres within [range], or undefined. */
+function millimetres(typed: string, range: { min: number; max: number }): number | undefined {
+  if (!/^\d+$/.test(typed.trim())) return undefined;
+  const value = Number(typed);
+  return value >= range.min && value <= range.max ? value : undefined;
+}
 
 export function ReportSettingsPage() {
   const { t } = useTranslation('reporting');
@@ -42,14 +52,19 @@ function Settings() {
 }
 
 /**
- * How the lab's reports print: for now, how many of the patient's earlier results of each test a
- * report shows beside the current one, a cumulative report (ADR-075).
+ * How the lab's reports print: how many of the patient's earlier results of each test a report
+ * shows beside the current one, a cumulative report (ADR-075), and the room the lab's pre-printed
+ * letterhead takes, when it has some (ADR-077).
  */
 function SettingsForm({ settings, onStale }: { settings: ReportSettings; onStale: () => void }) {
   const { t } = useTranslation('reporting');
   const id = useId();
   const queryClient = useQueryClient();
   const [earlier, setEarlier] = useState(String(settings.earlierResults));
+  const [paper, setPaper] = useState(settings.letterhead === undefined ? 'plain' : 'letterhead');
+  const [top, setTop] = useState(String(settings.letterhead?.topMm ?? ''));
+  const [bottom, setBottom] = useState(String(settings.letterhead?.bottomMm ?? ''));
+  const [invalid, setInvalid] = useState({ top: false, bottom: false });
   const [saved, setSaved] = useState(false);
   const save = useChangeReportSettings({
     mutation: {
@@ -78,8 +93,19 @@ function SettingsForm({ settings, onStale }: { settings: ReportSettings; onStale
           onSubmit={(event) => {
             event.preventDefault();
             setSaved(false);
+            const topMm = millimetres(top, TOP_MM);
+            const bottomMm = millimetres(bottom, BOTTOM_MM);
+            const onLetterhead = paper === 'letterhead';
+            const wrong = { top: onLetterhead && topMm === undefined, bottom: onLetterhead && bottomMm === undefined };
+            setInvalid(wrong);
+            if (wrong.top || wrong.bottom) return;
             save.mutate({
-              data: { earlierResults: Number(earlier) },
+              data: {
+                earlierResults: Number(earlier),
+                ...(onLetterhead && topMm !== undefined && bottomMm !== undefined
+                  ? { letterhead: { topMm, bottomMm } }
+                  : {}),
+              },
               headers: { 'If-Match': `"${String(settings.version)}"` },
             });
           }}
@@ -101,6 +127,61 @@ function SettingsForm({ settings, onStale }: { settings: ReportSettings; onStale
               onChange={setEarlier}
             />
             <p className="max-w-prose text-sm text-muted-foreground">{t('reportSettings.earlierHint')}</p>
+          </div>
+          <div className="flex flex-col gap-3">
+            <ChoiceGroup
+              name={`${id}-paper`}
+              legend={t('reportSettings.paper')}
+              choices={[
+                { value: 'plain', label: t('reportSettings.paperPlain') },
+                { value: 'letterhead', label: t('reportSettings.paperLetterhead') },
+              ]}
+              value={paper}
+              onChange={setPaper}
+            />
+            <p className="max-w-prose text-sm text-muted-foreground">{t('reportSettings.paperHint')}</p>
+            {paper === 'letterhead' ? (
+              <div className="flex flex-wrap gap-4">
+                <Field
+                  id={`${id}-top`}
+                  label={t('reportSettings.topMm')}
+                  hint={t('reportSettings.mmRange', TOP_MM)}
+                  error={invalid.top ? t('reportSettings.mmInvalid', TOP_MM) : undefined}
+                  required
+                >
+                  {(control) => (
+                    <Input
+                      {...control}
+                      inputMode="numeric"
+                      className="max-w-24"
+                      value={top}
+                      onChange={(event) => {
+                        setTop(event.target.value);
+                      }}
+                    />
+                  )}
+                </Field>
+                <Field
+                  id={`${id}-bottom`}
+                  label={t('reportSettings.bottomMm')}
+                  hint={t('reportSettings.mmRange', BOTTOM_MM)}
+                  error={invalid.bottom ? t('reportSettings.mmInvalid', BOTTOM_MM) : undefined}
+                  required
+                >
+                  {(control) => (
+                    <Input
+                      {...control}
+                      inputMode="numeric"
+                      className="max-w-24"
+                      value={bottom}
+                      onChange={(event) => {
+                        setBottom(event.target.value);
+                      }}
+                    />
+                  )}
+                </Field>
+              </div>
+            ) : null}
           </div>
           <Button type="submit" className="w-fit" disabled={save.isPending}>
             {save.isPending ? t('reportSettings.saving') : t('reportSettings.save')}

@@ -345,6 +345,20 @@ describe('amending a signed report', () => {
     amendment: { replaces: 1, reason, startedAt: '2026-12-15T04:00:00Z' },
   };
 
+  it("links a signed version's copy for the lab's pre-printed letterhead, when it has one [REQ-REPT-018]", async () => {
+    fakeApi({
+      ...signedIn(signatory),
+      [`GET ${READY}`]: json({ ...signed, versions: [{ ...firstVersion, letterheadCopy: true }] }),
+    });
+    renderApp(`/reports/${readyReport.id}`);
+
+    expect(await screen.findByRole('link', { name: 'Open the copy for letterhead' })).toHaveAttribute(
+      'href',
+      `${READY}/versions/${firstVersion.id}/letterhead-copy`,
+    );
+    expect(screen.getByRole('link', { name: 'Open the signed PDF' })).toBeInTheDocument();
+  });
+
   it('lets a signatory reopen a signed report with a reason, sending the tests chosen back to the bench [REQ-REPT-015]', async () => {
     const api = fakeApi({
       ...signedIn(signatory),
