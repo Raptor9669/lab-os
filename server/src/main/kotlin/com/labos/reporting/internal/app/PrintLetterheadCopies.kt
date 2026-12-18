@@ -13,6 +13,7 @@ import com.labos.reporting.internal.db.ReportSettingsRepository
 import com.labos.reporting.internal.db.ReportVersionRepository
 import com.labos.reporting.internal.domain.LetterheadCopyUnavailable
 import com.labos.reporting.internal.domain.LetterheadNotSet
+import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportModel
 import com.labos.reporting.internal.render.PageLayout
 import com.labos.reporting.internal.render.ReportRenderer
@@ -34,6 +35,8 @@ internal class PrintLetterheadCopies(
     private val reports: ReportRepository,
     private val versions: ReportVersionRepository,
     private val settings: ReportSettingsRepository,
+    private val contents: ReportContents,
+    private val sensitiveReports: SensitiveReports,
     private val renderer: ReportRenderer,
     private val mapper: JsonMapper,
     transactionManager: PlatformTransactionManager,
@@ -46,7 +49,7 @@ internal class PrintLetterheadCopies(
     ): ByteArray {
         entitlements.require(ReportingFeatures.REPORTS)
         policy.require(ReportingPermissions.VIEW, Purpose.CARE)
-        val (signed, layout) =
+        val copy =
             checkNotNull(
                 readOnly.execute {
                     val report =
@@ -54,10 +57,23 @@ internal class PrintLetterheadCopies(
                     versions.find(versionId)?.takeIf { it.reportId == report.id } ?: throw ResourceNotFound("report version")
                     val letterhead = settings.current().letterhead ?: throw LetterheadNotSet()
                     val model = versions.modelOf(versionId) ?: throw LetterheadCopyUnavailable()
-                    model to PageLayout(letterhead.topMm, letterhead.bottomMm)
+                    Copy(
+                        report,
+                        sensitiveReports.isSensitive(contents.of(report)),
+                        model,
+                        PageLayout(letterhead.topMm, letterhead.bottomMm),
+                    )
                 },
             )
-        val model = mapper.readValue(signed, ReportModel::class.java).copy(letterhead = true)
-        return renderer.pdf(model, layout)
+        if (copy.sensitive) sensitiveReports.viewed(copy.report, SensitiveView.LETTERHEAD_COPY, versionId)
+        val model = mapper.readValue(copy.model, ReportModel::class.java).copy(letterhead = true)
+        return renderer.pdf(model, copy.layout)
     }
+
+    private data class Copy(
+        val report: Report,
+        val sensitive: Boolean,
+        val model: String,
+        val layout: PageLayout,
+    )
 }

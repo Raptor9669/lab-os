@@ -219,6 +219,7 @@ function WorklistTable({ tests, chosen, onChoose }: WorklistTableProps) {
             </TableCell>
             <TableCell className="tabular-nums">
               {t('worklist.valuesIn', { values: test.values, parameters: test.parameters })}{' '}
+              {test.sensitive ? <Badge tone="warning">{t('worklist.sensitive')}</Badge> : null}
               {test.flagged === 0 ? null : (
                 <Badge tone="danger">{t('worklist.flagged', { count: test.flagged })}</Badge>
               )}

@@ -52,7 +52,8 @@
     "validateChosen_other": "{{count}} टेस्ट सत्यापित करें",
     "validating": "सत्यापित हो रहा है…",
     "validated_one": "{{count}} टेस्ट सत्यापित।",
-    "validated_other": "{{count}} टेस्ट सत्यापित।"
+    "validated_other": "{{count}} टेस्ट सत्यापित।",
+    "sensitive": "संवेदनशील"
   },
   "test": {
     "title": "टेस्ट रिज़ल्ट",

@@ -52,7 +52,8 @@
     "validateChosen_other": "Validate {{count}} tests",
     "validating": "Validating…",
     "validated_one": "{{count}} test validated.",
-    "validated_other": "{{count}} tests validated."
+    "validated_other": "{{count}} tests validated.",
+    "sensitive": "Sensitive"
   },
   "test": {
     "title": "Test result",

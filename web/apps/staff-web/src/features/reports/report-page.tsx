@@ -132,6 +132,11 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
         {report.interimVersion === undefined ? null : (
           <Alert tone="info">{t('interim.underway', { number: report.interimVersion })}</Alert>
         )}
+        {report.restricted ? (
+          <Alert tone="warning">{t('sensitive.restricted')}</Alert>
+        ) : report.sensitive ? (
+          <Alert tone="info">{t('sensitive.audited')}</Alert>
+        ) : null}
         {report.amendment === undefined ? null : (
           <Alert tone="warning">
             {t('amend.underway', {
@@ -154,18 +159,20 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
             {report.interimVersion !== undefined && canAmend ? <AmendReport report={report} /> : null}
             <MissingDetails report={report} />
             <SigningCheck report={report} signing={report.signing} onSigned={onSigned} />
-            <div className="flex flex-col gap-1">
-              <Button asChild variant="secondary" className="w-fit">
-                <a href={getGetReportPreviewUrl(report.id)} target="_blank" rel="noopener noreferrer">
-                  {t('report.preview')}
-                </a>
-              </Button>
-              <p className="text-sm text-muted-foreground">{t('report.previewHint')}</p>
-            </div>
+            {report.restricted ? null : (
+              <div className="flex flex-col gap-1">
+                <Button asChild variant="secondary" className="w-fit">
+                  <a href={getGetReportPreviewUrl(report.id)} target="_blank" rel="noopener noreferrer">
+                    {t('report.preview')}
+                  </a>
+                </Button>
+                <p className="text-sm text-muted-foreground">{t('report.previewHint')}</p>
+              </div>
+            )}
           </>
         )}
         {report.tests.map((test) => (
-          <TestSection key={test.orderItemId} test={test} />
+          <TestSection key={test.orderItemId} test={test} withheld={report.restricted} />
         ))}
       </CardContent>
     </Card>
@@ -197,13 +204,22 @@ function SignedVersions({ report }: { report: ReportDetails }) {
         {t('report.versions.title')}
       </h2>
       {versions.map((version) => (
-        <SignedVersionCard key={version.id} reportId={report.id} version={version} />
+        <SignedVersionCard key={version.id} reportId={report.id} version={version} withheld={report.restricted} />
       ))}
     </section>
   );
 }
 
-function SignedVersionCard({ reportId, version }: { reportId: string; version: ReportVersion }) {
+/** [withheld]: a sensitive report whose results the staff member may not see, so its PDFs aren't offered (ADR-079). */
+function SignedVersionCard({
+  reportId,
+  version,
+  withheld,
+}: {
+  reportId: string;
+  version: ReportVersion;
+  withheld: boolean;
+}) {
   const { t } = useTranslation('reporting');
   const clock = useLabClock();
   return (
@@ -223,12 +239,14 @@ function SignedVersionCard({ reportId, version }: { reportId: string; version: R
       )}
       {version.interim === true ? <p>{t('report.versions.interim')}</p> : null}
       <div className="flex flex-wrap gap-3">
-        <Button asChild variant="secondary" className="w-fit">
-          <a href={getGetReportVersionPdfUrl(reportId, version.id)} target="_blank" rel="noopener noreferrer">
-            {t('report.versions.download')}
-          </a>
-        </Button>
-        {version.letterheadCopy === true ? (
+        {withheld ? null : (
+          <Button asChild variant="secondary" className="w-fit">
+            <a href={getGetReportVersionPdfUrl(reportId, version.id)} target="_blank" rel="noopener noreferrer">
+              {t('report.versions.download')}
+            </a>
+          </Button>
+        )}
+        {version.letterheadCopy === true && !withheld ? (
           <Button asChild variant="secondary" className="w-fit">
             <a
               href={getGetReportVersionLetterheadCopyUrl(reportId, version.id)}
@@ -378,7 +396,8 @@ function HelperCheck({ signing }: { signing: ReportSigning }) {
   );
 }
 
-function TestSection({ test }: { test: ReportTest }) {
+/** [withheld]: a sensitive report whose results the staff member may not see (ADR-079). */
+function TestSection({ test, withheld }: { test: ReportTest; withheld: boolean }) {
   const { t } = useTranslation(['reporting', 'results']);
   const clock = useLabClock();
   const headingId = useId();
@@ -394,6 +413,8 @@ function TestSection({ test }: { test: ReportTest }) {
       </div>
       {!test.validated ? (
         <p className="text-muted-foreground">{t('report.pendingBody')}</p>
+      ) : withheld ? (
+        <p className="text-muted-foreground">{t('sensitive.withheld')}</p>
       ) : (
         <>
           {test.sampleId === undefined || test.collectedAt === undefined || test.receivedAt === undefined ? null : (

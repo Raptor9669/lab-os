@@ -351,7 +351,7 @@ create table platform.audit_event (
 - **Sealing.** A job takes each tenant's unsealed events in ID order and gives each the next `seq`. It sets `hash` to the SHA-256 of `prev_hash` followed by the event's canonical JSON (RFC 8785). Sealing runs every few seconds.
 - **Append-only.** Triggers reject UPDATE, except setting the sealing columns once on an unsealed row. They reject DELETE, except by the retention job's own role.
 - **Anchors.** Every day, each tenant's latest `seq` and `hash` are written to the audit-anchor bucket under Object Lock. A verifier (`./labos-audit verify`, also in the ops console) recomputes a tenant's chain against its anchors. The tenant export includes the chain, so a lab or an auditor can check it independently.
-- **Views are audited too.** Opening a sensitive result writes a `result.viewed` event (plan §6.5).
+- **Views are audited too.** Opening a sensitive test's result writes `results.test-result.viewed`, and opening a sensitive report's results writes `reporting.report.viewed` (plan §6.5, ADR-079).
 
 ## 7. API conventions
 
@@ -422,7 +422,7 @@ create table platform.audit_event (
 
 ### 8.4 Policy layer
 
-- **Permissions** are named `<module>.<resource>.<action>`, for example `results.result.validate`, `reporting.report.authorise` and `identity.patient.view-sensitive`.
+- **Permissions** are named `<module>.<resource>.<action>`, for example `results.result.validate`, `reporting.report.authorise` and `results.result.view-sensitive`. A sensitive test's values need the module's `view-sensitive` permission besides its `view` (ADR-079).
 - **Roles** are sets of permissions. Standard roles ship with the product: front desk, phlebotomist, technologist, signatory, quality manager, accounts and lab admin. Enterprise tenants can define their own (plan §5.3).
 - **Checks.** Each use case calls `policy.require(permission, resource, purpose)`, and anything not allowed is denied. Conditions cover site membership, department, the sensitive-test flags (plan §4.8) and the purpose of access.
 - **Roles held.** `policy.roles(site)` gives the standard roles the current user holds at a site, from the same grants every check reads, for rules set per role such as discount limits (ADR-053).

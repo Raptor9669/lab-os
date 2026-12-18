@@ -4,6 +4,8 @@ import com.labos.catalog.TestVersionDetails
 import com.labos.catalog.Tests
 import com.labos.orders.VisitSummary
 import com.labos.orders.Visits
+import com.labos.platform.AuditEntry
+import com.labos.platform.AuditLog
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
@@ -23,7 +25,11 @@ internal data class TestResultRecord(
     val version: TestVersionDetails,
 )
 
-/** What the bench sees of results at their sites (REQ-RSLT-007). Reads check permission only. */
+/**
+ * What the bench sees of results at their sites (REQ-RSLT-007). Reads check permission only, but the
+ * values of a sensitive test are seen only by staff allowed to see them, and each time is audited
+ * (plan §6.5, ADR-079).
+ */
 @Service
 internal class FindResults(
     private val policy: Policy,
@@ -31,6 +37,7 @@ internal class FindResults(
     private val visits: Visits,
     private val tests: Tests,
     private val results: TestResultRepository,
+    private val auditLog: AuditLog,
 ) {
     /** The tests in [status] at the staff member's sites, or those in process and to validate; oldest accepted first. */
     @Transactional(readOnly = true)
@@ -42,11 +49,17 @@ internal class FindResults(
         return records(results.withStatus(statuses, seen, WORKLIST_SIZE))
     }
 
-    @Transactional(readOnly = true)
+    /** [id] with its values; a sensitive test's only for staff allowed to see them, and its opening audited. */
+    @Transactional
     fun testResult(id: TestResultId): TestResultRecord {
         policy.require(ResultsPermissions.VIEW, Purpose.CARE)
         val test = results.find(id)?.takeIf { policy.allows(ResultsPermissions.VIEW, it.siteId) } ?: throw ResourceNotFound("test-result")
-        return records(listOf(test)).single()
+        val record = records(listOf(test)).single()
+        if (record.version.sensitive) {
+            policy.require(ResultsPermissions.VIEW_SENSITIVE, Purpose.CARE, test.siteId)
+            auditLog.record(AuditEntry(VIEWED, TestResultIntake.ENTITY, test.id.value, Purpose.CARE))
+        }
+        return record
     }
 
     /** [found], each with its visit and version, read in one go each. */
@@ -65,5 +78,6 @@ internal class FindResults(
 
     private companion object {
         const val WORKLIST_SIZE = 200
+        const val VIEWED = "results.test-result.viewed"
     }
 }

@@ -243,5 +243,10 @@
   "interim": {
     "intro": "You can sign the tests validated so far as an interim report, such as a culture's preliminary findings. It says some tests are still to come and lists them; the report you sign once they are validated replaces it.",
     "underway": "Interim report version {{number}} is signed. The final report can be signed once every test is validated, and replaces it."
+  },
+  "sensitive": {
+    "restricted": "This report has a sensitive test. Its results are shown only to staff allowed to see sensitive results, so they are left out here, with its preview and PDFs.",
+    "audited": "This report has a sensitive test. Each time you open its results is recorded.",
+    "withheld": "Validated. Its results are shown only to staff allowed to see sensitive results."
   }
 }

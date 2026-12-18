@@ -92,3 +92,4 @@ Number new records from the next free number.
 | [ADR-076](ADR-076-interim-reports.md) | Interim reports | Proposed |
 | [ADR-077](ADR-077-printing-on-pre-printed-letterhead.md) | Printing on pre-printed letterhead | Proposed |
 | [ADR-078](ADR-078-department-layout-on-the-general-template.md) | Phase 1's departments on the general template, laid out by department | Proposed |
+| [ADR-079](ADR-079-restricted-viewing-of-sensitive-results.md) | Restricted viewing of sensitive results | Proposed |

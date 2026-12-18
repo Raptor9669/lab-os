@@ -51,7 +51,10 @@ paths:
       tags: [test-results]
       operationId: getTestResult
       summary: Get a test's result
-      description: The test's result, each parameter's value with its unit, range and flag, and every revision.
+      description: >
+        The test's result, each parameter's value with its unit, range and flag, and every revision.
+        A sensitive test's also needs results.result.view-sensitive (else 403), and each opening of
+        it is audited as results.test-result.viewed (ADR-079).
       x-permission: results.result.view
       parameters:
         - $ref: '#/components/parameters/TestResultId'
@@ -378,6 +381,7 @@ components:
         - values
         - flagged
         - reviewNeeded
+        - sensitive
       properties:
         id:
           type: string
@@ -424,6 +428,11 @@ components:
         reviewNeeded:
           type: boolean
           description: Whether the test must be validated on its own, after its values are looked at.
+        sensitive:
+          type: boolean
+          description: >
+            The test is sensitive: its values are seen only by staff allowed to see sensitive results
+            (results.result.view-sensitive), and each opening is audited (ADR-079).
     TestResultList:
       type: object
       required: [items]

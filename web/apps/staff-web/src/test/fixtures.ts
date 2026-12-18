@@ -1353,6 +1353,7 @@ export const cbcResult: TestResultDetails = {
   values: 0,
   flagged: 0,
   reviewNeeded: false,
+  sensitive: false,
   results: [haemoglobinResult, leucocyteResult],
 };
 
@@ -1455,6 +1456,7 @@ export function resultSummaryOf(details: TestResultDetails): TestResultSummary {
     values: details.values,
     flagged: details.flagged,
     reviewNeeded: details.reviewNeeded,
+    sensitive: details.sensitive,
   };
 }
 
@@ -1610,6 +1612,8 @@ export const draftReport: ReportDetails = {
   lab: { name: 'Demo Diagnostics', legalName: 'Demo Diagnostics Private Limited', siteName: mainSite.name },
   tests: [reportedCbc, pendingAbo],
   missing: ['site_address'],
+  sensitive: false,
+  restricted: false,
 };
 
 /** [draftReport] once the blood group is validated too: ready for a signatory. */

@@ -72,6 +72,10 @@ internal data class ReportView(
     val versions: List<SignedVersion> = emptyList(),
     /** Whether the signatory may sign it now as an interim (ADR-076). */
     val interimEligible: Boolean = false,
+    /** Whether a test of it is sensitive (ADR-079). */
+    val sensitive: Boolean = false,
+    /** Whether its results are withheld from the staff member, as a sensitive report they may not see the results of (ADR-079). */
+    val restricted: Boolean = false,
 )
 
 /** A signed version as staff see it. */
@@ -103,6 +107,7 @@ internal class FindReports(
     private val files: FileStore,
     private val signing: SigningProperties,
     private val renderer: ReportRenderer,
+    private val sensitiveReports: SensitiveReports,
     private val clock: Clock,
     transactionManager: PlatformTransactionManager,
 ) {
@@ -119,43 +124,53 @@ internal class FindReports(
         return found.map { ReportRow(it, checkNotNull(byId[it.visitId]) { "A report's visit is the lab's" }) }
     }
 
-    fun content(id: ReportId): ReportContent = checkNotNull(readOnly.execute { contents.of(seen(id)) })
-
     /**
      * [id]'s content and, for a signatory at its site, what the signatory engine says of their
      * signing it today (REQ-REPT-006): read afresh, like the content, so a change to the registry,
      * the catalogue or the site shows at once.
      */
-    fun details(id: ReportId): ReportView =
-        checkNotNull(
-            readOnly.execute {
-                val content = contents.of(seen(id))
-                // A signed report is past signing: the engine has nothing to say of it.
-                val signatory =
-                    ActorContext.current().userId?.takeIf {
-                        content.report.status != ReportStatus.AUTHORISED &&
-                            policy.allows(ReportingPermissions.AUTHORISE, content.report.siteId)
-                    }
-                val profile = signatory?.let(registry::profile)
-                val signing = signatory?.let { SignatoryEngine.check(content, profile, clock.todayInIst()) }
-                val interim =
-                    signatory?.takeIf { content.report.interimSignable }?.let {
-                        SignatoryEngine.check(content, profile, clock.todayInIst(), interim = true).eligible
-                    } ?: false
-                val readiness = signatory?.let { readiness(it, content) }
-                val found = versions.ofReport(id)
-                val printable = if (reportSettings.current().letterhead == null) emptySet() else versions.withModels(found.map { it.id })
-                val signed =
-                    found.map { version ->
-                        SignedVersion(
-                            version,
-                            SignedVersions.verificationUrl(this.signing, VersionReference(TenantContext.current(), version.id)),
-                            letterheadCopy = version.id in printable,
-                        )
-                    }
-                ReportView(content, signing, readiness, signed, interim)
-            },
+    fun details(id: ReportId): ReportView {
+        val view = checkNotNull(readOnly.execute { view(id) })
+        if (view.sensitive && !view.restricted) sensitiveReports.viewed(view.content.report, SensitiveView.DETAILS)
+        return view
+    }
+
+    private fun view(id: ReportId): ReportView {
+        val content = contents.of(seen(id))
+        // A signed report is past signing: the engine has nothing to say of it.
+        val signatory =
+            ActorContext.current().userId?.takeIf {
+                content.report.status != ReportStatus.AUTHORISED &&
+                    policy.allows(ReportingPermissions.AUTHORISE, content.report.siteId)
+            }
+        val profile = signatory?.let(registry::profile)
+        val signing = signatory?.let { SignatoryEngine.check(content, profile, clock.todayInIst()) }
+        val interim =
+            signatory?.takeIf { content.report.interimSignable }?.let {
+                SignatoryEngine.check(content, profile, clock.todayInIst(), interim = true).eligible
+            } ?: false
+        val readiness = signatory?.let { readiness(it, content) }
+        val found = versions.ofReport(id)
+        val printable = if (reportSettings.current().letterhead == null) emptySet() else versions.withModels(found.map { it.id })
+        val signed =
+            found.map { version ->
+                SignedVersion(
+                    version,
+                    SignedVersions.verificationUrl(this.signing, VersionReference(TenantContext.current(), version.id)),
+                    letterheadCopy = version.id in printable,
+                )
+            }
+        val sensitive = sensitiveReports.isSensitive(content)
+        return ReportView(
+            content,
+            signing,
+            readiness,
+            signed,
+            interim,
+            sensitive = sensitive,
+            restricted = sensitive && !sensitiveReports.mayView(content.report),
         )
+    }
 
     private fun readiness(
         signatory: UserId,
@@ -178,7 +193,9 @@ internal class FindReports(
      */
     fun preview(id: ReportId): ByteArray {
         entitlements.require(ReportingFeatures.REPORTS)
-        return renderer.pdf(ReportModel.of(content(id), preview = true))
+        val content = checkNotNull(readOnly.execute { contents.of(seen(id)) })
+        if (sensitiveReports.isSensitive(content)) sensitiveReports.viewed(content.report, SensitiveView.PREVIEW)
+        return renderer.pdf(ReportModel.of(content, preview = true))
     }
 
     /** A signed version of [id], exactly as signed and kept (REQ-REPT-008). The file is read after the transaction ends. */
@@ -187,8 +204,15 @@ internal class FindReports(
         versionId: ReportVersionId,
     ): ByteArray {
         entitlements.require(ReportingFeatures.REPORTS)
-        val version =
-            readOnly.execute { versions.find(versionId)?.takeIf { it.reportId == seen(id).id } } ?: throw ResourceNotFound("report version")
+        val (report, version, sensitive) =
+            checkNotNull(
+                readOnly.execute {
+                    val report = seen(id)
+                    val version = versions.find(versionId)?.takeIf { it.reportId == report.id } ?: throw ResourceNotFound("report version")
+                    Triple(report, version, sensitiveReports.isSensitive(contents.of(report)))
+                },
+            )
+        if (sensitive) sensitiveReports.viewed(report, SensitiveView.VERSION, versionId)
         val pdf = files.read(version.file)
         check(sha256(pdf).contentEquals(version.sha256)) { "Signed version $versionId no longer matches its hash" }
         return pdf

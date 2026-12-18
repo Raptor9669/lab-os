@@ -292,6 +292,35 @@ describe('a report', () => {
     ).toBeInTheDocument();
   });
 
+  it("withholds a sensitive test's results from staff who may not see them, preview included [REQ-REPT-021]", async () => {
+    const withheld = {
+      ...draftReport,
+      sensitive: true,
+      restricted: true,
+      tests: draftReport.tests.map((test) => ({ ...test, values: [] })),
+    };
+    fakeApi({ ...signedIn(adminSession), [`GET ${DRAFT}`]: json(withheld) });
+    renderApp(`/reports/${draftReport.id}`);
+
+    expect(
+      await screen.findByText(/This report has a sensitive test\. Its results are shown only/),
+    ).toBeInTheDocument();
+    const cbc = screen.getByRole('region', { name: 'Complete blood count CBC' });
+    expect(within(cbc).getByText(/Validated\. Its results are shown only to staff/)).toBeInTheDocument();
+    expect(within(cbc).queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Preview the PDF' })).toBeNull();
+  });
+
+  it('tells the bench that opening a sensitive report is recorded [REQ-REPT-021]', async () => {
+    fakeApi({ ...signedIn(pathologistSession), [`GET ${DRAFT}`]: json({ ...draftReport, sensitive: true }) });
+    renderApp(`/reports/${draftReport.id}`);
+
+    expect(
+      await screen.findByText('This report has a sensitive test. Each time you open its results is recorded.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Preview the PDF' })).toBeInTheDocument();
+  });
+
   it('leads the lab admin to the site, to give what the report lacks', async () => {
     fakeApi({ ...signedIn(adminSession), [`GET ${DRAFT}`]: json(draftReport) });
     renderApp(`/reports/${draftReport.id}`);

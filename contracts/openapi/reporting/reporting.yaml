@@ -861,10 +861,21 @@ components:
       allOf:
         - $ref: '#/components/schemas/ReportSummary'
         - type: object
-          required: [patient, lab, tests, missing]
+          required: [patient, lab, tests, missing, sensitive, restricted]
           properties:
             patient:
               $ref: '#/components/schemas/ReportPatient'
+            sensitive:
+              type: boolean
+              description: >
+                A test of it is sensitive, so its results are seen only by staff allowed to see
+                sensitive results, and every view of them is audited (ADR-079).
+            restricted:
+              type: boolean
+              description: >
+                Its results are withheld from you: it is sensitive and you may not see sensitive
+                results. Its tests' values are left out, and its preview and PDFs are refused (403).
+                Opening the results of a sensitive report is audited as reporting.report.viewed.
             lab:
               $ref: '#/components/schemas/ReportLab'
             tests:

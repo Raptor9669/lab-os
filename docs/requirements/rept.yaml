@@ -257,3 +257,15 @@
   source: [plan §6.6, guide §10.4]
   risk: medium
   verify: automated
+
+- id: REQ-REPT-021
+  title: A sensitive test's results are seen only by staff allowed to, and every view is audited
+  statement: >
+    The values of a test marked sensitive, on its result and on its report's page, preview, signed
+    versions and letterhead copies, are seen only by staff allowed to see sensitive results: the
+    signatories and the bench who work with them, not the lab admin. Everyone else sees that the
+    report exists and its progress, without the values. Every opening of a sensitive result or of a
+    sensitive report's results writes an audit event.
+  source: [plan §3.5, plan §4.4, plan §6.5, guide §6.6, ADR-079]
+  risk: high
+  verify: automated

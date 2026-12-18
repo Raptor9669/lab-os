@@ -60,11 +60,15 @@ private fun Report.toSummary(visit: VisitSummary): ReportSummary =
         interimVersion = interimVersion,
     )
 
-internal fun ReportView.toDetails(): ReportDetails = content.toDetails(signing?.toView(readiness, interimEligible), versions)
+internal fun ReportView.toDetails(): ReportDetails =
+    content.toDetails(signing?.toView(readiness, interimEligible), versions, sensitive, restricted)
 
+/** [restricted]: a sensitive report whose results the staff member may not see, so its values are left out (ADR-079). */
 private fun ReportContent.toDetails(
     signing: ReportSigning?,
     versions: List<SignedVersion>,
+    sensitive: Boolean,
+    restricted: Boolean,
 ): ReportDetails {
     val summary = report.toSummary(visit)
     val registration = rules.establishmentRegistration?.takeIf { rules.showsRegistrationOn(RegistrationDocument.REPORT) }
@@ -100,8 +104,10 @@ private fun ReportContent.toDetails(
                 address = site.address,
                 registration = registration?.let { ReportRegistration(label = it.label, number = site.registrationNumber) },
             ),
-        tests = tests.map { it.toView() },
+        tests = tests.map { it.toView(withheld = restricted) },
         missing = missing.map { MissingDetail.forValue(it.code) },
+        sensitive = sensitive,
+        restricted = restricted,
         signing = signing,
         versions = versions.map { it.toView() },
     )
@@ -148,9 +154,9 @@ private fun SigningEligibility.toView(
             },
     )
 
-private fun ReportTest.toView(): ReportTestView {
+private fun ReportTest.toView(withheld: Boolean): ReportTestView {
     val parameters = version.parameters.associateBy { it.code }
-    val shown = result?.takeIf { it.validated }
+    val shown = result?.takeIf { it.validated && !withheld }
     return ReportTestView(
         orderItemId = item.id.value,
         testCode = item.testCode,
