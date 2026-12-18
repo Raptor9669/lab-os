@@ -247,3 +247,13 @@
   source: [plan §3.5, guide §10.2, ADR-078]
   risk: low
   verify: automated
+
+- id: REQ-REPT-020
+  title: Signing meets its speed targets
+  statement: >
+    One report is rendered, signed and timestamped in under 5 seconds, and a batch of 100 in under
+    2 minutes, besides the time the signatory's token takes to sign. Reports are rendered, and their
+    timestamps requested, a few at a time.
+  source: [plan §6.6, guide §10.4]
+  risk: medium
+  verify: automated

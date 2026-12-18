@@ -149,6 +149,9 @@ labos:
     renderer:
       url: ${LABOS_RENDERER_URL}
       timeout: 30s
+      # How many reports a signing batch renders at once (plan §6.6); no more than the renderer's
+      # Chromium takes at once.
+      concurrency: 4
     # Signing (ADR-048). No PKI here: production names the CCA's roots and a licensed CA's
     # time-stamping service, and starts only once it does.
     signing:

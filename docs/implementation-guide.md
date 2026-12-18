@@ -530,7 +530,7 @@ validated results → render model (JSON) → Thymeleaf template → HTML
 5. **Embedding.** The server checks that the certificate is the registered one, then calls `signDocument` with exactly the same document and parameters. It adds an RFC 3161 timestamp from the licensed CA's time-stamping service, then extends the signature to PAdES-B-LTA by adding revocation data and an archive timestamp.
 6. **Storing.** The server computes the SHA-256, stores the PDF under Object Lock with the record's retention period, marks the version Authorised and publishes `ReportAuthorised`.
 
-- **Targets** (plan §6.6): one report in under 5 s, and 100 in under 2 minutes. Timestamps are requested in parallel.
+- **Targets** (plan §6.6): one report in under 5 s, and 100 in under 2 minutes, besides the token's own time. A batch's reports are rendered a few at a time (`labos.reporting.renderer.concurrency`, 4 by default), and their timestamps requested 8 at a time. `SignBatchSpeedTest` checks both targets with our renderer and the local PKI (REQ-REPT-020); the licensed CA's time-stamping service and a real token are measured at the pilot.
 - **Tokens.** The tokens common in India, such as ePass2003, ProxKey, mToken and HYP2003, each ship their own PKCS#11 library. The helper is to keep a list of library locations for each token type and detect which one is plugged in; until those locations are collected, the library is set when the helper is installed (`lab-connect-signer token --library <path>`, ADR-049).
 - **The PIN** stays in the helper's memory for the batch only. It is never written to disk and never sent anywhere.
 - **In CI,** SoftHSM2 with a test CA stands in for a DSC token.

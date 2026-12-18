@@ -65,9 +65,6 @@ import java.time.Duration
 import java.time.ZoneOffset
 import java.util.HexFormat
 import java.util.UUID
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.Executors
-import java.util.concurrent.Semaphore
 
 /** The token's signature of one report in a batch. */
 data class ReportSignature(
@@ -142,7 +139,7 @@ internal class CompleteSignBatch(
             )
         val by = Signer(registered, name)
         val signed =
-            inParallel(unchanged.entries.filter { it.value != null }) { (item, content) ->
+            Parallel.map(unchanged.entries.filter { it.value != null }, PARALLEL_EMBEDDING) { (item, content) ->
                 signedVersion(batch, by, item, checkNotNull(content), byReport.getValue(item.reportId))
             }
         val authorised = checkNotNull(transactions.execute { authorise(batch, signed) })
@@ -242,37 +239,6 @@ internal class CompleteSignBatch(
     }
 
     private fun presenceRuleOf(content: ReportContent): PresenceRule = content.rules.signatories?.presenceRule ?: PresenceRule.RECORDED
-
-    /**
-     * [work] on each of [entries], a few at a time (guide §10.4: timestamps are requested in
-     * parallel), each for the current tenant, in [entries]' order. The first failure fails them all.
-     */
-    private fun <T, R> inParallel(
-        entries: List<T>,
-        work: (T) -> R,
-    ): List<R> {
-        val tenant = TenantContext.current()
-        val permits = Semaphore(PARALLEL_EMBEDDING)
-        return Executors.newVirtualThreadPerTaskExecutor().use { executor ->
-            entries
-                .map { entry ->
-                    executor.submit<R> {
-                        permits.acquire()
-                        try {
-                            TenantContext.runAs(tenant) { work(entry) }
-                        } finally {
-                            permits.release()
-                        }
-                    }
-                }.map { future ->
-                    try {
-                        future.get()
-                    } catch (failure: ExecutionException) {
-                        throw failure.cause ?: failure
-                    }
-                }
-        }
-    }
 
     /** Who signs: their certificate, and the name the staff registry records for them, which the report prints. */
     private data class Signer(
@@ -399,14 +365,13 @@ internal class CompleteSignBatch(
         return authorised
     }
 
-    private companion object {
-        const val RETENTION_KEY = "reports"
-
+    internal companion object {
         /** How many reports are embedded at once: each waits mostly on the time-stamping service. */
         const val PARALLEL_EMBEDDING = 8
-        const val MAX_DETAIL_LENGTH = 500
-        val REPORTS = FileKind("reports")
-        val log = LoggerFactory.getLogger(CompleteSignBatch::class.java)
+        private const val RETENTION_KEY = "reports"
+        private const val MAX_DETAIL_LENGTH = 500
+        private val REPORTS = FileKind("reports")
+        private val log = LoggerFactory.getLogger(CompleteSignBatch::class.java)
     }
 }
 
