@@ -1,3 +1,4 @@
+import type { ParameterResult, TestResultDetails } from '@labos/api-client/results';
 import { screen, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
 import {
@@ -213,5 +214,66 @@ describe('a test result', () => {
     await user.click(card.getByRole('button', { name: 'Validate' }));
 
     expect(await card.findByRole('alert')).toHaveTextContent(/unit/i);
+  });
+});
+
+describe('manual tests (ADR-067)', () => {
+  /** An invented rapid card and its reader's notes: no clinical content. */
+  const cardResult: ParameterResult = {
+    code: 'CARD',
+    name: 'Card result',
+    answers: [
+      { label: 'Positive', abnormal: true },
+      { label: 'Negative', abnormal: false },
+    ],
+    revisions: [],
+  };
+  const notesResult: ParameterResult = { code: 'NOTES', name: 'Findings', narrative: true, revisions: [] };
+  const rapid: TestResultDetails = {
+    ...cbcResult,
+    testCode: 'CARD',
+    testName: 'Rapid card',
+    results: [cardResult, notesResult],
+  };
+  const RAPID = `${TEST_RESULTS_PATH}/${rapid.id}`;
+
+  it('enters an answer from the list, flagged as the pathologist marked it, and a narrative over several lines', async () => {
+    const positive = enteredValue('Positive', 'abnormal');
+    const afterCard = { ...rapid, version: 2, values: 1, results: [withValues(cardResult, positive), notesResult] };
+    const notes = { ...enteredValue('Line one\nLine two', 'normal'), flag: undefined };
+    const api = fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${RAPID}`]: json(rapid),
+      [`PUT ${RAPID}/parameters/CARD`]: [
+        problem(400, 'RESULTS_VALUE_INVALID', [{ field: 'value', code: 'Answer' }]),
+        json(afterCard),
+      ],
+      [`PUT ${RAPID}/parameters/NOTES`]: json({
+        ...afterCard,
+        version: 3,
+        values: 2,
+        results: [withValues(cardResult, positive), withValues(notesResult, notes)],
+      }),
+    });
+    const { user } = renderApp(`/results/${rapid.id}`);
+
+    const card = within(await screen.findByRole('region', { name: 'Rapid card CARD' }));
+    await user.click(card.getByRole('button', { name: 'Enter Card result' }));
+    const answer = card.getByRole('combobox', { name: 'Answer' });
+    expect(answer).toHaveFocus();
+    await user.selectOptions(answer, 'Positive');
+    await user.click(card.getByRole('button', { name: 'Save the value' }));
+    expect(await card.findByText("Choose one of the test's answers.")).toBeInTheDocument();
+    await user.click(card.getByRole('button', { name: 'Save the value' }));
+    expect(await card.findByRole('row', { name: /^Card result CARD Positive — — Abnormal/ })).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${RAPID}/parameters/CARD`)[1]?.body).toEqual({ value: 'Positive' });
+
+    await user.click(card.getByRole('button', { name: 'Enter Findings' }));
+    const box = card.getByRole('textbox', { name: 'Value' });
+    expect(box).toHaveFocus();
+    await user.type(box, 'Line one{Enter}Line two');
+    await user.click(card.getByRole('button', { name: 'Save the value' }));
+    expect(await card.findByText('Findings recorded.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${RAPID}/parameters/NOTES`)[0]?.body).toEqual({ value: 'Line one\nLine two' });
   });
 });

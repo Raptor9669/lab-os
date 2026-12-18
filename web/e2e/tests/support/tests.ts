@@ -43,7 +43,11 @@ export async function addOrderableTest(browser: Browser, code: string, name: str
   await admin.getByRole('button', { name: 'Save draft' }).click();
   await expect(admin.getByRole('heading', { name: 'Draft: version 1' })).toBeVisible();
   await adminBrowser.close();
+  await approveFirstVersion(browser, code);
+}
 
+/** The pathologist approves the first version of test [code], which the admin drafted. */
+export async function approveFirstVersion(browser: Browser, code: string): Promise<void> {
   const pathologistBrowser = await browser.newContext();
   const pathologist = await pathologistBrowser.newPage();
   await signIn(pathologist, 'signatory', '/tests');

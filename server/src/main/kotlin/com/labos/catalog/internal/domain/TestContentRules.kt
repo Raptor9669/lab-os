@@ -26,6 +26,13 @@ internal data class ParameterForm(
     val baseTest: String,
     val decimals: Int?,
     val ranges: List<RangeForm>,
+    val answers: List<AnswerForm> = emptyList(),
+    val narrative: Boolean = false,
+)
+
+internal data class AnswerForm(
+    val label: String,
+    val abnormal: Boolean,
 )
 
 internal data class RangeForm(
@@ -50,6 +57,9 @@ internal object TestContentRules {
     const val MAX_RANGES = 20
     const val MAX_DECIMALS = 4
     const val MAX_SOURCE = 200
+    const val MIN_ANSWERS = 2
+    const val MAX_ANSWERS = 20
+    const val MAX_ANSWER = 40
 
     /** A hundred and fifty years, in days: older than anyone. */
     const val MAX_AGE_DAYS = 54_750
@@ -119,6 +129,20 @@ internal object TestContentRules {
             return null
         }
         val unit = units[baseTest]
+        val ranges = measurement(form, at, unit, errors)
+        val answers = answers(form, at, unit, errors)
+        if (form.narrative && (unit != null || form.answers.isNotEmpty())) errors += FieldError("$at.narrative", "NotAllowed")
+        if (errors.size > before) return null
+        return TestParameter(code, checkNotNull(name), baseTest, form.decimals, ranges, answers, form.narrative)
+    }
+
+    /** [form]'s decimals and ranges, checked: a parameter in a [unit] has decimals, and one without has neither. */
+    private fun measurement(
+        form: ParameterForm,
+        at: String,
+        unit: String?,
+        errors: MutableList<FieldError>,
+    ): List<ReferenceRange> {
         val decimals = form.decimals
         when {
             unit == null && decimals != null -> errors += FieldError("$at.decimals", "NotAllowed")
@@ -131,8 +155,34 @@ internal object TestContentRules {
         ranges.forEachIndexed { index, range ->
             if (ranges.take(index).any { it.overlaps(range) }) errors += FieldError("$at.ranges[$index]", "Overlap")
         }
-        if (errors.size > before) return null
-        return TestParameter(code, checkNotNull(name), baseTest, decimals, ranges)
+        return ranges
+    }
+
+    /** [form]'s answer list, checked: only without a unit, 2 to 20 answers, each labelled once whatever its case (ADR-067). */
+    private fun answers(
+        form: ParameterForm,
+        at: String,
+        unit: String?,
+        errors: MutableList<FieldError>,
+    ): List<Answer> {
+        if (form.answers.isEmpty()) return emptyList()
+        if (unit != null) {
+            errors += FieldError("$at.answers", "NotAllowed")
+            return emptyList()
+        }
+        if (form.answers.size !in MIN_ANSWERS..MAX_ANSWERS) errors += FieldError("$at.answers", "Size")
+        val answers =
+            form.answers.mapIndexedNotNull { index, answer ->
+                text(answer.label, "$at.answers[$index].label", MAX_ANSWER, errors)?.let { Answer(it, answer.abnormal) }
+            }
+        form.answers
+            .map { it.label.trim().lowercase(Locale.ROOT) }
+            .withIndex()
+            .groupBy({ it.value }, { it.index })
+            .values
+            .filter { it.size > 1 }
+            .forEach { repeats -> repeats.drop(1).forEach { errors += FieldError("$at.answers[$it].label", "Duplicate") } }
+        return answers
     }
 
     private fun range(

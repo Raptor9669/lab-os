@@ -1,12 +1,13 @@
 import { ApiProblem } from '@labos/api-client';
 import { type ParameterResult, type TestResultDetails, useEnterValue } from '@labos/api-client/results';
-import { Button, Field, Input, Textarea } from '@labos/ui';
+import { Button, Field, Input, Select, Textarea } from '@labos/ui';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProblemAlert } from '../../app/problem-alert';
 
-/** The longest value and reason the server takes (server: ResultRules). */
+/** The longest value, narrative and reason the server takes (server: ResultRules, ADR-067). */
 const VALUE_LENGTH = 60;
+const NARRATIVE_LENGTH = 2000;
 const REASON_LENGTH = 500;
 
 interface ValueFormProps {
@@ -17,18 +18,26 @@ interface ValueFormProps {
 }
 
 interface Problems {
-  value?: 'valueRequired';
+  value?: 'valueRequired' | 'answer';
   reason?: 'reasonRequired';
 }
 
 /**
  * Enters a value for [parameter], at the test's version seen. A value that replaces one needs a
- * reason, kept with it (plan §3.4); the server rounds and flags it against the range.
+ * reason, kept with it (plan §3.4); the server rounds and flags it against the range. A parameter
+ * with an answer list is entered by choosing an answer, and a narrative over several lines (ADR-067).
  */
 export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormProps) {
   const { t } = useTranslation(['results', 'common']);
   const id = useId();
   const valueInput = useRef<HTMLInputElement>(null);
+  const answerSelect = useRef<HTMLSelectElement>(null);
+  const narrativeBox = useRef<HTMLTextAreaElement>(null);
+  const answers = parameter.answers ?? [];
+  const narrative = parameter.narrative === true;
+  const focusValue = () => {
+    (answers.length > 0 ? answerSelect : narrative ? narrativeBox : valueInput).current?.focus();
+  };
   const replaces = parameter.value !== undefined;
   const [value, setValue] = useState('');
   const [reason, setReason] = useState('');
@@ -39,8 +48,9 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
       onError: (error) => {
         if (!(error instanceof ApiProblem)) return;
         const fields = new Set(error.errors.map((each) => each.field));
+        const valueProblem = error.errorFor('value') === 'Answer' ? ('answer' as const) : ('valueRequired' as const);
         setProblems({
-          ...(fields.has('value') ? { value: 'valueRequired' as const } : {}),
+          ...(fields.has('value') ? { value: valueProblem } : {}),
           ...(fields.has('reason') ? { reason: 'reasonRequired' as const } : {}),
         });
       },
@@ -48,9 +58,10 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
   });
   const placed = enter.error instanceof ApiProblem && enter.error.errors.length > 0;
 
+  // The value is ready to type as the form opens.
   useEffect(() => {
-    valueInput.current?.focus();
-  }, []);
+    (answers.length > 0 ? answerSelect : narrative ? narrativeBox : valueInput).current?.focus();
+  }, [answers.length, narrative]);
 
   return (
     <form
@@ -66,7 +77,7 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
         };
         setProblems(found);
         if (Object.keys(found).length > 0) {
-          if (found.value !== undefined) valueInput.current?.focus();
+          if (found.value !== undefined) focusValue();
           return;
         }
         enter.mutate({
@@ -87,24 +98,60 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
       ) : null}
       <Field
         id={`${id}-value`}
-        label={parameter.unit === undefined ? t('entry.value') : t('entry.valueIn', { unit: parameter.unit })}
-        hint={t('entry.valueHint')}
+        label={
+          answers.length > 0
+            ? t('entry.answer')
+            : parameter.unit === undefined
+              ? t('entry.value')
+              : t('entry.valueIn', { unit: parameter.unit })
+        }
+        hint={answers.length > 0 ? undefined : narrative ? t('entry.narrativeHint') : t('entry.valueHint')}
         error={problems.value === undefined ? undefined : t(`entry.problems.${problems.value}`)}
         required
       >
-        {(control) => (
-          <Input
-            {...control}
-            ref={valueInput}
-            value={value}
-            autoComplete="off"
-            maxLength={VALUE_LENGTH}
-            className="max-w-64 tabular-nums"
-            onChange={(event) => {
-              setValue(event.target.value);
-            }}
-          />
-        )}
+        {(control) =>
+          answers.length > 0 ? (
+            <Select
+              {...control}
+              ref={answerSelect}
+              value={value}
+              className="max-w-64"
+              onChange={(event) => {
+                setValue(event.target.value);
+              }}
+            >
+              <option value="">{t('entry.chooseAnswer')}</option>
+              {answers.map((answer) => (
+                <option key={answer.label} value={answer.label}>
+                  {answer.label}
+                </option>
+              ))}
+            </Select>
+          ) : narrative ? (
+            <Textarea
+              {...control}
+              ref={narrativeBox}
+              value={value}
+              rows={6}
+              maxLength={NARRATIVE_LENGTH}
+              onChange={(event) => {
+                setValue(event.target.value);
+              }}
+            />
+          ) : (
+            <Input
+              {...control}
+              ref={valueInput}
+              value={value}
+              autoComplete="off"
+              maxLength={VALUE_LENGTH}
+              className="max-w-64 tabular-nums"
+              onChange={(event) => {
+                setValue(event.target.value);
+              }}
+            />
+          )
+        }
       </Field>
       {replaces ? (
         <Field

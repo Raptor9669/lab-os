@@ -1,6 +1,7 @@
 package com.labos.catalog.internal.db
 
 import com.labos.catalog.RangeSex
+import com.labos.catalog.internal.domain.Answer
 import com.labos.catalog.internal.domain.ReferenceRange
 import com.labos.catalog.internal.domain.TestParameter
 import tools.jackson.databind.DeserializationFeature
@@ -26,7 +27,18 @@ internal object TestJson {
 
     fun read(json: String): List<TestParameter> = mapper.readValue<List<StoredParameter>>(json).map { it.parameter() }
 
-    private fun TestParameter.stored() = StoredParameter(code, name, baseTest, decimals, ranges.map { it.stored() })
+    private fun TestParameter.stored() =
+        StoredParameter(
+            code,
+            name,
+            baseTest,
+            decimals,
+            ranges.map {
+                it.stored()
+            },
+            answers.map { StoredAnswer(it.label, it.abnormal) },
+            narrative,
+        )
 
     private fun ReferenceRange.stored() =
         StoredRange(sex.code, ageFromDays, ageToDays, low?.toPlainString(), high?.toPlainString(), source)
@@ -37,9 +49,28 @@ internal object TestJson {
         val baseTest: String,
         val decimals: Int?,
         val ranges: List<StoredRange>,
+        /** Absent in a version saved before answer lists (ADR-067): none. */
+        val answers: List<StoredAnswer> = emptyList(),
+        val narrative: Boolean = false,
     ) {
-        fun parameter() = TestParameter(code, name, baseTest, decimals, ranges.map { it.range() })
+        fun parameter() =
+            TestParameter(
+                code,
+                name,
+                baseTest,
+                decimals,
+                ranges.map {
+                    it.range()
+                },
+                answers.map { Answer(it.label, it.abnormal) },
+                narrative,
+            )
     }
+
+    internal data class StoredAnswer(
+        val label: String,
+        val abnormal: Boolean,
+    )
 
     internal data class StoredRange(
         val sex: String,

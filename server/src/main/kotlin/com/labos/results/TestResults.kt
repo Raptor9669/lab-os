@@ -23,10 +23,16 @@ enum class ValueFlag(
 
     /** It came in another unit, so it isn't compared; such a test is never validated. */
     UNIT_MISMATCH("unit-mismatch"),
+
+    /** An answer of the parameter's answer list marked abnormal (ADR-067). */
+    ABNORMAL("abnormal"),
+
+    /** An analyzer's value outside the answer list; such a test is never validated. */
+    NOT_IN_LIST("not-in-list"),
     ;
 
-    /** Whether the value lies outside its range. */
-    val outOfRange: Boolean get() = this == LOW || this == HIGH
+    /** Whether the report marks the value: outside its range, or an answer the pathologist marked abnormal (ADR-067). */
+    val marked: Boolean get() = this == LOW || this == HIGH || this == ABNORMAL
 }
 
 /** A parameter's current value, as reported (ADR-044). */

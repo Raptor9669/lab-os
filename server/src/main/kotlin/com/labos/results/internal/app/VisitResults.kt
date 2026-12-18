@@ -54,5 +54,7 @@ internal class VisitResults(
             Flag.NO_RANGE -> ValueFlag.NO_RANGE
             Flag.NOT_NUMERIC -> ValueFlag.NOT_NUMERIC
             Flag.UNIT_MISMATCH -> ValueFlag.UNIT_MISMATCH
+            Flag.ABNORMAL -> ValueFlag.ABNORMAL
+            Flag.NOT_IN_LIST -> ValueFlag.NOT_IN_LIST
         }
 }

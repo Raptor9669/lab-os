@@ -15,12 +15,18 @@ object ResultRules {
     /** The longest value staff may enter. */
     const val MAX_ENTERED = 60
 
+    /** The longest narrative, such as a smear's findings (ADR-067). */
+    const val MAX_NARRATIVE = 2000
+
     /** The longest value kept: an analyzer's longer value stays in instruments only. */
     const val MAX_VALUE = 200
     const val MAX_REASON = 500
 
     private val NUMBER = Regex("""^[+-]?(\d+(\.\d*)?|\.\d+)$""")
     private val CONTROL = Regex("""\p{Cntrl}""")
+
+    /** A narrative keeps its line breaks, and nothing else of the control characters. */
+    private val NARRATIVE_CONTROL = Regex("""[\p{Cntrl}&&[^\n]]""")
 
     /**
      * [value] of [parameter] for a patient of [sex] aged [ageDays], sent in [analyzerUnits] by an
@@ -34,6 +40,7 @@ object ResultRules {
         analyzerUnits: String? = null,
     ): Evaluation {
         val text = value.trim()
+        if (parameter.answers.isNotEmpty()) return answer(text, parameter.answers)
         val unit = parameter.unit ?: return Evaluation(text, null, null, null)
         if (!analyzerUnits.isNullOrBlank() && analyzerUnits.trim() != unit) return Evaluation(text, unit, Flag.UNIT_MISMATCH, null)
         val range = range(parameter, sex, ageDays)?.let { RangeUsed(it.low, it.high) }
@@ -58,22 +65,58 @@ object ResultRules {
             .filter { covers(it.sex, sex) && ageDays >= it.ageFromDays && ageDays < (it.ageToDays ?: Int.MAX_VALUE) }
             .singleOrNull()
 
-    /** [entered] as staff typed it, checked, and [reason], which a value that replaces another needs. */
+    /**
+     * [entered] as staff typed it for [parameter], checked, and [reason], which a value that replaces
+     * another needs: one of the answers of an answer list, or a narrative of several lines (ADR-067).
+     */
     fun checkEntry(
         entered: String,
         reason: String?,
         replaces: Boolean,
+        parameter: TestVersionDetails.Parameter,
     ): Pair<String, String?> {
-        val value = entered.trim()
+        val value = (if (parameter.narrative) entered.replace("\r\n", "\n") else entered).trim()
         val why = reason?.trim()?.takeIf { it.isNotEmpty() }
         val errors =
             buildList {
-                if (value.isEmpty() || value.length > MAX_ENTERED || CONTROL.containsMatchIn(value)) add(FieldError("value", "Format"))
+                valueError(value, parameter)?.let(::add)
                 if (replaces && why == null) add(FieldError("reason", "Required"))
                 if (why != null && (why.length > MAX_REASON || CONTROL.containsMatchIn(why))) add(FieldError("reason", "Format"))
             }
         if (errors.isNotEmpty()) throw InvalidValue(errors)
         return value to (if (replaces) why else null)
+    }
+
+    /** What is wrong with [value] for [parameter], if anything: its length or characters, or not being one of its answers. */
+    private fun valueError(
+        value: String,
+        parameter: TestVersionDetails.Parameter,
+    ): FieldError? {
+        val max = if (parameter.narrative) MAX_NARRATIVE else MAX_ENTERED
+        val control = if (parameter.narrative) NARRATIVE_CONTROL else CONTROL
+        return when {
+            value.isEmpty() || value.length > max || control.containsMatchIn(value) -> {
+                FieldError("value", "Format")
+            }
+
+            parameter.answers.isNotEmpty() && parameter.answers.none { it.label.equals(value, ignoreCase = true) } -> {
+                FieldError("value", "Answer")
+            }
+
+            else -> {
+                null
+            }
+        }
+    }
+
+    /** [text] as one of [answers], kept as the answer's label and flagged by it; or flagged as not in the list. */
+    private fun answer(
+        text: String,
+        answers: List<TestVersionDetails.Answer>,
+    ): Evaluation {
+        val answer =
+            answers.firstOrNull { it.label.equals(text, ignoreCase = true) } ?: return Evaluation(text, null, Flag.NOT_IN_LIST, null)
+        return Evaluation(answer.label, null, if (answer.abnormal) Flag.ABNORMAL else Flag.NORMAL, null)
     }
 
     private fun flag(

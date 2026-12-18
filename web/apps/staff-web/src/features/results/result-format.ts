@@ -14,6 +14,8 @@ export const FLAG_TONES: Record<Flag, Tone> = {
   'no-range': 'warning',
   'not-numeric': 'warning',
   'unit-mismatch': 'danger',
+  abnormal: 'danger',
+  'not-in-list': 'danger',
 };
 
 export const STATUS_TONES: Record<TestResultStatus, Tone> = {

@@ -141,7 +141,10 @@
       "updatedAt": "Last saved {{date}}",
       "sensitive": "Sensitive",
       "sensitiveYes": "Yes: reports are never sent on their own",
-      "sensitiveNo": "No"
+      "sensitiveNo": "No",
+      "answers": "Answers",
+      "abnormalAnswer": "{{label}} (abnormal)",
+      "narrative": "Narrative, over several lines"
     },
     "tubes": {
       "edta": "EDTA (lavender top)",
@@ -234,7 +237,21 @@
       "save": "Save draft",
       "saving": "Saving…",
       "sensitive": "Sensitive test",
-      "sensitiveHint": "Such as HIV, a genetic test or one PCPNDT covers. Its reports never go to the patient by WhatsApp or SMS on their own: the desk sends them only if the patient asks."
+      "sensitiveHint": "Such as HIV, a genetic test or one PCPNDT covers. Its reports never go to the patient by WhatsApp or SMS on their own: the desk sends them only if the patient asks.",
+      "entry": "How the bench enters it",
+      "entries": {
+        "text": "Free text",
+        "answers": "From an answer list",
+        "narrative": "Narrative"
+      },
+      "answers": "Answers",
+      "answersHint": "In the order the bench reads them. Mark each answer the pathologist reads as abnormal: it is flagged A on the report.",
+      "answer": "Answer {{number}}",
+      "abnormal": "Abnormal",
+      "removeAnswer": "Remove",
+      "removeAnswerLabel": "Remove answer {{number}} of parameter {{parameter}}",
+      "addAnswer": "Add answer",
+      "abnormalLabel": "Abnormal: answer {{number}}"
     },
     "review": {
       "approve": "Approve",
@@ -271,7 +288,9 @@
       "ageToAfterFrom": "Make this later than the age it starts from.",
       "limit": "Give a number, with up to 4 decimals.",
       "noLimit": "Give a low limit, a high one or both.",
-      "belowLow": "Make this at least the low limit."
+      "belowLow": "Make this at least the low limit.",
+      "answersSize": "An answer list has 2 to 20 answers.",
+      "duplicateAnswer": "Another answer has this label."
     },
     "serverErrors": {
       "Required": "Fill this in.",
@@ -280,8 +299,8 @@
       "Range": "This is outside what's allowed.",
       "AboveRoutine": "Urgent can't take longer than routine.",
       "Format": "This isn't in the right format.",
-      "Duplicate": "Another parameter has this code.",
-      "NotAllowed": "A parameter without a unit has no decimals or ranges.",
+      "Duplicate": "Another one in the list has this already.",
+      "NotAllowed": "This doesn't apply to this parameter's base test.",
       "NoLimit": "Give a low limit, a high one or both.",
       "NotAfterFrom": "Make this later than the age it starts from.",
       "BelowLow": "Make this at least the low limit.",

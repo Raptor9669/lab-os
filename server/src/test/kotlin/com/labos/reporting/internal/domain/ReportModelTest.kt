@@ -1,8 +1,11 @@
 package com.labos.reporting.internal.domain
 
+import com.labos.catalog.TestVersionDetails
 import com.labos.identity.PractitionerId
 import com.labos.identity.ReferringPractitioner
 import com.labos.platform.RegistrationDocument
+import com.labos.results.ReportedValue
+import com.labos.results.ValueFlag
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -43,7 +46,7 @@ class ReportModelTest {
                     ReportModel.Line("Haemoglobin", "9.8", "g/dL", "12.0–15.5", "L"),
                     ReportModel.Line("Total leucocyte count", "7.50", "10³/µL", "4.00–11.00", ""),
                 )
-            test.lines.map { it.outOfRange } shouldContainExactly listOf(true, false)
+            test.lines.map { it.marked } shouldContainExactly listOf(true, false)
         }
         model.pending.shouldBeEmpty()
         model.preview shouldBe false
@@ -107,6 +110,44 @@ class ReportModelTest {
 
         ReportModel.of(sentOut, preview = true).tests.single().testedAt shouldBe "Invented Reference Laboratory, Pune"
         ReportModel.of(content, preview = true).tests.single().testedAt.shouldBeNull()
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-008")
+    fun `an abnormal answer is marked A, and a narrative is printed across the row with its lines`() {
+        val content = ReportContentFixture.content()
+        val test = content.tests.single()
+        val card =
+            test.copy(
+                version =
+                    test.version.copy(
+                        parameters =
+                            listOf(
+                                TestVersionDetails.Parameter(
+                                    "CARD",
+                                    "Card",
+                                    null,
+                                    null,
+                                    emptyList(),
+                                    answers = listOf(TestVersionDetails.Answer("Positive", abnormal = true)),
+                                ),
+                                TestVersionDetails.Parameter("NOTES", "Findings", null, null, emptyList(), narrative = true),
+                            ),
+                    ),
+                result =
+                    test.result?.copy(
+                        values =
+                            listOf(
+                                ReportedValue("CARD", "Positive", null, ValueFlag.ABNORMAL, null, null),
+                                ReportedValue("NOTES", "Line one\nLine two", null, null, null, null),
+                            ),
+                    ),
+            )
+
+        val lines = ReportModel.of(content.copy(tests = listOf(card)), preview = true).tests.single().lines
+
+        lines.map { Triple(it.value, it.flag, it.narrative) } shouldContainExactly
+            listOf(Triple("Positive", "A", false), Triple("Line one\nLine two", "", true))
     }
 
     @Test

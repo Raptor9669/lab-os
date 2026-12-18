@@ -94,10 +94,12 @@ data class ReportModel(
         val value: String,
         val unit: String,
         val range: String,
-        /** `L` or `H` for a value outside its range, else empty. */
+        /** `L` or `H` for a value outside its range, `A` for an abnormal answer, else empty. */
         val flag: String,
+        /** A narrative, such as a smear's findings, printed across the row with its line breaks (ADR-067). */
+        val narrative: Boolean = false,
     ) {
-        val outOfRange: Boolean get() = flag.isNotEmpty()
+        val marked: Boolean get() = flag.isNotEmpty()
     }
 
     companion object {
@@ -164,6 +166,7 @@ data class ReportModel(
                                 unit = ReportFormat.unit(value.unit),
                                 range = ReportFormat.range(value.rangeLow, value.rangeHigh, parameter.decimals),
                                 flag = ReportFormat.flag(value.flag),
+                                narrative = parameter.narrative,
                             )
                         }
                     },
@@ -180,7 +183,8 @@ enum class ReportTemplate(
     /**
      * For every department, until each has its own (Phase 1, September). Version 2 adds the
      * signatory's block, the time authorised and the verification QR code (ADR-048); version 3
-     * names the reference lab that did a test sent out (ADR-066).
+     * names the reference lab that did a test sent out (ADR-066); version 4 marks an abnormal
+     * answer A and prints a narrative with its line breaks (ADR-067).
      */
-    GENERAL("general", 3),
+    GENERAL("general", 4),
 }

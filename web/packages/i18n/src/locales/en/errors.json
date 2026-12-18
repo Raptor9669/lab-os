@@ -186,6 +186,7 @@
   "REPORTING_SIGN_BATCH_CLOSED": "This batch is closed. Choose the reports again.",
   "REPORTING_SIGN_BATCH_INVALID": "Choose between one report and a batch's worth, each once.",
   "RESULTS_BATCH_INVALID": "Choose between 1 and 100 tests to validate, each once.",
+  "RESULTS_NOT_IN_LIST": "A value isn't one of the test's answers. Enter one of them before validating.",
   "RESULTS_REVIEW_NEEDED": "A test has a value that isn't normal. Open it, look at its values and validate it on its own.",
   "RESULTS_TEST_VALIDATED": "The test is validated, so its values can't change.",
   "RESULTS_UNIT_MISMATCH": "The analyzer sent a value in another unit. Enter it in the test's unit before validating.",

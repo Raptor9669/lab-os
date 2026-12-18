@@ -54,6 +54,8 @@ internal class TestDirectory(
                                     parameter.ranges.map {
                                         TestVersionDetails.Range(it.sex, it.ageFromDays, it.ageToDays, it.low, it.high, it.source)
                                     },
+                                answers = parameter.answers.map { TestVersionDetails.Answer(it.label, it.abnormal) },
+                                narrative = parameter.narrative,
                             )
                         },
                 )

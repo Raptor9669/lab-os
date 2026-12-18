@@ -56,10 +56,11 @@ class ReportFormatTest {
     }
 
     @Test
-    fun `only a value outside its range is marked`() {
+    fun `only a value outside its range, or an answer marked abnormal, is marked`() {
         ReportFormat.flag(ValueFlag.LOW) shouldBe "L"
         ReportFormat.flag(ValueFlag.HIGH) shouldBe "H"
-        ValueFlag.entries.filterNot { it.outOfRange }.forEach { ReportFormat.flag(it) shouldBe "" }
+        ReportFormat.flag(ValueFlag.ABNORMAL) shouldBe "A"
+        ValueFlag.entries.filterNot { it.marked }.forEach { ReportFormat.flag(it) shouldBe "" }
         ReportFormat.flag(null) shouldBe ""
     }
 

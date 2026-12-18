@@ -9,7 +9,7 @@ import { Agent, enrolPc, SigningHelper } from './support/lab-connect';
 import { messageTo } from './support/messages';
 import { demoStaff, signIn } from './support/staff';
 import { addOrderableTest, priceWalkIn } from './support/tests';
-import { makeVisit, makeWalkInVisit, registerWalkIn } from './support/visits';
+import { acceptAndOpenResult, labelAndCollect, makeVisit, makeWalkInVisit, registerWalkIn } from './support/visits';
 
 /*
  * A walk-in's test goes from the bench to the signatory's report queue, with a preview of its PDF,
@@ -273,35 +273,14 @@ async function validatedVisit(
   }
   const made = (await desk.getByText(/^Visit MAIN-\d{6}-\d{4,} made\./).textContent()) ?? '';
   const visitNumber = /MAIN-\d{6}-\d{4,}/.exec(made)?.[0] ?? '';
-  const samples = desk.getByRole('region', { name: 'Samples' });
-  await samples.getByRole('button', { name: 'Make labels' }).click();
-  await expect(samples.getByText('Labels made: 1 tube.')).toBeVisible();
-  const sampleId = (
-    (await samples
-      .getByRole('cell')
-      .filter({ hasText: /^\d{10}$/ })
-      .textContent()) ?? ''
-  ).trim();
-  await samples.getByRole('button', { name: `Record that sample ${sampleId} is collected` }).click();
-  await expect(samples.getByText(`Sample ${sampleId} collected.`)).toBeVisible();
+  const sampleId = await labelAndCollect(desk);
   await deskBrowser.close();
 
   // The bench accepts the tube, enters a low haemoglobin and validates the test.
   const benchBrowser = await browser.newContext();
   const bench = await benchBrowser.newPage();
-  await signIn(bench, 'technologist', '/samples');
-  const field = bench.getByRole('textbox', { name: 'Sample ID' });
-  await field.fill(sampleId);
-  await field.press('Enter');
-  await bench.getByRole('button', { name: `Accept sample ${sampleId}` }).click();
-  await expect(bench.getByText(`Sample ${sampleId} accepted.`)).toBeVisible();
-  await bench.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Results' }).click();
-  const row = bench.getByRole('row', { name: new RegExp(`^${sampleId} `) });
-  await expect(async () => {
-    await bench.reload();
-    await expect(row).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout: 30_000 });
-  await row.getByRole('link', { name }).click();
+  await signIn(bench, 'technologist', '/');
+  await acceptAndOpenResult(bench, sampleId, name);
   const result = bench.getByRole('region', { name: `${name} ${code}` });
   await result.getByRole('button', { name: 'Enter Haemoglobin' }).click();
   await result.getByRole('textbox', { name: 'Value in g/dL' }).fill('9.8');

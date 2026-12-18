@@ -24,6 +24,10 @@ class ValuesMissing : BusinessRuleViolation("RESULTS_VALUES_MISSING", "Every par
 class UnitMismatch :
     BusinessRuleViolation("RESULTS_UNIT_MISMATCH", "A value came in another unit: enter it in the test's unit before validating")
 
+/** An analyzer sent a value outside the parameter's answer list, so the test can't be validated until an answer is entered (ADR-067). */
+class NotInList :
+    BusinessRuleViolation("RESULTS_NOT_IN_LIST", "A value isn't one of its answers: enter one of them before validating")
+
 /** A test in a batch has a value that needs looking at on its own (REQ-RSLT-006). */
 class ReviewNeeded :
     BusinessRuleViolation("RESULTS_REVIEW_NEEDED", "A test has a value that isn't normal: validate it on its own after looking at it")

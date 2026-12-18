@@ -8,6 +8,7 @@ import com.labos.platform.IST
 import com.labos.platform.StandardRole
 import com.labos.test.IntegrationTest
 import com.labos.test.ResultsLab
+import com.labos.test.TestCatalog
 import com.labos.test.TestInstruments
 import com.labos.test.TestLabs
 import com.labos.test.TestResults
@@ -134,6 +135,36 @@ internal class ResultsApiTest
         }
 
         @Test
+        @Verifies("REQ-CATL-008", "REQ-RSLT-008")
+        fun `an answer is chosen from the version's list and flagged by it, and a narrative keeps its lines`() {
+            val lab = results.lab()
+            val card = labs.pricedTest(lab.tenant, "CARD", CARD_PAISE, parameters = TestCatalog.RAPID_CARD)
+            val tube = instruments.acceptedSample(lab.tenant, card)
+            val id = results.await(lab.bench, tube.sampleId, count = 1).getValue("CARD")
+            mvc.get("$TEST_RESULTS/$id") { with(lab.bench) }.andExpect {
+                jsonPath("$.results[0].answers[*].label") { value(contains("Positive", "Negative")) }
+                jsonPath("$.results[0].answers[0].abnormal") { value(true) }
+                jsonPath("$.results[1].narrative") { value(true) }
+            }
+
+            results.enter(lab.bench, id, "CARD", version = 1, value = "Weak").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].field") { value("value") }
+                jsonPath("$.errors[0].code") { value("Answer") }
+            }
+            results.enter(lab.bench, id, "CARD", version = 1, value = " negative ").andExpect {
+                status { isOk() }
+                jsonPath("$.results[0].value.reportedValue") { value("Negative") }
+                jsonPath("$.results[0].value.flag") { value("normal") }
+            }
+            results.enter(lab.bench, id, "NOTES", version = 2, value = "Line one\r\nLine two").andExpect {
+                status { isOk() }
+                jsonPath("$.results[1].value.reportedValue") { value("Line one\nLine two") }
+                jsonPath("$.results[1].value.flag") { doesNotExist() }
+            }
+        }
+
+        @Test
         @Verifies("REQ-RSLT-005")
         fun `a test is validated only with every value in, at the version seen, and then takes no more values`() {
             val lab = results.lab()
@@ -225,5 +256,9 @@ internal class ResultsApiTest
             contentType = MediaType.APPLICATION_JSON
             content =
                 json.writeValueAsString(mapOf("items" to seen.map { (id, version) -> mapOf("testResultId" to id, "version" to version) }))
+        }
+
+        private companion object {
+            const val CARD_PAISE = 30_000L
         }
     }

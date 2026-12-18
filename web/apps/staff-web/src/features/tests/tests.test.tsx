@@ -5,6 +5,7 @@ import { fakeApi, json, problem } from '../../test/fake-api';
 import {
   adminSession,
   approvedCbc,
+  bloodGroup,
   cbcTest,
   deskSession,
   draftCbc,
@@ -169,6 +170,50 @@ describe('adding a test', () => {
     ).toBeInTheDocument();
     expect(range.getByText('This has more decimals than the parameter is reported to.')).toBeInTheDocument();
     expect(range.getByLabelText('High')).toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
+describe('a parameter without a unit (ADR-067)', () => {
+  it('is entered from an answer list, each answer marked abnormal or not, or as a narrative', async () => {
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [SEARCH]: json({ items: [bloodGroup] }),
+      [CREATE]: json(newCbc, 201),
+    });
+    const { user } = renderApp('/tests/new');
+    await user.type(await screen.findByLabelText(/^Test code/), 'card');
+    await user.type(screen.getByLabelText(/^Name/, { selector: 'input[name="name"]' }), 'Rapid card');
+    await user.selectOptions(screen.getByLabelText(/^Department/), 'Haematology');
+    await user.selectOptions(screen.getByLabelText(/^Tube/), 'EDTA (lavender top)');
+    await user.type(screen.getByLabelText(/^Routine turnaround/), '1');
+    await user.click(group('Parameter 1').getByRole('button', { name: 'Choose base test: Parameter 1' }));
+    await user.type(screen.getByLabelText('Search the base catalogue for Parameter 1'), 'abo');
+    await user.click(await screen.findByRole('button', { name: 'Use ABO blood group for Parameter 1' }));
+
+    const parameter = group('Parameter 1');
+    await user.click(parameter.getByRole('radio', { name: 'From an answer list' }));
+    await user.type(parameter.getByLabelText(/^Answer 1/), 'Positive');
+    await user.click(parameter.getByRole('checkbox', { name: 'Abnormal: answer 1' }));
+    await user.type(parameter.getByLabelText(/^Answer 2/), 'positive');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await parameter.findByText('Another answer has this label.')).toBeInTheDocument();
+    await user.clear(parameter.getByLabelText(/^Answer 2/));
+    await user.type(parameter.getByLabelText(/^Answer 2/), 'Negative');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    expect(await screen.findByText(/CBC added/)).toBeInTheDocument();
+    expect((api.sentTo(CREATE)[0]?.body as { version: { parameters: unknown[] } }).version.parameters).toEqual([
+      {
+        code: 'ABO',
+        name: 'ABO blood group',
+        baseTest: 'ABO',
+        ranges: [],
+        answers: [
+          { label: 'Positive', abnormal: true },
+          { label: 'Negative', abnormal: false },
+        ],
+      },
+    ]);
   });
 });
 

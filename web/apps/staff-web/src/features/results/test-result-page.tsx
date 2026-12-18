@@ -218,7 +218,7 @@ function ParameterTable({ results, entering, onEnter }: ParameterTableProps) {
               <TableCell>
                 {parameter.name} <span className="font-mono text-sm text-muted-foreground">{parameter.code}</span>
               </TableCell>
-              <TableCell className="font-medium tabular-nums">
+              <TableCell className="font-medium whitespace-pre-line tabular-nums">
                 {value === undefined ? (
                   <span className="text-muted-foreground">{t('test.noValue')}</span>
                 ) : (
@@ -295,7 +295,7 @@ function History({ parameter }: { parameter: ParameterResult }) {
         {parameter.revisions.map((revision) => (
           <li key={revision.number} className="flex flex-col gap-0.5">
             <span>
-              <span className="font-medium tabular-nums">{revision.reportedValue}</span>{' '}
+              <span className="font-medium whitespace-pre-line tabular-nums">{revision.reportedValue}</span>{' '}
               {revision.flag === undefined ? null : (
                 <Badge tone={FLAG_TONES[revision.flag]}>{t(`flags.${revision.flag}`)}</Badge>
               )}{' '}

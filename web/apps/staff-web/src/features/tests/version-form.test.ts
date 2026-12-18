@@ -29,6 +29,21 @@ function hb(...ranges: Partial<RangeValues>[]): ParameterValues {
     baseTest: haemoglobin,
     decimals: '1',
     ranges: ranges.map((range) => ({ ...emptyRange(), source: 'Placeholder source', low: '1', ...range })),
+    entry: 'text',
+    answers: [],
+  };
+}
+
+/** A rapid card read from an invented answer list: no clinical content. */
+function card(entry: ParameterValues['entry'], ...answers: { label: string; abnormal?: boolean }[]): ParameterValues {
+  return {
+    code: 'card',
+    name: 'Card',
+    baseTest: bloodGroup,
+    decimals: '',
+    ranges: [],
+    entry,
+    answers: answers.map((answer) => ({ abnormal: false, ...answer })),
   };
 }
 
@@ -58,9 +73,48 @@ describe('ages', () => {
 });
 
 describe('the form rules', () => {
+  it('sends an answer list in order with each answer marked, and a narrative as such (ADR-067)', () => {
+    const parsed = versionSchema.parse(
+      version(card('answers', { label: ' Positive ', abnormal: true }, { label: 'Negative' }), {
+        ...card('narrative'),
+        code: 'notes',
+      }),
+    );
+
+    expect(parsed.parameters).toEqual([
+      {
+        code: 'CARD',
+        name: 'Card',
+        baseTest: 'ABO',
+        ranges: [],
+        answers: [
+          { label: 'Positive', abnormal: true },
+          { label: 'Negative', abnormal: false },
+        ],
+      },
+      { code: 'NOTES', name: 'Card', baseTest: 'ABO', ranges: [], narrative: true },
+    ]);
+  });
+
+  it('wants 2 to 20 answers, each labelled once whatever its case', () => {
+    expect(problems(version(card('answers', { label: 'Positive' })))).toEqual(['parameters.0.answers answersSize']);
+    expect(problems(version(card('answers', { label: 'Positive' }, { label: 'positive' }, { label: ' ' })))).toEqual([
+      'parameters.0.answers.1.label duplicateAnswer',
+      'parameters.0.answers.2.label required',
+    ]);
+  });
+
   it('sends a parameter without a unit with no decimals and no ranges', () => {
     const parsed = versionSchema.parse(
-      version({ code: 'abo', name: 'Blood group', baseTest: bloodGroup, decimals: '3', ranges: [emptyRange()] }),
+      version({
+        code: 'abo',
+        name: 'Blood group',
+        baseTest: bloodGroup,
+        decimals: '3',
+        ranges: [emptyRange()],
+        entry: 'text',
+        answers: [],
+      }),
     );
 
     expect(parsed).toEqual({

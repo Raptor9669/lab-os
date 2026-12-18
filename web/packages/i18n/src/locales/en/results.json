@@ -13,7 +13,9 @@
     "high": "High",
     "no-range": "No range",
     "not-numeric": "Not a number",
-    "unit-mismatch": "Other unit"
+    "unit-mismatch": "Other unit",
+    "abnormal": "Abnormal",
+    "not-in-list": "Not in the list"
   },
   "worklist": {
     "title": "Results",
@@ -101,9 +103,13 @@
     "reasonHint": "Kept with the value, such as a rerun after mixing.",
     "problems": {
       "valueRequired": "Enter a value.",
-      "reasonRequired": "Say why the value changes."
+      "reasonRequired": "Say why the value changes.",
+      "answer": "Choose one of the test's answers."
     },
     "save": "Save the value",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "answer": "Answer",
+    "chooseAnswer": "Choose an answer",
+    "narrativeHint": "The findings, over as many lines as they take, up to 2,000 characters."
   }
 }

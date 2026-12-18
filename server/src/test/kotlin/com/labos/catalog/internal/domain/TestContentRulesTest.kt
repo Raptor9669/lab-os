@@ -116,6 +116,41 @@ internal class TestContentRulesTest {
     }
 
     @Test
+    @Verifies("REQ-CATL-008")
+    fun `a parameter without a unit has an answer list of 2 to 20 answers, each once, or is a narrative`() {
+        val content =
+            TestContentRules.check(
+                form(
+                    parameter("CARD", "ABO", null).copy(answers = listOf(AnswerForm(" Positive ", true), AnswerForm("Negative", false))),
+                    parameter("NOTES", "ABO", null).copy(narrative = true),
+                ),
+                units,
+            )
+
+        content.parameters[0].answers shouldContainExactly listOf(Answer("Positive", true), Answer("Negative", false))
+        content.parameters[1].narrative shouldBe true
+        errors(
+            form(
+                parameter("A", "ABO", null).copy(answers = listOf(AnswerForm("Positive", true))),
+                parameter("B", "ABO", null).copy(answers = listOf(AnswerForm("Positive", true), AnswerForm("POSITIVE", false))),
+                parameter("C", "HB", 1).copy(answers = listOf(AnswerForm("Low", true), AnswerForm("High", true))),
+                parameter("D", "HB", 1).copy(narrative = true),
+                parameter("E", "ABO", null).copy(answers = listOf(AnswerForm("Yes", true), AnswerForm(" ", false)), narrative = true),
+                parameter("F", "ABO", null).copy(answers = List(21) { AnswerForm("Answer $it", false) }),
+            ),
+        ) shouldContainExactly
+            listOf(
+                "parameters[0].answers" to "Size",
+                "parameters[1].answers[1].label" to "Duplicate",
+                "parameters[2].answers" to "NotAllowed",
+                "parameters[3].narrative" to "NotAllowed",
+                "parameters[4].answers[1].label" to "Required",
+                "parameters[4].narrative" to "NotAllowed",
+                "parameters[5].answers" to "Size",
+            )
+    }
+
+    @Test
     @Verifies("REQ-CATL-004")
     fun `a test code is in capitals, and nothing else is one`() {
         LabTest.code(" cbc-2 ") shouldBe "CBC-2"

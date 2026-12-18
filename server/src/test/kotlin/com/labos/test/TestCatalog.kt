@@ -139,6 +139,20 @@ class TestCatalog(
         /** A blood group, reported as text. */
         val BLOOD_GROUP: List<Map<String, Any>> = listOf(parameter("ABO", "ABO", null))
 
+        /**
+         * A rapid card read from an answer list, its first answer marked abnormal, and the reader's
+         * notes as a narrative (ADR-067). Invented answers: test data, not clinical content.
+         */
+        val RAPID_CARD: List<Map<String, Any>> =
+            listOf(
+                parameter("CARD", "ABO", null) +
+                    mapOf(
+                        "answers" to
+                            listOf(mapOf("label" to "Positive", "abnormal" to true), mapOf("label" to "Negative", "abnormal" to false)),
+                    ),
+                parameter("NOTES", "ABO", null) + mapOf("narrative" to true),
+            )
+
         /** A parameter of [baseTest] with [ranges], each a map as the catalogue's API takes it. */
         fun parameter(
             code: String,

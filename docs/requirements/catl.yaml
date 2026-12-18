@@ -84,3 +84,13 @@
   source: [guide §22.9, guide §20.2, plan §3.1, ADR-052]
   risk: medium
   verify: automated
+
+- id: REQ-CATL-008
+  title: A parameter without a unit is entered as text, from its answer list, or as a narrative
+  statement: >
+    A test version's parameter without a unit may have an answer list of 2 to 20 answers, each
+    labelled once and marked abnormal or not, or be a narrative of several lines, and is approved
+    with the version by the pathologist.
+  source: [plan §3.4, guide §20.2, guide §22.9, ADR-037, ADR-067]
+  risk: high
+  verify: automated

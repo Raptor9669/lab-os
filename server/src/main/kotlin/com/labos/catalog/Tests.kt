@@ -57,6 +57,16 @@ data class TestVersionDetails(
         val decimals: Int?,
         /** The reference ranges, of which at most one applies to any patient (REQ-CATL-005). */
         val ranges: List<Range>,
+        /** The answers a value must be one of, in order; empty for a parameter entered otherwise (ADR-067). */
+        val answers: List<Answer> = emptyList(),
+        /** Whether the value is a narrative of several lines, such as a smear's findings. */
+        val narrative: Boolean = false,
+    )
+
+    /** An answer of an answer list, and whether the pathologist marked it abnormal. */
+    data class Answer(
+        val label: String,
+        val abnormal: Boolean,
     )
 
     /** A reference range: for a sex and an age band in days, with its limits, either of which may be open, and its source. */

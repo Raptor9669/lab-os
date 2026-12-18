@@ -70,7 +70,7 @@ data class ReportProgress(
             return ReportProgress(
                 tests = items.size,
                 validated = validated.size,
-                flagged = validated.sumOf { result -> result.values.count { it.flag?.outOfRange == true } },
+                flagged = validated.sumOf { result -> result.values.count { it.flag?.marked == true } },
             )
         }
     }

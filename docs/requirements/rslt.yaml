@@ -72,3 +72,14 @@
   source: [plan §3.4, guide §22.16, ADR-044]
   risk: medium
   verify: automated
+
+- id: REQ-RSLT-008
+  title: A value from an answer list is one of its answers, and an abnormal one is flagged
+  statement: >
+    The bench enters a value of an answer list by choosing one of its answers, kept as its label;
+    an abnormal answer is flagged abnormal on the worklist and marked A on the report. An
+    analyzer's value outside the list is flagged and stops validation until the bench enters an
+    answer. A narrative keeps its lines, up to 2,000 characters.
+  source: [plan §3.4, plan §3.5, guide §20.2, guide §22.16, ADR-044, ADR-067]
+  risk: high
+  verify: automated

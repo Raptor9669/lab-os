@@ -79,7 +79,9 @@ paths:
       description: >
         A value entered by hand, in the parameter's unit: a new revision, reported and flagged as an
         analyzer's would be. A value that replaces another needs a reason. RESULTS_VALUE_INVALID when
-        the value or reason breaks a rule; RESULTS_TEST_VALIDATED when the test is validated.
+        the value or reason breaks a rule, naming `value` with Answer when it isn't one of the
+        parameter's answers (ADR-067); RESULTS_TEST_VALIDATED when the test is validated. A narrative
+        keeps its line breaks, up to 2,000 characters; any other value is one line of up to 60.
       x-permission: results.result.record
       parameters:
         - $ref: '#/components/parameters/TestResultId'
@@ -124,7 +126,8 @@ paths:
         The technologist's technical validation of the version of the test they looked at (plan
         §3.5): it then waits for a signatory. Validating a validated test changes nothing.
         RESULTS_VALUES_MISSING when a parameter has no value; RESULTS_UNIT_MISMATCH when an analyzer
-        sent a value in another unit.
+        sent a value in another unit; RESULTS_NOT_IN_LIST when an analyzer sent a value outside the
+        parameter's answers (ADR-067).
       x-permission: results.result.validate
       parameters:
         - $ref: '#/components/parameters/TestResultId'
@@ -217,11 +220,13 @@ components:
       description: In process until every parameter has a value; then to validate, until validated.
     Flag:
       type: string
-      enum: [normal, low, high, no-range, not-numeric, unit-mismatch]
+      enum: [normal, low, high, no-range, not-numeric, unit-mismatch, abnormal, not-in-list]
       description: >
         How a value with a unit compares with the range used: low, high or normal, limits included;
         no-range when no range applies to the patient; not-numeric when it isn't a plain number;
-        unit-mismatch when an analyzer sent it in another unit, which is never compared.
+        unit-mismatch when an analyzer sent it in another unit, which is never compared. A value of
+        an answer list is normal, or abnormal for an answer the pathologist marked so, or
+        not-in-list when an analyzer sent another value (ADR-067).
     ValueSource:
       type: string
       enum: [analyzer, manual]
@@ -332,6 +337,14 @@ components:
         unit:
           type: string
           description: The UCUM unit; absent for a parameter reported as text.
+        answers:
+          type: array
+          description: The answers a value must be one of, in order; absent for a parameter entered otherwise (ADR-067).
+          items:
+            $ref: '#/components/schemas/Answer'
+        narrative:
+          type: boolean
+          description: Whether the value is a narrative of several lines, up to 2,000 characters.
         value:
           $ref: '#/components/schemas/Revision'
         revisions:
@@ -339,6 +352,15 @@ components:
           description: Every value the parameter had, oldest first; the last is its value.
           items:
             $ref: '#/components/schemas/Revision'
+    Answer:
+      type: object
+      required: [label, abnormal]
+      properties:
+        label:
+          type: string
+          example: Positive
+        abnormal:
+          type: boolean
     RangeUsed:
       type: object
       description: The limits a value was flagged against, to the parameter's decimals; either may be open.

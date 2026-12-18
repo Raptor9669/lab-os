@@ -44,6 +44,12 @@ enum class Flag(
 
     /** The analyzer sent it in a unit that isn't the parameter's, so it isn't compared. */
     UNIT_MISMATCH("unit-mismatch"),
+
+    /** An answer of the parameter's answer list the pathologist marked abnormal (ADR-067). */
+    ABNORMAL("abnormal"),
+
+    /** An analyzer's value that isn't one of the parameter's answers, so the test isn't validated until one is entered. */
+    NOT_IN_LIST("not-in-list"),
     ;
 
     companion object {
@@ -150,10 +156,14 @@ data class TestResult(
             else -> TestResultStatus.IN_PROCESS
         }
 
-    /** Checks the test can be validated now (REQ-RSLT-005): every parameter has a value, and none is in another unit. */
+    /**
+     * Checks the test can be validated now (REQ-RSLT-005, REQ-RSLT-008): every parameter has a value,
+     * none is in another unit, and none is outside its answer list.
+     */
     fun checkValidatable() {
         if (parameters.any { it.current == null }) throw ValuesMissing()
         if (parameters.any { it.current?.evaluation?.flag == Flag.UNIT_MISMATCH }) throw UnitMismatch()
+        if (parameters.any { it.current?.evaluation?.flag == Flag.NOT_IN_LIST }) throw NotInList()
     }
 
     override fun toString(): String = "TestResult($id)"

@@ -58,21 +58,14 @@ internal class RecordValue(
         val parameter = test.parameters.firstOrNull { it.code == parameterCode } ?: throw ResourceNotFound("parameter")
         if (test.status == TestResultStatus.VALIDATED) throw TestValidated()
         if (test.version != expectedVersion) throw StaleVersion()
-        val (value, why) = ResultRules.checkEntry(entered, reason, replaces = parameter.current != null)
         val version = checkNotNull(tests.versions(listOf(test.testVersionId))[test.testVersionId]) { "A test result's version exists" }
+        val definition = version.parameters.first { it.code == parameter.code }
+        val (value, why) = ResultRules.checkEntry(entered, reason, replaces = parameter.current != null, definition)
         val revision =
             Revision(
                 number = parameter.revisions.size + 1,
                 value = value,
-                evaluation =
-                    ResultRules.evaluate(
-                        value,
-                        version.parameters.first {
-                            it.code == parameter.code
-                        },
-                        test.patientSex,
-                        test.ageDays,
-                    ),
+                evaluation = ResultRules.evaluate(value, definition, test.patientSex, test.ageDays),
                 source = ValueSource.MANUAL,
                 analyzer = null,
                 reason = why,

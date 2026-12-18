@@ -31,6 +31,7 @@
     td.unit { width: 24mm; }
     td.range { width: 34mm; color: #444; }
     tr.out td.value, tr.out td.flag { font-weight: 700; }
+    td.narrative { white-space: pre-line; }
     .pending { border: 0.3mm dashed #999; padding: 2mm 3mm; margin: 4mm 0; }
     .pending h2 { font-size: 10pt; margin: 0 0 1mm; }
     .pending ul { margin: 0; padding-left: 5mm; }
@@ -66,12 +67,15 @@
         <tr><th scope="col">Parameter</th><th scope="col">Result</th><th scope="col">Flag</th><th scope="col">Unit</th><th scope="col">Reference interval</th></tr>
       </thead>
       <tbody>
-        <tr th:each="line : ${test.lines}" th:class="${line.outOfRange} ? 'out'">
+        <tr th:each="line : ${test.lines}" th:class="${line.marked} ? 'out'">
           <td th:text="${line.name}">Parameter</td>
-          <td class="value" th:text="${line.value}">0.0</td>
-          <td class="flag" th:text="${line.flag}"></td>
-          <td class="unit" th:text="${line.unit}">unit</td>
-          <td class="range" th:text="${line.range}">0.0–0.0</td>
+          <th:block th:unless="${line.narrative}">
+            <td class="value" th:text="${line.value}">0.0</td>
+            <td class="flag" th:text="${line.flag}"></td>
+            <td class="unit" th:text="${line.unit}">unit</td>
+            <td class="range" th:text="${line.range}">0.0–0.0</td>
+          </th:block>
+          <td class="narrative" colspan="4" th:if="${line.narrative}" th:text="${line.value}">Findings</td>
         </tr>
       </tbody>
     </table>

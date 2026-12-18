@@ -649,6 +649,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ReferenceRange'
+        answers:
+          type: array
+          description: The answers a value must be one of, in the order the bench reads them; absent for a parameter entered otherwise (ADR-067).
+          items:
+            $ref: '#/components/schemas/Answer'
+        narrative:
+          type: boolean
+          description: Whether the value is a narrative of several lines, up to 2,000 characters, such as a smear's findings.
+    Answer:
+      type: object
+      required: [label, abnormal]
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: Unique in its list, whatever its case. Errors name it as Required, Size or Duplicate.
+          example: Positive
+        abnormal:
+          type: boolean
+          description: Whether the pathologist marked the answer abnormal; it is flagged so on the worklist and the report.
     ParameterForm:
       type: object
       required: [code, name, baseTest, ranges]
@@ -681,6 +702,19 @@ components:
           description: Only for a base test with a unit.
           items:
             $ref: '#/components/schemas/ReferenceRange'
+        answers:
+          type: array
+          maxItems: 20
+          description: >
+            Only for a base test without a unit (NotAllowed otherwise): 2 to 20 answers (Size), in the
+            order the bench reads them (ADR-067).
+          items:
+            $ref: '#/components/schemas/Answer'
+        narrative:
+          type: boolean
+          description: >
+            Only for a base test without a unit and without answers (NotAllowed otherwise): the value
+            is a narrative of several lines.
     TurnaroundTime:
       type: object
       required: [routine]

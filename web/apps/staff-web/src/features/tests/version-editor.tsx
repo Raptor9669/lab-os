@@ -1,6 +1,6 @@
 import type { ApiProblem } from '@labos/api-client';
 import { Department, RangeSex, Tube } from '@labos/api-client/catalog';
-import { Button, Field, Input, Select, Textarea } from '@labos/ui';
+import { Button, ChoiceGroup, Field, Input, Select, Textarea } from '@labos/ui';
 import { useId, useState } from 'react';
 import { Controller, type FieldError, useFieldArray, type UseFormReturn, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,10 @@ import { BaseTestDetails } from '../catalogue/base-test-details';
 import { BaseTestPicker } from '../catalogue/base-test-picker';
 import {
   AGE_UNITS,
+  emptyAnswer,
   emptyParameter,
+  ENTRIES,
+  type Entry,
   emptyRange,
   isServerErrorCode,
   isValidationKey,
@@ -148,7 +151,9 @@ export function VersionFields<Output>({ form, problem, disabled }: VersionFields
             className="w-fit"
             disabled={disabled}
             onClick={() => {
-              parameters.append(emptyParameter());
+              // Focus stays here: the new parameter starts with its base test, which fills in its code
+              // and name, and leaving an empty code focused would mark it before it is filled in.
+              parameters.append(emptyParameter(), { shouldFocus: false });
             }}
           >
             {t('tests.editor.addParameter')}
@@ -235,6 +240,10 @@ function ParameterFields<Output>({ form, index, message, disabled, onRemove }: P
                   if (picked.unit === undefined) {
                     form.setValue(`parameters.${index}.decimals`, '');
                     ranges.replace([]);
+                  } else {
+                    // A result in a unit is a number: it has no answer list and is no narrative.
+                    form.setValue(`parameters.${index}.entry`, 'text');
+                    form.setValue(`parameters.${index}.answers`, []);
                   }
                   // A new parameter takes its name and code from the base test it is.
                   if (form.getValues(`parameters.${index}.name`).trim() === '') {
@@ -320,13 +329,121 @@ function ParameterFields<Output>({ form, index, message, disabled, onRemove }: P
           </fieldset>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">{t('tests.editor.noUnit')}</p>
+        <EntryFields form={form} index={index} message={message} disabled={disabled} />
       )}
 
       <Button variant="ghost" size="sm" className="w-fit" disabled={disabled} onClick={onRemove}>
         {t('tests.editor.removeParameter', { number })}
       </Button>
     </fieldset>
+  );
+}
+
+interface EntryFieldsProps<Output> {
+  form: UseFormReturn<VersionValues, unknown, Output>;
+  index: number;
+  message: Message;
+  disabled: boolean;
+}
+
+/**
+ * How the bench enters a parameter without a unit (ADR-067): as free text, from an answer list the
+ * pathologist approves with the version, each answer marked abnormal or not, or as a narrative.
+ */
+function EntryFields<Output>({ form, index, message, disabled }: EntryFieldsProps<Output>) {
+  const { t } = useTranslation('catalog');
+  const id = useId();
+  const { register } = form;
+  const errors = form.formState.errors.parameters?.[index];
+  const at = `parameters[${String(index)}]`;
+  const number = index + 1;
+  const answers = useFieldArray({ control: form.control, name: `parameters.${index}.answers` });
+  const answersError = errors?.answers?.root ?? (errors?.answers as FieldError | undefined);
+  const entry = useWatch({ control: form.control, name: `parameters.${index}.entry` });
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-muted-foreground">{t('tests.editor.noUnit')}</p>
+      <Controller
+        control={form.control}
+        name={`parameters.${index}.entry`}
+        render={({ field }) => (
+          <ChoiceGroup<Entry>
+            name={`${id}-entry`}
+            legend={t('tests.editor.entry')}
+            choices={ENTRIES.map((value) => ({ value, label: t(`tests.editor.entries.${value}`) }))}
+            value={field.value}
+            disabled={disabled}
+            onChange={(entry) => {
+              field.onChange(entry);
+              // An answer list starts with two answers to fill in, the fewest it takes.
+              if (entry === 'answers' && answers.fields.length === 0) answers.replace([emptyAnswer(), emptyAnswer()]);
+            }}
+          />
+        )}
+      />
+      {entry === 'answers' ? (
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-1 text-sm font-medium">{t('tests.editor.answers')}</legend>
+          <p className="text-sm text-muted-foreground">{t('tests.editor.answersHint')}</p>
+          {answers.fields.map((answer, answerIndex) => (
+            <div key={answer.id} className="flex flex-wrap items-end gap-3">
+              <Field
+                id={`${id}-answer-${String(answerIndex)}`}
+                label={t('tests.editor.answer', { number: answerIndex + 1 })}
+                error={message(errors?.answers?.[answerIndex]?.label, `${at}.answers[${String(answerIndex)}].label`)}
+                className="w-64"
+                required
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    {...register(`parameters.${index}.answers.${answerIndex}.label`)}
+                    maxLength={limits.answer}
+                    autoComplete="off"
+                  />
+                )}
+              </Field>
+              <label className="flex items-center gap-2 pb-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-5 shrink-0 accent-primary"
+                  disabled={disabled}
+                  aria-label={t('tests.editor.abnormalLabel', { number: answerIndex + 1 })}
+                  {...register(`parameters.${index}.answers.${answerIndex}.abnormal`)}
+                />
+                {t('tests.editor.abnormal')}
+              </label>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled}
+                aria-label={t('tests.editor.removeAnswerLabel', { number: answerIndex + 1, parameter: number })}
+                onClick={() => {
+                  answers.remove(answerIndex);
+                }}
+              >
+                {t('tests.editor.removeAnswer')}
+              </Button>
+            </div>
+          ))}
+          <FieldMessage text={message(answersError, `${at}.answers`)} />
+          {answers.fields.length < limits.maxAnswers ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-fit"
+              disabled={disabled}
+              onClick={() => {
+                answers.append(emptyAnswer());
+              }}
+            >
+              {t('tests.editor.addAnswer')}
+            </Button>
+          ) : null}
+        </fieldset>
+      ) : null}
+    </div>
   );
 }
 

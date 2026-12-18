@@ -89,7 +89,17 @@ function ParameterRow({ parameter }: { parameter: Parameter }) {
       </TableCell>
       <TableCell>{unit === undefined ? t('tests.version.noUnit') : parameter.decimals}</TableCell>
       <TableCell>
-        {parameter.ranges.length === 0 ? (
+        {parameter.answers !== undefined && parameter.answers.length > 0 ? (
+          <ul className="flex flex-col gap-1" aria-label={t('tests.version.answers')}>
+            {parameter.answers.map((answer) => (
+              <li key={answer.label}>
+                {answer.abnormal ? t('tests.version.abnormalAnswer', { label: answer.label }) : answer.label}
+              </li>
+            ))}
+          </ul>
+        ) : parameter.narrative === true ? (
+          <span>{t('tests.version.narrative')}</span>
+        ) : parameter.ranges.length === 0 ? (
           <span className="text-muted-foreground">{t('tests.version.noRanges')}</span>
         ) : (
           <ul className="flex flex-col gap-1">

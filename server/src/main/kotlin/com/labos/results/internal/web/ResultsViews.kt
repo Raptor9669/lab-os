@@ -5,6 +5,7 @@ import com.labos.platform.atUtc
 import com.labos.results.internal.app.TestResultRecord
 import com.labos.results.internal.domain.RangeUsed
 import com.labos.results.internal.domain.Revision
+import com.labos.results.internal.web.api.model.Answer
 import com.labos.results.internal.web.api.model.Flag
 import com.labos.results.internal.web.api.model.ParameterResult
 import com.labos.results.internal.web.api.model.PatientSex
@@ -73,6 +74,8 @@ internal fun TestResultRecord.toDetails(): TestResultDetails {
                     code = parameter.code,
                     name = definition?.name ?: parameter.code,
                     unit = definition?.unit,
+                    answers = definition?.answers?.takeIf { it.isNotEmpty() }?.map { Answer(it.label, it.abnormal) },
+                    narrative = definition?.narrative?.takeIf { it },
                     value = parameter.current?.toView(definition),
                     revisions = parameter.revisions.map { it.toView(definition) },
                 )

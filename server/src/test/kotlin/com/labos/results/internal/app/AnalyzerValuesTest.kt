@@ -15,6 +15,7 @@ import com.labos.platform.TenantContext
 import com.labos.specimen.SpecimenId
 import com.labos.test.IntegrationTest
 import com.labos.test.TestAgent
+import com.labos.test.TestCatalog
 import com.labos.test.TestDevices
 import com.labos.test.TestInstruments
 import com.labos.test.TestLabs
@@ -102,6 +103,42 @@ internal class AnalyzerValuesTest
         }
 
         @Test
+        @Verifies("REQ-RSLT-008")
+        fun `an analyzer's value outside the answer list blocks validation until one of the answers is entered`() {
+            val lab = setUp()
+            val card = labs.pricedTest(lab.tenant, "CARD", CARD_PAISE, parameters = TestCatalog.RAPID_CARD)
+            val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
+            instruments.approvedMapping(
+                admin,
+                labs.staff(lab.tenant, StandardRole.SIGNATORY),
+                lab.analyzer,
+                "CRD",
+                card,
+                parameter = "CARD",
+            )
+            val tube = instruments.acceptedSample(lab.tenant, card)
+            val id = results.await(lab.bench, tube.sampleId, count = 1).getValue("CARD")
+            instruments.awaitAccepted(tube)
+
+            receive(lab, result(1, tube.sampleId, "CRD", "Weak", "", ""))
+            val body = results.awaitDetails(lab.bench, id) { JsonPath.read<Int>(it, "$.values") == 1 }
+            JsonPath.read<String>(body, "$.results[0].value.reportedValue") shouldBe "Weak"
+            JsonPath.read<String>(body, "$.results[0].value.flag") shouldBe "not-in-list"
+            results.enter(lab.bench, id, "NOTES", version = 2, value = "Line one\nLine two").andExpect { status { isOk() } }
+            results.validate(lab.bench, id, version = 3).andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("RESULTS_NOT_IN_LIST") }
+            }
+
+            results.enter(lab.bench, id, "CARD", version = 3, value = "positive", reason = "Read again by the bench").andExpect {
+                status { isOk() }
+                jsonPath("$.results[0].value.reportedValue") { value("Positive") }
+                jsonPath("$.results[0].value.flag") { value("abnormal") }
+            }
+            results.validate(lab.bench, id, version = 4).andExpect { jsonPath("$.status") { value("validated") } }
+        }
+
+        @Test
         @Verifies("REQ-RSLT-001")
         fun `a sample's test results are made once, however often its acceptance or a result for it is announced`() {
             val lab = setUp()
@@ -174,6 +211,7 @@ internal class AnalyzerValuesTest
         )
 
         private companion object {
+            const val CARD_PAISE = 30_000L
             const val FRAMES = "<ENQ><STX>1H|\\^&|||Synthetic<CR><ETX>3C<CR><LF><EOT>"
         }
     }

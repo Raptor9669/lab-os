@@ -81,15 +81,43 @@ internal class ResultRulesTest {
     @Test
     @Verifies("REQ-RSLT-002")
     fun `an entered value needs a reason when it replaces one`() {
-        ResultRules.checkEntry(" 13.2 ", null, replaces = false) shouldBe ("13.2" to null)
-        ResultRules.checkEntry("13.2", " Diluted ", replaces = true) shouldBe ("13.2" to "Diluted")
-        ResultRules.checkEntry("13.2", "Ignored", replaces = false) shouldBe ("13.2" to null)
-        shouldThrow<InvalidValue> { ResultRules.checkEntry("13.2", " ", replaces = true) }.fieldErrors.map { it.field } shouldContainExactly
+        ResultRules.checkEntry(" 13.2 ", null, replaces = false, HAEMOGLOBIN) shouldBe ("13.2" to null)
+        ResultRules.checkEntry("13.2", " Diluted ", replaces = true, HAEMOGLOBIN) shouldBe ("13.2" to "Diluted")
+        ResultRules.checkEntry("13.2", "Ignored", replaces = false, HAEMOGLOBIN) shouldBe ("13.2" to null)
+        shouldThrow<InvalidValue> {
+            ResultRules.checkEntry("13.2", " ", replaces = true, HAEMOGLOBIN)
+        }.fieldErrors.map { it.field } shouldContainExactly
             listOf("reason")
-        shouldThrow<InvalidValue> { ResultRules.checkEntry("", null, replaces = false) }.fieldErrors.map { it.field } shouldContainExactly
+        shouldThrow<InvalidValue> {
+            ResultRules.checkEntry("", null, replaces = false, HAEMOGLOBIN)
+        }.fieldErrors.map { it.field } shouldContainExactly
             listOf("value")
-        shouldThrow<InvalidValue> { ResultRules.checkEntry("1".repeat(ResultRules.MAX_ENTERED + 1), null, replaces = false) }
-        shouldThrow<InvalidValue> { ResultRules.checkEntry("13\u0007", null, replaces = false) }
+        shouldThrow<InvalidValue> { ResultRules.checkEntry("1".repeat(ResultRules.MAX_ENTERED + 1), null, replaces = false, HAEMOGLOBIN) }
+        shouldThrow<InvalidValue> { ResultRules.checkEntry("13\u0007", null, replaces = false, HAEMOGLOBIN) }
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-008")
+    fun `a value of an answer list is kept as its answer and flagged by it, and an analyzer's other value is not in the list`() {
+        ResultRules.evaluate(" positive ", RAPID_CARD, Sex.FEMALE, ADULT) shouldBe Evaluation("Positive", null, Flag.ABNORMAL, null)
+        ResultRules.evaluate("NEGATIVE", RAPID_CARD, Sex.FEMALE, ADULT) shouldBe Evaluation("Negative", null, Flag.NORMAL, null)
+        ResultRules.evaluate("Weak", RAPID_CARD, Sex.FEMALE, ADULT) shouldBe Evaluation("Weak", null, Flag.NOT_IN_LIST, null)
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-008")
+    fun `staff enter one of the answers, or a narrative that keeps its lines`() {
+        ResultRules.checkEntry(" negative ", null, replaces = false, RAPID_CARD) shouldBe ("negative" to null)
+        shouldThrow<InvalidValue> { ResultRules.checkEntry("Weak", null, replaces = false, RAPID_CARD) }
+            .fieldErrors
+            .map { it.field to it.code } shouldContainExactly listOf("value" to "Answer")
+
+        ResultRules.checkEntry(" Line one\r\nLine two ", null, replaces = false, FINDINGS) shouldBe ("Line one\nLine two" to null)
+        ResultRules.checkEntry("x".repeat(ResultRules.MAX_NARRATIVE), null, replaces = false, FINDINGS).first.length shouldBe
+            ResultRules.MAX_NARRATIVE
+        shouldThrow<InvalidValue> { ResultRules.checkEntry("x".repeat(ResultRules.MAX_NARRATIVE + 1), null, replaces = false, FINDINGS) }
+        shouldThrow<InvalidValue> { ResultRules.checkEntry("Line\u0007", null, replaces = false, FINDINGS) }
+        shouldThrow<InvalidValue> { ResultRules.checkEntry("Line one\nLine two", null, replaces = false, BLOOD_GROUP) }
     }
 
     @Test
@@ -169,5 +197,21 @@ internal class ResultRulesTest {
             )
 
         val BLOOD_GROUP = TestVersionDetails.Parameter("ABO", "Blood group", null, null, emptyList())
+
+        /** An invented rapid card's answers, and a smear's findings: test data, not clinical content. */
+        val RAPID_CARD =
+            TestVersionDetails.Parameter(
+                "CARD",
+                "Card",
+                null,
+                null,
+                emptyList(),
+                answers =
+                    listOf(
+                        TestVersionDetails.Answer("Positive", abnormal = true),
+                        TestVersionDetails.Answer("Negative", abnormal = false),
+                    ),
+            )
+        val FINDINGS = TestVersionDetails.Parameter("SMEAR", "Findings", null, null, emptyList(), narrative = true)
     }
 }

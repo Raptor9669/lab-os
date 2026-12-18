@@ -47,13 +47,24 @@ internal data class ReferenceRange(
         sex.meets(other.sex) && ageFromDays < (other.ageToDays ?: Int.MAX_VALUE) && other.ageFromDays < (ageToDays ?: Int.MAX_VALUE)
 }
 
-/** One analyte of a test: a base test, the decimals it is reported to when it has a unit, and its ranges. */
+/**
+ * One analyte of a test: a base test, the decimals it is reported to when it has a unit, and its
+ * ranges. One without a unit is entered as text, from its [answers], or as a [narrative] (ADR-067).
+ */
 internal data class TestParameter(
     val code: String,
     val name: String,
     val baseTest: String,
     val decimals: Int?,
     val ranges: List<ReferenceRange>,
+    val answers: List<Answer> = emptyList(),
+    val narrative: Boolean = false,
+)
+
+/** One answer of a parameter's answer list, in the order the bench reads them, and whether it is abnormal. */
+internal data class Answer(
+    val label: String,
+    val abnormal: Boolean,
 )
 
 /** Everything a version of a test says, checked (REQ-CATL-004, REQ-CATL-005, REQ-CATL-006). */

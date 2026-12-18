@@ -39,3 +39,39 @@ export async function makeVisit(desk: Page, code: string): Promise<void> {
   await desk.getByRole('button', { name: 'Make visit' }).click();
   await expect(desk.getByText(/^Visit MAIN-\d{6}-\d{4,} made\. Call it out to the patient\.$/)).toBeVisible();
 }
+
+/** The desk, on a visit's screen, makes its one tube's label and records it collected. Returns its sample ID. */
+export async function labelAndCollect(desk: Page): Promise<string> {
+  const samples = desk.getByRole('region', { name: 'Samples' });
+  await samples.getByRole('button', { name: 'Make labels' }).click();
+  await expect(samples.getByText('Labels made: 1 tube.')).toBeVisible();
+  const sampleId = (
+    (await samples
+      .getByRole('cell')
+      .filter({ hasText: /^\d{10}$/ })
+      .textContent()) ?? ''
+  ).trim();
+  await samples.getByRole('button', { name: `Record that sample ${sampleId} is collected` }).click();
+  await expect(samples.getByText(`Sample ${sampleId} collected.`)).toBeVisible();
+  return sampleId;
+}
+
+/**
+ * The bench, signed in on [bench], accepts sample [sampleId] and opens its test [name] from the
+ * results worklist, once results has made it.
+ */
+export async function acceptAndOpenResult(bench: Page, sampleId: string, name: string): Promise<void> {
+  await bench.goto('/samples');
+  const field = bench.getByRole('textbox', { name: 'Sample ID' });
+  await field.fill(sampleId);
+  await field.press('Enter');
+  await bench.getByRole('button', { name: `Accept sample ${sampleId}` }).click();
+  await expect(bench.getByText(`Sample ${sampleId} accepted.`)).toBeVisible();
+  await bench.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Results' }).click();
+  const row = bench.getByRole('row', { name: new RegExp(`^${sampleId} `) });
+  await expect(async () => {
+    await bench.reload();
+    await expect(row).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await row.getByRole('link', { name }).click();
+}

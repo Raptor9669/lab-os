@@ -1,4 +1,5 @@
 import {
+  type Answer,
   type BaseTest,
   Department,
   type NewTest,
@@ -31,7 +32,19 @@ export const limits = {
   decimals: 4,
   source: 200,
   ageDays: 54_750,
+  minAnswers: 2,
+  maxAnswers: 20,
+  answer: 40,
 } as const;
+
+/** How the bench enters a parameter without a unit (ADR-067): as free text, from its answer list, or as a narrative. */
+export type Entry = 'text' | 'answers' | 'narrative';
+export const ENTRIES: readonly Entry[] = ['text', 'answers', 'narrative'];
+
+export interface AnswerValues {
+  label: string;
+  abnormal: boolean;
+}
 
 export type AgeUnit = 'years' | 'months' | 'days';
 export const AGE_UNITS: readonly AgeUnit[] = ['years', 'months', 'days'];
@@ -71,6 +84,9 @@ export interface ParameterValues {
   baseTest: BaseTest | null;
   decimals: string;
   ranges: RangeValues[];
+  /** For a parameter without a unit: how the bench enters it, and its answers when from a list. */
+  entry: Entry;
+  answers: AnswerValues[];
 }
 
 export interface VersionValues {
@@ -99,7 +115,23 @@ export const emptyRange = (): RangeValues => ({
   source: '',
 });
 
-export const emptyParameter = (): ParameterValues => ({ code: '', name: '', baseTest: null, decimals: '', ranges: [] });
+export const emptyAnswer = (): AnswerValues => ({ label: '', abnormal: false });
+
+export const emptyParameter = (): ParameterValues => ({
+  code: '',
+  name: '',
+  baseTest: null,
+  decimals: '',
+  ranges: [],
+  entry: 'text',
+  answers: [],
+});
+
+/** How a saved parameter is entered: from its answers, as a narrative, or as text. */
+function entryOf(answers: Answer[] | undefined, narrative: boolean | undefined): Entry {
+  if (answers !== undefined && answers.length > 0) return 'answers';
+  return narrative === true ? 'narrative' : 'text';
+}
 
 export const emptyVersion = (): VersionValues => ({
   code: '',
@@ -133,6 +165,8 @@ export function valuesOf(code: string, version: TestVersion): VersionValues {
       baseTest: parameter.baseTest,
       decimals: parameter.decimals === undefined ? '' : String(parameter.decimals),
       ranges: parameter.ranges.map(rangeValuesOf),
+      entry: entryOf(parameter.answers, parameter.narrative),
+      answers: (parameter.answers ?? []).map((answer) => ({ label: answer.label, abnormal: answer.abnormal })),
     })),
   };
 }
@@ -214,13 +248,18 @@ const parameterShape = z
     decimals: z.string(),
     // Checked below, and only for a parameter with a unit: one without has no ranges to check.
     ranges: z.array(z.custom<RangeValues>()).max(limits.ranges, 'tooManyRanges'),
+    entry: z.enum(['text', 'answers', 'narrative']),
+    answers: z.array(z.object({ label: z.string(), abnormal: z.boolean() })),
   })
   .superRefine((parameter, context) => {
     if (parameter.baseTest === null) {
       context.addIssue({ code: 'custom', path: ['baseTest'], message: 'baseTestRequired' });
       return;
     }
-    if (parameter.baseTest.unit === undefined) return;
+    if (parameter.baseTest.unit === undefined) {
+      if (parameter.entry === 'answers') checkAnswers(parameter.answers, context);
+      return;
+    }
     const decimals = whole(parameter.decimals);
     if (decimals === undefined || decimals > limits.decimals) {
       context.addIssue({ code: 'custom', path: ['decimals'], message: 'decimals' });
@@ -231,6 +270,25 @@ const parameterShape = z
       }
     });
   });
+
+/** An answer list (ADR-067): 2 to 20 answers, each labelled once whatever its case. */
+function checkAnswers(answers: AnswerValues[], context: z.RefinementCtx) {
+  if (answers.length < limits.minAnswers || answers.length > limits.maxAnswers) {
+    context.addIssue({ code: 'custom', path: ['answers'], message: 'answersSize' });
+  }
+  const seen = new Set<string>();
+  answers.forEach((answer, index) => {
+    const label = answer.label.trim();
+    if (label === '') {
+      context.addIssue({ code: 'custom', path: ['answers', index, 'label'], message: 'required' });
+    } else if (label.length > limits.answer) {
+      context.addIssue({ code: 'custom', path: ['answers', index, 'label'], message: 'tooLong' });
+    } else if (seen.has(label.toLowerCase())) {
+      context.addIssue({ code: 'custom', path: ['answers', index, 'label'], message: 'duplicateAnswer' });
+    }
+    seen.add(label.toLowerCase());
+  });
+}
 
 const versionShape = {
   name: required(limits.name),
@@ -296,6 +354,10 @@ function toParameterForm(parameter: ParsedVersion['parameters'][number]): Parame
     name: parameter.name,
     baseTest: baseTest.code,
     ...(measured ? { decimals: Number(parameter.decimals.trim()) } : {}),
+    ...(!measured && parameter.entry === 'answers'
+      ? { answers: parameter.answers.map((answer) => ({ label: answer.label.trim(), abnormal: answer.abnormal })) }
+      : {}),
+    ...(!measured && parameter.entry === 'narrative' ? { narrative: true } : {}),
     ranges: measured
       ? parameter.ranges.map((typed) => {
           const range = rangeShape.parse(typed);
@@ -342,6 +404,8 @@ const validationKeys = new Set<string>([
   'limit',
   'noLimit',
   'belowLow',
+  'answersSize',
+  'duplicateAnswer',
 ] satisfies ValidationKey[]);
 
 export function isValidationKey(value: string): value is ValidationKey {
