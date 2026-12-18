@@ -29,7 +29,7 @@ import org.springframework.modulith.PackageInfo
     displayName = "Reporting",
     allowedDependencies = [
         "platform", "identity", "catalog", "orders", "results", "results :: events", "connect", "consent", "integration",
-        "integration :: events", "billing", "billing :: events",
+        "integration :: events", "billing", "billing :: events", "quality",
     ],
 )
 class ModuleMetadata

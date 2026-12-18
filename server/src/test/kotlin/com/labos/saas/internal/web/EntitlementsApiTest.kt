@@ -37,6 +37,7 @@ internal class EntitlementsApiTest
                             "instruments.analyzers",
                             "orders.visits",
                             "pricing.rates",
+                            "quality.accreditation",
                             "quality.qc",
                             "reporting.reports",
                             "results.results",

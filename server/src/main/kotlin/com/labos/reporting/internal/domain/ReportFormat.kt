@@ -13,6 +13,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.Period
 import java.time.format.DateTimeFormatter
+import java.util.Base64
 import java.util.Locale
 
 /** How reports write each kind of value (implementation guide §10.2): in English, the report's legal language. */
@@ -137,6 +138,10 @@ object ReportFormat {
      * The mark a value outside its range carries, L below it and H above it, LL and HH beyond its
      * critical limits (ADR-068), and an abnormal answer A (ADR-067).
      */
+
+    /** [png]'s bytes as a data URI the template's image takes, so the PDF holds them itself. */
+    fun pngDataUri(png: ByteArray): String = "data:image/png;base64," + Base64.getEncoder().encodeToString(png)
+
     fun flag(flag: ValueFlag?): String =
         when (flag) {
             ValueFlag.LOW -> "L"

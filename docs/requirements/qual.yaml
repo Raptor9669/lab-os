@@ -62,3 +62,24 @@
   source: [plan §3.7, guide §9.2, guide §22.15, ADR-083]
   risk: medium
   verify: automated
+
+- id: REQ-QUAL-007
+  title: A site's NABL accreditation has its certificate number, dates and symbol, and can be suspended
+  statement: >
+    The quality manager or the lab admin records the NABL accreditation a site holds, at most one a
+    site: its certificate number, the first and last days it is valid, and the symbol NABL issued to
+    the lab as a PNG of at most 256 KB and 2,000 pixels a side, recognised by its bytes. Renewing it
+    changes the number and dates. Suspending it, with the reason, stops every claim until the
+    suspension is lifted. Every change is audited.
+  source: [plan §2, NABL 133, ADR-084]
+  risk: high
+  verify: automated
+
+- id: REQ-QUAL-008
+  title: An accreditation's scope is a list of the lab's tests, with when each was added and removed
+  statement: >
+    An accreditation names the lab's tests inside its scope. Changing the list keeps when each test
+    was added and removed and by whom, and only the lab's own tests can be in it.
+  source: [plan §2, NABL 133, ADR-084]
+  risk: high
+  verify: automated

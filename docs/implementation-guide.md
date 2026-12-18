@@ -1011,7 +1011,7 @@ Each module may depend only on the modules listed for it, and all of those sit a
 | `instruments` | platform, connect, catalog, orders, specimen | 1 |
 | `quality` | platform, catalog, instruments | 1 |
 | `results` | platform, identity, catalog, orders, specimen, instruments, quality | 1 |
-| `reporting` | platform, integration, connect, identity, catalog, orders, billing, specimen, results | 1 |
+| `reporting` | platform, integration, connect, identity, catalog, orders, billing, specimen, results, quality | 1 |
 | `analytics` | platform, plus the events and `rpt_*` views of the others | 1 |
 
 Listening to a module's events counts as depending on it. That is why `orders` doesn't listen to downstream events, and why `platform` uses interfaces that higher modules implement (§5.1).
@@ -1224,14 +1224,14 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose in Phase 1.** Internal QC, the QC gate, the data behind NABL symbol control, and LIS verification. The full quality system follows in Phase 2.
 
-- **Owns:** `qc_material` (lot, level, expiry), `qc_target` (the lab's own mean and SD for each analyzer, test parameter and material, so lot and level), `qc_run` (a test's QC on an analyzer, and what the rules made of it), `qc_result` (each value, the target it was compared with and the rules it failed), `qc_rule_set` (the Westgard rules chosen for each test), `qc_violation` (with its resolution, corrective action and the later run that passed; ADR-083), `lis_verification_run`
+- **Owns:** `qc_material` (lot, level, expiry), `qc_target` (the lab's own mean and SD for each analyzer, test parameter and material, so lot and level), `qc_run` (a test's QC on an analyzer, and what the rules made of it), `qc_result` (each value, the target it was compared with and the rules it failed), `qc_rule_set` (the Westgard rules chosen for each test), `qc_violation` (with its resolution, corrective action and the later run that passed; ADR-083), `accreditation` (a site's NABL certificate number, dates, symbol and suspension) and `accreditation_scope` (the tests in its scope, with when each was added and removed; ADR-084), `lis_verification_run`
 - **Must always hold:**
   - a rejection-rule violation blocks validation of that test on that analyzer until someone resolves and documents it (plan §3.4)
   - QC targets are the lab's own, with the lot recorded
   - LIS verification covers at least 10 test types every six months, comparing the raw analyzer value with the stored and printed values (plan §3.7)
 - **Publishes:** `QcViolationRaised`, `QcViolationResolved`
 - **Listens to:** `QcResultReceived`
-- **API:** QC entry, and import from analyzers' QC messages later; Levey-Jennings data; `Quality.held(subjects)`, the tests on analyzers whose violations are open (ADR-083); the LIS verification report
+- **API:** QC entry, and import from analyzers' QC messages later; Levey-Jennings data; `Quality.held(subjects)`, the tests on analyzers whose violations are open (ADR-083); `Accreditations`, what a site's report may claim on a day (ADR-084); the LIS verification report
 
 ### 22.16 `results` (RSLT)
 
@@ -1275,6 +1275,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - normal reports can be authorised in batches, but a report with flagged results needs individual review (plan §3.5)
   - a signed PDF never changes; a correction is a new version with a reason, and everyone who received the earlier version is told (plan §3.5)
   - sensitive tests follow their release policy, with no automatic WhatsApp or SMS (plan §3.5, plan §4.4)
+  - a report prints the NABL symbol and certificate number only when the site's accreditation is valid on the day and a test it did is in scope, and then marks every other test (ADR-084)
   - a report goes by WhatsApp or SMS only to a number on the patient's record, and only by a channel they agreed to, checked when it is sent (ADR-050)
   - a report may be held for dues, but critical results never are (plan §3.5). The lab admin turns holding on with the delivery settings; a held report isn't sent on its own or by the desk, and goes out on its own once a payment clears the bill (ADR-072)
   - fetal sex never appears in any report, export or API (§10.2, plan §4.4)

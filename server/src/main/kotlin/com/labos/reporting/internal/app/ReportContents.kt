@@ -6,6 +6,8 @@ import com.labos.orders.Visits
 import com.labos.platform.Labs
 import com.labos.platform.RulePacks
 import com.labos.platform.Sites
+import com.labos.platform.todayInIst
+import com.labos.quality.Accreditations
 import com.labos.reporting.internal.db.ReportSettingsRepository
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
@@ -17,11 +19,13 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.json.JsonMapper
 import java.security.MessageDigest
+import java.time.Clock
 
 /**
  * Gathers what a report shows from the modules that hold it (ADR-046), afresh each time, so it never
  * shows details that have since changed; with the patient's earlier results of each test when the
- * lab shows them, from all of the person's records (ADR-059, ADR-075). Use cases call it inside their own read, having checked
+ * lab shows them, from all of the person's records (ADR-059, ADR-075), and what the site's NABL
+ * accreditation lets it claim (ADR-084). Use cases call it inside their own read, having checked
  * their own permissions first.
  */
 @Component
@@ -34,7 +38,9 @@ internal class ReportContents(
     private val testResults: TestResults,
     private val patients: Patients,
     private val reportSettings: ReportSettingsRepository,
+    private val accreditations: Accreditations,
     private val mapper: JsonMapper,
+    private val clock: Clock,
 ) {
     fun of(report: Report): ReportContent {
         check(TransactionSynchronizationManager.isActualTransactionActive()) { "A report's content is read in one transaction" }
@@ -53,6 +59,8 @@ internal class ReportContents(
             rules = rulePacks.forSite(report.siteId),
             visit = visit,
             settings = settings,
+            // What a signed version claims is what was true on the day it was signed (ADR-084).
+            accreditation = accreditations.forReport(report.siteId, clock.todayInIst()),
             tests =
                 visit.items.sortedBy { it.line }.map { item ->
                     val version = checkNotNull(versions[item.testVersionId]) { "An ordered test's version is the lab's" }

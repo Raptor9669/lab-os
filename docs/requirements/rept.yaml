@@ -305,3 +305,15 @@
   source: [plan §3.5, guide §11.7, ADR-082]
   risk: medium
   verify: automated
+
+- id: REQ-REPT-025
+  title: A report prints the NABL symbol only with a test in scope, and marks every test outside it
+  statement: >
+    A report prints the NABL symbol and the certificate number only when its site's accreditation
+    is valid and not suspended on the day the report is rendered, and at least one of its validated
+    tests is in the scope and done by the lab. It then marks each other test, a test sent out always
+    among them, with an asterisk and a note that it is not in the scope of the lab's NABL
+    accreditation. A report with no test in scope claims nothing and marks nothing.
+  source: [plan §2, NABL 133, ADR-046, ADR-084]
+  risk: high
+  verify: automated

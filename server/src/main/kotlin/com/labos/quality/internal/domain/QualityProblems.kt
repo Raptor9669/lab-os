@@ -57,3 +57,11 @@ class PassingRunMissing :
 class InvalidPeriod(
     errors: List<FieldError>,
 ) : InvalidInput("QUALITY_PERIOD_INVALID", "The period isn't valid", errors)
+
+/** An accreditation's certificate number, dates, symbol, scope or suspension reason breaks a rule. */
+class InvalidAccreditation(
+    errors: List<FieldError>,
+) : InvalidInput("QUALITY_ACCREDITATION_INVALID", "The accreditation isn't valid", errors)
+
+/** The site already holds an accreditation: renew that one instead (REQ-QUAL-007). */
+class AccreditationExists : StateConflict("QUALITY_ACCREDITATION_EXISTS", "The site already holds an accreditation")

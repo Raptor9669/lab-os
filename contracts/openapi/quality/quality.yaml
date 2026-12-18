@@ -8,6 +8,8 @@ info:
     test uses. Each QC run is checked against them; a rejected run raises a violation, which holds
     the test's results from the analyzer until a signatory or the quality manager records the
     corrective action after a run that passes. Levey-Jennings charts plot each material's values.
+    NABL symbol control (ADR-084): each site's accreditation and the tests in its scope, which
+    decide when a report prints the NABL symbol and which tests it marks as outside the scope.
 servers:
   - url: /
 security:
@@ -17,6 +19,8 @@ tags:
     description: Control materials, targets and the rules each test uses.
   - name: qc-runs
     description: QC runs, their violations and the Levey-Jennings charts.
+  - name: accreditations
+    description: The sites' NABL accreditations and their scopes, which decide what reports claim.
 paths:
   /api/v1/quality/qc-materials:
     get:
@@ -432,6 +436,235 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/quality/accreditations:
+    get:
+      tags: [accreditations]
+      operationId: listAccreditations
+      summary: List the NABL accreditations
+      description: The NABL accreditations of the sites the staff member works at, with each one's status today and its scope.
+      x-permission: quality.accreditation.view
+      responses:
+        '200':
+          description: The accreditations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccreditationList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [accreditations]
+      operationId: addAccreditation
+      summary: Record a site's NABL accreditation
+      description: >
+        Records the NABL accreditation a site holds (REQ-QUAL-007): its certificate number and the
+        first and last days it is valid. A site holds at most one, so a second is refused with
+        QUALITY_ACCREDITATION_EXISTS: renew the one it holds instead. QUALITY_ACCREDITATION_INVALID
+        names `certificateNumber` when it isn't one (Pattern) and `validUntil` when it is before
+        `validFrom` (Order). No report claims it until its symbol is uploaded.
+      x-permission: quality.accreditation.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewAccreditation'
+      responses:
+        '201':
+          description: The accreditation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accreditation'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+  /api/v1/quality/accreditations/{accreditationId}:
+    put:
+      tags: [accreditations]
+      operationId: changeAccreditation
+      summary: Renew or correct an accreditation
+      description: Changes the accreditation's certificate number and dates, as seen at its version, with the problems of a new one.
+      x-permission: quality.accreditation.manage
+      parameters:
+        - $ref: '#/components/parameters/AccreditationId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccreditationChange'
+      responses:
+        '200':
+          description: The accreditation, changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accreditation'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/quality/accreditations/{accreditationId}/symbol:
+    put:
+      tags: [accreditations]
+      operationId: uploadAccreditationSymbol
+      summary: Upload the symbol NABL issued to the lab
+      description: >
+        Keeps the symbol NABL issued to the lab, which reports print beside the lab's name, in
+        write-once storage as long as the reports (ADR-084). It must be a PNG, known by its bytes, of
+        at most 256 KB and 2,000 pixels a side: QUALITY_ACCREDITATION_INVALID names `symbol` when it
+        is empty (Empty), larger (Size) or of another type (Type).
+      x-permission: quality.accreditation.manage
+      parameters:
+        - $ref: '#/components/parameters/AccreditationId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: The accreditation, with its symbol.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accreditation'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '413':
+          $ref: '../common/responses.yaml#/ContentTooLarge'
+  /api/v1/quality/accreditations/{accreditationId}/suspension:
+    put:
+      tags: [accreditations]
+      operationId: suspendAccreditation
+      summary: Suspend an accreditation
+      description: >
+        Suspends the accreditation for the reason given: no report claims it until the suspension is
+        lifted. QUALITY_ACCREDITATION_INVALID names `reason` when it is blank or over 500 characters.
+        Suspending a suspended one changes nothing.
+      x-permission: quality.accreditation.manage
+      parameters:
+        - $ref: '#/components/parameters/AccreditationId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccreditationSuspension'
+      responses:
+        '200':
+          description: The accreditation, suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accreditation'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+    delete:
+      tags: [accreditations]
+      operationId: liftAccreditationSuspension
+      summary: Lift an accreditation's suspension
+      description: Lifts the suspension, so reports claim the accreditation again while it is valid. Lifting none changes nothing.
+      x-permission: quality.accreditation.manage
+      parameters:
+        - $ref: '#/components/parameters/AccreditationId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      responses:
+        '200':
+          description: The accreditation, no longer suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accreditation'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/quality/accreditations/{accreditationId}/scope:
+    put:
+      tags: [accreditations]
+      operationId: setAccreditationScope
+      summary: Set the tests in an accreditation's scope
+      description: >
+        Makes the scope the tests given (REQ-QUAL-008), keeping when each was added and removed.
+        QUALITY_ACCREDITATION_INVALID names `testIds` when one isn't a test the lab can order
+        (Unknown) or there are more than 1,000 (Size).
+      x-permission: quality.accreditation.manage
+      parameters:
+        - $ref: '#/components/parameters/AccreditationId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccreditationScope'
+      responses:
+        '200':
+          description: The accreditation, with its scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accreditation'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
 components:
   securitySchemes:
     session:
@@ -439,6 +672,13 @@ components:
       in: cookie
       name: LABOS_SESSION
   parameters:
+    AccreditationId:
+      name: accreditationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     MaterialId:
       name: materialId
       in: path
@@ -836,3 +1076,131 @@ components:
           description: Oldest first, at most 1000.
           items:
             $ref: '#/components/schemas/LeveyJenningsPoint'
+    AccreditationStatus:
+      type: string
+      description: Whether reports may claim the accreditation today, as far as its dates and suspension go.
+      enum: [valid, not-yet-valid, expired, suspended]
+    NewAccreditation:
+      type: object
+      required: [siteId, certificateNumber, validFrom, validUntil]
+      properties:
+        siteId:
+          type: string
+          format: uuid
+        certificateNumber:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: As NABL's certificate gives it, such as `MC-1234`.
+          example: MC-1234
+        validFrom:
+          type: string
+          format: date
+        validUntil:
+          type: string
+          format: date
+    AccreditationChange:
+      type: object
+      required: [certificateNumber, validFrom, validUntil]
+      properties:
+        certificateNumber:
+          type: string
+          minLength: 1
+          maxLength: 30
+        validFrom:
+          type: string
+          format: date
+        validUntil:
+          type: string
+          format: date
+    AccreditationSuspension:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    AccreditationScope:
+      type: object
+      required: [testIds]
+      properties:
+        testIds:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+    AccreditationSite:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    AccreditationScopeItem:
+      type: object
+      description: A test in the scope, or once in it, with when it was added and, if it was, removed.
+      required: [test, addedAt]
+      properties:
+        test:
+          $ref: '#/components/schemas/QcTest'
+        addedAt:
+          type: string
+          format: date-time
+        removedAt:
+          type: string
+          format: date-time
+    Accreditation:
+      type: object
+      required: [id, site, certificateNumber, validFrom, validUntil, status, symbol, scope, removed, updatedAt, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        site:
+          $ref: '#/components/schemas/AccreditationSite'
+        certificateNumber:
+          type: string
+        validFrom:
+          type: string
+          format: date
+        validUntil:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/AccreditationStatus'
+        symbol:
+          type: boolean
+          description: Whether the symbol is uploaded; until it is, no report claims the accreditation.
+        suspendedAt:
+          type: string
+          format: date-time
+        suspensionReason:
+          type: string
+        scope:
+          type: array
+          description: The tests in the scope now, by code.
+          items:
+            $ref: '#/components/schemas/AccreditationScopeItem'
+        removed:
+          type: array
+          description: The tests once in the scope and since removed, the latest first.
+          items:
+            $ref: '#/components/schemas/AccreditationScopeItem'
+        updatedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    AccreditationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Accreditation'

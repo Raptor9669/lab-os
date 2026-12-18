@@ -56,6 +56,7 @@ import { BillPrefixesPage } from '../features/bills/bill-prefixes-page';
 import { DiscountLimitsPage } from '../features/discounts/discount-limits-page';
 import { DiscountsPage } from '../features/discounts/discounts-page';
 import { QcPage } from '../features/quality/qc-page';
+import { AccreditationsPage } from '../features/quality/accreditations-page';
 import { QcSetupPage } from '../features/quality/qc-setup-page';
 import { CriticalCallsPage } from '../features/results/critical-calls-page';
 import { TestResultPage } from '../features/results/test-result-page';
@@ -332,6 +333,12 @@ const qcSetupRoute = createRoute({
   component: QcSetupPage,
 });
 
+const accreditationsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/accreditations',
+  component: AccreditationsPage,
+});
+
 export const testResultRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/results/$testResultId',
@@ -563,6 +570,7 @@ const routeTree = rootRoute.addChildren([
   criticalCallsRoute,
   qcRoute,
   qcSetupRoute,
+  accreditationsRoute,
   reportQueueRoute,
   reportRoute,
   analyzersRoute,

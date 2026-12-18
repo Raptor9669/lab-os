@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude
 import com.labos.platform.Department
 import com.labos.platform.IST
 import com.labos.platform.RegistrationDocument
+import com.labos.quality.ReportAccreditation
 import com.labos.results.ReportedValue
 import com.labos.results.VisitTestResult
 
@@ -44,9 +45,23 @@ data class ReportModel(
     /** Whether each department starts a page of its own (ADR-078); left out of the JSON when false. */
     @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
     val departmentPages: Boolean = false,
+    /**
+     * The NABL accreditation the report claims, when a test it did is in scope (ADR-084); left out
+     * of the JSON when it claims none, so a report without one hashes as before.
+     */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val accreditation: Accreditation? = null,
 ) {
     init {
         require(!(preview && signature != null)) { "A preview is never signed" }
+    }
+
+    /** The NABL symbol, as a PNG data URI, and the certificate number it prints with (ADR-084). */
+    data class Accreditation(
+        val certificate: String,
+        val symbol: String,
+    ) {
+        override fun toString(): String = "Accreditation(certificate=$certificate)"
     }
 
     /** An amended report's notice (plan §3.5): the version it replaces, and why. */
@@ -127,6 +142,12 @@ data class ReportModel(
          */
         @get:JsonInclude(JsonInclude.Include.NON_NULL)
         val department: String? = null,
+        /**
+         * Whether it is outside the scope of the accreditation the report claims, so it prints marked
+         * (ADR-084); only a report that claims one marks any. Left out of the JSON when false.
+         */
+        @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+        val outsideScope: Boolean = false,
     )
 
     /** One parameter's value, as the report prints it. */
@@ -159,6 +180,7 @@ data class ReportModel(
             val visit = content.visit
             val validated = content.tests.filter { it.validated }
             val firstCollection = content.tests.mapNotNull { it.result?.collectedAt }.minOrNull()
+            val inScope = content.accreditation?.let { claim -> validated.filter { claim.covers(it) }.map { it.item.id }.toSet() }.orEmpty()
             return ReportModel(
                 template = ReportTemplate.GENERAL,
                 lab = lab(content),
@@ -172,7 +194,10 @@ data class ReportModel(
                         visit = visit.number,
                         referredBy = visit.referringDoctor?.let { ReportFormat.practitioner(it.fullName, it.qualification) },
                     ),
-                tests = ordered(validated, content.settings.departments),
+                tests =
+                    ordered(validated, content.settings.departments).map { (source, test) ->
+                        test.copy(outsideScope = inScope.isNotEmpty() && source.item.id !in inScope)
+                    },
                 pending = content.tests.filterNot { it.validated }.map { it.version.name },
                 preview = preview,
                 signature = signature,
@@ -181,8 +206,15 @@ data class ReportModel(
                 interim = !preview && content.report.status == ReportStatus.DRAFT,
                 replacesInterim = content.report.interimVersion,
                 departmentPages = content.settings.departments == DepartmentLayout.OWN_PAGE,
+                accreditation =
+                    content.accreditation?.takeIf { inScope.isNotEmpty() }?.let {
+                        Accreditation(it.certificateNumber, ReportFormat.pngDataUri(it.symbol))
+                    },
             )
         }
+
+        /** Whether [test] is one the lab did that the accreditation's scope names: never a test sent out (ADR-066). */
+        private fun ReportAccreditation.covers(test: ReportTest): Boolean = test.item.sentOutTo == null && test.version.testId in scope
 
         /**
          * [tests] as the report prints them: in the visit's order, or, by department, in the order of
@@ -191,13 +223,13 @@ data class ReportModel(
         private fun ordered(
             tests: List<ReportTest>,
             layout: DepartmentLayout,
-        ): List<Test> =
+        ): List<Pair<ReportTest, Test>> =
             if (layout == DepartmentLayout.TOGETHER) {
-                tests.map(::test)
+                tests.map { it to test(it) }
             } else {
                 tests
                     .sortedBy { it.version.department?.ordinal ?: Int.MAX_VALUE }
-                    .map { test(it).copy(department = ReportFormat.department(it.version.department)) }
+                    .map { it to test(it).copy(department = ReportFormat.department(it.version.department)) }
             }
 
         private fun lab(content: ReportContent): Lab {
@@ -269,7 +301,9 @@ enum class ReportTemplate(
      * and why (ADR-073); version 7 shows the patient's earlier results beside each test's, when the
      * lab shows them (ADR-075); version 8 says an interim report is one, with the tests to come, and
      * which interim version a report replaces (ADR-076); version 9 prints a copy for the lab's
-     * pre-printed letterhead (ADR-077); version 10 lays tests out by department when the lab asks (ADR-078).
+     * pre-printed letterhead (ADR-077); version 10 lays tests out by department when the lab asks (ADR-078);
+     * version 11 prints the NABL symbol and certificate number when a test is in scope, and marks the
+     * tests outside it (ADR-084).
      */
-    GENERAL("general", 10),
+    GENERAL("general", 11),
 }

@@ -1,7 +1,8 @@
 {
   "nav": {
     "qc": "QC",
-    "setup": "QC set-up"
+    "setup": "QC set-up",
+    "accreditation": "NABL"
   },
   "status": {
     "accepted": "Accepted",
@@ -140,6 +141,71 @@
         "4-1s": "4-1s: four values in a row more than 1 SD on the same side",
         "10x": "10x: ten values in a row on the same side of the mean"
       }
+    }
+  },
+  "accreditation": {
+    "title": "NABL accreditation",
+    "intro": "A report prints the NABL symbol and certificate number only when a test it holds is in the scope listed here, done by the lab, and the accreditation is valid that day. It marks the other tests as outside the scope. Until NABL's symbol is uploaded, reports claim nothing.",
+    "none": "Not accredited.",
+    "validity": "Valid {{from}} to {{until}}",
+    "saving": "Saving…",
+    "status": {
+      "valid": "Valid",
+      "not-yet-valid": "Not yet valid",
+      "expired": "Expired",
+      "suspended": "Suspended"
+    },
+    "details": {
+      "add": "Add the accreditation",
+      "change": "Renew or correct",
+      "changed": "Saved.",
+      "certificate": "Certificate number",
+      "validFrom": "Valid from",
+      "validUntil": "Valid until",
+      "problems": {
+        "certificate": "Enter the certificate number as NABL prints it: letters, digits, / and -, up to 30.",
+        "date": "Enter a date as DD-MM-YYYY.",
+        "order": "Valid until can't be before valid from."
+      }
+    },
+    "symbol": {
+      "title": "NABL symbol",
+      "file": "Symbol",
+      "replace": "New symbol",
+      "hint": "The PNG NABL issued to the lab, up to 256 KB and 2,000 pixels a side.",
+      "upload": "Upload",
+      "uploaded": "Uploaded.",
+      "missing": "No symbol yet: reports claim nothing until it is uploaded.",
+      "problems": {
+        "missing": "Choose the symbol's file.",
+        "type": "The symbol must be a PNG.",
+        "size": "The symbol must be 256 KB or smaller."
+      }
+    },
+    "suspension": {
+      "title": "Suspend",
+      "intro": "While suspended, reports claim nothing.",
+      "reason": "Reason",
+      "suspend": "Suspend",
+      "lift": "Lift the suspension",
+      "notice": "Suspended {{at}}: {{reason}}",
+      "problems": {
+        "reason": "Give the reason."
+      }
+    },
+    "scope": {
+      "title": "Scope",
+      "intro": "Tick the tests NABL's scope names for this site. Removing one keeps when it was in scope.",
+      "filter": "Filter tests",
+      "save": "Save the scope",
+      "saved_one": "Saved: {{count}} test in scope.",
+      "saved_other": "Saved: {{count}} tests in scope.",
+      "empty": "No tests in scope.",
+      "count_one": "{{count}} test in scope",
+      "count_other": "{{count}} tests in scope",
+      "removed_one": "{{count}} removed from the scope",
+      "removed_other": "{{count}} removed from the scope",
+      "removedItem": "{{test}}: in scope from {{added}} to {{removed}}"
     }
   }
 }

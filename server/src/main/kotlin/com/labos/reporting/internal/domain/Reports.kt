@@ -13,6 +13,7 @@ import com.labos.platform.SiteDetails
 import com.labos.platform.SiteId
 import com.labos.platform.StateConflict
 import com.labos.platform.UserId
+import com.labos.quality.ReportAccreditation
 import com.labos.reporting.ReportId
 import com.labos.results.VisitTestResult
 import java.time.Instant
@@ -142,6 +143,8 @@ data class ReportContent(
     val tests: List<ReportTest>,
     /** The lab's report settings it was gathered with (ADR-075). */
     val settings: ReportSettings = ReportSettings.DEFAULT,
+    /** What the site's NABL accreditation lets the report claim on the day it was gathered (ADR-084). */
+    val accreditation: ReportAccreditation? = null,
 ) {
     /** What the lab has yet to give before the report can be signed. */
     val missing: List<MissingDetail>

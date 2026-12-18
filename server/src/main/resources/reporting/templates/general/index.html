@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!--/* The general report template, version 6 (ADR-046, ADR-048, ADR-073, implementation guide §10.2). It holds no logic:
+<!--/* The general report template, version 11 (ADR-046, ADR-048, ADR-073, ADR-084, implementation guide §10.2). It holds no logic:
      the render model has every value formatted, and the template only loops and branches over it.
      A change to what it prints is a new version, through the golden tests (ADR-029). */-->
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
@@ -56,10 +56,17 @@
     .interim h2 { font-size: 10pt; margin: 0 0 1mm; text-transform: uppercase; }
     .interim p { margin: 0; }
     .letterhead-registration { text-align: right; font-size: 8pt; margin: 0 0 2mm; }
+    .letterhead-accreditation { float: right; text-align: center; font-size: 6.5pt; margin: 0 0 2mm 4mm; }
+    .letterhead-accreditation img { display: block; height: 16mm; width: auto; margin: 0 auto 0.5mm; }
+    .scope { font-size: 8.5pt; color: #444; margin: 4mm 0 0; }
   </style>
 </head>
 <body>
   <div class="watermark" th:if="${report.preview}">PREVIEW<br>NOT SIGNED</div>
+  <div class="letterhead-accreditation" th:if="${report.letterhead and report.accreditation != null}">
+    <img th:src="${report.accreditation.symbol}" alt="NABL symbol">
+    <span th:text="${'Certificate No. ' + report.accreditation.certificate}">Certificate No. MC-0000</span>
+  </div>
   <p class="letterhead-registration" th:if="${report.letterhead and report.lab.registration != null}" th:text="${report.lab.registration}">Registration</p>
   <h1>Laboratory report</h1>
   <section class="amended" th:if="${report.amendment != null}" th:with="amendment=${report.amendment}">
@@ -90,7 +97,7 @@
       th:classappend="${report.departmentPages and !row.first} ? 'page'"
       th:text="${test.department}">Department</h2>
   <section class="test">
-    <h2 th:text="${test.name}">Test</h2>
+    <h2 th:text="${test.outsideScope} ? ${test.name + ' *'} : ${test.name}">Test</h2>
     <p class="sample" th:text="${'Sample: ' + test.sample + ' · Sample ID ' + test.sampleId + ' · Collected ' + test.collectedAt + ' · Received ' + test.receivedAt}">Sample</p>
     <p class="method" th:if="${test.method != null}" th:text="${'Method: ' + test.method}">Method</p>
     <p class="method" th:if="${test.testedAt != null}" th:text="${'Tested at: ' + test.testedAt}">Tested at</p>
@@ -114,6 +121,7 @@
     </table>
   </section>
   </th:block>
+  <p class="scope" th:if="${report.accreditation != null and #lists.size(report.tests.?[outsideScope]) > 0}">* Not in the scope of the lab's NABL accreditation.</p>
   <section class="pending" th:unless="${#lists.isEmpty(report.pending)}">
     <h2 th:text="${report.interim} ? 'Tests to follow' : 'Tests not yet reported'">Tests not yet reported</h2>
     <ul><li th:each="name : ${report.pending}" th:text="${name}">Test</li></ul>

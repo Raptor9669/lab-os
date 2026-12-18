@@ -25,7 +25,15 @@ import type { Prescription, ReferenceLab, SendOut, Visit } from '@labos/api-clie
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
 import type { PackageRateItem, RateCardDetails, RateCardSummary, RateItem } from '@labos/api-client/pricing';
-import type { LeveyJennings, QcMaterial, QcRuleCode, QcRun, QcTarget, QcViolation } from '@labos/api-client/quality';
+import type {
+  Accreditation,
+  LeveyJennings,
+  QcMaterial,
+  QcRuleCode,
+  QcRun,
+  QcTarget,
+  QcViolation,
+} from '@labos/api-client/quality';
 import type { PlanEntitlements } from '@labos/api-client/saas';
 import type { LabelPrint, Rack, Specimen, SpecimenStatus } from '@labos/api-client/specimen';
 import type {
@@ -99,6 +107,7 @@ export const lisEntitlements: PlanEntitlements = {
     'instruments.analyzers',
     'orders.visits',
     'pricing.rates',
+    'quality.accreditation',
     'quality.qc',
     'reporting.reports',
     'results.results',
@@ -225,6 +234,8 @@ export const adminSession: StaffSession = {
     'pricing.quote.view',
     'pricing.rate.manage',
     'pricing.rate.view',
+    'quality.accreditation.manage',
+    'quality.accreditation.view',
     'reporting.report.view',
     'results.critical-call.log',
     'results.critical-policy.manage',
@@ -262,6 +273,7 @@ export const pathologistSession: StaffSession = {
     'instruments.result.resolve',
     'orders.visit.view',
     'pricing.rate.view',
+    'quality.accreditation.view',
     'quality.qc.configure',
     'quality.qc.record',
     'quality.qc.view',
@@ -1740,6 +1752,28 @@ export const cbcSendOut: SendOut = {
 };
 
 // Internal QC (ADR-083): invented control material, targets and runs on the haematology analyzer.
+
+export const ACCREDITATIONS_PATH = '/api/v1/quality/accreditations';
+
+/** The main site's NABL accreditation (ADR-084): an invented certificate, valid, with its symbol and the CBC in scope. */
+export function accreditationOf(changes: Partial<Accreditation> = {}): Accreditation {
+  return {
+    id: '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d',
+    site: { id: mainSite.id, name: mainSite.name },
+    certificateNumber: 'MC-0001',
+    validFrom: '2026-01-01',
+    validUntil: '2027-12-31',
+    status: 'valid',
+    symbol: true,
+    scope: [
+      { test: { id: cbcRate.testId, code: 'CBC', name: 'Complete blood count' }, addedAt: '2026-01-02T04:30:00Z' },
+    ],
+    removed: [],
+    updatedAt: '2026-01-02T04:30:00Z',
+    version: 3,
+    ...changes,
+  };
+}
 
 export const QC_MATERIALS_PATH = '/api/v1/quality/qc-materials';
 export const QC_TARGETS_PATH = '/api/v1/quality/qc-targets';

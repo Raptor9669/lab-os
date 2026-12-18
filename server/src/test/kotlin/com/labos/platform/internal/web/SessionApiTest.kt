@@ -282,6 +282,8 @@ class SessionApiTest
                     "pricing.rate.manage",
                     "pricing.rate.view",
                     "probe.record.export",
+                    "quality.accreditation.manage",
+                    "quality.accreditation.view",
                     "quality.qc.view",
                     "reporting.delivery.configure",
                     "reporting.report.configure",

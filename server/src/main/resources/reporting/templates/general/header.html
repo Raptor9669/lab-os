@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!--/* The general report template, version 2 (ADR-046): the running header on every page. Chromium lays
+<!--/* The general report template, version 11 (ADR-046, ADR-084): the running header on every page, with
+     the NABL symbol and certificate number when the report claims the site's accreditation. Chromium lays
      out a running header's top-level elements itself, so there is one, styled on its own (ADR-029). */-->
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
@@ -10,6 +11,9 @@
     .lab { font-size: 12pt; font-weight: 700; }
     .legal, .address { color: #333; }
     .registration { text-align: right; white-space: nowrap; }
+    .claims { display: flex; align-items: flex-end; gap: 4mm; }
+    .accreditation { text-align: center; font-size: 6.5pt; white-space: nowrap; }
+    .accreditation img { display: block; height: 16mm; width: auto; margin: 0 auto 0.5mm; }
   </style>
 </head>
 <body>
@@ -23,7 +27,13 @@
           <span th:text="${lab.site}">Site</span><th:block th:each="line : ${lab.address}"><span th:text="${' · ' + line}">Address line</span></th:block>
         </div>
       </div>
-      <div class="registration" th:if="${lab.registration != null}" th:text="${lab.registration}">Registration</div>
+      <div class="claims">
+        <div class="registration" th:if="${lab.registration != null}" th:text="${lab.registration}">Registration</div>
+        <div class="accreditation" th:if="${report.accreditation != null}">
+          <img th:src="${report.accreditation.symbol}" alt="NABL symbol">
+          <span th:text="${'Certificate No. ' + report.accreditation.certificate}">Certificate No. MC-0000</span>
+        </div>
+      </div>
     </div>
   </div>
 </body>

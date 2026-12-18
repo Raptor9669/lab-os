@@ -97,3 +97,4 @@ Number new records from the next free number.
 | [ADR-081](ADR-081-reports-by-email.md) | Reports by email | Proposed |
 | [ADR-082](ADR-082-printing-reports-through-lab-connect.md) | Printing reports through Lab Connect | Proposed |
 | [ADR-083](ADR-083-internal-quality-control-and-the-qc-gate.md) | Internal quality control and the QC gate | Proposed |
+| [ADR-084](ADR-084-nabl-symbol-control.md) | NABL symbol control | Proposed |

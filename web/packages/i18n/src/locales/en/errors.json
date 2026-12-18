@@ -165,6 +165,8 @@
   "PRICING_QUOTE_INVALID": "Some of these tests can't be priced. Check that each has an approved version and a price on the rate card chosen, and is listed once, and that the card is still in use.",
   "PRICING_RATE_CARD_INVALID": "Check the rate card: it needs a name no other card of the lab has, and a short label.",
   "PRICING_TEST_NOT_ORDERABLE": "Only a test with an approved version can be priced. Ask the pathologist to approve it first.",
+  "QUALITY_ACCREDITATION_EXISTS": "The site already has an accreditation: renew it instead.",
+  "QUALITY_ACCREDITATION_INVALID": "The accreditation isn't valid.",
   "QUALITY_ANALYZER_RETIRED": "The analyzer is retired.",
   "QUALITY_MATERIAL_EXISTS": "There is already a control material of that name, lot and level.",
   "QUALITY_MATERIAL_INVALID": "The control material isn't valid.",
