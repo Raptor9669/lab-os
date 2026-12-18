@@ -22,13 +22,15 @@ import java.util.UUID
 
 /**
  * How a lab delivers its signed reports (implementation guide §10.6, ADR-050): whether a report's
- * link goes to the patient on its own once it is signed, and for how many days a link opens.
+ * link goes to the patient on its own once it is signed, for how many days a link opens, and whether
+ * a report waits for its visit's bill to be paid (ADR-072).
  */
 data class DeliverySettings(
     val automatic: Boolean,
     val linkDays: Int,
     /** Zero for a lab that has never changed them, which has the defaults. */
     val version: Int,
+    val holdForDues: Boolean = false,
 ) {
     init {
         require(linkDays in LINK_DAYS) { "A link opens for $LINK_DAYS days" }
@@ -209,6 +211,10 @@ class InvalidDelivery(
 class InvalidDeliverySettings(
     errors: List<FieldError>,
 ) : InvalidInput("REPORTING_DELIVERY_SETTINGS_INVALID", "The delivery settings aren't valid", errors)
+
+/** The lab holds reports for dues, and the visit's bill is still due (ADR-072). */
+class ReportHeldForDues :
+    BusinessRuleViolation("REPORTING_REPORT_HELD_FOR_DUES", "The report is held until the visit's bill is paid")
 
 /** The link is locked for an hour after five wrong dates of birth or codes in a row (guide §10.6). */
 class ReportLinkLocked :

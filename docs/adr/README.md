@@ -85,3 +85,4 @@ Number new records from the next free number.
 | [ADR-069](ADR-069-reruns-and-dilutions.md) | Reruns and dilutions | Proposed |
 | [ADR-070](ADR-070-delta-checks.md) | Delta checks | Proposed |
 | [ADR-071](ADR-071-calculated-parameters.md) | Calculated parameters | Proposed |
+| [ADR-072](ADR-072-holding-reports-for-dues.md) | Holding reports for dues | Proposed |

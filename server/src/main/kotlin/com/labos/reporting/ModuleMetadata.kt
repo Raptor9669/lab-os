@@ -11,10 +11,11 @@ import org.springframework.modulith.PackageInfo
  * as PAdES-B-LTA versions kept in write-once storage, through each signatory's signing helper and
  * under the presence rule (ADR-049); the public verification page; and delivery (ADR-050): a link to
  * each signed version, by WhatsApp or SMS with the patient's consent, opening the patient's report
- * page behind a check of their date of birth or a code.
+ * page behind a check of their date of birth or a code. A lab may hold a signed report until its
+ * visit's bill is paid, never one with a critical value (ADR-072).
  *
- * Still to come, in Phase 1: every department's template, letterhead mode, amendments, cumulative
- * and interim reports, and holding for dues.
+ * Still to come, in Phase 1: every department's template, letterhead mode, amendments, and
+ * cumulative and interim reports.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */
@@ -23,7 +24,7 @@ import org.springframework.modulith.PackageInfo
     displayName = "Reporting",
     allowedDependencies = [
         "platform", "identity", "catalog", "orders", "results", "results :: events", "connect", "consent", "integration",
-        "integration :: events",
+        "integration :: events", "billing", "billing :: events",
     ],
 )
 class ModuleMetadata

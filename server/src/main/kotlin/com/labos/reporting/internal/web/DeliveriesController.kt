@@ -63,18 +63,26 @@ internal class DeliveriesController(
         ifMatch: String,
         deliverySettingsChange: DeliverySettingsChange,
     ): ResponseEntity<DeliverySettingsView> =
-        respond(deliver.changeSettings(ETags.expectedVersion(ifMatch), deliverySettingsChange.automatic, deliverySettingsChange.linkDays))
+        respond(
+            deliver.changeSettings(
+                ETags.expectedVersion(ifMatch),
+                deliverySettingsChange.automatic,
+                deliverySettingsChange.linkDays,
+                deliverySettingsChange.holdForDues ?: false,
+            ),
+        )
 
     private fun respond(settings: DeliverySettings): ResponseEntity<DeliverySettingsView> =
         ResponseEntity.ok().eTag(
             ETags.of(settings.version),
-        ).body(DeliverySettingsView(settings.automatic, settings.linkDays, settings.version))
+        ).body(DeliverySettingsView(settings.automatic, settings.linkDays, settings.version, settings.holdForDues))
 
     private fun DeliveryOptions.toView(): ReportDeliveries =
         ReportDeliveries(
             reportId = report?.id?.value,
             reportStatus = report?.let { ReportStatus.forValue(it.status.code) },
             sensitive = sensitive,
+            heldForDuesPaise = heldForDues?.value,
             mobiles = mobiles.mapIndexed { index, mobile -> DeliveryMobile(index, mobile.lastFour, mobile.relationship) },
             channels = channels.map { DeliveryChannel.forValue(it.code) },
             language = DeliveryLanguage.forValue(language),

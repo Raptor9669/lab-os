@@ -8,6 +8,7 @@ import com.labos.platform.StandardRole
 import com.labos.test.IntegrationTest
 import com.labos.test.ReadyReport
 import com.labos.test.ResultsLab
+import com.labos.test.TestCatalog
 import com.labos.test.TestDatabase
 import com.labos.test.TestLabs
 import com.labos.test.TestMessages
@@ -290,6 +291,69 @@ internal class ReportDeliveryTest
         }
 
         @Test
+        @Verifies("REQ-REPT-014")
+        fun `a signed report is held while its visit's bill is due, and goes out on its own once it is paid`() {
+            val (scene, lab) = patient(birth = mapOf("birthYear" to BIRTH_YEAR), purposes = listOf(WHATSAPP_PURPOSE))
+            holdForDues(labs.staff(lab.tenant, StandardRole.LAB_ADMIN))
+            val report = reports.ready(lab, scene.patient)
+            val bill = bill(scene.desk, report)
+            reports.sign(lab, report.id)
+
+            await().atMost(WAIT).until { "reporting.delivery.withheld" in labs.audited(lab.tenant, "reporting") }
+            messages.sentTo(scene.mobile).map { it.template } shouldNotContain READY
+            val held = deliveries(scene.desk, report)
+            JsonPath.read<Number>(held, "$.heldForDuesPaise").toLong() shouldBe bill.second
+            deliver(scene.desk, report, "whatsapp").andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("REPORTING_REPORT_HELD_FOR_DUES") }
+            }
+
+            mvc.post("$BILLS/${bill.first}/payments") { json(scene.desk, mapOf("method" to "cash", "amountPaise" to bill.second)) }
+                .andExpect { status { isCreated() } }
+            awaitMessage(scene.mobile, READY).channel shouldBe MessageChannel.WHATSAPP
+            JsonPath.read<Map<String, Any>>(deliveries(scene.desk, report), "$").containsKey("heldForDuesPaise") shouldBe false
+        }
+
+        @Test
+        @Verifies("REQ-REPT-014")
+        fun `a report with a critical value is never held for dues`() {
+            val (scene, lab) = patient(birth = mapOf("birthYear" to BIRTH_YEAR), purposes = listOf(WHATSAPP_PURPOSE))
+            holdForDues(labs.staff(lab.tenant, StandardRole.LAB_ADMIN))
+            val critical = labs.pricedTest(lab.tenant, "CRIT", CRITICAL_PAISE, parameters = TestCatalog.CRITICAL_HAEMOGLOBIN)
+            val report = reports.ready(lab, scene.patient, critical, "CRIT", listOf("HB" to "6.0"))
+            bill(scene.desk, report)
+            reports.sign(lab, report.id)
+
+            awaitMessage(scene.mobile, READY)
+            JsonPath.read<Map<String, Any>>(deliveries(scene.desk, report), "$").containsKey("heldForDuesPaise") shouldBe false
+        }
+
+        /** The lab [admin] has signed reports held for dues, still sending them on their own. */
+        private fun holdForDues(admin: RequestPostProcessor) {
+            mvc.put(SETTINGS) {
+                json(admin, mapOf("automatic" to true, "linkDays" to DEFAULT_DAYS, "holdForDues" to true))
+                header("If-Match", "\"0\"")
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.holdForDues") { value(true) }
+            }
+        }
+
+        /** The bill [desk] issues for [report]'s visit: its ID and what is due on it. */
+        private fun bill(
+            desk: RequestPostProcessor,
+            report: ReadyReport,
+        ): Pair<UUID, Long> {
+            val body =
+                mvc
+                    .post(BILLS) { json(desk, mapOf("visitId" to report.visitId)) }
+                    .andExpect { status { isCreated() } }
+                    .andReturn()
+                    .response.contentAsString
+            return UUID.fromString(JsonPath.read(body, "$.id")) to JsonPath.read<Number>(body, "$.totalPaise").toLong()
+        }
+
+        @Test
         @Verifies("REQ-REPT-012")
         fun `a visit with no report yet has no deliveries, and that is no error`() {
             val lab = labs.withPricedTests()
@@ -459,6 +523,8 @@ internal class ReportDeliveryTest
         private companion object {
             const val VISITS = "/api/v1/reporting/visits"
             const val SETTINGS = "/api/v1/reporting/delivery-settings"
+            const val BILLS = "/api/v1/billing/bills"
+            const val CRITICAL_PAISE = 25_000L
             const val PATIENT_PAGES = "https://patient.example.invalid"
             const val READY = "reporting.report-ready"
             const val CODE = "reporting.report-code"

@@ -58,16 +58,23 @@ internal class TestReports(
     /** A lab whose site has given the details its reports print; its CBC [sensitive], if asked, as a stand-in for an HIV test. */
     fun lab(sensitive: Boolean = false): ResultsLab = results.lab(sensitiveCbc = sensitive).also(::giveSiteDetails)
 
-    /** A visit of [patient]'s at [lab] with a CBC validated, once its report is ready. */
+    /**
+     * A visit of [patient]'s at [lab] with a test validated, once its report is ready: the CBC with
+     * normal values unless [test], of [code], with [values] by parameter, is given.
+     */
     fun ready(
         lab: ResultsLab,
         patient: UUID,
+        test: UUID = lab.cbc,
+        code: String = "CBC",
+        values: List<Pair<String, String>> = listOf("HB" to "13.1", "TLC" to "7.50"),
     ): ReadyReport {
-        val tube = instruments.acceptedSample(lab.tenant, lab.cbc, patient = patient)
-        val test = results.await(lab.bench, tube.sampleId, count = 1).getValue("CBC")
-        results.enter(lab.bench, test, "HB", version = 1, value = "13.1").andExpect { status { isOk() } }
-        results.enter(lab.bench, test, "TLC", version = 2, value = "7.50").andExpect { status { isOk() } }
-        results.validate(lab.bench, test, version = 3).andExpect { status { isOk() } }
+        val tube = instruments.acceptedSample(lab.tenant, test, patient = patient)
+        val result = results.await(lab.bench, tube.sampleId, count = 1).getValue(code)
+        values.forEachIndexed { index, (parameter, value) ->
+            results.enter(lab.bench, result, parameter, version = index + 1, value = value).andExpect { status { isOk() } }
+        }
+        results.validate(lab.bench, result, version = values.size + 1).andExpect { status { isOk() } }
         val viewer = labs.staff(lab.tenant, StandardRole.SIGNATORY)
         var body = ""
         await().atMost(WAIT).until {

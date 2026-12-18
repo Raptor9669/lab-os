@@ -192,6 +192,20 @@ test.describe('Reports', () => {
       await agent.stop();
     }
   });
+
+  // Holding and releasing a report is proved against the server (ReportDeliveryTest): saving the
+  // setting here would hold the demo lab's reports in the journeys running alongside this one.
+  test('[REQ-REPT-014] the lab admin finds, with the delivery settings, whether reports are held while their bills are due, never one with a critical value', async ({
+    page,
+  }) => {
+    await signIn(page, 'admin', '/');
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Report delivery' }).click();
+    const hold = page.getByRole('radiogroup', { name: 'Hold a report while its bill is due' });
+    await expect(hold.getByRole('radio', { name: 'Hold until paid' })).toBeVisible();
+    await expect(hold.getByRole('radio', { name: "Don't hold" })).toBeVisible();
+    await expect(page.getByText('A report with a critical value is never held.', { exact: false })).toBeVisible();
+    await expectAccessible(page);
+  });
 });
 
 /** The name the signatory is registered under with the council, which their DSC certificate carries. */

@@ -272,6 +272,8 @@ paths:
         Sends a new link to the report's current version, by WhatsApp or SMS, to a number on the
         patient's record. The link opens behind the patient's date of birth, or a code for a record
         with only an age. REPORTING_REPORT_NOT_AUTHORISED until the report is signed;
+        REPORTING_REPORT_HELD_FOR_DUES while the lab holds reports for dues and the visit's bill is
+        still due, unless the report has a critical value (ADR-072);
         REPORTING_NO_CHANNEL_CONSENT when the patient hasn't agreed to reports that way;
         REPORTING_MOBILE_NOT_ON_RECORD when the number has left the record;
         REPORTING_DELIVERY_INVALID for an unknown language.
@@ -410,6 +412,12 @@ components:
         sensitive:
           type: boolean
           description: A test of the visit is sensitive, so the report never goes out on its own.
+        heldForDuesPaise:
+          type: integer
+          format: int64
+          description: >
+            What is due on the visit's bill while the lab holds reports for dues (ADR-072): the report
+            isn't sent until it is paid. Absent when nothing holds it, as for a critical value.
         mobiles:
           type: array
           description: The numbers on the patient's record, in its order.
@@ -513,6 +521,11 @@ components:
       type: object
       required: [automatic, linkDays]
       properties:
+        holdForDues:
+          type: boolean
+          description: >
+            A signed report is held while its visit's bill is still due, and goes out once it is
+            paid; never one with a critical value (ADR-072). Off when absent.
         automatic:
           type: boolean
           description: >

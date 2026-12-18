@@ -179,3 +179,14 @@
   source: [guide §8.7, guide §10.6, ADR-031, ADR-050]
   risk: high
   verify: automated
+
+- id: REQ-REPT-014
+  title: A signed report may be held for dues, but never one with a critical value
+  statement: >
+    When the lab holds reports for dues, a signed report whose visit's bill is still due doesn't go
+    out on its own and the desk can't send it, and the visit's screen shows what is due. Once a
+    payment clears the bill it goes out on its own, if the lab sends reports on their own. A report
+    with a critical value is never held.
+  source: [plan §3.5, guide §20.2, guide §22.17, ADR-072]
+  risk: high
+  verify: automated

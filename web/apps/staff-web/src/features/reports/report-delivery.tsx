@@ -10,7 +10,7 @@ import {
   useDeliverReport,
   useListDeliveries,
 } from '@labos/api-client/reporting';
-import { formatDateTime } from '@labos/i18n';
+import { formatDateTime, formatRupees } from '@labos/i18n';
 import {
   Alert,
   Badge,
@@ -38,7 +38,8 @@ const FOLLOW_MS = 5000;
  * Where a visit's signed report has gone, and sending it to the patient (REQ-REPT-012, ADR-050): a
  * link of its own by WhatsApp or SMS, to a number on their record, only by a channel they agreed to.
  * The report goes out on its own once signed, unless the lab turned that off or a test is sensitive;
- * here the desk sends it again, by another channel or to another number.
+ * here the desk sends it again, by another channel or to another number. While the lab holds reports
+ * for dues and the bill is due, it says what is due and offers no sending (ADR-072).
  */
 export function ReportDelivery({ visitId }: { visitId: string }) {
   const { t } = useTranslation(['reporting', 'common']);
@@ -63,8 +64,11 @@ export function ReportDelivery({ visitId }: { visitId: string }) {
   return (
     <div className="flex flex-col gap-4">
       {data.sensitive ? <Alert tone="warning">{t('delivery.sensitive')}</Alert> : null}
+      {data.heldForDuesPaise === undefined ? null : (
+        <Alert tone="warning">{t('delivery.heldForDues', { amount: formatRupees(data.heldForDuesPaise) })}</Alert>
+      )}
       <DeliveryList items={data.items} />
-      <SendForm visitId={visitId} options={data} />
+      {data.heldForDuesPaise === undefined ? <SendForm visitId={visitId} options={data} /> : null}
     </div>
   );
 }

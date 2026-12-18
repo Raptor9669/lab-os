@@ -176,6 +176,7 @@
   "REPORTING_NO_SIGNING_CERTIFICATE": "Register your token's certificate from your signing helper before you sign.",
   "REPORTING_PRESENCE_NOT_SHOWN": "This site's rules have its reports signed at the site. Sign from a PC on its network, with its Lab Connect PC online.",
   "REPORTING_RENDERER_UNAVAILABLE": "The report can't be drawn just now. Try again in a minute.",
+  "REPORTING_REPORT_HELD_FOR_DUES": "The report is held until the visit's bill is paid.",
   "REPORTING_REPORT_NOT_AUTHORISED": "Only a signed report can be sent to the patient.",
   "REPORTING_REPORT_NOT_READY": "A chosen report isn't ready to sign, or is signed already.",
   "REPORTING_SIGNATORY_NOT_REGISTERED": "Ask the lab admin to record your council registration before you sign.",

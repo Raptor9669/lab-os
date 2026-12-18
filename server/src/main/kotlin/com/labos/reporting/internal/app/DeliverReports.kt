@@ -1,5 +1,7 @@
 package com.labos.reporting.internal.app
 
+import com.labos.billing.VisitDues
+import com.labos.billing.events.PaymentReceived
 import com.labos.catalog.TestVersionId
 import com.labos.catalog.Tests
 import com.labos.consent.ConsentPurposes
@@ -22,6 +24,7 @@ import com.labos.platform.AuditLog
 import com.labos.platform.FieldError
 import com.labos.platform.IST
 import com.labos.platform.Ids
+import com.labos.platform.Paise
 import com.labos.platform.PatientLinkToken
 import com.labos.platform.PatientPages
 import com.labos.platform.Policy
@@ -48,9 +51,11 @@ import com.labos.reporting.internal.domain.InvalidDelivery
 import com.labos.reporting.internal.domain.InvalidDeliverySettings
 import com.labos.reporting.internal.domain.NoChannelConsent
 import com.labos.reporting.internal.domain.Report
+import com.labos.reporting.internal.domain.ReportHeldForDues
 import com.labos.reporting.internal.domain.ReportNotAuthorised
 import com.labos.reporting.internal.domain.ReportStatus
 import com.labos.reporting.internal.domain.ReportVersion
+import com.labos.results.TestResults
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
@@ -84,6 +89,8 @@ internal data class DeliveryOptions(
     val channels: List<MessageChannel>,
     /** The language the patient read the notice in, to send in unless the desk chooses another. */
     val language: String,
+    /** What is due on the visit's bill while the lab holds reports for dues (ADR-072); null when nothing holds it. */
+    val heldForDues: Paise?,
     val deliveries: List<Delivery>,
     /** The number of each version [deliveries] sent. */
     val versionNumbers: Map<ReportVersionId, Int>,
@@ -113,6 +120,8 @@ internal class DeliverReports(
     private val pages: PatientPages,
     private val links: ReportLinks,
     private val staffNames: StaffNames,
+    private val testResults: TestResults,
+    private val dues: VisitDues,
     private val auditLog: AuditLog,
     private val clock: Clock,
 ) {
@@ -134,6 +143,7 @@ internal class DeliverReports(
             mobiles = patients.mobiles(patient).orEmpty(),
             channels = consentedChannels(patient),
             language = languageOf(patient),
+            heldForDues = heldFor(report.visitId),
             deliveries = found,
             versionNumbers = versions.ofReport(report.id).associate { it.id to it.number },
             senders = staffNames.of(found.mapNotNull { it.requestedBy }.toSet()),
@@ -153,6 +163,7 @@ internal class DeliverReports(
         if (request.language !in LANGUAGES) throw InvalidDelivery(listOf(FieldError("language", "Unknown")))
         val report = seen(visitId)
         val version = signedVersion(report)
+        if (heldFor(report.visitId) != null) throw ReportHeldForDues()
         val patient = visits.find(report.visitId)?.patientId ?: throw ResourceNotFound("report")
         val recipient = askedFor(patient, request)
         val requester = checkNotNull(ActorContext.current().userId) { "Staff send reports" }
@@ -184,11 +195,39 @@ internal class DeliverReports(
      */
     @Transactional
     fun automatically(event: ReportAuthorised) {
-        if (!settings.current().automatic || deliveries.hasAutomatic(event.versionId)) return
         val report = reports.find(event.reportId) ?: return log.warn("Report {} isn't the lab's", event.reportId)
         val version = versions.find(event.versionId) ?: return log.warn("Version {} isn't the lab's", event.versionId)
+        onItsOwn(report, version)
+    }
+
+    /**
+     * Sends the visit's signed report on its own once a payment clears its bill (ADR-072), as it would
+     * have gone when it was signed: only if it is held no longer and hasn't gone on its own already.
+     */
+    @Transactional
+    fun paid(event: PaymentReceived) {
+        if (event.due > Paise.ZERO) return
+        val report = reports.findByVisit(event.visitId)?.takeIf { it.status == ReportStatus.AUTHORISED } ?: return
+        val version = versions.ofReport(report.id).lastOrNull() ?: return
+        onItsOwn(report, version)
+    }
+
+    /** Sends [version] of [report] on its own, unless the lab turned that off, it went already, or something withholds it. */
+    private fun onItsOwn(
+        report: Report,
+        version: ReportVersion,
+    ) {
+        if (!settings.current().automatic || deliveries.hasAutomatic(version.id)) return
         val visit = visits.find(report.visitId) ?: return log.warn("Report {}'s visit isn't the lab's", report.id)
-        when (val target = automaticTarget(visit.patientId, visit.items.map { it.testVersionId })) {
+        val target =
+            if (heldFor(visit.id) !=
+                null
+            ) {
+                Withheld("dues")
+            } else {
+                automaticTarget(visit.patientId, visit.items.map { it.testVersionId })
+            }
+        when (target) {
             is Recipient -> {
                 issue(report, version, visit.patientId, target, requester = null)
             }
@@ -237,6 +276,16 @@ internal class DeliverReports(
         }
     }
 
+    /**
+     * What is due on [visit]'s bill while the lab holds reports for dues (ADR-072); null when nothing
+     * holds its report: holding is off, nothing is due, or a value is critical, which is never held.
+     */
+    private fun heldFor(visit: VisitId): Paise? {
+        if (!settings.current().holdForDues) return null
+        if (testResults.ofVisit(visit).any { test -> test.values.any { it.flag?.critical == true } }) return null
+        return dues.dueOn(visit).takeIf { it > Paise.ZERO }
+    }
+
     /** The lab's delivery settings. */
     @Transactional(readOnly = true)
     fun settings(): DeliverySettings {
@@ -250,10 +299,11 @@ internal class DeliverReports(
         expectedVersion: Int,
         automatic: Boolean,
         linkDays: Int,
+        holdForDues: Boolean,
     ): DeliverySettings {
         policy.require(ReportingPermissions.CONFIGURE_DELIVERY, Purpose.CARE)
         if (linkDays !in DeliverySettings.LINK_DAYS) throw InvalidDeliverySettings(listOf(FieldError("linkDays", "OutOfRange")))
-        val changed = DeliverySettings(automatic, linkDays, expectedVersion + 1)
+        val changed = DeliverySettings(automatic, linkDays, expectedVersion + 1, holdForDues)
         val user = checkNotNull(ActorContext.current().userId) { "Staff change the settings" }
         if (!settings.save(changed, expectedVersion, clock.nowMicros(), user)) throw StaleVersion()
         auditLog.record(
@@ -262,7 +312,7 @@ internal class DeliverReports(
                 "reporting.delivery-settings",
                 TenantContext.current().value,
                 Purpose.CARE,
-                mapOf("automatic" to automatic, "linkDays" to linkDays),
+                mapOf("automatic" to automatic, "linkDays" to linkDays, "holdForDues" to holdForDues),
             ),
         )
         return changed
@@ -392,6 +442,7 @@ internal class DeliverReports(
             mobiles = emptyList(),
             channels = emptyList(),
             language = LANGUAGES.first(),
+            heldForDues = null,
             deliveries = emptyList(),
             versionNumbers = emptyMap(),
             senders = emptyMap(),
@@ -434,6 +485,15 @@ internal class DeliveryListener(
             deliver.automatically(event)
         } catch (_: AutomaticDeliveryRaced) {
             log.info("Report {}'s version {} went out on its own already", event.reportId, event.versionId)
+        }
+    }
+
+    @TenantEventListener
+    fun on(event: PaymentReceived) {
+        try {
+            deliver.paid(event)
+        } catch (_: AutomaticDeliveryRaced) {
+            log.info("Visit {}'s report went out on its own already", event.visitId)
         }
     }
 

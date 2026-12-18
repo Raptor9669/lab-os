@@ -43,7 +43,8 @@ function Settings() {
 
 /**
  * How the lab sends its signed reports (ADR-050): on their own once signed, to patients who agreed to
- * reports by WhatsApp or SMS, and for how many days a report's link opens.
+ * reports by WhatsApp or SMS, for how many days a report's link opens, and whether a report waits for
+ * its bill to be paid (ADR-072).
  */
 function SettingsForm({ settings, onStale }: { settings: DeliverySettings; onStale: () => void }) {
   const { t } = useTranslation('reporting');
@@ -51,6 +52,7 @@ function SettingsForm({ settings, onStale }: { settings: DeliverySettings; onSta
   const queryClient = useQueryClient();
   const [automatic, setAutomatic] = useState(settings.automatic ? 'on' : 'off');
   const [days, setDays] = useState(String(settings.linkDays));
+  const [hold, setHold] = useState(settings.holdForDues === true ? 'on' : 'off');
   const [invalid, setInvalid] = useState(false);
   const [saved, setSaved] = useState(false);
   const save = useChangeDeliverySettings({
@@ -85,7 +87,7 @@ function SettingsForm({ settings, onStale }: { settings: DeliverySettings; onSta
             setInvalid(!valid);
             if (!valid) return;
             save.mutate({
-              data: { automatic: automatic === 'on', linkDays },
+              data: { automatic: automatic === 'on', linkDays, holdForDues: hold === 'on' },
               headers: { 'If-Match': `"${String(settings.version)}"` },
             });
           }}
@@ -102,6 +104,19 @@ function SettingsForm({ settings, onStale }: { settings: DeliverySettings; onSta
             value={automatic}
             onChange={setAutomatic}
           />
+          <div className="flex flex-col gap-1">
+            <ChoiceGroup
+              name={`${id}-hold`}
+              legend={t('deliverySettings.holdForDues')}
+              choices={[
+                { value: 'on', label: t('deliverySettings.holdForDuesOn') },
+                { value: 'off', label: t('deliverySettings.holdForDuesOff') },
+              ]}
+              value={hold}
+              onChange={setHold}
+            />
+            <p className="text-sm text-muted-foreground">{t('deliverySettings.holdForDuesHint')}</p>
+          </div>
           <Field
             id={`${id}-days`}
             label={t('deliverySettings.linkDays')}

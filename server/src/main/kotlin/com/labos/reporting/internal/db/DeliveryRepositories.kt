@@ -32,7 +32,7 @@ internal class DeliverySettingsRepository(
         dsl
             .selectFrom(DELIVERY_SETTINGS)
             .fetchOne()
-            ?.let { DeliverySettings(it.automatic, it.linkDays, it.version) }
+            ?.let { DeliverySettings(it.automatic, it.linkDays, it.version, it.holdForDues) }
             ?: DeliverySettings.DEFAULT
 
     /** Keeps [settings] if the lab's are still at [expectedVersion]; whether they were. */
@@ -48,6 +48,7 @@ internal class DeliverySettingsRepository(
                 .set(DELIVERY_SETTINGS.TENANT_ID, TenantContext.current().value)
                 .set(DELIVERY_SETTINGS.AUTOMATIC, settings.automatic)
                 .set(DELIVERY_SETTINGS.LINK_DAYS, settings.linkDays)
+                .set(DELIVERY_SETTINGS.HOLD_FOR_DUES, settings.holdForDues)
                 .set(DELIVERY_SETTINGS.UPDATED_AT, at.atUtc())
                 .set(DELIVERY_SETTINGS.UPDATED_BY, by.value)
                 .set(DELIVERY_SETTINGS.VERSION, 1)
@@ -59,6 +60,7 @@ internal class DeliverySettingsRepository(
                 .update(DELIVERY_SETTINGS)
                 .set(DELIVERY_SETTINGS.AUTOMATIC, settings.automatic)
                 .set(DELIVERY_SETTINGS.LINK_DAYS, settings.linkDays)
+                .set(DELIVERY_SETTINGS.HOLD_FOR_DUES, settings.holdForDues)
                 .set(DELIVERY_SETTINGS.UPDATED_AT, at.atUtc())
                 .set(DELIVERY_SETTINGS.UPDATED_BY, by.value)
                 .set(DELIVERY_SETTINGS.VERSION, expectedVersion + 1)

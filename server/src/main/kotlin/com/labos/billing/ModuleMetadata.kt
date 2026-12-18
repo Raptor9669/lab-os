@@ -16,7 +16,7 @@ import org.springframework.modulith.PackageInfo
  * approval, numbered when issued; one may cancel its bill, which keeps its number and owes nothing
  * (ADR-055). Each staff member closes their day at a site against the records, with a reason for any
  * difference, and a closed day takes no more of their money there (ADR-056). Neither a bill, a
- * payment nor an advance changes.
+ * payment nor an advance changes. Other modules ask what is due on a visit (ADR-072).
  *
  * Still to come: the payment gateway's UPI QR and tax invoices.
  *

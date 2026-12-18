@@ -1272,10 +1272,10 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - a signed PDF never changes; a correction is a new version with a reason, and everyone who received the earlier version is told (plan §3.5)
   - sensitive tests follow their release policy, with no automatic WhatsApp or SMS (plan §3.5, plan §4.4)
   - a report goes by WhatsApp or SMS only to a number on the patient's record, and only by a channel they agreed to, checked when it is sent (ADR-050)
-  - a report may be held for dues, but critical results never are (plan §3.5)
+  - a report may be held for dues, but critical results never are (plan §3.5). The lab admin turns holding on with the delivery settings; a held report isn't sent on its own or by the desk, and goes out on its own once a payment clears the bill (ADR-072)
   - fetal sex never appears in any report, export or API (§10.2, plan §4.4)
 - **Publishes:** `ReportAuthorised`, `ReportReleased`, `ReportDelivered`, `ReportAmended`
-- **Listens to:** `ResultValidated`, to assemble drafts; its own `ReportAuthorised`, to send the link on its own; `MessageSent` and `MessageFailed`, for each delivery's status (ADR-050)
+- **Listens to:** `ResultValidated`, to assemble drafts; its own `ReportAuthorised`, to send the link on its own; `MessageSent` and `MessageFailed`, for each delivery's status (ADR-050); billing's `PaymentReceived`, to send a report held for dues once its bill is paid (ADR-072)
 - **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); whether the signatory may sign, in the report's details, for holders of `reporting.report.authorise` (ADR-047); each signed version and its PDF; registering a signatory's certificate, and preparing and completing a sign batch, which the signing helper drives (ADR-048); authorising reports through the signatory's helper, and the batch's progress (ADR-049); amend; a visit's deliveries, sending a signed report's link, and the delivery settings (ADR-050); the verification page (ADR-048); the patient link page (ADR-050)
 
 ### 22.18 `analytics` (ANLY)

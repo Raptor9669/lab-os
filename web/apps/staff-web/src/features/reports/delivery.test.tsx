@@ -138,6 +138,19 @@ describe("a signed report's delivery", () => {
     expect(within(delivery).queryByRole('button', { name: 'Send the link' })).toBeNull();
   });
 
+  it("says a report held for dues isn't sent until the bill is paid [REQ-REPT-014]", async () => {
+    fakeApi({
+      ...signedIn(signatory),
+      [`GET ${REPORTS_PATH}/${signedReport.id}`]: json(signedReport),
+      [`GET ${deliveriesPath(signedReport.visitId)}`]: json({ ...deliveries, items: [], heldForDuesPaise: 45_000 }),
+    });
+    renderApp(`/reports/${signedReport.id}`);
+
+    const delivery = await screen.findByRole('region', { name: 'Sending to the patient' });
+    expect(await within(delivery).findByText(/₹450 is due on this visit/)).toBeInTheDocument();
+    expect(within(delivery).queryByRole('button', { name: 'Send the link' })).toBeNull();
+  });
+
   it("shows the server's reason when it refuses, such as consent withdrawn since the page loaded", async () => {
     fakeApi({
       ...signedIn(signatory),
@@ -239,8 +252,26 @@ describe('the delivery settings', () => {
 
     expect(await screen.findByText('The delivery settings are saved.')).toBeInTheDocument();
     const [sent] = api.sentTo(`PUT ${SETTINGS}`);
-    expect(sent?.body).toEqual({ automatic: false, linkDays: 7 });
+    expect(sent?.body).toEqual({ automatic: false, linkDays: 7, holdForDues: false });
     expect(sent?.headers.get('If-Match')).toBe('"0"');
+  });
+
+  it('let the lab admin hold reports while their bills are due [REQ-REPT-014]', async () => {
+    const api = fakeApi({
+      ...signedIn(admin),
+      [`GET ${SETTINGS}`]: json({ automatic: true, linkDays: 30, version: 2 }),
+      [`PUT ${SETTINGS}`]: json({ automatic: true, linkDays: 30, holdForDues: true, version: 3 }),
+    });
+    const { user } = renderApp('/report-delivery');
+
+    const hold = await screen.findByRole('radiogroup', { name: 'Hold a report while its bill is due' });
+    expect(within(hold).getByRole('radio', { name: "Don't hold" })).toBeChecked();
+    expect(screen.getByText(/A report with a critical value is never held/)).toBeInTheDocument();
+    await user.click(within(hold).getByRole('radio', { name: 'Hold until paid' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('The delivery settings are saved.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${SETTINGS}`)[0]?.body).toEqual({ automatic: true, linkDays: 30, holdForDues: true });
   });
 
   it("aren't in the navigation of anyone but the lab admin", async () => {

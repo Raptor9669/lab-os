@@ -5,6 +5,7 @@ import com.labos.billing.internal.db.jooq.Tables.BILL
 import com.labos.billing.internal.db.jooq.Tables.BILL_DUE
 import com.labos.billing.internal.domain.Bill
 import com.labos.identity.PatientId
+import com.labos.orders.VisitId
 import com.labos.platform.Paise
 import com.labos.platform.SiteId
 import com.labos.platform.TenantContext
@@ -75,6 +76,17 @@ internal class DueRepository(
     fun clear(bill: BillId) {
         dsl.update(BILL_DUE).set(BILL_DUE.DUE_PAISE, 0L).where(BILL_DUE.BILL_ID.eq(bill.value)).execute()
     }
+
+    /** What is still due on [visit]'s bill; zero when it is paid or the visit has no bill (ADR-072). */
+    fun dueOn(visit: VisitId): Paise =
+        dsl
+            .select(BILL_DUE.DUE_PAISE)
+            .from(BILL_DUE)
+            .join(BILL)
+            .on(BILL.TENANT_ID.eq(BILL_DUE.TENANT_ID), BILL.ID.eq(BILL_DUE.BILL_ID))
+            .where(BILL.VISIT_ID.eq(visit.value))
+            .fetchOne(BILL_DUE.DUE_PAISE)
+            ?.let(::Paise) ?: Paise.ZERO
 
     /** The oldest of the bills due at [sites] and, when given, for [patients]; at most [limit]. */
     fun oldest(
