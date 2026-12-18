@@ -53,15 +53,19 @@ data class SigningEligibility(
  * registration recorded and valid today in India; and every test's department within the subjects
  * of their qualifications, by the site's rule-pack. It is deterministic: the same report, profile and
  * day always give the same answer. The presence rule joins it with signing, which records the evidence.
+ * Asked of an [interim][check] report (ADR-076), it needs a draft with a validated test instead of a
+ * ready one; the signatory must still cover every test's department, those to come included.
  */
 object SignatoryEngine {
     fun check(
         content: ReportContent,
         profile: StaffProfile?,
         today: LocalDate,
+        interim: Boolean = false,
     ): SigningEligibility {
         val blocks = mutableListOf<SigningBlock>()
-        if (content.report.status != ReportStatus.READY) blocks += SigningBlock(SigningBlockReason.REPORT_NOT_READY)
+        val signable = if (interim) content.report.interimSignable else content.report.status == ReportStatus.READY
+        if (!signable) blocks += SigningBlock(SigningBlockReason.REPORT_NOT_READY)
         if (content.missing.isNotEmpty()) blocks += SigningBlock(SigningBlockReason.SITE_DETAILS_MISSING)
         val registration = profile?.councilRegistration
         when {

@@ -32,6 +32,7 @@ import com.labos.reporting.internal.db.SignBatchRepository
 import com.labos.reporting.internal.db.SigningCertificateRepository
 import com.labos.reporting.internal.domain.CertificateRefused
 import com.labos.reporting.internal.domain.FlaggedReportInBatch
+import com.labos.reporting.internal.domain.InterimNotAllowed
 import com.labos.reporting.internal.domain.InvalidSignBatch
 import com.labos.reporting.internal.domain.NoSigningCertificate
 import com.labos.reporting.internal.domain.PresenceNotShown
@@ -127,17 +128,24 @@ internal class PrepareSignBatch(
             .tableName(table)
             .build()
 
-    fun prepare(reportIds: List<ReportId>): PreparedSignBatch {
+    /**
+     * Prepares [reportIds] for the signatory's token; as an [interim] report (ADR-076), a single
+     * draft with a test validated, its other tests still to come.
+     */
+    fun prepare(
+        reportIds: List<ReportId>,
+        interim: Boolean = false,
+    ): PreparedSignBatch {
         entitlements.require(ReportingFeatures.REPORTS)
         policy.require(ReportingPermissions.AUTHORISE, Purpose.CARE)
-        checkSize(reportIds)
+        checkSize(reportIds, interim)
         val signatory = checkNotNull(ActorContext.current().userId) { "Only a person signs reports" }
         val (profile, certificate) = checkNotNull(readOnly.execute { signer(signatory) })
         // The certificate is checked afresh, as it may have been revoked or the registered name changed since it was registered.
         val checked = checks.check(certificate.chain, profile.registeredName, clock.instant())
         if (checked is CertificateChecks.Result.Refused) throw CertificateRefused(checked.problem.code)
 
-        val chosen = checkNotNull(readOnly.execute { reportIds.map { chosen(it, profile) } })
+        val chosen = checkNotNull(readOnly.execute { reportIds.map { chosen(it, profile, interim) } })
         // Normal results may be signed in batches; flagged results need individual review (plan §3.5).
         if (chosen.size > 1 && chosen.any { (content, _) -> content.report.progress.flagged > 0 }) throw FlaggedReportInBatch()
         val helper = signingHelpers.connected(signatory) ?: throw SigningHelperNotConnected()
@@ -253,16 +261,20 @@ internal class PrepareSignBatch(
         return profile to certificate
     }
 
-    /** [id]'s content, and its row version, if the signatory may sign it today. */
+    /** [id]'s content, and its row version, if the signatory may sign it today, in full or as an [interim]. */
     private fun chosen(
         id: ReportId,
         profile: StaffProfile,
+        interim: Boolean,
     ): Pair<ReportContent, Int> {
         val report =
             reports.find(id)?.takeIf { policy.allows(ReportingPermissions.AUTHORISE, it.siteId) } ?: throw ResourceNotFound("report")
-        if (report.status != ReportStatus.READY) throw ReportNotReady()
+        when {
+            interim && !report.interimSignable -> throw InterimNotAllowed()
+            !interim && report.status != ReportStatus.READY -> throw ReportNotReady()
+        }
         val content = contents.of(report)
-        if (!SignatoryEngine.check(content, profile, clock.todayInIst()).eligible) throw SigningBlocked()
+        if (!SignatoryEngine.check(content, profile, clock.todayInIst(), interim).eligible) throw SigningBlocked()
         return content to report.version
     }
 
@@ -286,10 +298,15 @@ internal class PrepareSignBatch(
         return ReportModel.of(content, preview = false, signature = signature)
     }
 
-    private fun checkSize(reportIds: List<ReportId>) {
+    private fun checkSize(
+        reportIds: List<ReportId>,
+        interim: Boolean,
+    ) {
         val errors =
             buildList {
                 if (reportIds.isEmpty() || reportIds.size > properties.batchSize) add(FieldError("reports", "Size"))
+                // An interim report is reviewed on its own: some of its tests are still to come.
+                if (interim && reportIds.size > 1) add(FieldError("reports", "InterimAlone"))
                 if (reportIds.toSet().size != reportIds.size) add(FieldError("reports", "Duplicate"))
             }
         if (errors.isNotEmpty()) throw InvalidSignBatch(errors)

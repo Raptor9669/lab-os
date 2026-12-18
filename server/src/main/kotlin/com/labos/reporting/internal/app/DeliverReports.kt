@@ -94,6 +94,8 @@ internal data class DeliveryOptions(
     val heldForDues: Paise?,
     /** Whether a signatory is amending the signed report, so nothing is sent until its new version is signed (ADR-073). */
     val beingAmended: Boolean,
+    /** Whether the signed version in force is an interim, its other tests still to come (ADR-076). */
+    val interim: Boolean,
     val deliveries: List<Delivery>,
     /** The number of each version [deliveries] sent. */
     val versionNumbers: Map<ReportVersionId, Int>,
@@ -148,6 +150,7 @@ internal class DeliverReports(
             language = languageOf(patient),
             heldForDues = heldFor(report.visitId),
             beingAmended = report.amendment != null,
+            interim = report.interimVersion != null,
             deliveries = found,
             versionNumbers = versions.ofReport(report.id).associate { it.id to it.number },
             senders = staffNames.of(found.mapNotNull { it.requestedBy }.toSet()),
@@ -178,7 +181,7 @@ internal class DeliverReports(
     /** [report]'s current signed version, which is the one a patient gets. */
     private fun signedVersion(report: Report): ReportVersion {
         if (report.amendment != null) throw ReportBeingAmended()
-        if (report.status != ReportStatus.AUTHORISED) throw ReportNotAuthorised()
+        if (!report.signed) throw ReportNotAuthorised()
         return versions.ofReport(report.id).lastOrNull() ?: throw ReportNotAuthorised()
     }
 
@@ -212,7 +215,7 @@ internal class DeliverReports(
     @Transactional
     fun paid(event: PaymentReceived) {
         if (event.due > Paise.ZERO) return
-        val report = reports.findByVisit(event.visitId)?.takeIf { it.status == ReportStatus.AUTHORISED } ?: return
+        val report = reports.findByVisit(event.visitId)?.takeIf { it.signed } ?: return
         val version = versions.ofReport(report.id).lastOrNull() ?: return
         onItsOwn(report, version)
     }
@@ -229,8 +232,9 @@ internal class DeliverReports(
         version: ReportVersion,
     ) {
         val automatic = settings.current().automatic
-        val amended = version.number > 1
-        if ((!automatic && !amended) || deliveries.hasAutomatic(version.id)) return
+        // An amended or final version goes to everyone who had the one it replaces, whatever the setting (ADR-073, ADR-076).
+        val replaces = version.number > 1
+        if ((!automatic && !replaces) || deliveries.hasAutomatic(version.id)) return
         val visit = visits.find(report.visitId) ?: return log.warn("Report {}'s visit isn't the lab's", report.id)
         val patient = visit.patientId
         when {
@@ -239,7 +243,7 @@ internal class DeliverReports(
         }
         val own = if (automatic) automaticTarget(patient) else null
         val recipients =
-            (if (amended) earlierRecipients(report, patient) else emptyList())
+            (if (replaces) earlierRecipients(report, patient) else emptyList())
                 .plus(listOfNotNull(own as? Recipient))
                 .distinctBy { it.channel to it.mobile.digits }
         if (recipients.isEmpty()) return withhold(report, version, (own as? Withheld)?.reason ?: "no-recipient")
@@ -435,7 +439,7 @@ internal class DeliverReports(
             OutboundMessage(
                 channel = recipient.channel,
                 mobile = recipient.mobile.digits,
-                template = if (version.number > 1) AMENDED_TEMPLATE else TEMPLATE,
+                template = if (version.amendmentReason != null) AMENDED_TEMPLATE else TEMPLATE,
                 language = recipient.language,
                 parameters =
                     mapOf(
@@ -479,6 +483,7 @@ internal class DeliverReports(
             language = LANGUAGES.first(),
             heldForDues = null,
             beingAmended = false,
+            interim = false,
             deliveries = emptyList(),
             versionNumbers = emptyMap(),
             senders = emptyMap(),

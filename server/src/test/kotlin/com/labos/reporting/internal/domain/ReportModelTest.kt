@@ -205,6 +205,25 @@ class ReportModelTest {
     }
 
     @Test
+    @Verifies("REQ-REPT-017")
+    fun `a signed draft is an interim naming the tests to follow, and the version after it replaces the interim`() {
+        val content = ReportContentFixture.content()
+        val draft = content.copy(report = content.report.copy(status = ReportStatus.DRAFT, progress = ReportProgress(2, 1, 0)))
+        val following = content.copy(report = content.report.copy(interimVersion = 1))
+
+        ReportModel.of(draft, preview = false).interim shouldBe true
+        ReportModel.of(draft, preview = true).interim shouldBe false
+        ReportModel.of(following, preview = false).let {
+            it.interim shouldBe false
+            it.replacesInterim shouldBe 1
+        }
+        JsonMapper().writeValueAsString(ReportModel.of(content, preview = false)).let {
+            it shouldNotContain "interim"
+            it shouldNotContain "replacesInterim"
+        }
+    }
+
+    @Test
     fun `a lab known by its legal name prints it once`() {
         val content = ReportContentFixture.content()
         val sameName = content.copy(lab = content.lab.copy(displayName = content.lab.legalName))

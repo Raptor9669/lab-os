@@ -57,7 +57,8 @@ internal class AmendReports(
         policy.require(ReportingPermissions.AMEND, Purpose.CARE)
         val report =
             reports.lock(id)?.takeIf { policy.allows(ReportingPermissions.AMEND, it.siteId) } ?: throw ResourceNotFound("report")
-        if (report.status != ReportStatus.AUTHORISED) throw ReportNotAmendable()
+        // A report following an interim is amended too: its next version replaces the interim (ADR-076).
+        if (report.status != ReportStatus.AUTHORISED && report.interimVersion == null) throw ReportNotAmendable()
         val visit = checkNotNull(visits.find(report.visitId)) { "A report's visit is the lab's" }
         val validated = testResults.ofVisit(report.visitId).filter { it.validated }.map { it.id }.toSet()
         val cleaned = reason.trim()

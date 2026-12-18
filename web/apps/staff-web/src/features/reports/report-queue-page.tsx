@@ -172,6 +172,7 @@ function QueueTable({ reports, chosen, onChoose }: QueueTableProps) {
             <TableCell>
               <Badge tone={REPORT_STATUS_TONES[report.status]}>{t(`status.${report.status}`)}</Badge>{' '}
               {report.amendment === undefined ? null : <Badge tone="warning">{t('queue.amendment')}</Badge>}
+              {report.interimVersion === undefined ? null : <Badge tone="info">{t('queue.interim')}</Badge>}
             </TableCell>
             <TableCell>{formatDateTime(report.updatedAt, clock)}</TableCell>
           </TableRow>

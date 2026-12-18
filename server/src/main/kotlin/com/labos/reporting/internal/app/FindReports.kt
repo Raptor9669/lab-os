@@ -69,6 +69,8 @@ internal data class ReportView(
     val readiness: SigningReadiness? = null,
     /** The versions signatories signed, the first first, with where each one's verification page is. */
     val versions: List<SignedVersion> = emptyList(),
+    /** Whether the signatory may sign it now as an interim (ADR-076). */
+    val interimEligible: Boolean = false,
 )
 
 /** A signed version as staff see it. */
@@ -130,7 +132,12 @@ internal class FindReports(
                         content.report.status != ReportStatus.AUTHORISED &&
                             policy.allows(ReportingPermissions.AUTHORISE, content.report.siteId)
                     }
-                val signing = signatory?.let { SignatoryEngine.check(content, registry.profile(it), clock.todayInIst()) }
+                val profile = signatory?.let(registry::profile)
+                val signing = signatory?.let { SignatoryEngine.check(content, profile, clock.todayInIst()) }
+                val interim =
+                    signatory?.takeIf { content.report.interimSignable }?.let {
+                        SignatoryEngine.check(content, profile, clock.todayInIst(), interim = true).eligible
+                    } ?: false
                 val readiness = signatory?.let { readiness(it, content) }
                 val signed =
                     versions.ofReport(id).map { version ->
@@ -139,7 +146,7 @@ internal class FindReports(
                             SignedVersions.verificationUrl(this.signing, VersionReference(TenantContext.current(), version.id)),
                         )
                     }
-                ReportView(content, signing, readiness, signed)
+                ReportView(content, signing, readiness, signed, interim)
             },
         )
 

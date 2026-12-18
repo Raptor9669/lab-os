@@ -202,7 +202,9 @@ paths:
         REPORTING_REPORT_NOT_READY when one isn't ready; REPORTING_FLAGGED_REPORT_IN_BATCH when a
         report with flagged results is chosen with others; REPORTING_PRESENCE_NOT_SHOWN when a
         report's site has its reports signed at the site and your helper isn't shown to be there;
-        REPORTING_SIGN_BATCH_INVALID for no reports, too many, or one twice.
+        REPORTING_SIGN_BATCH_INVALID for no reports, too many, one twice, or an interim with
+        others (`InterimAlone`); REPORTING_INTERIM_NOT_ALLOWED when a report asked for as an interim
+        isn't a draft with a validated test, or is being amended (ADR-076).
       x-permission: reporting.report.authorise
       parameters:
         - $ref: '../common/parameters.yaml#/IdempotencyKey'
@@ -525,6 +527,11 @@ components:
           description: >
             A signatory is amending the signed report: nothing is sent until its new version is
             signed, which then goes to everyone who had the old one (ADR-073).
+        interim:
+          type: boolean
+          description: >
+            The signed version in force is an interim, some tests still to come; the final one goes
+            to everyone who had it once it is signed (ADR-076).
         mobiles:
           type: array
           description: The numbers on the patient's record, in its order.
@@ -745,6 +752,10 @@ components:
           description: When a signatory last signed it.
         amendment:
           $ref: '#/components/schemas/ReportAmendment'
+        interimVersion:
+          type: integer
+          format: int32
+          description: The interim version signed last, while the report's other tests are still to come (ADR-076).
     ReportAmendment:
       type: object
       description: The amendment under way, while a signatory has reopened the signed report (ADR-073).
@@ -829,6 +840,9 @@ components:
         amendmentReason:
           type: string
           description: Why the version it replaces was amended; absent for the first version (ADR-073).
+        interim:
+          type: boolean
+          description: Signed with some of the report's tests still to come (ADR-076).
     ReportVersionStatus:
       type: string
       enum: [authorised, superseded]
@@ -840,10 +854,15 @@ components:
         block in the way; whether you have a certificate registered; and your signing helper that
         is connected, if one is, with whether it shows you are at the report's site (ADR-049).
         Present only when you are a signatory at the report's site.
-      required: [eligible, blocks, certificateRegistered]
+      required: [eligible, blocks, certificateRegistered, interimEligible]
       properties:
         eligible:
           type: boolean
+        interimEligible:
+          type: boolean
+          description: >
+            Whether you may sign the report now as an interim, by the signatory engine: it is a draft
+            with a test validated, not being amended (ADR-076).
         blocks:
           type: array
           items:
@@ -882,6 +901,12 @@ components:
           items:
             type: string
             format: uuid
+        interim:
+          type: boolean
+          description: >
+            Sign a single draft report, with a test validated, as an interim report: it says some
+            tests are still to come, and the version signed once they are replaces it (ADR-076).
+            Off when absent.
     SignBatchStatus:
       type: string
       enum: [open, completed, lapsed, declined, failed]

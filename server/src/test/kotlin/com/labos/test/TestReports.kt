@@ -33,6 +33,12 @@ data class ReadyReport(
     val visitId: UUID,
 )
 
+/** A report still a draft: the CBC validated, and the ABO test's result still to come. */
+data class DraftReport(
+    val id: UUID,
+    val abo: UUID,
+)
+
 /**
  * Reports signed for tests that start from one, such as delivery's: a CBC validated for a visit,
  * then signed by a registered signatory through their signing helper, with the local PKI standing in
@@ -87,10 +93,47 @@ internal class TestReports(
         )
     }
 
-    /** Signs [report] at [lab]: the signed version's ID. */
+    /** A visit of [patient]'s at [lab] for the CBC and ABO, once its report is a draft with the CBC validated (ADR-076). */
+    fun draft(
+        lab: ResultsLab,
+        patient: UUID,
+    ): DraftReport {
+        val tube = instruments.acceptedSample(lab.tenant, lab.cbc, lab.abo, patient = patient)
+        val tests = results.await(lab.bench, tube.sampleId, count = 2)
+        val cbc = tests.getValue("CBC")
+        results.enter(lab.bench, cbc, "HB", version = 1, value = "13.1").andExpect { status { isOk() } }
+        results.enter(lab.bench, cbc, "TLC", version = 2, value = "7.50").andExpect { status { isOk() } }
+        results.validate(lab.bench, cbc, version = 3).andExpect { status { isOk() } }
+        val viewer = labs.staff(lab.tenant, StandardRole.SIGNATORY)
+        var body = ""
+        await().atMost(WAIT).until {
+            body = mvc.get("$REPORTS?status=draft") { with(viewer) }.andReturn().response.contentAsString
+            JsonPath.read<List<Int>>(body, "$.items[*].validatedCount") == listOf(1)
+        }
+        return DraftReport(UUID.fromString(JsonPath.read(body, "$.items[0].id")), tests.getValue("ABO"))
+    }
+
+    /**
+     * Prepares [reports] at [lab] for a registered signatory, as an [interim] if asked, so a test sees
+     * what preparing refuses: with no helper connected, nothing it accepts goes further.
+     */
+    fun prepare(
+        lab: ResultsLab,
+        reports: List<UUID>,
+        interim: Boolean,
+    ) {
+        val signatory = labs.registeredSignatoryMember(lab.tenant)
+        lab.tenant.actAs(signatory, deviceId = null) {
+            registerCertificate.register(listOf(certificate))
+            prepare.prepare(reports.map(::ReportId), interim)
+        }
+    }
+
+    /** Signs [report] at [lab], as an [interim] if asked (ADR-076): the signed version's ID. */
     fun sign(
         lab: ResultsLab,
         report: UUID,
+        interim: Boolean = false,
     ): UUID {
         val signatory = labs.registeredSignatoryMember(lab.tenant)
         lab.tenant.actAs(signatory, deviceId = null) { registerCertificate.register(listOf(certificate)) }
@@ -100,7 +143,7 @@ internal class TestReports(
             helper.connect().use { channel ->
                 channel.hello()
                 val device = DeviceId(helper.deviceId)
-                val batch = lab.tenant.actAs(signatory, device) { prepare.prepare(listOf(ReportId(report))) }
+                val batch = lab.tenant.actAs(signatory, device) { prepare.prepare(listOf(ReportId(report)), interim) }
                 val done =
                     lab.tenant.actAs(signatory, device) {
                         complete.complete(batch.id, certificate, batch.items.map { ReportSignature(it.reportId, sign(it.toBeSigned)) })

@@ -32,6 +32,7 @@ import com.labos.reporting.internal.db.ReportVersionRepository
 import com.labos.reporting.internal.db.SignBatchRepository
 import com.labos.reporting.internal.db.SigningCertificateRepository
 import com.labos.reporting.internal.domain.InvalidSignBatch
+import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
 import com.labos.reporting.internal.domain.ReportFormat
 import com.labos.reporting.internal.domain.ReportModel
@@ -234,7 +235,7 @@ internal class CompleteSignBatch(
      */
     private fun unchangedContent(item: SignBatchItem): ReportContent? {
         val report = checkNotNull(reports.find(item.reportId)) { "A batch's report is the lab's" }
-        if (report.status != ReportStatus.READY || report.version != item.reportVersion) return null
+        if (!signable(report) || report.version != item.reportVersion) return null
         val content = contents.of(report)
         if (item.presence == null && presenceRuleOf(content) == PresenceRule.ON_SITE) return null
         return content.takeIf { contents.hash(it).contentEquals(item.contentHash) }
@@ -295,11 +296,12 @@ internal class CompleteSignBatch(
         val name = "${item.versionId}-${HexFormat.of().formatHex(hash)}.pdf"
         val file = files.store(REPORTS, name, pdf, retainUntil)
         val model = ReportModel.of(content, preview = false)
-        val amendment = content.report.amendment
+        val report = content.report
+        val amendment = report.amendment
         return ReportVersion(
             id = item.versionId,
             reportId = item.reportId,
-            number = amendment?.let { it.replaces + 1 } ?: 1,
+            number = (amendment?.replaces ?: report.interimVersion)?.plus(1) ?: 1,
             status = ReportVersionStatus.AUTHORISED,
             contentHash = item.contentHash,
             templateId = ReportTemplate.GENERAL.id,
@@ -324,8 +326,16 @@ internal class CompleteSignBatch(
                 ),
             evidence = SigningEvidence(checkNotNull(batch.helperId) { "A batch goes to a helper" }, presenceRuleOf(content), item.presence),
             amendmentReason = amendment?.reason,
+            interim = report.status == ReportStatus.DRAFT,
+            followsInterim = report.interimVersion != null,
         )
     }
+
+    /**
+     * Whether [report] is still one a batch signs: ready, or a draft that may be signed as an interim
+     * (ADR-076). Which of the two it was when the batch was made is held by the report's row version.
+     */
+    private fun signable(report: Report): Boolean = report.status == ReportStatus.READY || report.interimSignable
 
     /** Records [signed] and authorises their reports, each only if it hasn't moved since; then closes [batch]. */
     private fun authorise(
@@ -339,12 +349,16 @@ internal class CompleteSignBatch(
         val authorised =
             signed.filter { version ->
                 val report = checkNotNull(reports.lock(version.reportId)) { "A batch's report is the lab's" }
-                val unmoved = report.status == ReportStatus.READY && report.version == items.getValue(version.reportId).reportVersion
+                val unmoved = signable(report) && report.version == items.getValue(version.reportId).reportVersion
                 if (unmoved) {
-                    // An amendment's version replaces the one signed before it (ADR-073).
-                    if (report.amendment != null) versions.ofReport(report.id).lastOrNull()?.let { versions.supersede(it.id) }
+                    // An amendment's version replaces the one signed before it (ADR-073), and any version an interim (ADR-076).
+                    if (version.number > 1) versions.ofReport(report.id).lastOrNull()?.let { versions.supersede(it.id) }
                     versions.insert(version, now)
-                    reports.authorise(report.id, version.signedAt, report.version)
+                    if (version.interim) {
+                        reports.signInterim(report.id, version.number, version.signedAt, report.version)
+                    } else {
+                        reports.authorise(report.id, version.signedAt, report.version)
+                    }
                     auditLog.record(
                         AuditEntry(
                             "reporting.report.authorised",
@@ -355,6 +369,7 @@ internal class CompleteSignBatch(
                                 "version" to version.id.value,
                                 "batch" to batch.id,
                                 "certificate" to version.certificateId,
+                                "interim" to version.interim,
                                 version.evidence?.let { "helper" to it.helperId.value },
                                 version.evidence?.let { "presenceRule" to it.presenceRule.code },
                                 version.evidence?.presence?.let { "presenceAgent" to it.agentId.value },

@@ -155,6 +155,10 @@ data class ReportVersion(
     val evidence: SigningEvidence? = null,
     /** Why the version it replaces was amended; null for a first version (ADR-073). */
     val amendmentReason: String? = null,
+    /** Whether some of the report's tests were still to come when it was signed (ADR-076). */
+    val interim: Boolean = false,
+    /** Whether it follows an interim version, which it supersedes (ADR-076). */
+    val followsInterim: Boolean = false,
 )
 
 /**

@@ -128,6 +128,9 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
         </dl>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
+        {report.interimVersion === undefined ? null : (
+          <Alert tone="info">{t('interim.underway', { number: report.interimVersion })}</Alert>
+        )}
         {report.amendment === undefined ? null : (
           <Alert tone="warning">
             {t('amend.underway', {
@@ -146,6 +149,8 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
         ) : (
           <>
             {(report.versions ?? []).length === 0 ? null : <SignedVersions report={report} />}
+            {report.interimVersion !== undefined && canDeliver ? <DeliverySection visitId={report.visitId} /> : null}
+            {report.interimVersion !== undefined && canAmend ? <AmendReport report={report} /> : null}
             <MissingDetails report={report} />
             <SigningCheck report={report} signing={report.signing} onSigned={onSigned} />
             <div className="flex flex-col gap-1">
@@ -215,6 +220,7 @@ function SignedVersionCard({ reportId, version }: { reportId: string; version: R
       {version.amendmentReason === undefined ? null : (
         <p>{t('report.versions.amended', { reason: version.amendmentReason })}</p>
       )}
+      {version.interim === true ? <p>{t('report.versions.interim')}</p> : null}
       <div className="flex flex-wrap gap-3">
         <Button asChild variant="secondary" className="w-fit">
           <a href={getGetReportVersionPdfUrl(reportId, version.id)} target="_blank" rel="noopener noreferrer">
@@ -310,6 +316,13 @@ function SigningCheck({
           </ul>
         </Alert>
       )}
+      {!signing.eligible && signing.interimEligible ? (
+        <div className="flex flex-col gap-2">
+          <p className="max-w-prose text-sm text-muted-foreground">{t('interim.intro')}</p>
+          <HelperCheck signing={signing} />
+          <Authorise reports={[report.id]} interim disabled={!readyToSign(signing)} onClosed={onSigned} />
+        </div>
+      ) : null}
     </section>
   );
 }

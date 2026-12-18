@@ -180,6 +180,57 @@ describe('a report', () => {
     expect(await screen.findByText('Authorised the report.', undefined, { timeout: 5000 })).toBeInTheDocument();
   });
 
+  it('lets a signatory sign a draft as an interim report, and then shows the interim in force [REQ-REPT-017]', async () => {
+    const interimSigning = {
+      ...readyToSign,
+      eligible: false,
+      interimEligible: true,
+      blocks: [{ reason: 'report_not_ready' as const }],
+    };
+    const api = fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${DRAFT}`]: [
+        json({ ...draftReport, missing: [], signing: interimSigning }),
+        json({
+          ...draftReport,
+          missing: [],
+          interimVersion: 1,
+          signing: interimSigning,
+          versions: [
+            {
+              id: openBatch.id,
+              number: 1,
+              status: 'authorised',
+              interim: true,
+              signedBy: 'Dr Fixture Signatory',
+              signedAt: '2026-12-14T05:20:00Z',
+              sha256: 'ab'.repeat(32),
+              verificationUrl: 'https://verify.example.test/r/fixture',
+            },
+          ],
+        }),
+      ],
+      [`POST ${SIGN_BATCHES_PATH}`]: json(openBatch, 201),
+      [`GET ${BATCH}`]: json({
+        ...openBatch,
+        status: 'completed',
+        authorised: [{ reportId: draftReport.id, versionId: openBatch.id }],
+      }),
+    });
+    const { user } = renderApp(`/reports/${draftReport.id}`);
+
+    const signing = within(await screen.findByRole('region', { name: 'Signing' }));
+    expect(signing.getByText(/sign the tests validated so far as an interim report/)).toBeInTheDocument();
+    await user.click(signing.getByRole('button', { name: 'Sign as an interim report' }));
+
+    const [sent] = api.sentTo(`POST ${SIGN_BATCHES_PATH}`);
+    expect(sent?.body).toEqual({ reports: [draftReport.id], interim: true });
+    expect(
+      await screen.findByText(/Interim report version 1 is signed/, undefined, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Interim report: some tests were still to come.')).toBeInTheDocument();
+  });
+
   it("keeps Authorise off while none of the signatory's helpers is connected, and leads them to pair one", async () => {
     fakeApi({
       ...signedIn(pathologistSession),

@@ -57,9 +57,10 @@ private fun Report.toSummary(visit: VisitSummary): ReportSummary =
         readyAt = readyAt?.atUtc(),
         authorisedAt = authorisedAt?.atUtc(),
         amendment = amendment?.let { ReportAmendment(it.replaces, it.reason, it.startedAt.atUtc()) },
+        interimVersion = interimVersion,
     )
 
-internal fun ReportView.toDetails(): ReportDetails = content.toDetails(signing?.toView(readiness), versions)
+internal fun ReportView.toDetails(): ReportDetails = content.toDetails(signing?.toView(readiness, interimEligible), versions)
 
 private fun ReportContent.toDetails(
     signing: ReportSigning?,
@@ -82,6 +83,7 @@ private fun ReportContent.toDetails(
         readyAt = summary.readyAt,
         authorisedAt = summary.authorisedAt,
         amendment = summary.amendment,
+        interimVersion = summary.interimVersion,
         patient =
             ReportPatient(
                 name = visit.patientName,
@@ -115,11 +117,16 @@ private fun SignedVersion.toView(): ReportVersionView =
         sha256 = HexFormat.of().formatHex(version.sha256),
         verificationUrl = verificationUrl,
         amendmentReason = version.amendmentReason,
+        interim = version.interim,
     )
 
-private fun SigningEligibility.toView(readiness: SigningReadiness?): ReportSigning =
+private fun SigningEligibility.toView(
+    readiness: SigningReadiness?,
+    interimEligible: Boolean,
+): ReportSigning =
     ReportSigning(
         eligible = eligible,
+        interimEligible = interimEligible,
         certificateRegistered = readiness?.certificateRegistered == true,
         helper =
             readiness?.helper?.let { helper ->

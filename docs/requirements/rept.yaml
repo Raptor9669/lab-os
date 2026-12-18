@@ -213,3 +213,15 @@
   source: [plan §3.5, guide §10.2, ADR-075]
   risk: medium
   verify: automated
+
+- id: REQ-REPT-017
+  title: A report is signed as an interim with tests still to come, and its final version replaces it
+  statement: >
+    A signatory signs a draft report with a validated test, on its own, as an interim report: it
+    says it is one and names the tests to follow, and goes to the patient like any signed report.
+    The report keeps following its results; once every test is validated, the version signed next
+    is the final report, which says it replaces the interim, supersedes it, and goes to everyone who
+    had the interim. An interim is never signed in a batch, nor while the report is amended.
+  source: [plan §3.5, guide §22.17, ADR-076]
+  risk: high
+  verify: automated

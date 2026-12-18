@@ -256,6 +256,8 @@ internal class ReportVersionRepository(
             .set(REPORT_VERSION.PRESENCE_AGENT_ID, version.evidence?.presence?.agentId?.value)
             .set(REPORT_VERSION.PRESENCE_ADDRESS, version.evidence?.presence?.address)
             .set(REPORT_VERSION.AMENDMENT_REASON, version.amendmentReason)
+            .set(REPORT_VERSION.INTERIM, version.interim)
+            .set(REPORT_VERSION.FOLLOWS_INTERIM, version.followsInterim)
             .set(REPORT_VERSION.CREATED_AT, at.atUtc())
             .execute()
     }
@@ -327,5 +329,7 @@ internal class ReportVersionRepository(
                     )
                 },
             amendmentReason = record.amendmentReason,
+            interim = record.interim,
+            followsInterim = record.followsInterim,
         )
 }

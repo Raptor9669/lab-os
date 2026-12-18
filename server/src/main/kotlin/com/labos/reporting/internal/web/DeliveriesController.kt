@@ -84,6 +84,7 @@ internal class DeliveriesController(
             sensitive = sensitive,
             heldForDuesPaise = heldForDues?.value,
             beingAmended = beingAmended,
+            interim = interim,
             mobiles = mobiles.mapIndexed { index, mobile -> DeliveryMobile(index, mobile.lastFour, mobile.relationship) },
             channels = channels.map { DeliveryChannel.forValue(it.code) },
             language = DeliveryLanguage.forValue(language),

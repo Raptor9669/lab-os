@@ -36,7 +36,7 @@ internal class SigningController(
     ): ResponseEntity<SignBatch> =
         idempotency
             .execute(idempotencyKey, AUTHORISE, newSignBatch) {
-                val prepared = prepare.prepare(newSignBatch.reports.map(::ReportId))
+                val prepared = prepare.prepare(newSignBatch.reports.map(::ReportId), interim = newSignBatch.interim == true)
                 IdempotentResponse.created(find.batch(prepared.id).toView())
             }.toResponseEntity()
 

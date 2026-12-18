@@ -1657,6 +1657,7 @@ export const readyToSign: ReportSigning = {
   eligible: true,
   blocks: [],
   certificateRegistered: true,
+  interimEligible: false,
   helper: { name: roomHelper.name, presenceRequired: true, presenceShown: true, presenceVia: deskPc.name },
 };
 

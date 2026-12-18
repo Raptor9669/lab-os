@@ -61,9 +61,11 @@ export function ReportDelivery({ visitId }: { visitId: string }) {
   const data = deliveries.data;
   if (data.reportStatus === undefined) return <p className="text-muted-foreground">{t('delivery.noReport')}</p>;
   if (data.beingAmended === true) return <p className="text-muted-foreground">{t('delivery.beingAmended')}</p>;
-  if (data.reportStatus !== 'authorised') return <p className="text-muted-foreground">{t('delivery.notSigned')}</p>;
+  if (data.reportStatus !== 'authorised' && data.interim !== true)
+    return <p className="text-muted-foreground">{t('delivery.notSigned')}</p>;
   return (
     <div className="flex flex-col gap-4">
+      {data.interim === true ? <Alert tone="info">{t('delivery.interim')}</Alert> : null}
       {data.sensitive ? <Alert tone="warning">{t('delivery.sensitive')}</Alert> : null}
       {data.heldForDuesPaise === undefined ? null : (
         <Alert tone="warning">{t('delivery.heldForDues', { amount: formatRupees(data.heldForDuesPaise) })}</Alert>

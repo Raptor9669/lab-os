@@ -51,7 +51,21 @@ data class Report(
     val version: Int,
     /** The amendment under way, while a signatory has reopened the signed report (ADR-073). */
     val amendment: Amendment? = null,
-)
+    /** The interim version signed last, while the report's other tests are still to come (ADR-076). */
+    val interimVersion: Int? = null,
+) {
+    init {
+        require(interimVersion == null || (status != ReportStatus.AUTHORISED && amendment == null)) {
+            "Only a report still to be signed in full follows an interim"
+        }
+    }
+
+    /** Whether it has a signed version in force: it is authorised, or follows an interim version (ADR-076). */
+    val signed: Boolean get() = status == ReportStatus.AUTHORISED || interimVersion != null
+
+    /** Whether a signatory may sign it now as an interim: a draft with a test validated, not being amended (ADR-076). */
+    val interimSignable: Boolean get() = status == ReportStatus.DRAFT && progress.validated > 0 && amendment == null
+}
 
 /**
  * A signed report reopened to be corrected (ADR-073): it follows its results again, and the version
@@ -155,6 +169,10 @@ data class ReportTest(
     /** Whether it goes on the report: validated. Any other test is still pending. */
     val validated: Boolean get() = result?.validated == true
 }
+
+/** Only a draft with a validated test, not being amended, is signed as an interim report (ADR-076). */
+class InterimNotAllowed :
+    StateConflict("REPORTING_INTERIM_NOT_ALLOWED", "Only a draft report with a validated test, not being amended, is signed as an interim")
 
 /** Only a signed report, not already being amended, can be amended (ADR-073). */
 class ReportNotAmendable :

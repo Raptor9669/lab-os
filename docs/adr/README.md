@@ -89,3 +89,4 @@ Number new records from the next free number.
 | [ADR-073](ADR-073-report-amendments.md) | Report amendments | Proposed |
 | [ADR-074](ADR-074-correcting-a-visits-referring-doctor.md) | Correcting a visit's referring doctor | Proposed |
 | [ADR-075](ADR-075-cumulative-reports.md) | Cumulative reports | Proposed |
+| [ADR-076](ADR-076-interim-reports.md) | Interim reports | Proposed |

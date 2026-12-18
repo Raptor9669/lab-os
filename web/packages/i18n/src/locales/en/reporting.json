@@ -36,7 +36,8 @@
     "flagged_other": "{{count}} flagged",
     "chooseLabel": "Choose the report for {{patient}}, visit {{visit}}",
     "authoriseHint": "Choose the reports to authorise together. A report with flagged results is authorised on its own, from its page.",
-    "amendment": "Amendment"
+    "amendment": "Amendment",
+    "interim": "Interim signed"
   },
   "report": {
     "title": "Report",
@@ -103,7 +104,8 @@
       "download": "Open the signed PDF",
       "verify": "Open its verification page",
       "hash": "SHA-256 of the signed PDF:",
-      "amended": "Amended: {{reason}}"
+      "amended": "Amended: {{reason}}",
+      "interim": "Interim report: some tests were still to come."
     }
   },
   "authorise": {
@@ -134,7 +136,8 @@
       "pin_refused": "The token refused the PIN, or it is locked.",
       "token_failed": "The token failed while signing.",
       "expired": "The time to sign ran out."
-    }
+    },
+    "interim": "Sign as an interim report"
   },
   "amend": {
     "title": "Amend the report",
@@ -191,7 +194,8 @@
       "language": "Language of the message and page",
       "submit": "Send the link",
       "sending": "Sending…"
-    }
+    },
+    "interim": "The signed report is an interim: some tests are still to come. The final report goes to everyone who had it once it is signed."
   },
   "deliverySettings": {
     "title": "Report delivery",
@@ -221,5 +225,9 @@
     "save": "Save",
     "saving": "Saving…",
     "saved": "The report settings are saved."
+  },
+  "interim": {
+    "intro": "You can sign the tests validated so far as an interim report, such as a culture's preliminary findings. It says some tests are still to come and lists them; the report you sign once they are validated replaces it.",
+    "underway": "Interim report version {{number}} is signed. The final report can be signed once every test is validated, and replaces it."
   }
 }

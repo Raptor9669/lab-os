@@ -14,9 +14,10 @@ import org.springframework.modulith.PackageInfo
  * page behind a check of their date of birth or a code. A lab may hold a signed report until its
  * visit's bill is paid, never one with a critical value (ADR-072). A signatory amends a signed
  * report: the next version replaces it, says why, and goes to everyone who had it (ADR-073). A
- * report shows the patient's earlier results of each test when the lab asks (ADR-075).
+ * report shows the patient's earlier results of each test when the lab asks (ADR-075). A signatory
+ * signs a draft as an interim report, and its final version replaces it (ADR-076).
  *
- * Still to come, in Phase 1: every department's template, letterhead mode, and interim reports.
+ * Still to come, in Phase 1: every department's template, and letterhead mode.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

@@ -104,6 +104,7 @@ internal class ReportRepository(
                 .set(REPORT.VALIDATED, progress.validated)
                 .set(REPORT.FLAGGED, progress.flagged)
                 .set(REPORT.READY_AT, readyAt?.atUtc())
+                .setNull(REPORT.INTERIM_VERSION)
                 .set(REPORT.AMENDS, amendment.replaces)
                 .set(REPORT.AMENDMENT_REASON, amendment.reason)
                 .set(REPORT.AMENDMENT_STARTED_AT, amendment.startedAt.atUtc())
@@ -126,10 +127,33 @@ internal class ReportRepository(
                 .update(REPORT)
                 .set(REPORT.STATUS, ReportStatus.AUTHORISED.code)
                 .set(REPORT.AUTHORISED_AT, at.atUtc())
+                .setNull(REPORT.INTERIM_VERSION)
                 .setNull(REPORT.AMENDS)
                 .setNull(REPORT.AMENDMENT_REASON)
                 .setNull(REPORT.AMENDMENT_STARTED_AT)
                 .setNull(REPORT.AMENDMENT_STARTED_BY)
+                .set(REPORT.UPDATED_AT, at.atUtc())
+                .set(REPORT.VERSION, expectedVersion + 1)
+                .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
+                .execute()
+        check(updated == 1) { "Report $id changed while it was locked" }
+    }
+
+    /**
+     * Records [id]'s interim version [number], signed at [at], if it is still at [expectedVersion]: it
+     * stays a draft, following its results, until its next version is signed (ADR-076).
+     */
+    fun signInterim(
+        id: ReportId,
+        number: Int,
+        at: Instant,
+        expectedVersion: Int,
+    ) {
+        val updated =
+            dsl
+                .update(REPORT)
+                .set(REPORT.INTERIM_VERSION, number)
+                .set(REPORT.AUTHORISED_AT, at.atUtc())
                 .set(REPORT.UPDATED_AT, at.atUtc())
                 .set(REPORT.VERSION, expectedVersion + 1)
                 .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
@@ -172,5 +196,6 @@ internal class ReportRepository(
                         startedBy = UserId(checkNotNull(record.amendmentStartedBy)),
                     )
                 },
+            interimVersion = record.interimVersion,
         )
 }

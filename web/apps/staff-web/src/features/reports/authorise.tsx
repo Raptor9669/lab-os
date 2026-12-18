@@ -30,6 +30,8 @@ interface AuthoriseProps {
   reports: string[];
   /** Why the button can't be used yet, when it can't. */
   disabled?: boolean;
+  /** Sign the single report chosen as an interim, its other tests still to come (ADR-076). */
+  interim?: boolean;
   /** The batch closed: the reports have changed, so whoever shows them should read them again. */
   onClosed: (batch: SignBatch) => void;
 }
@@ -40,7 +42,7 @@ interface AuthoriseProps {
  * here too, so the signatory can see the batch they sign is the one they chose. Then it follows the
  * batch until it closes.
  */
-export function Authorise({ reports, disabled = false, onClosed }: AuthoriseProps) {
+export function Authorise({ reports, disabled = false, interim = false, onClosed }: AuthoriseProps) {
   const { t } = useTranslation('reporting');
   const [batch, setBatch] = useState<SignBatch>();
   const authorise = useAuthoriseReports({
@@ -70,10 +72,17 @@ export function Authorise({ reports, disabled = false, onClosed }: AuthoriseProp
         className="w-fit"
         disabled={disabled || reports.length === 0 || authorise.isPending}
         onClick={() => {
-          authorise.mutate({ data: { reports }, headers: { 'Idempotency-Key': newIdempotencyKey() } });
+          authorise.mutate({
+            data: interim ? { reports, interim } : { reports },
+            headers: { 'Idempotency-Key': newIdempotencyKey() },
+          });
         }}
       >
-        {authorise.isPending ? t('authorise.sending') : t('authorise.button', { count: reports.length })}
+        {authorise.isPending
+          ? t('authorise.sending')
+          : interim
+            ? t('authorise.interim')
+            : t('authorise.button', { count: reports.length })}
       </Button>
     </div>
   );
