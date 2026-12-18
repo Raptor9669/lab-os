@@ -32,6 +32,7 @@ import { groupByPackage } from './package-groups';
 import { VISITS_FEATURE, VisitPermissions } from './permissions';
 import { doctorName } from '../practitioners/practitioner-form';
 import { VisitPrescriptions } from '../prescriptions/visit-prescriptions';
+import { ReferrerCorrections } from './referrer-corrections';
 import { ageOn } from './visit-format';
 
 export function VisitPage() {
@@ -133,6 +134,7 @@ function VisitDetails({ visit }: { visit: Visit }) {
             {visit.createdBy === undefined ? madeAt : t('visit.madeBy', { time: madeAt, name: visit.createdBy })}
           </Detail>
         </dl>
+        <ReferrerCorrections visit={visit} />
         <section aria-labelledby={`${visit.id}-tests`} className="flex flex-col gap-2">
           <h2 id={`${visit.id}-tests`} className="font-medium">
             {t('visit.tests')}

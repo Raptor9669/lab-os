@@ -106,3 +106,14 @@
   source: [plan §3.5, ISO 15189:2022 §7.4, ADR-066]
   risk: high
   verify: automated
+
+- id: REQ-ORDR-011
+  title: A visit's referring doctor is corrected with a reason, and each correction is kept
+  statement: >
+    The desk or the lab admin names another practitioner from the lab's index as a visit's
+    referring doctor, or nobody, with a reason. The visit names them from then on, and keeps each
+    correction with who was named before, why, by whom and when. A signed report shows the
+    correction only once a signatory amends it.
+  source: [ADR-057, ADR-073, ADR-074]
+  risk: medium
+  verify: automated

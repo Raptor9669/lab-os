@@ -4,6 +4,7 @@ import com.labos.catalog.PackageId
 import com.labos.catalog.TestId
 import com.labos.identity.PatientId
 import com.labos.identity.PractitionerId
+import com.labos.identity.ReferringPractitioner
 import com.labos.orders.VisitRateCard
 import com.labos.orders.internal.app.VisitDetails
 import com.labos.orders.internal.domain.OrderItem
@@ -17,6 +18,7 @@ import com.labos.pricing.RateCardId
 import com.labos.orders.internal.web.api.model.OrderItem as OrderItemView
 import com.labos.orders.internal.web.api.model.OrderItemStatus as OrderItemStatusView
 import com.labos.orders.internal.web.api.model.Priority as PriorityView
+import com.labos.orders.internal.web.api.model.ReferrerCorrection as ReferrerCorrectionView
 import com.labos.orders.internal.web.api.model.Sex as SexView
 import com.labos.orders.internal.web.api.model.Visit as VisitView
 import com.labos.orders.internal.web.api.model.VisitPackage as VisitPackageView
@@ -74,11 +76,22 @@ internal fun VisitDetails.toView(): VisitView =
         createdAt = visit.createdAt.atUtc(),
         createdBy = createdByName,
         rateCard = visit.rateCard?.toView(),
-        referringDoctor =
-            visit.referringDoctor?.let {
-                ReferringDoctor(practitionerId = it.id.value, fullName = it.fullName, qualification = it.qualification)
+        referringDoctor = visit.referringDoctor?.toView(),
+        referrerCorrections =
+            corrections.map { (correction, by) ->
+                ReferrerCorrectionView(
+                    id = correction.id,
+                    previous = correction.previous?.toView(),
+                    corrected = correction.corrected?.toView(),
+                    reason = correction.reason,
+                    correctedAt = correction.correctedAt.atUtc(),
+                    correctedBy = by,
+                )
             },
     )
+
+private fun ReferringPractitioner.toView(): ReferringDoctor =
+    ReferringDoctor(practitionerId = id.value, fullName = fullName, qualification = qualification)
 
 private fun VisitRateCard.toView(): VisitRateCardView =
     VisitRateCardView(

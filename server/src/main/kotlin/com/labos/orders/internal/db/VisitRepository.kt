@@ -154,6 +154,26 @@ internal class VisitRepository(
 
     fun find(id: VisitId): Visit? = dsl.selectFrom(VISIT).where(VISIT.ID.eq(id.value)).fetchOne()?.let { withItems(listOf(it)).single() }
 
+    /** [id], locked until the transaction ends, so its referring doctor is corrected one correction at a time. */
+    fun lock(id: VisitId): Visit? =
+        dsl.selectFrom(VISIT).where(VISIT.ID.eq(id.value)).forUpdate().fetchOne()?.let { withItems(listOf(it)).single() }
+
+    /** Names [practitioner] as [id]'s referring doctor, or nobody (ADR-074). */
+    fun correctReferrer(
+        id: VisitId,
+        practitioner: ReferringPractitioner?,
+    ) {
+        val updated =
+            dsl
+                .update(VISIT)
+                .set(VISIT.REFERRING_PRACTITIONER_ID, practitioner?.id?.value)
+                .set(VISIT.REFERRING_NAME, practitioner?.fullName)
+                .set(VISIT.REFERRING_QUALIFICATION, practitioner?.qualification)
+                .where(VISIT.ID.eq(id.value))
+                .execute()
+        check(updated == 1) { "A locked visit is the lab's" }
+    }
+
     /** Of [ids], the visits the lab has. */
     fun findAll(ids: Collection<VisitId>): List<Visit> =
         if (ids.isEmpty()) emptyList() else withItems(dsl.selectFrom(VISIT).where(VISIT.ID.`in`(ids.map { it.value })).fetch())

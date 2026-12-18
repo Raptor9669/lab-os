@@ -16,7 +16,7 @@ internal class OrdersConfiguration {
      * Who makes and sees visits (implementation guide §8.4). Whoever registers patients makes
      * their visits and attaches their prescriptions (ADR-058); everyone on staff sees them, for
      * care, billing and quality. The bench sends tests out, to the reference labs the lab admin
-     * keeps (ADR-066).
+     * keeps (ADR-066). The desk and the lab admin correct a visit's referring doctor (ADR-074).
      */
     @Bean
     fun ordersPermissions(): PermissionSet =
@@ -27,6 +27,11 @@ internal class OrdersConfiguration {
                     OrdersPermissions.CREATE_VISITS,
                     setOf(Purpose.CARE),
                     setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
+                ),
+                PermissionDefinition(
+                    OrdersPermissions.CORRECT_VISITS,
+                    setOf(Purpose.CARE),
+                    setOf(StandardRole.FRONT_DESK, StandardRole.LAB_ADMIN),
                 ),
                 PermissionDefinition(
                     OrdersPermissions.ATTACH_PRESCRIPTIONS,
@@ -68,6 +73,7 @@ internal object OrdersFeatures {
 
 internal object OrdersPermissions {
     const val CREATE_VISITS = "orders.visit.create"
+    const val CORRECT_VISITS = "orders.visit.correct"
     const val VIEW_VISITS = "orders.visit.view"
     const val ATTACH_PRESCRIPTIONS = "orders.prescription.attach"
     const val SEND_OUT = "orders.send-out.manage"

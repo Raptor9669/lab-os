@@ -436,4 +436,71 @@ describe('a referred visit', () => {
     expect(await screen.findByText('Referred by')).toBeInTheDocument();
     expect(screen.getByText('Dr Anil Fixturemehta, MBBS, MD')).toBeInTheDocument();
   });
+
+  it('lets the desk correct the referring doctor with a reason, and lists each correction [REQ-ORDR-011]', async () => {
+    const desk = { ...deskSession, permissions: [...deskSession.permissions, 'orders.visit.correct'] };
+    const named = { practitionerId: fixtureDoctor.id, fullName: fixtureDoctor.fullName, qualification: 'MBBS, MD' };
+    const other = { ...fixtureDoctor, id: 'a7b8c9d0-e1f2-4a3b-8c4d-5e6f7a8b9c05', fullName: 'Anil Fixturemenon' };
+    const reason = 'The desk chose a doctor of the same name';
+    const corrections = `${VISITS_PATH}/${cbcVisit.id}/referrer-corrections`;
+    const api = fakeApi({
+      ...signedIn(desk),
+      [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json({ ...cbcVisit, referringDoctor: named }),
+      [`GET ${PRACTITIONERS_PATH}`]: json({ items: [other] }),
+      [`POST ${corrections}`]: json(
+        {
+          ...cbcVisit,
+          referringDoctor: { practitionerId: other.id, fullName: other.fullName, qualification: 'MBBS, MD' },
+          referrerCorrections: [
+            {
+              id: 'b8c9d0e1-f2a3-4b4c-9d5e-6f7a8b9c0d16',
+              previous: named,
+              corrected: { practitionerId: other.id, fullName: other.fullName, qualification: 'MBBS, MD' },
+              reason,
+              correctedAt: '2026-12-15T05:00:00Z',
+              correctedBy: 'Desk Tester',
+            },
+          ],
+        },
+        201,
+      ),
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+    });
+    const { user } = renderApp(`/visits/${cbcVisit.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Correct the referring doctor' }));
+    const form = screen.getByRole('form', { name: 'Correct the referring doctor' });
+    await user.click(within(form).getByRole('button', { name: 'Save the correction' }));
+    expect(await within(form).findByText('Enter why the referring doctor is corrected.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${corrections}`)).toHaveLength(0);
+
+    await user.type(within(form).getByRole('searchbox', { name: 'Referring doctor' }), 'anil');
+    await user.click(await within(form).findByRole('button', { name: /^Choose ?Dr Anil Fixturemenon/ }));
+    await user.type(within(form).getByRole('textbox', { name: /Why it is corrected/ }), reason);
+    await user.click(within(form).getByRole('button', { name: 'Save the correction' }));
+
+    expect(
+      await screen.findByText('Corrected from Dr Anil Fixturemehta, MBBS, MD to Dr Anil Fixturemenon, MBBS, MD'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`^${reason} · .*, by Desk Tester$`))).toBeInTheDocument();
+    const [sent] = api.sentTo(`POST ${corrections}`);
+    expect(sent?.body).toEqual({ referringPractitionerId: other.id, reason });
+    expect(sent?.headers.get('Idempotency-Key')).not.toBeNull();
+  });
+
+  it("doesn't offer correcting the referring doctor without the permission", async () => {
+    fakeApi({
+      ...signedIn(deskSession),
+      [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+    });
+    renderApp(`/visits/${cbcVisit.id}`);
+
+    expect(await screen.findByRole('heading', { name: new RegExp(cbcVisit.number) })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Correct the referring doctor' })).toBeNull();
+  });
 });

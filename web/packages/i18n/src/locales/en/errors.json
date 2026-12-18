@@ -115,6 +115,7 @@
   "ORDERS_PRESCRIPTIONS_FULL": "The visit has as many prescription files as it takes.",
   "ORDERS_PRESCRIPTION_INVALID": "This file can't be attached as the prescription.",
   "ORDERS_REFERENCE_LAB_INVALID": "The reference lab can't be added as asked. Check the fields marked.",
+  "ORDERS_REFERRER_CORRECTION_INVALID": "The referring doctor can't be corrected as asked. Choose another doctor, or give a reason.",
   "ORDERS_SEND_OUT_INVALID": "The tests can't be sent out as asked. Check the fields marked.",
   "ORDERS_SEND_OUT_RECEIVED": "Another report was recorded for this test already. The first stays as received.",
   "ORDERS_SEND_OUT_REPORT_INVALID": "This can't be recorded as the reference lab's report. Check the fields marked.",

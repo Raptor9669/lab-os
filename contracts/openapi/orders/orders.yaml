@@ -118,6 +118,48 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/orders/visits/{visitId}/referrer-corrections:
+    post:
+      tags: [visits]
+      operationId: correctReferringDoctor
+      summary: Correct the visit's referring doctor
+      description: >
+        Names another practitioner from the lab's index as the visit's referring doctor, or nobody
+        when the patient came on their own, with a reason (ADR-074). The correction is kept with who
+        was named before. A report not yet signed shows it at once; a signed report only once a
+        signatory amends it (ADR-073). ORDERS_REFERRER_CORRECTION_INVALID naming `reason`
+        (Required, Size) or `referringPractitionerId` (Unknown, or Unchanged when the visit names
+        them already).
+      x-permission: orders.visit.correct
+      parameters:
+        - name: visitId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferrerCorrectionRequest'
+      responses:
+        '201':
+          description: The visit, as corrected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Visit'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
   /api/v1/orders/visits/{visitId}/prescriptions:
     parameters:
       - $ref: '#/components/parameters/VisitId'
@@ -680,9 +722,47 @@ components:
           $ref: '#/components/schemas/VisitRateCard'
         referringDoctor:
           $ref: '#/components/schemas/ReferringDoctor'
+        referrerCorrections:
+          type: array
+          description: The corrections of the referring doctor, the first first; given with a single visit (ADR-074).
+          items:
+            $ref: '#/components/schemas/ReferrerCorrection'
+    ReferrerCorrectionRequest:
+      type: object
+      required: [reason]
+      properties:
+        referringPractitionerId:
+          type: string
+          format: uuid
+          description: The practitioner the visit names from now on; absent when the patient came on their own.
+        reason:
+          type: string
+          maxLength: 500
+          example: The desk chose a doctor of the same name.
+    ReferrerCorrection:
+      type: object
+      required: [id, reason, correctedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        previous:
+          $ref: '#/components/schemas/ReferringDoctor'
+        corrected:
+          $ref: '#/components/schemas/ReferringDoctor'
+        reason:
+          type: string
+        correctedAt:
+          type: string
+          format: date-time
+        correctedBy:
+          type: string
+          description: The name of the staff member who corrected it.
     ReferringDoctor:
       type: object
-      description: Who referred the patient, as they were when the visit was made; for report copies only (plan §4.3).
+      description: >
+        Who referred the patient, as they were when the visit named them; for report copies only
+        (plan §4.3).
       required: [practitionerId, fullName]
       properties:
         practitionerId:

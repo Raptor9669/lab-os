@@ -8,7 +8,8 @@ import org.springframework.modulith.PackageInfo
  * visit for a patient at a site with its tests, each at its active version and its price at the
  * walk-in rate or on the rate card chosen (ADR-051), its packages expanded into their tests at the
  * package's price (ADR-052), a copy of who the patient was then (ADR-039), and of the practitioner
- * who referred them, if any (ADR-057). The desk attaches photos or PDFs of the prescription, each
+ * who referred them, if any (ADR-057), which the desk corrects with a reason, each correction kept
+ * (ADR-074). The desk attaches photos or PDFs of the prescription, each
  * kept unchanged as long as the report (ADR-058). The bench sends accepted tests to the reference
  * labs the lab admin keeps, and records the report each sends back (ADR-066). Each visit counts
  * against the lab's monthly visits.

@@ -12,6 +12,7 @@ import com.labos.test.TestLabs
 import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import org.hamcrest.Matchers.contains
@@ -370,6 +371,84 @@ internal class VisitApiTest
                 jsonPath("$.errors[0].code") { value("Unknown") }
             }
         }
+
+        @Test
+        @Verifies("REQ-ORDR-011")
+        fun `the desk corrects a visit's referring doctor with a reason, and the visit keeps each correction`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+            val first = practitioner(desk, "Anil Fixturemehta", "HMC-1101")
+            val second = practitioner(desk, "Anil Fixturemenon", "HMC-1102")
+            val visit = lab.createVisit(desk, patient, lab.cbc, referredBy = first).andExpect { status { isCreated() } }.id()
+
+            correct(labs.staff(lab.tenant, StandardRole.TECHNOLOGIST), visit, second, "Wrong doctor").andExpect { status { isForbidden() } }
+            correct(desk, visit, first, " ").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("ORDERS_REFERRER_CORRECTION_INVALID") }
+                jsonPath("$.errors[*].field") { value(contains("reason", "referringPractitionerId")) }
+                jsonPath("$.errors[*].code") { value(contains("Required", "Unchanged")) }
+            }
+            correct(desk, visit, UUID.randomUUID(), "Wrong doctor").andExpect { jsonPath("$.errors[0].code") { value("Unknown") } }
+            correct(desk, visit, second, "The desk chose a doctor of the same name").andExpect {
+                status { isCreated() }
+                jsonPath("$.referringDoctor.fullName") { value("Anil Fixturemenon") }
+                jsonPath("$.referrerCorrections[0].previous.fullName") { value("Anil Fixturemehta") }
+                jsonPath("$.referrerCorrections[0].corrected.fullName") { value("Anil Fixturemenon") }
+                jsonPath("$.referrerCorrections[0].reason") { value("The desk chose a doctor of the same name") }
+                jsonPath("$.referrerCorrections[0].correctedBy") { exists() }
+            }
+            correct(desk, visit, null, "The patient came on their own").andExpect {
+                status { isCreated() }
+                jsonPath("$.referringDoctor") { doesNotExist() }
+                jsonPath("$.referrerCorrections[1].previous.fullName") { value("Anil Fixturemenon") }
+                jsonPath("$.referrerCorrections[1].corrected") { doesNotExist() }
+            }
+            labs.audited(lab.tenant, "orders") shouldContain "orders.visit.referrer-corrected"
+        }
+
+        private fun correct(
+            staff: RequestPostProcessor,
+            visit: UUID,
+            practitioner: UUID?,
+            reason: String,
+        ): ResultActionsDsl =
+            mvc.post("$VISITS/$visit/referrer-corrections") {
+                with(staff)
+                with(csrfToken())
+                header("Idempotency-Key", UUID.randomUUID())
+                contentType = MediaType.APPLICATION_JSON
+                content =
+                    json.writeValueAsString(
+                        mapOf("referringPractitionerId" to practitioner, "reason" to reason).filterValues {
+                            it != null
+                        },
+                    )
+            }
+
+        private fun practitioner(
+            desk: RequestPostProcessor,
+            name: String,
+            registration: String,
+        ): UUID =
+            mvc
+                .post("/api/v1/identity/practitioners") {
+                    with(desk)
+                    with(csrfToken())
+                    header("Idempotency-Key", UUID.randomUUID())
+                    contentType = MediaType.APPLICATION_JSON
+                    content =
+                        json.writeValueAsString(
+                            mapOf(
+                                "fullName" to name,
+                                "qualification" to "MBBS",
+                                "registerKind" to "medical",
+                                "registerState" to "IN-HR",
+                                "registrationNumber" to registration,
+                            ),
+                        )
+                }.andExpect { status { isCreated() } }
+                .id()
 
         private fun ResultActionsDsl.id(): UUID = UUID.fromString(JsonPath.read(andReturn().response.contentAsString, "$.id"))
 

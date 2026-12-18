@@ -1,12 +1,15 @@
 package com.labos.orders.internal.web
 
 import com.labos.identity.PatientId
+import com.labos.identity.PractitionerId
 import com.labos.orders.VisitId
 import com.labos.orders.internal.OrdersPermissions
+import com.labos.orders.internal.app.CorrectReferrers
 import com.labos.orders.internal.app.CreateVisit
 import com.labos.orders.internal.app.FindVisits
 import com.labos.orders.internal.web.api.VisitsApi
 import com.labos.orders.internal.web.api.model.NewVisit
+import com.labos.orders.internal.web.api.model.ReferrerCorrectionRequest
 import com.labos.orders.internal.web.api.model.Visit
 import com.labos.orders.internal.web.api.model.VisitList
 import com.labos.platform.Idempotency
@@ -24,6 +27,7 @@ import java.util.UUID
 internal class VisitController(
     private val createVisit: CreateVisit,
     private val findVisits: FindVisits,
+    private val correctReferrers: CorrectReferrers,
     private val idempotency: Idempotency,
 ) : VisitsApi {
     @Requires(OrdersPermissions.CREATE_VISITS, Purpose.CARE)
@@ -39,6 +43,22 @@ internal class VisitController(
     @Requires(OrdersPermissions.VIEW_VISITS, Purpose.CARE)
     override fun getVisit(visitId: UUID): ResponseEntity<Visit> = ResponseEntity.ok(findVisits.get(VisitId(visitId)).toView())
 
+    @Requires(OrdersPermissions.CORRECT_VISITS, Purpose.CARE)
+    override fun correctReferringDoctor(
+        visitId: UUID,
+        idempotencyKey: UUID,
+        referrerCorrectionRequest: ReferrerCorrectionRequest,
+    ): ResponseEntity<Visit> =
+        idempotency
+            .execute(idempotencyKey, CORRECT_OPERATION, mapOf("visit" to visitId, "correction" to referrerCorrectionRequest)) {
+                correctReferrers.correct(
+                    VisitId(visitId),
+                    referrerCorrectionRequest.referringPractitionerId?.let(::PractitionerId),
+                    referrerCorrectionRequest.reason,
+                )
+                IdempotentResponse.created(findVisits.get(VisitId(visitId)).toView())
+            }.toResponseEntity()
+
     @Requires(OrdersPermissions.VIEW_VISITS, Purpose.CARE)
     override fun listPatientVisits(patientId: UUID): ResponseEntity<VisitList> =
         ResponseEntity.ok(VisitList(findVisits.ofPatient(PatientId(patientId)).map { it.toView() }))
@@ -46,5 +66,6 @@ internal class VisitController(
     private companion object {
         const val VISITS = "/api/v1/orders/visits"
         const val CREATE_OPERATION = "orders.visit.create"
+        const val CORRECT_OPERATION = "orders.visit.correct"
     }
 }

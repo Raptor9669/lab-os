@@ -78,6 +78,19 @@
     "referredBy": "Referred by",
     "sentOutTo": "Sent to {{lab}}"
   },
+  "referrer": {
+    "title": "Referring doctor",
+    "correct": "Correct the referring doctor",
+    "intro": "Choose the doctor who referred the patient, or none if they came on their own. A report not yet signed shows the correction at once; a signed report only once a signatory amends it.",
+    "reason": "Why it is corrected",
+    "reasonRequired": "Enter why the referring doctor is corrected.",
+    "save": "Save the correction",
+    "saving": "Saving…",
+    "nobody": "Nobody",
+    "someone": "a staff member",
+    "changed": "Corrected from {{from}} to {{to}}",
+    "because": "{{reason}} · {{at}}, by {{by}}"
+  },
   "priority": {
     "routine": "Routine",
     "urgent": "Urgent"

@@ -5,7 +5,9 @@ import com.labos.identity.Patients
 import com.labos.orders.VisitId
 import com.labos.orders.internal.OrdersFeatures
 import com.labos.orders.internal.OrdersPermissions
+import com.labos.orders.internal.db.ReferrerCorrectionRepository
 import com.labos.orders.internal.db.VisitRepository
+import com.labos.orders.internal.domain.ReferrerCorrection
 import com.labos.orders.internal.domain.Visit
 import com.labos.platform.Entitlements
 import com.labos.platform.Policy
@@ -19,11 +21,18 @@ import com.labos.platform.UserId
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/** A visit with what its screen shows besides: the site, and who made it. */
+/** A visit with what its screen shows besides: the site, who made it, and, for one visit, its referrer's corrections. */
 internal data class VisitDetails(
     val visit: Visit,
     val site: SiteDetails?,
     val createdByName: String?,
+    val corrections: List<CorrectionShown> = emptyList(),
+)
+
+/** A correction of the visit's referring doctor, with the name of who made it (ADR-074). */
+internal data class CorrectionShown(
+    val correction: ReferrerCorrection,
+    val correctedByName: String?,
 )
 
 /**
@@ -38,13 +47,16 @@ internal class FindVisits(
     private val sites: Sites,
     private val names: StaffNames,
     private val patients: Patients,
+    private val corrections: ReferrerCorrectionRepository,
 ) {
     @Transactional(readOnly = true)
     fun get(id: VisitId): VisitDetails {
         entitlements.require(OrdersFeatures.VISITS)
         policy.require(OrdersPermissions.VIEW_VISITS, Purpose.CARE)
         val visit = visits.find(id)?.takeIf { policy.allows(OrdersPermissions.VIEW_VISITS, it.siteId) } ?: throw ResourceNotFound("visit")
-        return details(listOf(visit)).single()
+        val corrected = corrections.ofVisit(id)
+        val correctors = names.of(corrected.map { it.correctedBy }.toSet())
+        return details(listOf(visit)).single().copy(corrections = corrected.map { CorrectionShown(it, correctors[it.correctedBy]) })
     }
 
     /** The latest visits of the person [patient] is, on any of their records (ADR-059), newest first. */

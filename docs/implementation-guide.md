@@ -1164,7 +1164,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - the referring doctor is recorded only for report copies and analytics, and there are no commissions (plan §4.3)
   - a prescription's type comes from its bytes, never from what the browser says, and it is never changed or removed
 - **Publishes:** `VisitCreated`, `OrderItemAdded`, `OrderItemCancelled`
-- **API:** create a visit with its items (idempotent); add or cancel items; move an item's status; view a visit
+- **API:** create a visit with its items (idempotent); add or cancel items; move an item's status; view a visit; correct its referring doctor with a reason, each correction kept in `referrer_correction` with who was named before (ADR-074)
 - **Metering.** It calls `UsageMeter` for each visit, which feeds the plan limits (plan §5.2).
 
 ### 22.12 `billing` (BILL)

@@ -8,7 +8,7 @@ import { registerWalkIn } from './support/visits';
 
 /* Each run adds an invented doctor with a registration of its own (ADR-057). */
 test.describe('Referring doctors', () => {
-  test('[REQ-IDEN-011] [REQ-ORDR-006] the desk adds the doctor from the slip by their registration, names them on the visit, and finds them again by number', async ({
+  test('[REQ-IDEN-011] [REQ-ORDR-006] [REQ-ORDR-011] the desk adds the doctor from the slip by their registration, names them on the visit, corrects the visit when the patient came on their own, and finds the doctor again by number', async ({
     browser,
   }) => {
     const code = inventedLabCode();
@@ -42,6 +42,15 @@ test.describe('Referring doctors', () => {
     await expect(desk.getByText(/^Visit MAIN-\d{6}-\d{4,} made\. Call it out to the patient\.$/)).toBeVisible();
     await expect(desk.getByText('Referred by')).toBeVisible();
     await expect(desk.getByText(`Dr ${doctor}, MBBS`)).toBeVisible();
+
+    // The patient came on their own after all: the desk corrects the visit, with a reason.
+    await desk.getByRole('button', { name: 'Correct the referring doctor' }).click();
+    const correction = desk.getByRole('form', { name: 'Correct the referring doctor' });
+    await correction.getByRole('textbox', { name: /Why it is corrected/ }).fill('The patient came on their own');
+    await expectAccessible(desk);
+    await correction.getByRole('button', { name: 'Save the correction' }).click();
+    await expect(desk.getByText(`Corrected from Dr ${doctor}, MBBS to Nobody`)).toBeVisible();
+    await expect(desk.getByText('Referred by')).toBeHidden();
 
     await desk.goto(record);
     await desk.getByRole('region', { name: 'Visits' }).getByRole('link', { name: 'New visit' }).click();
