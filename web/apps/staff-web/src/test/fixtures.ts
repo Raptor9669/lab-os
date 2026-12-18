@@ -1254,9 +1254,22 @@ export const deskPrinter: Printer = {
   id: 'e4f5a6b7-c8d9-4e0f-9a1b-2c3d4e5f6071',
   deviceId: 'f5a6b7c8-d9e0-4f1a-8b2c-3d4e5f607182',
   name: 'Desk label printer',
+  kind: 'label',
   language: 'zpl',
   host: '192.168.1.50',
   port: 9100,
+  status: 'active',
+  online: true,
+};
+
+/** The front desk's report printer, a print queue on the desk PC taking paper from its second tray (ADR-082). */
+export const deskReportPrinter: Printer = {
+  id: 'a1c2e3f4-b5d6-4e7f-8a9b-0c1d2e3f4a5b',
+  deviceId: deskPrinter.deviceId,
+  name: 'Reception laser',
+  kind: 'report',
+  queue: 'Reception laser',
+  tray: 'Tray 2',
   status: 'active',
   online: true,
 };

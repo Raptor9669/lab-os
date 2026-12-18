@@ -95,3 +95,4 @@ Number new records from the next free number.
 | [ADR-079](ADR-079-restricted-viewing-of-sensitive-results.md) | Restricted viewing of sensitive results | Proposed |
 | [ADR-080](ADR-080-the-doctors-copy.md) | The doctor's copy | Proposed |
 | [ADR-081](ADR-081-reports-by-email.md) | Reports by email | Proposed |
+| [ADR-082](ADR-082-printing-reports-through-lab-connect.md) | Printing reports through Lab Connect | Proposed |

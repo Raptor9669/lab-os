@@ -1,5 +1,5 @@
 import { newIdempotencyKey } from '@labos/api-client';
-import { type PrintJob, useGetPrintJob, useListPrinters } from '@labos/api-client/connect';
+import { type PrintJob, PrinterKind, useGetPrintJob, useListPrinters } from '@labos/api-client/connect';
 import { type LabelPrint, usePrintLabels } from '@labos/api-client/specimen';
 import { Alert, Button, Field, Select } from '@labos/ui';
 import { useId } from 'react';
@@ -27,7 +27,7 @@ export function useCanPrintLabels(): boolean {
  * Asks for nothing unless [enabled].
  */
 export function useLabelPrinting(visitId: string, siteId: string, enabled: boolean) {
-  const printers = useListPrinters({ siteId }, { query: { enabled } });
+  const printers = useListPrinters({ siteId, kind: PrinterKind.label }, { query: { enabled } });
   const [preferred, prefer] = useRememberedState<string | undefined>(`specimen.labelPrinter.${siteId}`, undefined);
   const available = printers.data?.items ?? [];
   const chosen =

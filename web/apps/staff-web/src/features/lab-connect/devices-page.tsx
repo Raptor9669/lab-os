@@ -278,7 +278,7 @@ function PrinterTable({ printers, onRemove, removing }: PrinterTableProps) {
       <TableHead>
         <tr>
           <TableHeader>{t('printers.columns.name')}</TableHeader>
-          <TableHeader>{t('printers.columns.language')}</TableHeader>
+          <TableHeader>{t('printers.columns.kind')}</TableHeader>
           <TableHeader>{t('printers.columns.address')}</TableHeader>
           {onRemove === undefined ? null : (
             <TableHeader>
@@ -291,8 +291,18 @@ function PrinterTable({ printers, onRemove, removing }: PrinterTableProps) {
         {printers.map((printer) => (
           <TableRow key={printer.id}>
             <TableCell>{printer.name}</TableCell>
-            <TableCell>{t(`printers.languages.${printer.language}`)}</TableCell>
-            <TableCell className="font-mono">{`${printer.host}:${String(printer.port)}`}</TableCell>
+            <TableCell>
+              {printer.language === undefined
+                ? t('printers.kinds.report')
+                : t('printers.kindWithLanguage', { language: t(`printers.languages.${printer.language}`) })}
+            </TableCell>
+            <TableCell className="font-mono">
+              {printer.queue === undefined
+                ? `${printer.host ?? ''}:${String(printer.port ?? '')}`
+                : printer.tray === undefined
+                  ? printer.queue
+                  : t('printers.queueAndTray', { queue: printer.queue, tray: printer.tray })}
+            </TableCell>
             {onRemove === undefined ? null : (
               <TableCell className="text-right">
                 <Button

@@ -46,11 +46,11 @@
     "done": "Done"
   },
   "printers": {
-    "title": "Label printers",
+    "title": "Printers",
     "none": "No printers yet.",
     "columns": {
       "name": "Printer",
-      "language": "Language",
+      "kind": "Prints",
       "address": "Address",
       "actions": "Actions"
     },
@@ -64,6 +64,11 @@
       "title": "Add a printer to {{device}}",
       "name": "The printer's name",
       "nameHint": "As staff will pick it, such as Desk label printer.",
+      "kind": "What it prints",
+      "kinds": {
+        "label": "Labels, from a label printer on the lab's network",
+        "report": "Reports, on a printer installed on this PC"
+      },
       "language": "Language",
       "languageHint": "In the printer's manual: Zebra printers speak ZPL, TSC printers TSPL.",
       "host": "Address on the lab's network",
@@ -71,17 +76,28 @@
       "port": "Port",
       "portHint": "Usually 9100.",
       "submit": "Add the printer",
-      "submitting": "Adding…"
+      "submitting": "Adding…",
+      "queue": "Printer on the PC",
+      "queueHint": "Its name exactly as the PC's printer settings show it. Install it for everyone who uses the PC, not one user.",
+      "tray": "Tray",
+      "trayHint": "Optional: the tray to take paper from, as the printer names it, such as Tray 2."
     },
     "added": "{{name}} added.",
     "remove": "Remove",
     "removeLabel": "Remove {{name}}",
-    "removed": "{{name}} removed."
+    "removed": "{{name}} removed.",
+    "kinds": {
+      "label": "Labels",
+      "report": "Reports"
+    },
+    "kindWithLanguage": "Labels, in {{language}}",
+    "queueAndTray": "{{queue}}, {{tray}}"
   },
   "validation": {
     "nameRequired": "Enter a name.",
     "hostFormat": "Enter an IP address or a host name.",
-    "portRange": "Enter a port from 1 to 65535."
+    "portRange": "Enter a port from 1 to 65535.",
+    "queueRequired": "Enter the printer's name as the PC shows it."
   },
   "helpers": {
     "title": "Signing helper",

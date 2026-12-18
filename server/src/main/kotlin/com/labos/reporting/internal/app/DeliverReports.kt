@@ -1,6 +1,5 @@
 package com.labos.reporting.internal.app
 
-import com.labos.billing.VisitDues
 import com.labos.billing.events.PaymentReceived
 import com.labos.catalog.TestVersionId
 import com.labos.catalog.Tests
@@ -46,6 +45,7 @@ import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.db.DeliveryRepository
 import com.labos.reporting.internal.db.DeliverySettingsRepository
 import com.labos.reporting.internal.db.ReportRepository
+import com.labos.reporting.internal.db.ReportSettingsRepository
 import com.labos.reporting.internal.db.ReportVersionRepository
 import com.labos.reporting.internal.domain.Delivery
 import com.labos.reporting.internal.domain.DeliveryMobileNotOnRecord
@@ -58,13 +58,10 @@ import com.labos.reporting.internal.domain.NoEmailOnRecord
 import com.labos.reporting.internal.domain.NoReferringDoctor
 import com.labos.reporting.internal.domain.ReferringDoctorHasNoMobile
 import com.labos.reporting.internal.domain.Report
-import com.labos.reporting.internal.domain.ReportBeingAmended
 import com.labos.reporting.internal.domain.ReportHeldForDues
-import com.labos.reporting.internal.domain.ReportNotAuthorised
 import com.labos.reporting.internal.domain.ReportStatus
 import com.labos.reporting.internal.domain.ReportVersion
 import com.labos.reporting.internal.domain.SensitiveReportToDoctor
-import com.labos.results.TestResults
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
@@ -119,6 +116,8 @@ internal data class DeliveryOptions(
     val interim: Boolean,
     /** The visit's referring doctor, for the doctor's copy (ADR-080); null when the patient came on their own. */
     val referrer: Referrer?,
+    /** Whether the lab gave its letterhead, so a print may be on it (ADR-077, ADR-082). */
+    val letterhead: Boolean,
     val deliveries: List<Delivery>,
     /** The number of each version [deliveries] sent. */
     val versionNumbers: Map<ReportVersionId, Int>,
@@ -141,6 +140,7 @@ internal class DeliverReports(
     private val versions: ReportVersionRepository,
     private val deliveries: DeliveryRepository,
     private val settings: DeliverySettingsRepository,
+    private val reportSettings: ReportSettingsRepository,
     private val visits: Visits,
     private val tests: Tests,
     private val patients: Patients,
@@ -150,8 +150,7 @@ internal class DeliverReports(
     private val pages: PatientPages,
     private val links: ReportLinks,
     private val staffNames: StaffNames,
-    private val testResults: TestResults,
-    private val dues: VisitDues,
+    private val releases: ReleaseChecks,
     private val auditLog: AuditLog,
     private val clock: Clock,
 ) {
@@ -179,6 +178,7 @@ internal class DeliverReports(
             beingAmended = report.amendment != null,
             interim = report.interimVersion != null,
             referrer = visit.referringDoctor?.let { Referrer(it, practitioners.mobile(it.id)) },
+            letterhead = reportSettings.current().letterhead != null,
             deliveries = found,
             versionNumbers = versions.ofReport(report.id).associate { it.id to it.number },
             senders = staffNames.of(found.mapNotNull { it.requestedBy }.toSet()),
@@ -242,11 +242,7 @@ internal class DeliverReports(
     }
 
     /** [report]'s current signed version, which is the one a patient gets. */
-    private fun signedVersion(report: Report): ReportVersion {
-        if (report.amendment != null) throw ReportBeingAmended()
-        if (!report.signed) throw ReportNotAuthorised()
-        return versions.ofReport(report.id).lastOrNull() ?: throw ReportNotAuthorised()
-    }
+    private fun signedVersion(report: Report): ReportVersion = releases.signedVersion(report)
 
     /** Who [request] sends to, by a channel [patient] agreed to: a number on their record, or their own email address. */
     private fun askedFor(
@@ -427,15 +423,7 @@ internal class DeliverReports(
         }
     }
 
-    /**
-     * What is due on [visit]'s bill while the lab holds reports for dues (ADR-072); null when nothing
-     * holds its report: holding is off, nothing is due, or a value is critical, which is never held.
-     */
-    private fun heldFor(visit: VisitId): Paise? {
-        if (!settings.current().holdForDues) return null
-        if (testResults.ofVisit(visit).any { test -> test.values.any { it.flag?.critical == true } }) return null
-        return dues.dueOn(visit).takeIf { it > Paise.ZERO }
-    }
+    private fun heldFor(visit: VisitId): Paise? = releases.heldFor(visit)
 
     /** The lab's delivery settings. */
     @Transactional(readOnly = true)
@@ -627,6 +615,7 @@ internal class DeliverReports(
             beingAmended = false,
             interim = false,
             referrer = null,
+            letterhead = false,
             deliveries = emptyList(),
             versionNumbers = emptyMap(),
             senders = emptyMap(),

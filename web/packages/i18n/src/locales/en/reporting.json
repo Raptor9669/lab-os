@@ -271,5 +271,24 @@
     "mobileHint": "Ten digits.",
     "mobileInvalid": "Enter ten digits, starting with 6, 7, 8 or 9.",
     "saveMobile": "Save the number"
+  },
+  "print": {
+    "title": "Print",
+    "printer": "Report printer",
+    "offline": "{{name}} (its PC is offline)",
+    "copies": "Copies",
+    "stationery": "Paper",
+    "stationeries": {
+      "plain": "Plain paper, as signed",
+      "letterhead": "The lab's letterhead"
+    },
+    "submit": "Print",
+    "sending": "Sending…",
+    "noPrinter": "No report printer at this site yet. The lab admin adds one to the site's Lab Connect PC.",
+    "sensitive": "This report has a sensitive test: only staff who may see sensitive results print it.",
+    "waiting": "Sent to {{printer}}. Waiting for its PC to print it.",
+    "printed": "Version {{number}} printed on {{printer}}.",
+    "failed": "{{printer}} didn't print it: {{reason}}",
+    "expired": "The print expired before the site's PC took it. Check that the PC is on and connected, then print again."
   }
 }

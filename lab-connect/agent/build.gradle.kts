@@ -15,6 +15,8 @@ application {
 dependencies {
     implementation(project(":lab-connect:common"))
     implementation(libs.logback.classic)
+    // Lays a report's PDF out for the PC's print service (guide §11.7, ADR-082).
+    implementation(libs.pdfbox)
 
     testImplementation(project(":libs:testkit"))
     testImplementation(testFixtures(project(":lab-connect:common")))

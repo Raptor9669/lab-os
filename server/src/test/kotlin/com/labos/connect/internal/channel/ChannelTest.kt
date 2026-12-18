@@ -1,6 +1,7 @@
 package com.labos.connect.internal.channel
 
 import com.jayway.jsonpath.JsonPath
+import com.labos.connect.DocumentTooLarge
 import com.labos.connect.PrintJobId
 import com.labos.connect.PrinterId
 import com.labos.connect.Printing
@@ -12,8 +13,10 @@ import com.labos.connect.protocol.Channel
 import com.labos.connect.protocol.Heartbeat
 import com.labos.connect.protocol.Hello
 import com.labos.connect.protocol.Print
+import com.labos.connect.protocol.PrintDocument
 import com.labos.connect.protocol.ProtocolVersions
 import com.labos.platform.DeviceId
+import com.labos.platform.ResourceNotFound
 import com.labos.platform.StandardRole
 import com.labos.test.IntegrationTest
 import com.labos.test.TestAgent
@@ -137,6 +140,43 @@ internal class ChannelTest
                     jsonPath("$.completedAt") { exists() }
                 }
                 jobStatus(admin, printed) shouldBe "printed"
+            }
+        }
+
+        @Test
+        @Verifies("REQ-CONN-003", "REQ-CONN-010")
+        fun `a document job goes to its device with its queue, tray and copies, and only a report printer takes one`() {
+            val (tenant, admin) = lab()
+            val agent = devices.agent(tenant, admin)
+            val label = devices.printer(admin, agent.deviceId)
+            val report = devices.reportPrinter(admin, agent.deviceId)
+
+            agent.connect().use { channel ->
+                channel.hello()
+                val printed = tenant.asAdmin { checkNotNull(transactions.execute { printing.printDocument(PrinterId(report), PDF, 2) }) }
+                val (message, job) = channel.next<PrintDocument>()
+                message.id shouldBe printed.value
+                job.queue shouldBe "Reception laser"
+                job.tray shouldBe "Tray 2"
+                job.copies shouldBe 2
+                job.bytes() shouldBe PDF
+                channel.send(Ack.done(message.id))
+                eventuallyStatus(admin, printed, "printed")
+            }
+
+            // Refusals mark the transaction to roll back, so it never commits.
+            tenant.asAdmin {
+                transactions.executeWithoutResult { status ->
+                    status.setRollbackOnly()
+                    printing.reportPrinter(PrinterId(report))?.name shouldBe "Reception laser"
+                    printing.reportPrinter(PrinterId(label)) shouldBe null
+                    printing.printer(PrinterId(report)) shouldBe null
+                    shouldThrow<ResourceNotFound> { printing.printDocument(PrinterId(label), PDF, 1) }
+                    shouldThrow<ResourceNotFound> { printing.print(PrinterId(report), COMMANDS) }
+                    shouldThrow<DocumentTooLarge> {
+                        printing.printDocument(PrinterId(report), ByteArray(PrintDocument.MAX_PDF_BYTES + 1), 1)
+                    }
+                }
             }
         }
 
@@ -342,5 +382,6 @@ internal class ChannelTest
             val QUIET: Duration = Duration.ofSeconds(1)
             val WAIT: Duration = Duration.ofSeconds(10)
             val COMMANDS = "^XA^FDTEST^FS^XZ".toByteArray(StandardCharsets.US_ASCII)
+            val PDF = "%PDF-1.7 report".toByteArray(StandardCharsets.US_ASCII)
         }
     }

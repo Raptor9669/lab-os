@@ -159,6 +159,26 @@ class TestDevices(
             ),
         )
 
+    /** A report printer: the print queue [queue] on [device]'s PC (ADR-082). */
+    fun reportPrinter(
+        admin: RequestPostProcessor,
+        device: UUID,
+        name: String = "Reception laser",
+        queue: String = name,
+        tray: String? = "Tray 2",
+    ): UUID =
+        UUID.fromString(
+            JsonPath.read(
+                mvc
+                    .post("/api/v1/connect/devices/$device/printers") {
+                        sendJson(admin, mapOf("name" to name, "kind" to "report", "queue" to queue, "tray" to tray))
+                    }.andExpect { status { isCreated() } }
+                    .andReturn()
+                    .response.contentAsString,
+                "$.id",
+            ),
+        )
+
     private fun org.springframework.test.web.servlet.MockHttpServletRequestDsl.sendJson(
         staff: RequestPostProcessor,
         body: Map<String, Any?>,

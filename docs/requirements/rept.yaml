@@ -293,3 +293,15 @@
   source: [plan §3.5, plan §5.3, guide §12.4, ADR-081]
   risk: medium
   verify: automated
+
+- id: REQ-REPT-024
+  title: Staff print a signed report on a report printer at its site, on plain paper or letterhead
+  statement: >
+    Staff who send reports print a report's latest signed version on a report printer at the
+    report's site, in one to five copies, as signed or as the copy for the lab's letterhead. A
+    superseded version, a report held for dues, and a printer at another site are refused. A report
+    with a sensitive test prints only for staff who may see sensitive results, and is audited as a
+    view. Every print is audited.
+  source: [plan §3.5, guide §11.7, ADR-082]
+  risk: medium
+  verify: automated

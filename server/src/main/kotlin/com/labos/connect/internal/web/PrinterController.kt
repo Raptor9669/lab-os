@@ -2,6 +2,7 @@ package com.labos.connect.internal.web
 
 import com.labos.connect.PrintJobId
 import com.labos.connect.PrinterId
+import com.labos.connect.PrinterKind
 import com.labos.connect.PrinterLanguage
 import com.labos.connect.internal.ConnectPermissions
 import com.labos.connect.internal.app.FindDevices
@@ -21,6 +22,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 import com.labos.connect.internal.app.NewPrinter as PrinterToAdd
+import com.labos.connect.internal.web.api.model.PrinterKind as PrinterKindView
 
 /** The printers each device reaches, and their print jobs (contract: contracts/openapi/connect/connect.yaml, ADR-042). */
 @RestController
@@ -41,18 +43,33 @@ internal class PrinterController(
                     managePrinters.add(
                         DeviceId(deviceId),
                         PrinterToAdd(
-                            newPrinter.name,
-                            PrinterLanguage.fromCode(newPrinter.language.value),
-                            newPrinter.host,
-                            newPrinter.port,
+                            name = newPrinter.name,
+                            kind = PrinterKind.fromCode((newPrinter.kind ?: PrinterKindView.LABEL).value),
+                            language = newPrinter.language?.let { PrinterLanguage.fromCode(it.value) },
+                            host = newPrinter.host,
+                            port = newPrinter.port,
+                            queue = newPrinter.queue,
+                            tray = newPrinter.tray,
                         ),
                     )
                 IdempotentResponse.created(added.toView())
             }.toResponseEntity()
 
     @Requires(ConnectPermissions.VIEW_PRINTERS)
-    override fun listPrinters(siteId: UUID): ResponseEntity<PrinterList> =
-        ResponseEntity.ok(PrinterList(findDevices.printersAt(SiteId(siteId)).map { it.toView() }))
+    override fun listPrinters(
+        siteId: UUID,
+        kind: PrinterKindView?,
+    ): ResponseEntity<PrinterList> =
+        ResponseEntity.ok(
+            PrinterList(
+                findDevices.printersAt(
+                    SiteId(siteId),
+                    kind?.let {
+                        PrinterKind.fromCode(it.value)
+                    },
+                ).map { it.toView() },
+            ),
+        )
 
     @Requires(ConnectPermissions.MANAGE_PRINTERS)
     override fun removePrinter(

@@ -20,6 +20,7 @@ internal enum class SensitiveView(
     PREVIEW("preview"),
     VERSION("version"),
     LETTERHEAD_COPY("letterhead-copy"),
+    PRINT("print"),
 }
 
 /**

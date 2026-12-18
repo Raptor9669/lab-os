@@ -26,6 +26,8 @@ internal object Examples {
             Ack.done(requestId),
             Ack.failed(requestId, "Printer 192.0.2.10:9100 refused the connection"),
             Print.of(PrinterAddress("192.0.2.10", 9100), "^XA^FDLabel^FS^XZ".toByteArray()),
+            PrintDocument.of("Reception laser", "Tray 2", 2, "%PDF-1.7 report".toByteArray()),
+            PrintDocument.of("Reception laser", null, 1, "%PDF-1.7 report".toByteArray()),
             CertificateRequest(csr),
             CertificateIssued(requestId, certificate + certificate),
             Analyzers(

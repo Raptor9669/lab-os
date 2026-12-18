@@ -82,7 +82,7 @@ test.describe('Reports', () => {
     await signatoryBrowser.close();
   });
 
-  test("[REQ-CONN-008] [REQ-CONN-009] [REQ-REPT-007] [REQ-REPT-008] [REQ-REPT-010] [REQ-REPT-011] [REQ-REPT-012] [REQ-REPT-013] [REQ-REPT-015] [REQ-INTG-002] the signatory pairs a signing helper on a PC at the site and authorises a report by entering their token's PIN in it, the patient gets its link by WhatsApp and opens it with a code sent to their number, and the signatory amends the report, whose new version reaches the patient too", async ({
+  test("[REQ-CONN-008] [REQ-CONN-009] [REQ-REPT-007] [REQ-REPT-008] [REQ-REPT-010] [REQ-REPT-011] [REQ-REPT-012] [REQ-REPT-013] [REQ-REPT-015] [REQ-REPT-024] [REQ-CONN-010] [REQ-INTG-002] the signatory pairs a signing helper on a PC at the site and authorises a report by entering their token's PIN in it, the patient gets its link by WhatsApp and opens it with a code sent to their number, the report goes to the site PC's report printer, and the signatory amends the report, whose new version reaches the patient too", async ({
     browser,
     baseURL,
     request,
@@ -93,6 +93,8 @@ test.describe('Reports', () => {
     const name = `Blood count ${code}`;
     const pc = `Reporting room PC ${code}`;
     const helperName = `Pathology room PC ${code}`;
+    const reportPrinter = `Reception laser ${code}`;
+    const queue = `Lab OS journey queue ${code}`;
     const mobile = inventedMobile();
     const agent = new Agent();
     const helper = new SigningHelper();
@@ -168,6 +170,25 @@ test.describe('Reports', () => {
       await expect(delivered).toContainText('Sent');
       await expect(delivered).toContainText('On its own, once signed');
       await expect(delivered).not.toContainText('Not opened');
+      await expectAccessible(signatory);
+
+      // The lab admin adds a report printer to the site's PC, and the signatory prints the report on it. The PC
+      // has no print queue of that name, so its agent says so, and the screen shows why the report didn't print.
+      await admin.goto('/lab-connect');
+      const sitePc = admin.getByRole('region', { name: pc, exact: true });
+      await sitePc.getByRole('button', { name: `Add a printer to ${pc}` }).click();
+      await sitePc.getByRole('textbox', { name: "The printer's name" }).fill(reportPrinter);
+      await sitePc.getByRole('radio', { name: 'Reports, on a printer installed on this PC' }).check();
+      await sitePc.getByRole('textbox', { name: /^Printer on the PC/ }).fill(queue);
+      await sitePc.getByRole('button', { name: 'Add the printer' }).click();
+      await expect(sitePc.getByText(`${reportPrinter} added.`)).toBeVisible();
+      await signatory.reload();
+      const printing = signatory.getByRole('region', { name: 'Print', exact: true });
+      await expect(printing.getByRole('combobox', { name: 'Report printer' })).toContainText(reportPrinter);
+      await printing.getByRole('button', { name: 'Print', exact: true }).click();
+      await expect(
+        printing.getByText(`${reportPrinter} didn't print it: There is no printer named “${queue}” on this PC`),
+      ).toBeVisible({ timeout: 30_000 });
       await expectAccessible(signatory);
 
       // The signatory amends the report: only the visit's details were wrong, so no test goes back to

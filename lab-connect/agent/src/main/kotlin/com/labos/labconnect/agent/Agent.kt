@@ -13,6 +13,7 @@ import java.time.Clock
 internal class Agent(
     private val home: AgentHome,
     private val printers: PrinterPort,
+    private val documents: DocumentPort,
     private val clock: Clock,
     private val version: String,
     private val backoff: Backoff = Backoff(),
@@ -27,7 +28,9 @@ internal class Agent(
             val channel =
                 ChannelLoop(
                     target = { ChannelTarget(home.settings().channelUrl, home.credentials()) },
-                    newSession = { outbox -> AgentSession(outbox, home, home.credentials(), printers, handled, analyzers, clock, version) },
+                    newSession = { outbox ->
+                        AgentSession(outbox, home, home.credentials(), printers, documents, handled, analyzers, clock, version)
+                    },
                     clock = clock,
                     backoff = backoff,
                 )

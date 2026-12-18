@@ -83,6 +83,8 @@ class ProtocolCodecTest {
             """{"id":"$id","type":"ack","v":1,"sentAt":"$at","payload":{"messageId":"$id","outcome":"maybe"}}""" to "Not a ack payload",
             """{"id":"$id","type":"print","v":1,"sentAt":"$at","payload":{"printer":{"host":"p","port":0},"data":"eA=="}}""" to
                 "Not a print payload",
+            """{"id":"$id","type":"print.document","v":1,"sentAt":"$at","payload":{"queue":"q","copies":9,"data":"eA=="}}""" to
+                "Not a print.document payload",
         ).forEach { (text, reason) ->
             shouldThrow<ProtocolViolation> { codec.decode(text) }.message shouldContain reason
         }
@@ -131,7 +133,14 @@ class ProtocolCodecTest {
 
         helperOnly shouldBe
             setOf(MessageType.SIGNING_CERTIFICATE, MessageType.SIGN_REQUEST, MessageType.SIGN_RESPONSE, MessageType.SIGN_DECLINED)
-        agentOnly shouldBe setOf(MessageType.PRINT, MessageType.ANALYZERS, MessageType.ORDER_CACHE, MessageType.ANALYZER_MESSAGE)
+        agentOnly shouldBe
+            setOf(
+                MessageType.PRINT,
+                MessageType.PRINT_DOCUMENT,
+                MessageType.ANALYZERS,
+                MessageType.ORDER_CACHE,
+                MessageType.ANALYZER_MESSAGE,
+            )
         (MessageType.entries.toSet() - helperOnly - agentOnly).forEach { it.devices shouldBe DeviceKind.entries.toSet() }
     }
 

@@ -103,3 +103,15 @@
   source: [guide §11.3, guide §22.6, ADR-043, ADR-049]
   risk: high
   verify: automated
+
+- id: REQ-CONN-010
+  title: An agent prints a document on a report printer's queue and tray, and says how it went
+  statement: >
+    A report printer is a print queue on the device's PC, optionally with a tray. A document job
+    carries its PDF and the number of copies, and the agent prints it on that queue and tray and
+    acknowledges it as printed, or as failed with the reason, such as no printer of that name. A
+    job handled already isn't printed again. A document too large for one message is refused
+    before it is queued.
+  source: [guide §11.3, guide §11.7, ADR-082]
+  risk: medium
+  verify: automated

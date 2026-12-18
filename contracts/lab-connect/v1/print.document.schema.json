@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "print.document",
+  "description": "A document print job: the agent prints the PDF on the named print queue of its PC (guide §11.7, ADR-082).",
+  "type": "object",
+  "required": [
+    "queue",
+    "copies",
+    "data"
+  ],
+  "properties": {
+    "queue": {
+      "description": "The print queue's name on the agent's PC",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "tray": {
+      "description": "The tray to take paper from; the printer's own choice when absent",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "copies": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "data": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "contentMediaType": "application/pdf",
+      "minLength": 1,
+      "maxLength": 1013336,
+      "description": "The PDF, at most 760,000 bytes"
+    }
+  },
+  "additionalProperties": false
+}

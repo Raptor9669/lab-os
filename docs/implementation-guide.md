@@ -586,7 +586,7 @@ Labels are rendered in the cloud as printer commands (ZPL or TSPL) from each ten
 - Delivery is at-least-once in both directions, with acknowledgements. Receivers drop duplicate IDs; the server keeps an inbox table for each device.
 - The protocol version is agreed when connecting, and the server supports both the current and the previous version (plan §12.2 rule 6).
 - **Message types:**
-  - cloud to agent: order-cache updates, print jobs, configuration and update notices
+  - cloud to agent: order-cache updates, print jobs (a label's printer commands, or a report's PDF; ADR-082), configuration and update notices
   - agent to cloud: results, QC results, raw frames, print status and health
   - between the helper and the cloud: sign requests and signatures
 
@@ -619,7 +619,7 @@ Labels are rendered in the cloud as printer commands (ZPL or TSPL) from each ten
 ### 11.7 Printing
 
 - Label printers take raw ZPL or TSPL over TCP port 9100, or through a raw Windows print queue.
-- For reports, the cloud sends the PDF and the agent prints it with PDFBox, on the chosen printer and tray.
+- For reports, the lab admin adds a report printer by the name of a print queue on the agent's PC, and optionally a tray. The cloud sends the PDF as a `print.document` job, and the agent prints it with PDFBox through the operating system's print service (ADR-082). A job carries at most 760,000 bytes of PDF, so each message stays under 1 MiB.
 - Install printers for the whole machine, because a Windows service can't see printers that were added for one user only.
 
 ### 11.8 Packaging and updates
@@ -1080,7 +1080,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - each message from a device is processed at most once
   - the current and previous protocol versions both work
 - **Publishes:** `DeviceEnrolled`, `DeviceOffline`, `DeviceRevoked`, `DeviceMessageReceived`
-- **API:** enrol and revoke devices; `Printing.print(printer, commands)`; `DeviceMessages.queue(device, payload)`, and the `AnalyzerMessageReceiver` that `instruments` provides (ADR-043); pairing and revoking signing helpers, and `SigningHelpers` (the signatory's connected helper, presence evidence and sending a sign request) with the `SigningHelperReceiver` that `reporting` provides (ADR-049); device status for the staff web and the ops console
+- **API:** enrol and revoke devices; `Printing.print(printer, commands)` for label printers and `Printing.printDocument(printer, pdf, copies)` for report printers (ADR-082); `DeviceMessages.queue(device, payload)`, and the `AnalyzerMessageReceiver` that `instruments` provides (ADR-043); pairing and revoking signing helpers, and `SigningHelpers` (the signatory's connected helper, presence evidence and sending a sign request) with the `SigningHelperReceiver` that `reporting` provides (ADR-049); device status for the staff web and the ops console
 
 ### 22.7 `identity` (IDEN)
 

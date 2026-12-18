@@ -1,12 +1,17 @@
-import type { Delivery, ReportDeliveries, ReportDetails } from '@labos/api-client/reporting';
+import type { PrintJob } from '@labos/api-client/connect';
+import type { Delivery, ReportDeliveries, ReportDetails, ReportPrint } from '@labos/api-client/reporting';
 import { screen, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
 import {
   adminSession,
   BILLS_PATH,
   cbcVisit,
+  deskReportPrinter,
   deskSession,
+  mainSite,
   pathologistSession,
+  PRINT_JOBS_PATH,
+  PRINTERS_PATH,
   readyReport,
   REPORTS_PATH,
   signedIn,
@@ -327,6 +332,61 @@ describe("the visit's report, for the desk", () => {
       within(copy).getByText("A report with a sensitive test isn't sent to the doctor. The patient shares it."),
     ).toBeInTheDocument();
     expect(within(copy).queryByRole('button', { name: 'Send to the doctor' })).toBeNull();
+  });
+
+  it('prints the signed report on a report printer at its site, on plain paper or letterhead [REQ-REPT-024]', async () => {
+    const printed: ReportPrint = {
+      printJobId: '5f607182-93a4-4b52-9d6e-7f8091a2b3c5',
+      printer: { id: deskReportPrinter.id, name: deskReportPrinter.name },
+      versionNumber: 1,
+    };
+    const job = (status: PrintJob['status']): PrintJob => ({
+      id: printed.printJobId,
+      printer: printed.printer,
+      status,
+      createdAt: '2026-12-14T06:20:00Z',
+    });
+    const api = fakeApi({
+      ...signedIn(desk),
+      ...visitReplies,
+      [`GET ${deliveriesPath(cbcVisit.id)}`]: json({ ...deliveries, siteId: mainSite.id, letterhead: true }),
+      [`GET ${PRINTERS_PATH}`]: json({ items: [deskReportPrinter] }),
+      [`POST /api/v1/reporting/visits/${cbcVisit.id}/report-prints`]: json(printed, 201),
+      [`GET ${PRINT_JOBS_PATH}/${printed.printJobId}`]: [json(job('waiting')), json(job('printed'))],
+    });
+    const { user } = renderApp(`/visits/${cbcVisit.id}`);
+
+    const print = await screen.findByRole('region', { name: 'Print' });
+    expect(await within(print).findByRole('combobox', { name: 'Report printer' })).toHaveValue(deskReportPrinter.id);
+    const [asked] = api.sentTo(`GET ${PRINTERS_PATH}`);
+    expect(asked?.query.get('siteId')).toBe(mainSite.id);
+    expect(asked?.query.get('kind')).toBe('report');
+    expect(within(print).getByRole('radio', { name: "The lab's letterhead" })).toBeChecked();
+    await user.selectOptions(within(print).getByRole('combobox', { name: 'Copies' }), '2');
+    await user.click(within(print).getByRole('radio', { name: 'Plain paper, as signed' }));
+    await user.click(within(print).getByRole('button', { name: 'Print' }));
+
+    expect(
+      await within(print).findByText('Version 1 printed on Reception laser.', {}, { timeout: 3_000 }),
+    ).toBeInTheDocument();
+    const [request] = api.sentTo(`POST /api/v1/reporting/visits/${cbcVisit.id}/report-prints`);
+    expect(request?.body).toEqual({ printerId: deskReportPrinter.id, copies: 2, stationery: 'plain' });
+    expect(request?.headers.get('Idempotency-Key')).toMatch(UUID);
+  });
+
+  it("says a sensitive test's report prints only for staff who may see sensitive results [REQ-REPT-024]", async () => {
+    const api = fakeApi({
+      ...signedIn(desk),
+      ...visitReplies,
+      [`GET ${deliveriesPath(cbcVisit.id)}`]: json({ ...deliveries, sensitive: true, siteId: mainSite.id }),
+    });
+    renderApp(`/visits/${cbcVisit.id}`);
+
+    const print = await screen.findByRole('region', { name: 'Print' });
+    expect(
+      within(print).getByText('This report has a sensitive test: only staff who may see sensitive results print it.'),
+    ).toBeInTheDocument();
+    expect(api.sentTo(`GET ${PRINTERS_PATH}`)).toHaveLength(0);
   });
 
   it('says nothing is sent while a signatory amends the report [REQ-REPT-015]', async () => {

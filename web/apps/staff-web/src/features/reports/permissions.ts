@@ -1,6 +1,8 @@
 /** The reporting module's permissions (server: ReportingConfiguration). */
 export const ReportPermissions = {
   view: 'reporting.report.view',
+  /** Held by signatories and technologists: seeing, and printing, a report with a sensitive test (ADR-079, ADR-082). */
+  viewSensitive: 'reporting.report.view-sensitive',
   /** Held by signatories: the signatory engine then says, on each report, whether they may sign it (ADR-047). */
   authorise: 'reporting.report.authorise',
   /** Held by signatories: reopening a signed report to amend it (ADR-073). */

@@ -59,7 +59,7 @@ private fun enrol(
 
 private fun run(home: AgentHome) {
     if (!home.enrolled) fail("This PC isn't enrolled yet. Run: lab-connect enrol --server <url> --lab <lab ID> --code <code>")
-    val agent = Agent(home, TcpPrinters(), Clock.systemUTC(), agentVersion)
+    val agent = Agent(home, TcpPrinters(), SystemPrintQueues(), Clock.systemUTC(), agentVersion)
     Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().name("lab-connect-stop").unstarted(agent::stop))
     log.info("Lab Connect {} starting, with its files in {}", agentVersion, home.directory)
     agent.run()

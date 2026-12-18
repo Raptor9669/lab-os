@@ -16,8 +16,8 @@ import org.springframework.stereotype.Repository
 import java.time.Instant
 
 /**
- * The current lab's print jobs (ADR-042). A job's printer commands name patients, so they are
- * cleared once the job is done with.
+ * The current lab's print jobs (ADR-042, ADR-082). What a job prints, a label's commands or a
+ * report's PDF, names patients, so it is cleared once the job is done with.
  */
 @Repository
 internal class PrintJobRepository(
@@ -28,7 +28,8 @@ internal class PrintJobRepository(
         id: PrintJobId,
         device: DeviceId,
         printer: PrinterId,
-        commands: ByteArray,
+        data: ByteArray,
+        copies: Int,
         createdAt: Instant,
         createdBy: UserId?,
         expiresAt: Instant,
@@ -39,7 +40,8 @@ internal class PrintJobRepository(
             .set(PRINT_JOB.TENANT_ID, TenantContext.current().value)
             .set(PRINT_JOB.DEVICE_ID, device.value)
             .set(PRINT_JOB.PRINTER_ID, printer.value)
-            .set(PRINT_JOB.DATA, commands)
+            .set(PRINT_JOB.DATA, data)
+            .set(PRINT_JOB.COPIES, copies)
             .set(PRINT_JOB.STATUS, PrintJobStatus.WAITING.code)
             .set(PRINT_JOB.CREATED_AT, createdAt.atUtc())
             .set(PRINT_JOB.CREATED_BY, createdBy?.value)
@@ -78,7 +80,7 @@ internal class PrintJobRepository(
         limit: Int,
     ): List<DueJob> =
         dsl
-            .select(PRINT_JOB.ID, PRINTER.HOST, PRINTER.PORT, PRINT_JOB.DATA)
+            .select(PRINT_JOB.ID, PRINT_JOB.DATA, PRINT_JOB.COPIES, PRINTER.asterisk())
             .from(PRINT_JOB)
             .join(PRINTER)
             .on(PRINTER.TENANT_ID.eq(PRINT_JOB.TENANT_ID), PRINTER.ID.eq(PRINT_JOB.PRINTER_ID))
@@ -89,7 +91,14 @@ internal class PrintJobRepository(
                 PRINT_JOB.SENT_AT.isNull.or(PRINT_JOB.SENT_AT.le(resendBefore.atUtc())),
             ).orderBy(PRINT_JOB.CREATED_AT, PRINT_JOB.ID)
             .limit(limit)
-            .fetch { (id, host, port, data) -> DueJob(PrintJobId(id), host, port, data) }
+            .fetch { record ->
+                DueJob(
+                    PrintJobId(record.get(PRINT_JOB.ID)),
+                    PrinterRepository.connectionOf(record.into(PRINTER)),
+                    record.get(PRINT_JOB.DATA),
+                    record.get(PRINT_JOB.COPIES),
+                )
+            }
 
     /** Records that [jobs] were sent to their device [at]. */
     fun sent(
@@ -105,8 +114,8 @@ internal class PrintJobRepository(
     }
 
     /**
-     * Records how [device]'s job [id] went, if it is still waiting, and clears its printer
-     * commands. Says whether it was waiting: a repeated acknowledgement changes nothing.
+     * Records how [device]'s job [id] went, if it is still waiting, and clears what it printed. Says
+     * whether it was waiting: a repeated acknowledgement changes nothing.
      */
     fun complete(
         id: PrintJobId,

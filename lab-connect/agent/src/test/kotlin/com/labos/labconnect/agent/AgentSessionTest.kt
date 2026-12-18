@@ -16,6 +16,7 @@ import com.labos.connect.protocol.OrderEntry
 import com.labos.connect.protocol.Outcome
 import com.labos.connect.protocol.Payload
 import com.labos.connect.protocol.Print
+import com.labos.connect.protocol.PrintDocument
 import com.labos.connect.protocol.PrinterAddress
 import com.labos.connect.protocol.ProtocolVersions
 import com.labos.connect.protocol.UnknownMessage
@@ -26,6 +27,7 @@ import com.labos.labconnect.common.DeviceKeys
 import com.labos.labconnect.common.Outbox
 import com.labos.labconnect.common.TestCa
 import com.labos.testkit.Verifies
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -99,6 +101,44 @@ internal class AgentSessionTest {
         first.outcome shouldBe Outcome.FAILED
         first.reason.orEmpty() shouldContain "192.168.1.50:9100"
         again shouldBe first
+    }
+
+    @Test
+    @Verifies("REQ-CONN-010")
+    fun `a document job prints its PDF on its queue and tray, once, and one that can't print fails with the reason`() {
+        val printed = mutableListOf<Triple<String, String?, Int>>()
+        val pdfs = mutableListOf<ByteArray>()
+        val documents =
+            DocumentPort { queue, tray, copies, pdf ->
+                if (queue != "Reception laser") throw DocumentNotPrinted("There is no printer named “$queue” on this PC")
+                printed += Triple(queue, tray, copies)
+                pdfs += pdf
+            }
+        val (session, outbox) = session(TcpPrinters(), documents = documents)
+        session.received(welcome())
+        val job = UUID.randomUUID()
+        val pdf = "%PDF-1.7 report".toByteArray()
+
+        session.received(message(PrintDocument.of("Reception laser", "Tray 2", 2, pdf), job))
+        session.received(message(PrintDocument.of("Reception laser", "Tray 2", 2, pdf), job))
+        printed shouldContainExactly listOf(Triple("Reception laser", "Tray 2", 2))
+        pdfs.single() shouldBe pdf
+        outbox.payloads() shouldContainExactly listOf(Ack.done(job), Ack.done(job))
+
+        val missing = UUID.randomUUID()
+        session.received(message(PrintDocument.of("Back office", null, 1, pdf), missing))
+        val failed = outbox.payloads().last() as Ack
+        failed.messageId shouldBe missing
+        failed.outcome shouldBe Outcome.FAILED
+        failed.reason shouldBe "There is no printer named “Back office” on this PC"
+    }
+
+    @Test
+    @Verifies("REQ-CONN-010")
+    fun `the PC's print queues say when there is no printer of the job's name`() {
+        shouldThrow<DocumentNotPrinted> {
+            SystemPrintQueues { emptyList() }.print("Reception laser", null, 1, "%PDF-1.7".toByteArray())
+        }.message shouldBe "There is no printer named “Reception laser” on this PC"
     }
 
     @Test
@@ -222,10 +262,23 @@ internal class AgentSessionTest {
         home: AgentHome = home(),
         analyzers: AnalyzerHub = hub(home),
         resendAfter: Duration = Duration.ofMinutes(1),
+        documents: DocumentPort = DocumentPort { _, _, _, _ -> throw DocumentNotPrinted("No document printers here") },
     ): Pair<AgentSession, RecordingOutbox> {
         val outbox = RecordingOutbox()
         val handled = HandledJobs(directory.resolve("handled-jobs.jsonl"), clock)
-        val session = AgentSession(outbox, home, home.credentials(), printers, handled, analyzers, clock, "test", resendAfter = resendAfter)
+        val session =
+            AgentSession(
+                outbox,
+                home,
+                home.credentials(),
+                printers,
+                documents,
+                handled,
+                analyzers,
+                clock,
+                "test",
+                resendAfter = resendAfter,
+            )
         return session to outbox
     }
 

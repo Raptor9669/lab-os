@@ -13,7 +13,6 @@ import com.labos.reporting.internal.db.ReportSettingsRepository
 import com.labos.reporting.internal.db.ReportVersionRepository
 import com.labos.reporting.internal.domain.LetterheadCopyUnavailable
 import com.labos.reporting.internal.domain.LetterheadNotSet
-import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportModel
 import com.labos.reporting.internal.render.PageLayout
 import com.labos.reporting.internal.render.ReportRenderer
@@ -49,30 +48,37 @@ internal class PrintLetterheadCopies(
     ): ByteArray {
         entitlements.require(ReportingFeatures.REPORTS)
         policy.require(ReportingPermissions.VIEW, Purpose.CARE)
-        val copy =
+        val (report, sensitive, source) =
             checkNotNull(
                 readOnly.execute {
                     val report =
                         reports.find(id)?.takeIf { policy.allows(ReportingPermissions.VIEW, it.siteId) } ?: throw ResourceNotFound("report")
                     versions.find(versionId)?.takeIf { it.reportId == report.id } ?: throw ResourceNotFound("report version")
-                    val letterhead = settings.current().letterhead ?: throw LetterheadNotSet()
-                    val model = versions.modelOf(versionId) ?: throw LetterheadCopyUnavailable()
-                    Copy(
-                        report,
-                        sensitiveReports.isSensitive(contents.of(report)),
-                        model,
-                        PageLayout(letterhead.topMm, letterhead.bottomMm),
-                    )
+                    Triple(report, sensitiveReports.isSensitive(contents.of(report)), sourceOf(versionId))
                 },
             )
-        if (copy.sensitive) sensitiveReports.viewed(copy.report, SensitiveView.LETTERHEAD_COPY, versionId)
-        val model = mapper.readValue(copy.model, ReportModel::class.java).copy(letterhead = true)
-        return renderer.pdf(model, copy.layout)
+        if (sensitive) sensitiveReports.viewed(report, SensitiveView.LETTERHEAD_COPY, versionId)
+        return render(source)
     }
 
-    private data class Copy(
-        val report: Report,
-        val sensitive: Boolean,
+    /**
+     * [versionId]'s copy for letterhead, for a use case that has checked its own permission and that
+     * the version is its report's, such as printing it (ADR-082). It joins the caller's transaction,
+     * and renders inside it.
+     */
+    fun forPrinting(versionId: ReportVersionId): ByteArray = render(checkNotNull(readOnly.execute { sourceOf(versionId) }))
+
+    /** What [versionId]'s copy is rendered from: the model it was signed from, and the lab's letterhead margins. */
+    private fun sourceOf(versionId: ReportVersionId): Source {
+        val letterhead = settings.current().letterhead ?: throw LetterheadNotSet()
+        val model = versions.modelOf(versionId) ?: throw LetterheadCopyUnavailable()
+        return Source(model, PageLayout(letterhead.topMm, letterhead.bottomMm))
+    }
+
+    private fun render(source: Source): ByteArray =
+        renderer.pdf(mapper.readValue(source.model, ReportModel::class.java).copy(letterhead = true), source.layout)
+
+    private data class Source(
         val model: String,
         val layout: PageLayout,
     )

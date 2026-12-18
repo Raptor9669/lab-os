@@ -6,6 +6,7 @@ import {
   collectionCentre,
   deskPc,
   deskPrinter,
+  deskReportPrinter,
   deskSession,
   DEVICES_PATH,
   ENROLMENT_CODES_PATH,
@@ -45,7 +46,9 @@ describe('Lab Connect', () => {
     expect(desk.getByText('Online')).toBeInTheDocument();
     expect(desk.getByText(mainSite.name)).toBeInTheDocument();
     expect(desk.getByText('0.1.0')).toBeInTheDocument();
-    expect(desk.getByRole('row', { name: 'Desk label printer ZPL 192.168.1.50:9100 Remove' })).toBeInTheDocument();
+    expect(
+      desk.getByRole('row', { name: 'Desk label printer Labels, in ZPL 192.168.1.50:9100 Remove' }),
+    ).toBeInTheDocument();
     expect(desk.queryByText(/clock/)).not.toBeInTheDocument();
     const room = card('Collection room PC');
     expect(room.getByText('Offline')).toBeInTheDocument();
@@ -120,15 +123,55 @@ describe('Lab Connect', () => {
 
     const desk = card('Front desk PC');
     expect(await desk.findByText('Counter printer added.')).toBeInTheDocument();
-    expect(desk.getByRole('row', { name: /^Counter printer TSPL 192\.168\.1\.51:9100/ })).toBeInTheDocument();
+    expect(
+      desk.getByRole('row', { name: /^Counter printer Labels, in TSPL 192\.168\.1\.51:9100/ }),
+    ).toBeInTheDocument();
     const sent = api.sentTo(`POST ${DEVICES_PATH}/${deskPc.id}/printers`);
-    expect(sent[0]?.body).toEqual({ name: 'Counter printer', language: 'tspl', host: '192.168.1.51', port: 9100 });
+    expect(sent[0]?.body).toEqual({
+      name: 'Counter printer',
+      kind: 'label',
+      language: 'tspl',
+      host: '192.168.1.51',
+      port: 9100,
+    });
     expect(sent[0]?.headers.get('Idempotency-Key')).toMatch(UUID);
 
     await user.click(desk.getByRole('button', { name: 'Remove Desk label printer' }));
 
     expect(await desk.findByText('Desk label printer removed.')).toBeInTheDocument();
     expect(desk.queryByRole('row', { name: /^Desk label printer/ })).not.toBeInTheDocument();
+  });
+
+  it("adds a report printer by the PC's print queue and tray [REQ-CONN-010]", async () => {
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [`GET ${DEVICES_PATH}`]: json({ items: [deskPc] }),
+      [`POST ${DEVICES_PATH}/${deskPc.id}/printers`]: json(deskReportPrinter, 201),
+    });
+    const { user } = renderApp('/lab-connect');
+
+    await user.click(await screen.findByRole('button', { name: 'Add a printer to Front desk PC' }));
+    const form = within(screen.getByRole('form', { name: 'Add a printer to Front desk PC' }));
+    await user.type(form.getByRole('textbox', { name: "The printer's name" }), 'Reception laser');
+    await user.click(form.getByRole('radio', { name: 'Reports, on a printer installed on this PC' }));
+    expect(form.queryByRole('textbox', { name: "Address on the lab's network" })).not.toBeInTheDocument();
+    await user.click(form.getByRole('button', { name: 'Add the printer' }));
+    expect(form.getByText("Enter the printer's name as the PC shows it.")).toBeInTheDocument();
+    expect(api.sentTo(`POST ${DEVICES_PATH}/${deskPc.id}/printers`)).toHaveLength(0);
+
+    await user.type(form.getByRole('textbox', { name: /^Printer on the PC/ }), 'Reception laser');
+    await user.type(form.getByRole('textbox', { name: /^Tray/ }), 'Tray 2');
+    await user.click(form.getByRole('button', { name: 'Add the printer' }));
+
+    const desk = card('Front desk PC');
+    expect(await desk.findByText('Reception laser added.')).toBeInTheDocument();
+    expect(desk.getByRole('row', { name: /^Reception laser Reports Reception laser, Tray 2/ })).toBeInTheDocument();
+    expect(api.sentTo(`POST ${DEVICES_PATH}/${deskPc.id}/printers`)[0]?.body).toEqual({
+      name: 'Reception laser',
+      kind: 'report',
+      queue: 'Reception laser',
+      tray: 'Tray 2',
+    });
   });
 
   it('revokes a PC only after a check, and then offers nothing more for it', async () => {

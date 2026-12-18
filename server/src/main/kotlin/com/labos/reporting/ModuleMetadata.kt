@@ -19,7 +19,8 @@ import org.springframework.modulith.PackageInfo
  * prints a copy for the lab's pre-printed letterhead, exactly as signed (ADR-077). The general
  * template serves Phase 1's departments, by department when the lab asks (ADR-078); microbiology's
  * and histopathology's templates come with their modules. A sensitive report's results are seen only
- * by staff allowed to, and each view is audited (ADR-079).
+ * by staff allowed to, and each view is audited (ADR-079). The desk prints a signed report on a
+ * report printer at its site, through Lab Connect (ADR-082).
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

@@ -37,6 +37,7 @@ import { isEmail } from '../patients/registration-form';
 import { languageName } from '../privacy-notice/notice-document';
 import { DoctorCopy } from './doctor-copy';
 import { DELIVERY_STATUS_TONES } from './report-format';
+import { ReportPrint } from './report-print';
 
 /** How often the list asks again while a message waits for the provider, so its status shows as it changes. */
 const FOLLOW_MS = 5000;
@@ -48,7 +49,7 @@ const FOLLOW_MS = 5000;
  * The report goes out on its own once signed, unless the lab turned that off or a test is sensitive;
  * here the desk sends it again, by another channel or to another number. While the lab holds reports
  * for dues and the bill is due, it says what is due and offers no sending (ADR-072). The visit's
- * referring doctor can be sent a copy too (ADR-080).
+ * referring doctor can be sent a copy too (ADR-080), and the report printed at its site (ADR-082).
  */
 export function ReportDelivery({ visitId }: { visitId: string }) {
   const { t } = useTranslation(['reporting', 'common']);
@@ -83,6 +84,14 @@ export function ReportDelivery({ visitId }: { visitId: string }) {
       {data.heldForDuesPaise === undefined ? <SendForm visitId={visitId} options={data} /> : null}
       {data.heldForDuesPaise === undefined && data.referrer !== undefined ? (
         <DoctorCopy visitId={visitId} referrer={data.referrer} sensitive={data.sensitive} language={data.language} />
+      ) : null}
+      {data.heldForDuesPaise === undefined && data.siteId !== undefined ? (
+        <ReportPrint
+          visitId={visitId}
+          siteId={data.siteId}
+          sensitive={data.sensitive}
+          letterhead={data.letterhead === true}
+        />
       ) : null}
     </div>
   );

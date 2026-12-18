@@ -7,4 +7,6 @@ HTTP request, `POST /connect/v1/enrolments`, before the channel exists.
 
 `libs/connect-protocol` holds the same messages as Kotlin types, which the server and the agent
 share; its tests check every message against these schemas. A change to a message is a new protocol
-version, and the server keeps speaking the previous one (plan §12.2 rule 6).
+version, and the server keeps speaking the previous one (plan §12.2 rule 6). A new type of message
+changes none, so it joins the current version: a device that doesn't know it refuses it with an
+acknowledgement, as `print.document` is refused by agents from before ADR-082.

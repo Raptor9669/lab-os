@@ -1,5 +1,6 @@
 package com.labos.reporting.internal.web
 
+import com.labos.connect.PrinterId
 import com.labos.integration.MessageChannel
 import com.labos.orders.VisitId
 import com.labos.platform.ETags
@@ -14,6 +15,8 @@ import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.app.DeliverReports
 import com.labos.reporting.internal.app.DeliveryOptions
 import com.labos.reporting.internal.app.DeliveryRequest
+import com.labos.reporting.internal.app.PrintReports
+import com.labos.reporting.internal.app.Stationery
 import com.labos.reporting.internal.domain.Delivery
 import com.labos.reporting.internal.domain.DeliverySettings
 import com.labos.reporting.internal.web.api.DeliveryApi
@@ -25,7 +28,10 @@ import com.labos.reporting.internal.web.api.model.DeliverySettingsChange
 import com.labos.reporting.internal.web.api.model.DeliveryStatus
 import com.labos.reporting.internal.web.api.model.NewDelivery
 import com.labos.reporting.internal.web.api.model.NewDoctorDelivery
+import com.labos.reporting.internal.web.api.model.NewReportPrint
 import com.labos.reporting.internal.web.api.model.ReportDeliveries
+import com.labos.reporting.internal.web.api.model.ReportPrint
+import com.labos.reporting.internal.web.api.model.ReportPrinter
 import com.labos.reporting.internal.web.api.model.ReportStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
@@ -37,6 +43,7 @@ import com.labos.reporting.internal.web.api.model.DeliverySettings as DeliverySe
 @RestController
 internal class DeliveriesController(
     private val deliver: DeliverReports,
+    private val prints: PrintReports,
     private val idempotency: Idempotency,
 ) : DeliveryApi {
     @Requires(ReportingPermissions.DELIVER, Purpose.CARE)
@@ -75,6 +82,30 @@ internal class DeliveriesController(
                 IdempotentResponse.created(sent.delivery.toView(sent.versionNumber, sent.sentBy))
             }.toResponseEntity()
 
+    @Requires(ReportingPermissions.DELIVER, Purpose.CARE)
+    override fun printReport(
+        visitId: UUID,
+        idempotencyKey: UUID,
+        newReportPrint: NewReportPrint,
+    ): ResponseEntity<ReportPrint> =
+        idempotency
+            .execute(idempotencyKey, PRINT, mapOf("visit" to visitId, "print" to newReportPrint)) {
+                val printed =
+                    prints.print(
+                        VisitId(visitId),
+                        PrinterId(newReportPrint.printerId),
+                        newReportPrint.copies,
+                        Stationery.entries.first { it.code == newReportPrint.stationery.value },
+                    )
+                IdempotentResponse.created(
+                    ReportPrint(
+                        printed.printJob.value,
+                        ReportPrinter(printed.printer.id.value, printed.printer.name),
+                        printed.versionNumber,
+                    ),
+                )
+            }.toResponseEntity()
+
     @Requires(ReportingPermissions.CONFIGURE_DELIVERY, Purpose.CARE)
     override fun getDeliverySettings(): ResponseEntity<DeliverySettingsView> = respond(deliver.settings())
 
@@ -101,6 +132,7 @@ internal class DeliveriesController(
         ReportDeliveries(
             reportId = report?.id?.value,
             patientId = patient?.value,
+            siteId = report?.siteId?.value,
             reportStatus = report?.let { ReportStatus.forValue(it.status.code) },
             sensitive = sensitive,
             heldForDuesPaise = heldForDues?.value,
@@ -119,6 +151,7 @@ internal class DeliveriesController(
                         lastFour = it.mobile?.takeLast(LAST_DIGITS),
                     )
                 },
+            letterhead = letterhead,
             items =
                 deliveries.map { delivery ->
                     delivery.toView(versionNumbers.getValue(delivery.versionId), delivery.requestedBy?.let { senders[it] })
@@ -150,6 +183,7 @@ internal class DeliveriesController(
     private companion object {
         const val DELIVER = "reporting.deliveries.create"
         const val DELIVER_TO_DOCTOR = "reporting.doctor-deliveries.create"
+        const val PRINT = "reporting.report-prints.create"
         const val LAST_DIGITS = 4
     }
 }

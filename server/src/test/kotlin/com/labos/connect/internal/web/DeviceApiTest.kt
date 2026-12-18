@@ -19,7 +19,10 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldMatch
 import io.kotest.matchers.string.shouldStartWith
 import org.hamcrest.Matchers.contains
+import org.hamcrest.Matchers.containsInAnyOrder
 import org.hamcrest.Matchers.empty
+import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.everyItem
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -252,6 +255,72 @@ internal class DeviceApiTest
                 listOf("connect.printer.added", "connect.printer.removed", "connect.printer.added")
         }
 
+        @Test
+        @Verifies("REQ-CONN-010")
+        fun `the lab admin adds a report printer by its print queue and tray, and screens choose printers by kind`() {
+            val tenant = labs.tenants.create()
+            val admin = labs.staff(tenant, StandardRole.LAB_ADMIN)
+            val agent = devices.agent(tenant, admin)
+            val label = addPrinter(admin, agent.deviceId, "Desk label printer").read("$.id")
+
+            val added =
+                addPrinter(
+                    admin,
+                    agent.deviceId,
+                    mapOf(
+                        "name" to "Reception laser",
+                        "kind" to "report",
+                        "queue" to " Reception laser ",
+                        "tray" to "Tray 2",
+                    ),
+                )
+            added.andExpect {
+                status { isCreated() }
+                jsonPath("$.kind") { value("report") }
+                jsonPath("$.queue") { value("Reception laser") }
+                jsonPath("$.tray") { value("Tray 2") }
+                jsonPath("$.language") { doesNotExist() }
+                jsonPath("$.host") { doesNotExist() }
+            }
+            val report = added.read("$.id")
+            val backOffice =
+                addPrinter(
+                    admin,
+                    agent.deviceId,
+                    mapOf("name" to "Back office", "kind" to "report", "queue" to "Back office", "tray" to " "),
+                )
+                    .andExpect { jsonPath("$.tray") { doesNotExist() } }
+                    .read("$.id")
+
+            addPrinter(admin, agent.deviceId, mapOf("name" to "No queue", "kind" to "report", "host" to "192.168.1.60")).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("CONNECT_PRINTER_INVALID") }
+                jsonPath("$.errors[*].field") { value(containsInAnyOrder("queue", "host")) }
+                jsonPath("$.errors[*].code") { value(containsInAnyOrder("Required", "Unsupported")) }
+            }
+            addPrinter(admin, agent.deviceId, mapOf("name" to "Half a label printer", "kind" to "label", "queue" to "Labels")).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[*].field") { value(containsInAnyOrder("language", "host", "port", "queue")) }
+            }
+            addPrinter(admin, agent.deviceId, mapOf("name" to "Two lines", "kind" to "report", "queue" to "Reception\nlaser")).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].field") { value("queue") }
+                jsonPath("$.errors[0].code") { value("Format") }
+            }
+
+            val desk = labs.staff(tenant, StandardRole.FRONT_DESK)
+            mvc.get("$PRINTERS?siteId=${tenant.siteId.value}&kind=report") { with(desk) }.andExpect {
+                jsonPath("$.items[*].id") { value(contains(backOffice, report)) }
+                jsonPath("$.items[*].kind") { value(everyItem(equalTo("report"))) }
+            }
+            mvc.get("$PRINTERS?siteId=${tenant.siteId.value}&kind=label") { with(desk) }.andExpect {
+                jsonPath("$.items[*].id") { value(contains(label)) }
+            }
+            mvc.get("$PRINTERS?siteId=${tenant.siteId.value}") { with(desk) }.andExpect {
+                jsonPath("$.items.length()") { value(3) }
+            }
+        }
+
         private fun makeCode(
             staff: RequestPostProcessor,
             site: UUID,
@@ -260,6 +329,16 @@ internal class DeviceApiTest
             mvc.post(TestDevices.CODES) {
                 sendAs(staff, key)
                 content = json.writeValueAsString(mapOf("siteId" to site, "deviceName" to "Front desk PC"))
+            }
+
+        private fun addPrinter(
+            staff: RequestPostProcessor,
+            device: UUID,
+            body: Map<String, Any>,
+        ): ResultActionsDsl =
+            mvc.post("$DEVICES/$device/printers") {
+                sendAs(staff)
+                content = json.writeValueAsString(body)
             }
 
         private fun addPrinter(

@@ -112,7 +112,9 @@ paths:
       operationId: addPrinter
       summary: Add a printer the device reaches
       description: >
-        A label printer on the lab's network that takes raw printer commands, usually on port 9100.
+        A label printer on the lab's network that takes raw printer commands, usually on port 9100;
+        or a report printer, a print queue installed for the whole of the device's PC (ADR-082).
+        CONNECT_PRINTER_INVALID names each field missing, malformed or of the other kind;
         CONNECT_DEVICE_REVOKED when the device is revoked; CONNECT_PRINTER_NAME_TAKEN when another
         of the device's printers has the name.
       x-permission: connect.printer.manage
@@ -151,7 +153,8 @@ paths:
       summary: List a site's printers
       description: >
         The printers of the site's devices that aren't revoked, in name order, for choosing where
-        to print. A printer whose device is offline takes jobs, which wait for the device.
+        to print, of one kind when asked. A printer whose device is offline takes jobs, which wait
+        for the device.
       x-permission: connect.printer.view
       parameters:
         - name: siteId
@@ -160,6 +163,11 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: kind
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/PrinterKind'
       responses:
         '200':
           description: The site's printers.
@@ -367,6 +375,10 @@ components:
     DeviceStatus:
       type: string
       enum: [online, offline, revoked]
+    PrinterKind:
+      type: string
+      enum: [label, report]
+      description: What the printer prints, labels from printer commands or reports from PDFs (ADR-082).
     PrinterLanguage:
       type: string
       enum: [zpl, tspl]
@@ -476,13 +488,18 @@ components:
             $ref: '#/components/schemas/Device'
     NewPrinter:
       type: object
-      required: [name, language, host, port]
+      description: >
+        A label printer gives its language, host and port; a report printer its queue, and
+        optionally its tray.
+      required: [name]
       properties:
         name:
           type: string
           minLength: 1
           maxLength: 60
           example: Collection room labels
+        kind:
+          $ref: '#/components/schemas/PrinterKind'
         language:
           $ref: '#/components/schemas/PrinterLanguage'
         host:
@@ -496,9 +513,21 @@ components:
           minimum: 1
           maximum: 65535
           example: 9100
+        queue:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The print queue's name on the device's PC, as its printer settings show it.
+          example: Reception laser
+        tray:
+          type: string
+          maxLength: 200
+          description: The tray to take paper from, as the printer names it; the printer's own choice when absent.
+          example: Tray 2
     Printer:
       type: object
-      required: [id, deviceId, name, language, host, port, status, online]
+      description: A label printer has a language, host and port; a report printer a queue, and perhaps a tray.
+      required: [id, deviceId, name, kind, status, online]
       properties:
         id:
           type: string
@@ -508,12 +537,18 @@ components:
           format: uuid
         name:
           type: string
+        kind:
+          $ref: '#/components/schemas/PrinterKind'
         language:
           $ref: '#/components/schemas/PrinterLanguage'
         host:
           type: string
         port:
           type: integer
+        queue:
+          type: string
+        tray:
+          type: string
         status:
           $ref: '#/components/schemas/PrinterStatus'
         online:

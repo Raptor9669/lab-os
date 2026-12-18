@@ -1,5 +1,5 @@
 import { type ApiProblem, newIdempotencyKey } from '@labos/api-client';
-import { useListPrinters } from '@labos/api-client/connect';
+import { PrinterKind, useListPrinters } from '@labos/api-client/connect';
 import { createAliquot, getSpecimen, type PouredAliquot, type Specimen } from '@labos/api-client/specimen';
 import { Alert, Button, Field, Select } from '@labos/ui';
 import { useMutation } from '@tanstack/react-query';
@@ -32,7 +32,10 @@ export function PourAliquotForm({ sample, onPoured, onCancel }: PourAliquotFormP
   const devicesIncluded = useIncludes(DEVICES_FEATURE);
   const seesPrinters = useCan(ConnectPermissions.viewPrinters);
   const canPrint = devicesIncluded && seesPrinters;
-  const printers = useListPrinters({ siteId: sample.siteId }, { query: { enabled: canPrint } });
+  const printers = useListPrinters(
+    { siteId: sample.siteId, kind: PrinterKind.label },
+    { query: { enabled: canPrint } },
+  );
   // The printer remembered for the site's labels, which the visit's label printing shares.
   const [preferred, prefer] = useRememberedState<string | undefined>(
     `specimen.labelPrinter.${sample.siteId}`,

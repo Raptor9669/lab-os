@@ -1,12 +1,14 @@
 package com.labos.connect.internal.db
 
 import com.labos.connect.PrinterId
+import com.labos.connect.PrinterKind
 import com.labos.connect.PrinterLanguage
 import com.labos.connect.internal.db.jooq.Tables.DEVICE
 import com.labos.connect.internal.db.jooq.Tables.PRINTER
 import com.labos.connect.internal.db.jooq.tables.records.PrinterRecord
 import com.labos.connect.internal.domain.DeviceStatus
 import com.labos.connect.internal.domain.Printer
+import com.labos.connect.internal.domain.PrinterConnection
 import com.labos.connect.internal.domain.PrinterStatus
 import com.labos.platform.DeviceId
 import com.labos.platform.SiteId
@@ -34,9 +36,12 @@ internal class PrinterRepository(
             .set(PRINTER.TENANT_ID, TenantContext.current().value)
             .set(PRINTER.DEVICE_ID, printer.deviceId.value)
             .set(PRINTER.NAME, printer.name)
-            .set(PRINTER.LANGUAGE, printer.language.code)
-            .set(PRINTER.HOST, printer.host)
-            .set(PRINTER.PORT, printer.port)
+            .set(PRINTER.KIND, printer.connection.kind.code)
+            .set(PRINTER.LANGUAGE, (printer.connection as? PrinterConnection.Network)?.language?.code)
+            .set(PRINTER.HOST, (printer.connection as? PrinterConnection.Network)?.host)
+            .set(PRINTER.PORT, (printer.connection as? PrinterConnection.Network)?.port)
+            .set(PRINTER.QUEUE, (printer.connection as? PrinterConnection.Queue)?.name)
+            .set(PRINTER.TRAY, (printer.connection as? PrinterConnection.Queue)?.tray)
             .set(PRINTER.STATUS, printer.status.code)
             .set(PRINTER.CREATED_AT, at.atUtc())
             .set(PRINTER.CREATED_BY, by.value)
@@ -71,14 +76,22 @@ internal class PrinterRepository(
             .fetch()
             .map(::toPrinter)
 
-    /** The printers at [site] that take jobs: not removed, and their devices not revoked; with each one's device. */
-    fun takingJobsAt(site: SiteId): List<Printer> =
+    /** The printers at [site] that take jobs, of [kind] when given: not removed, and their devices not revoked. */
+    fun takingJobsAt(
+        site: SiteId,
+        kind: PrinterKind?,
+    ): List<Printer> =
         dsl
             .select(PRINTER.asterisk())
             .from(PRINTER)
             .join(DEVICE)
             .on(DEVICE.TENANT_ID.eq(PRINTER.TENANT_ID), DEVICE.ID.eq(PRINTER.DEVICE_ID))
-            .where(DEVICE.SITE_ID.eq(site.value), DEVICE.STATUS.eq(DeviceStatus.ACTIVE.code), PRINTER.STATUS.eq(PrinterStatus.ACTIVE.code))
+            .where(
+                DEVICE.SITE_ID.eq(site.value),
+                DEVICE.STATUS.eq(DeviceStatus.ACTIVE.code),
+                PRINTER.STATUS.eq(PrinterStatus.ACTIVE.code),
+                kind?.let { PRINTER.KIND.eq(it.code) } ?: DSL.noCondition(),
+            )
             .orderBy(DSL.lower(PRINTER.NAME), PRINTER.ID)
             .fetchInto(PRINTER)
             .map(::toPrinter)
@@ -102,9 +115,25 @@ internal class PrinterRepository(
             id = PrinterId(record.id),
             deviceId = DeviceId(record.deviceId),
             name = record.name,
-            language = PrinterLanguage.fromCode(record.language),
-            host = record.host,
-            port = record.port,
+            connection = connectionOf(record),
             status = PrinterStatus.fromCode(record.status),
         )
+
+    companion object {
+        /** How a printer stored as [record] is reached. */
+        fun connectionOf(record: PrinterRecord): PrinterConnection =
+            when (PrinterKind.fromCode(record.kind)) {
+                PrinterKind.LABEL -> {
+                    PrinterConnection.Network(
+                        PrinterLanguage.fromCode(checkNotNull(record.language)),
+                        checkNotNull(record.host),
+                        checkNotNull(record.port),
+                    )
+                }
+
+                PrinterKind.REPORT -> {
+                    PrinterConnection.Queue(checkNotNull(record.queue), record.tray)
+                }
+            }
+    }
 }

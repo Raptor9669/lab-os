@@ -12,6 +12,7 @@ import com.labos.connect.protocol.Message
 import com.labos.connect.protocol.OrderCache
 import com.labos.connect.protocol.Outcome
 import com.labos.connect.protocol.Print
+import com.labos.connect.protocol.PrintDocument
 import com.labos.connect.protocol.ProtocolVersions
 import com.labos.connect.protocol.SignDeclined
 import com.labos.connect.protocol.SignRequest
@@ -43,6 +44,7 @@ internal class AgentSession(
     home: AgentHome,
     credentials: DeviceCredentials,
     private val printers: PrinterPort,
+    private val documents: DocumentPort,
     private val handled: HandledJobs,
     private val analyzers: AnalyzerHub,
     private val clock: Clock,
@@ -97,6 +99,8 @@ internal class AgentSession(
 
             is Print -> if (welcome == null) ignored(message) else outbox.send(print(message.id, payload))
 
+            is PrintDocument -> if (welcome == null) ignored(message) else outbox.send(print(message.id, payload))
+
             is Analyzers -> if (welcome == null) ignored(message) else outbox.send(configure(message.id, payload))
 
             is OrderCache -> if (welcome == null) ignored(message) else outbox.send(cache(message.id, payload))
@@ -150,12 +154,8 @@ internal class AgentSession(
     private fun print(
         id: UUID,
         print: Print,
-    ): Ack {
-        handled.outcomeOf(id)?.let { done ->
-            log.info("Job {} was handled already; acknowledged again", id)
-            return done
-        }
-        val ack =
+    ): Ack =
+        once(id) {
             try {
                 printers.send(print.printer, print.bytes())
                 log.info("Printed job {} on {}", id, print.printer)
@@ -166,8 +166,35 @@ internal class AgentSession(
             } catch (exception: IllegalArgumentException) {
                 Ack.failed(id, "The job's commands couldn't be read: ${exception.message}")
             }
-        handled.record(ack)
-        return ack
+        }
+
+    private fun print(
+        id: UUID,
+        print: PrintDocument,
+    ): Ack =
+        once(id) {
+            try {
+                documents.print(print.queue, print.tray, print.copies, print.bytes())
+                log.info("Printed document job {} on {}", id, print.queue)
+                Ack.done(id)
+            } catch (exception: DocumentNotPrinted) {
+                log.warn("Couldn't print document job {} on {}: {}", id, print.queue, exception.message)
+                Ack.failed(id, exception.message.orEmpty())
+            } catch (exception: IllegalArgumentException) {
+                Ack.failed(id, "The job's document couldn't be read: ${exception.message}")
+            }
+        }
+
+    /** How job [id] went: handled now by [handle], or as it went the first time, without handling it again. */
+    private fun once(
+        id: UUID,
+        handle: () -> Ack,
+    ): Ack {
+        handled.outcomeOf(id)?.let { done ->
+            log.info("Job {} was handled already; acknowledged again", id)
+            return done
+        }
+        return handle().also(handled::record)
     }
 
     private fun renewIfDue() {

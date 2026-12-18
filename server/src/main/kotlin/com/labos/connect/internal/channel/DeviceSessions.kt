@@ -4,11 +4,14 @@ import com.labos.connect.internal.ConnectProperties
 import com.labos.connect.internal.app.ChannelService
 import com.labos.connect.internal.app.ConnectedDevice
 import com.labos.connect.internal.app.DeviceChannels
+import com.labos.connect.internal.domain.DueJob
+import com.labos.connect.internal.domain.PrinterConnection
 import com.labos.connect.protocol.Ack
 import com.labos.connect.protocol.Channel
 import com.labos.connect.protocol.Message
 import com.labos.connect.protocol.Payload
 import com.labos.connect.protocol.Print
+import com.labos.connect.protocol.PrintDocument
 import com.labos.connect.protocol.PrinterAddress
 import com.labos.connect.protocol.ProtocolCodec
 import com.labos.platform.DeviceId
@@ -179,12 +182,19 @@ internal class DeviceSessions(
         }
     }
 
+    /** What [job] sends its device: a label printer's commands, or a report printer's document (ADR-082). */
+    private fun payloadOf(job: DueJob): Payload =
+        when (val connection = job.connection) {
+            is PrinterConnection.Network -> Print.of(PrinterAddress(connection.host, connection.port), job.data)
+            is PrinterConnection.Queue -> PrintDocument.of(connection.name, connection.tray, job.copies, job.data)
+        }
+
     private fun deliver(live: LiveSession) {
         if (!live.open || !live.delivering.tryLock()) return
         MDC.putCloseable(MDC_DEVICE, live.device.deviceId.toString()).use {
             try {
                 val jobs = channel.dueJobs(live.device)
-                jobs.forEach { job -> send(live, Print.of(PrinterAddress(job.host, job.port), job.commands), job.id.value) }
+                jobs.forEach { job -> send(live, payloadOf(job), job.id.value) }
                 channel.sent(live.device, jobs.map { it.id })
                 val messages = channel.dueMessages(live.device)
                 messages.forEach { message -> send(live, message.payload, message.id) }

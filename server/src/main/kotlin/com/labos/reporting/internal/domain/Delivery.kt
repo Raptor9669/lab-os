@@ -197,6 +197,9 @@ enum class LinkCheck(
 class ReportNotAuthorised :
     StateConflict("REPORTING_REPORT_NOT_AUTHORISED", "Only a signed report can be sent to the patient")
 
+/** A report prints only on a report printer at its own site (ADR-082). */
+class PrinterElsewhere : BusinessRuleViolation("REPORTING_PRINTER_ELSEWHERE", "The printer isn't at the report's site")
+
 /** The signed report is being amended: its new version goes out once signed (ADR-073). */
 class ReportBeingAmended :
     StateConflict("REPORTING_REPORT_BEING_AMENDED", "The report is being amended: its new version can be sent once signed")

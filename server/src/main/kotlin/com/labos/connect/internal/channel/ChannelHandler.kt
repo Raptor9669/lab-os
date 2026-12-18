@@ -13,6 +13,7 @@ import com.labos.connect.protocol.Hello
 import com.labos.connect.protocol.Message
 import com.labos.connect.protocol.OrderCache
 import com.labos.connect.protocol.Print
+import com.labos.connect.protocol.PrintDocument
 import com.labos.connect.protocol.ProtocolCodec
 import com.labos.connect.protocol.ProtocolViolation
 import com.labos.connect.protocol.SignDeclined
@@ -76,23 +77,37 @@ internal class ChannelHandler(
             return
         }
         when (payload) {
-            is Hello -> greet(live, payload, message)
+            is Hello -> {
+                greet(live, payload, message)
+            }
 
-            Heartbeat -> if (!channel.heartbeat(live.device)) live.close(Channel.CLOSE_REVOKED, "The lab revoked this device")
+            Heartbeat -> {
+                if (!channel.heartbeat(live.device)) live.close(Channel.CLOSE_REVOKED, "The lab revoked this device")
+            }
 
-            is Ack -> channel.acknowledged(live.device, payload)
+            is Ack -> {
+                channel.acknowledged(live.device, payload)
+            }
 
-            is CertificateRequest -> renew(live, payload, message)
+            is CertificateRequest -> {
+                renew(live, payload, message)
+            }
 
-            is AnalyzerMessage -> sessions.send(live, channel.analyzerMessage(live.device, message.id, payload))
+            is AnalyzerMessage -> {
+                sessions.send(live, channel.analyzerMessage(live.device, message.id, payload))
+            }
 
-            is SigningCertificate, is SignDeclined -> sessions.send(live, channel.signingMessage(live.device, message.id, payload))
+            is SigningCertificate, is SignDeclined -> {
+                sessions.send(live, channel.signingMessage(live.device, message.id, payload))
+            }
 
-            is SignResponse -> sessions.inBackground(live) { channel.signingMessage(live.device, message.id, payload) }
+            is SignResponse -> {
+                sessions.inBackground(live) { channel.signingMessage(live.device, message.id, payload) }
+            }
 
-            is Welcome, is Print, is CertificateIssued, is Analyzers, is OrderCache, is SignRequest -> throw ProtocolViolation(
-                "${message.type.code} is the cloud's to send",
-            )
+            is Welcome, is Print, is PrintDocument, is CertificateIssued, is Analyzers, is OrderCache, is SignRequest -> {
+                throw ProtocolViolation("${message.type.code} is the cloud's to send")
+            }
         }
     }
 

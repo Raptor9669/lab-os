@@ -2,6 +2,7 @@ package com.labos.connect.internal.domain
 
 import com.labos.connect.PrintJobId
 import com.labos.connect.PrinterId
+import com.labos.connect.PrinterKind
 import com.labos.connect.PrinterLanguage
 import com.labos.connect.protocol.DeviceKind
 import com.labos.connect.protocol.PairingStatus
@@ -147,14 +148,34 @@ enum class PrinterStatus(
     }
 }
 
-/** A printer a device reaches on the lab's network, which takes raw printer commands (guide §11.7). */
+/** How a device reaches a printer (guide §11.7, ADR-082). */
+sealed interface PrinterConnection {
+    val kind: PrinterKind
+
+    /** A label printer on the lab's network that takes raw [language] commands at [host]:[port]. */
+    data class Network(
+        val language: PrinterLanguage,
+        val host: String,
+        val port: Int,
+    ) : PrinterConnection {
+        override val kind: PrinterKind get() = PrinterKind.LABEL
+    }
+
+    /** A report printer: the print queue [name] on the device's PC, taking paper from [tray] when one is named. */
+    data class Queue(
+        val name: String,
+        val tray: String?,
+    ) : PrinterConnection {
+        override val kind: PrinterKind get() = PrinterKind.REPORT
+    }
+}
+
+/** A printer a device reaches. */
 data class Printer(
     val id: PrinterId,
     val deviceId: DeviceId,
     val name: String,
-    val language: PrinterLanguage,
-    val host: String,
-    val port: Int,
+    val connection: PrinterConnection,
     val status: PrinterStatus,
 )
 
@@ -185,10 +206,10 @@ data class PrintJob(
     val reason: String? = null,
 )
 
-/** A job its device has still to take, with where it goes and what it prints. */
+/** A job its device has still to take, with where it goes and what it prints: printer commands, or a PDF. */
 class DueJob(
     val id: PrintJobId,
-    val host: String,
-    val port: Int,
-    val commands: ByteArray,
+    val connection: PrinterConnection,
+    val data: ByteArray,
+    val copies: Int,
 )

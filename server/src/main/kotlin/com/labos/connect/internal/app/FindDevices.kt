@@ -1,6 +1,7 @@
 package com.labos.connect.internal.app
 
 import com.labos.connect.PrintJobId
+import com.labos.connect.PrinterKind
 import com.labos.connect.internal.ConnectPermissions
 import com.labos.connect.internal.ConnectProperties
 import com.labos.connect.internal.db.DeviceRepository
@@ -85,12 +86,15 @@ internal class FindDevices(
         }
     }
 
-    /** The printers that take jobs at [site]. */
+    /** The printers that take jobs at [site], of [kind] when given. */
     @Transactional(readOnly = true)
-    fun printersAt(site: SiteId): List<PrinterState> {
+    fun printersAt(
+        site: SiteId,
+        kind: PrinterKind? = null,
+    ): List<PrinterState> {
         policy.require(ConnectPermissions.VIEW_PRINTERS, Purpose.CARE)
         sites.find(site)?.takeIf { policy.allows(ConnectPermissions.VIEW_PRINTERS, it.id) } ?: throw ResourceNotFound("site")
-        val taking = printers.takingJobsAt(site)
+        val taking = printers.takingJobsAt(site, kind)
         val now = clock.instant()
         val online =
             taking

@@ -67,6 +67,7 @@ enum class MessageType(
     HEARTBEAT("heartbeat", Sender.AGENT, EVERY_DEVICE, Heartbeat::class.java),
     ACK("ack", Sender.EITHER, EVERY_DEVICE, Ack::class.java),
     PRINT("print", Sender.CLOUD, AGENTS, Print::class.java),
+    PRINT_DOCUMENT("print.document", Sender.CLOUD, AGENTS, PrintDocument::class.java),
     CERTIFICATE_REQUEST("certificate.request", Sender.AGENT, EVERY_DEVICE, CertificateRequest::class.java),
     CERTIFICATE_ISSUED("certificate.issued", Sender.CLOUD, EVERY_DEVICE, CertificateIssued::class.java),
     ANALYZERS("analyzers", Sender.CLOUD, AGENTS, Analyzers::class.java),
@@ -183,6 +184,51 @@ data class Print(
             printer: PrinterAddress,
             commands: ByteArray,
         ): Print = Print(printer, Base64.getEncoder().encodeToString(commands))
+    }
+}
+
+/**
+ * A document print job (ADR-082): the agent prints the PDF in [data] on the print queue named
+ * [queue] on its PC, from [tray] if one is named, [copies] times.
+ */
+data class PrintDocument(
+    val queue: String,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val tray: String?,
+    val copies: Int,
+    /** The PDF, in base64. */
+    val data: String,
+) : Payload {
+    init {
+        require(queue.isNotBlank() && queue.length <= MAX_NAME_LENGTH) { "A document goes to a print queue's name" }
+        require(tray == null || (tray.isNotBlank() && tray.length <= MAX_NAME_LENGTH)) { "A tray has a name" }
+        require(copies in COPIES) { "A document prints in ${COPIES.first} to ${COPIES.last} copies" }
+        require(data.isNotEmpty()) { "A print job prints something" }
+    }
+
+    fun bytes(): ByteArray = Base64.getDecoder().decode(data)
+
+    override fun toString(): String = "PrintDocument($queue, $tray, $copies copies)"
+
+    companion object {
+        /** The longest queue or tray name. */
+        const val MAX_NAME_LENGTH = 200
+
+        /** How many copies a job may print. */
+        val COPIES = 1..5
+
+        /** The largest PDF a job carries: in base64, with the envelope, it stays under [Channel.MAX_MESSAGE_BYTES]. */
+        const val MAX_PDF_BYTES = 760_000
+
+        fun of(
+            queue: String,
+            tray: String?,
+            copies: Int,
+            pdf: ByteArray,
+        ): PrintDocument {
+            require(pdf.size <= MAX_PDF_BYTES) { "A document prints at most $MAX_PDF_BYTES bytes" }
+            return PrintDocument(queue, tray, copies, Base64.getEncoder().encodeToString(pdf))
+        }
     }
 }
 

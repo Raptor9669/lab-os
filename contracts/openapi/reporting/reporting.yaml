@@ -436,6 +436,52 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/reporting/visits/{visitId}/report-prints:
+    parameters:
+      - $ref: '#/components/parameters/VisitId'
+    post:
+      tags: [delivery]
+      operationId: printReport
+      summary: Print the signed report on a report printer
+      description: >
+        Prints the report's current version on a report printer at the report's site, through its
+        Lab Connect device (ADR-082): on plain paper as it was signed, or on the lab's pre-printed
+        letterhead as its copy for it. The job goes to the device once the print is saved, and the
+        connect API's print job says how it went. A report with a sensitive test prints only for
+        staff who may see sensitive results (PLATFORM_PERMISSION_DENIED). REPORTING_PRINTER_ELSEWHERE
+        for a printer at another site; REPORTING_LETTERHEAD_NOT_SET when the lab has given no
+        letterhead; CONNECT_DOCUMENT_TOO_LARGE for a PDF too large for one job; otherwise as sending
+        it to the patient.
+      x-permission: reporting.report.deliver
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewReportPrint'
+      responses:
+        '201':
+          description: The print, queued for the printer's device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPrint'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+        '503':
+          $ref: '../common/responses.yaml#/ServiceUnavailable'
   /api/v1/reporting/delivery-settings:
     get:
       tags: [delivery]
@@ -602,6 +648,10 @@ components:
           type: string
           format: uuid
           description: The visit's patient, whose record the desk adds an email address to (ADR-081); absent until the visit has a report.
+        siteId:
+          type: string
+          format: uuid
+          description: The report's site, whose report printers print it (ADR-082); absent until the visit has a report.
         reportStatus:
           $ref: '#/components/schemas/ReportStatus'
         sensitive:
@@ -641,6 +691,9 @@ components:
           $ref: '#/components/schemas/DeliveryLanguage'
         referrer:
           $ref: '#/components/schemas/DeliveryReferrer'
+        letterhead:
+          type: boolean
+          description: The lab gave its letterhead, so a print may be on it (ADR-077, ADR-082).
         items:
           type: array
           description: Each delivery, the first first.
@@ -661,6 +714,47 @@ components:
         lastFour:
           type: string
           description: The last four digits of the number the doctor's copy goes to; absent until the lab gives it.
+    Stationery:
+      type: string
+      enum: [plain, letterhead]
+      description: Plain paper, printed as signed; or the lab's pre-printed letterhead, printed as its copy for it (ADR-077).
+    NewReportPrint:
+      type: object
+      required: [printerId, copies, stationery]
+      properties:
+        printerId:
+          type: string
+          format: uuid
+          description: A report printer at the report's site.
+        copies:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 1
+        stationery:
+          $ref: '#/components/schemas/Stationery'
+    ReportPrint:
+      type: object
+      required: [printJobId, printer, versionNumber]
+      properties:
+        printJobId:
+          type: string
+          format: uuid
+          description: The connect API's print job, which says how it went.
+        printer:
+          $ref: '#/components/schemas/ReportPrinter'
+        versionNumber:
+          type: integer
+          description: The version printed.
+    ReportPrinter:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
     NewDoctorDelivery:
       type: object
       description: By WhatsApp or SMS; REPORTING_DELIVERY_INVALID names `channel` (Unsupported) for email (ADR-081).
