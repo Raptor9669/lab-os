@@ -134,14 +134,13 @@ object ReportFormat {
         decimals: Int?,
     ): String = (if (decimals == null) value else value.setScale(decimals, RoundingMode.UNNECESSARY)).toPlainString()
 
+    /** [png]'s bytes as a data URI the template's image takes, so the PDF holds them itself. */
+    fun pngDataUri(png: ByteArray): String = "data:image/png;base64," + Base64.getEncoder().encodeToString(png)
+
     /**
      * The mark a value outside its range carries, L below it and H above it, LL and HH beyond its
      * critical limits (ADR-068), and an abnormal answer A (ADR-067).
      */
-
-    /** [png]'s bytes as a data URI the template's image takes, so the PDF holds them itself. */
-    fun pngDataUri(png: ByteArray): String = "data:image/png;base64," + Base64.getEncoder().encodeToString(png)
-
     fun flag(flag: ValueFlag?): String =
         when (flag) {
             ValueFlag.LOW -> "L"

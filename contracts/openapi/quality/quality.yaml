@@ -10,6 +10,8 @@ info:
     corrective action after a run that passes. Levey-Jennings charts plot each material's values.
     NABL symbol control (ADR-084): each site's accreditation and the tests in its scope, which
     decide when a report prints the NABL symbol and which tests it marks as outside the scope.
+    LIS verification (ADR-085): the analyzer's value of test results picked across a period, side by
+    side with the value stored and the value printed, kept as found and reviewed.
 servers:
   - url: /
 security:
@@ -21,6 +23,8 @@ tags:
     description: QC runs, their violations and the Levey-Jennings charts.
   - name: accreditations
     description: The sites' NABL accreditations and their scopes, which decide what reports claim.
+  - name: lis-verifications
+    description: The six-monthly LIS verification NABL 112A asks for.
 paths:
   /api/v1/quality/qc-materials:
     get:
@@ -665,6 +669,129 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '412':
           $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/quality/lis-verifications:
+    get:
+      tags: [lis-verifications]
+      operationId: listLisVerifications
+      summary: List the LIS verifications
+      description: >
+        The latest 100 LIS verifications of the sites the staff member works at, latest first, and,
+        for each of those sites, when its last verification reviewed as passed was made and when the
+        next is due: six months later.
+      x-permission: quality.lis-verification.view
+      responses:
+        '200':
+          description: The verifications, and when each site's next is due.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LisVerificationOverview'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [lis-verifications]
+      operationId: runLisVerification
+      summary: Run a LIS verification
+      description: >
+        Verifies a site over a period, both days included, in India (REQ-QUAL-009). For each test with
+        values from an analyzer validated there in the period, it picks the first, middle and last test
+        result, never of a sensitive test, and compares each value from an analyzer that is still the
+        one reported: the analyzer's text, the value stored, and the value the last signed version
+        printed. It passes with at least 10 test types compared and every value matching.
+        QUALITY_VERIFICATION_INVALID names `until` when it is before `from` (Order) or after today
+        (Future), and `from` when the period is longer than 366 days (Size).
+      x-permission: quality.lis-verification.run
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewLisVerification'
+      responses:
+        '201':
+          description: The verification, with every value it compared.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LisVerificationDetails'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/quality/lis-verifications/{verificationId}:
+    get:
+      tags: [lis-verifications]
+      operationId: getLisVerification
+      summary: Get a LIS verification
+      description: A verification, with every value it compared side by side.
+      x-permission: quality.lis-verification.view
+      parameters:
+        - $ref: '#/components/parameters/VerificationId'
+      responses:
+        '200':
+          description: The verification.
+          headers:
+            ETag:
+              description: The verification's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LisVerificationDetails'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/quality/lis-verifications/{verificationId}/review:
+    put:
+      tags: [lis-verifications]
+      operationId: reviewLisVerification
+      summary: Review a LIS verification
+      description: >
+        Records that a person reviewed the verification (REQ-QUAL-010), with a note of what was found
+        and done, which a failed one must have: QUALITY_VERIFICATION_INVALID names `note` when it is
+        missing then (Required) or longer than 2,000 characters (Size). A verification is reviewed
+        once: again is QUALITY_VERIFICATION_REVIEWED.
+      x-permission: quality.lis-verification.run
+      parameters:
+        - $ref: '#/components/parameters/VerificationId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LisVerificationReview'
+      responses:
+        '200':
+          description: The verification, reviewed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LisVerificationDetails'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
 components:
   securitySchemes:
     session:
@@ -688,6 +815,13 @@ components:
         format: uuid
     TestId:
       name: testId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    VerificationId:
+      name: verificationId
       in: path
       required: true
       schema:
@@ -1204,3 +1338,163 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Accreditation'
+    LisVerificationOutcome:
+      type: string
+      description: >
+        passed: at least 10 test types compared and every value matched; failed: a value didn't;
+        too-few-tests: fewer than 10 test types could be compared.
+      enum: [passed, failed, too-few-tests]
+    LisVerificationValueOutcome:
+      type: string
+      description: >
+        match: the value stored is the analyzer's text and the value printed the one reported;
+        mismatch: either differs; not-printed: no signed version printed the test, or none whose
+        render model was kept.
+      enum: [match, mismatch, not-printed]
+    NewLisVerification:
+      type: object
+      required: [siteId, from, until]
+      properties:
+        siteId:
+          type: string
+          format: uuid
+        from:
+          type: string
+          format: date
+        until:
+          type: string
+          format: date
+    LisVerificationReview:
+      type: object
+      properties:
+        note:
+          type: string
+          maxLength: 4000
+          description: What was found and done; a failed verification must have one.
+    LisVerificationSite:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    LisVerification:
+      type: object
+      required: [id, site, from, until, outcome, testTypes, compared, mismatched, notPrinted, createdAt, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        site:
+          $ref: '#/components/schemas/LisVerificationSite'
+        from:
+          type: string
+          format: date
+        until:
+          type: string
+          format: date
+        outcome:
+          $ref: '#/components/schemas/LisVerificationOutcome'
+        testTypes:
+          type: integer
+          description: The test types compared, of the 10 NABL 112A asks for at least.
+        compared:
+          type: integer
+          description: The values compared with what a signed version printed, or found stored otherwise than sent.
+        mismatched:
+          type: integer
+        notPrinted:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+        reviewNote:
+          type: string
+        version:
+          type: integer
+    LisVerificationValue:
+      type: object
+      description: A value compared, side by side as the verification found it.
+      required: [test, sampleId, validatedAt, parameterCode, parameterName, analyzer, storedValue, reportedValue, outcome]
+      properties:
+        test:
+          $ref: '#/components/schemas/QcTest'
+        sampleId:
+          type: string
+        validatedAt:
+          type: string
+          format: date-time
+        parameterCode:
+          type: string
+        parameterName:
+          type: string
+        analyzer:
+          $ref: '#/components/schemas/QcAnalyzer'
+        analyzerValue:
+          type: string
+          description: The analyzer's value, as its message carried it; absent when instruments no longer has it.
+        analyzerUnits:
+          type: string
+        receivedAt:
+          type: string
+          format: date-time
+        storedValue:
+          type: string
+        reportedValue:
+          type: string
+        storedUnit:
+          type: string
+          description: The unit stored, as UCUM.
+        reportVersion:
+          type: integer
+          description: The last signed version that printed the test; absent when none did.
+        signedAt:
+          type: string
+          format: date-time
+        printedValue:
+          type: string
+          description: The value printed; absent when the version printed the test without it.
+        printedUnit:
+          type: string
+        outcome:
+          $ref: '#/components/schemas/LisVerificationValueOutcome'
+    LisVerificationDetails:
+      type: object
+      required: [verification, values]
+      properties:
+        verification:
+          $ref: '#/components/schemas/LisVerification'
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/LisVerificationValue'
+    LisVerificationDue:
+      type: object
+      description: A site's last verification reviewed as passed, and when the next is due; both absent for a site with none.
+      required: [site]
+      properties:
+        site:
+          $ref: '#/components/schemas/LisVerificationSite'
+        lastPassed:
+          type: string
+          format: date
+        nextDue:
+          type: string
+          format: date
+    LisVerificationOverview:
+      type: object
+      required: [items, sites]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LisVerification'
+        sites:
+          type: array
+          items:
+            $ref: '#/components/schemas/LisVerificationDue'

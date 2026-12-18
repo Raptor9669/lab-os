@@ -95,6 +95,9 @@ internal class AnalyzerMessageImport(
     @Transactional(readOnly = true)
     override fun find(id: InstrumentResultId): InstrumentResult? = messages.received(id)
 
+    @Transactional(readOnly = true)
+    override fun find(ids: Collection<InstrumentResultId>): Map<InstrumentResultId, InstrumentResult> = messages.received(ids)
+
     private fun announcement(
         result: StoredResult,
         analyzer: Analyzer,

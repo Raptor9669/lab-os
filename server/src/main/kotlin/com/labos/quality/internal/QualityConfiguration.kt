@@ -15,8 +15,8 @@ internal class QualityConfiguration {
      * Who works with internal QC (ADR-083). The bench, the quality manager and the lab admin see it;
      * technologists, signatories and the quality manager record runs; setting up materials, targets
      * and rules, and resolving violations, is clinical judgement, so signatories' and the quality
-     * manager's. The quality manager and the lab admin keep the lab's accreditations, which
-     * signatories see (ADR-084).
+     * manager's. The quality manager and the lab admin keep the lab's accreditations, and run and
+     * review LIS verifications; signatories see both (ADR-084, ADR-085).
      */
     @Bean
     fun qualityPermissions(): PermissionSet {
@@ -35,11 +35,13 @@ internal class QualityConfiguration {
                 PermissionDefinition(QualityPermissions.RESOLVE, quality, judges),
                 PermissionDefinition(QualityPermissions.VIEW_ACCREDITATIONS, quality, accreditationViewers),
                 PermissionDefinition(QualityPermissions.MANAGE_ACCREDITATIONS, quality, accreditationKeepers),
+                PermissionDefinition(QualityPermissions.VIEW_VERIFICATIONS, quality, accreditationViewers),
+                PermissionDefinition(QualityPermissions.RUN_VERIFICATIONS, quality, accreditationKeepers),
             ),
         )
     }
 
-    /** What plans include of the quality module: every LIS plan includes both features (plan §5.3). */
+    /** What plans include of the quality module: every LIS plan includes each feature (plan §5.3). */
     @Bean
     fun qualityEntitlements(): EntitlementSet =
         EntitlementSet(
@@ -51,6 +53,10 @@ internal class QualityConfiguration {
                         QualityFeatures.ACCREDITATION,
                         "NABL symbol control: accreditations, their scope and what reports claim",
                     ),
+                    FeatureDefinition(
+                        QualityFeatures.LIS_VERIFICATION,
+                        "LIS verification: the analyzer's, stored and printed values compared every six months",
+                    ),
                 ),
         )
 }
@@ -59,6 +65,7 @@ internal class QualityConfiguration {
 internal object QualityFeatures {
     const val QC = "quality.qc"
     const val ACCREDITATION = "quality.accreditation"
+    const val LIS_VERIFICATION = "quality.lis-verification"
 }
 
 internal object QualityPermissions {
@@ -68,4 +75,6 @@ internal object QualityPermissions {
     const val RESOLVE = "quality.violation.resolve"
     const val VIEW_ACCREDITATIONS = "quality.accreditation.view"
     const val MANAGE_ACCREDITATIONS = "quality.accreditation.manage"
+    const val VIEW_VERIFICATIONS = "quality.lis-verification.view"
+    const val RUN_VERIFICATIONS = "quality.lis-verification.run"
 }

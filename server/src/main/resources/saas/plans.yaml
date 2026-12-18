@@ -125,6 +125,14 @@ plans:
           platform.users: 3
           orders.monthly-visits: 3000
           instruments.analyzer-interfaces: 1
+      # Adds LIS verification: the analyzer's, stored and printed values compared every six months (ADR-085).
+      - version: 13
+        published: 2026-12-21
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results, reporting.reports, quality.qc, quality.accreditation, quality.lis-verification]
+        limits:
+          platform.users: 3
+          orders.monthly-visits: 3000
+          instruments.analyzer-interfaces: 1
 
   - code: lab
     tier: 3
@@ -210,6 +218,14 @@ plans:
       - version: 12
         published: 2026-12-21
         features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results, reporting.reports, quality.qc, quality.accreditation]
+        limits:
+          platform.users: 10
+          orders.monthly-visits: 15000
+          instruments.analyzer-interfaces: 5
+      # Adds LIS verification: the analyzer's, stored and printed values compared every six months (ADR-085).
+      - version: 13
+        published: 2026-12-21
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results, reporting.reports, quality.qc, quality.accreditation, quality.lis-verification]
         limits:
           platform.users: 10
           orders.monthly-visits: 15000
@@ -305,6 +321,14 @@ plans:
           platform.users: 30
           orders.monthly-visits: 60000
           instruments.analyzer-interfaces: 15
+      # Adds LIS verification: the analyzer's, stored and printed values compared every six months (ADR-085).
+      - version: 13
+        published: 2026-12-21
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results, reporting.reports, quality.qc, quality.accreditation, quality.lis-verification]
+        limits:
+          platform.users: 30
+          orders.monthly-visits: 60000
+          instruments.analyzer-interfaces: 15
 
   # Limits are set by contract, as overrides on each lab's subscription.
   - code: enterprise
@@ -391,6 +415,14 @@ plans:
       - version: 12
         published: 2026-12-21
         features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results, reporting.reports, quality.qc, quality.accreditation]
+        limits:
+          platform.users: unlimited
+          orders.monthly-visits: unlimited
+          instruments.analyzer-interfaces: unlimited
+      # Adds LIS verification: the analyzer's, stored and printed values compared every six months (ADR-085).
+      - version: 13
+        published: 2026-12-21
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results, reporting.reports, quality.qc, quality.accreditation, quality.lis-verification]
         limits:
           platform.users: unlimited
           orders.monthly-visits: unlimited

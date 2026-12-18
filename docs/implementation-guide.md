@@ -1218,20 +1218,20 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - an analyzer's results reach patients only after its interface validation is approved (plan §4.3)
 - **Publishes:** `InstrumentResultReceived`, `QcResultReceived`, `UnmatchedResultQueued`
 - **Listens to:** `SpecimenAccepted`, to push orders into the cache
-- **API:** analyzer and mapping admin; the unmatched queue, each result assigned to its sample, which matches it again, or dismissed with a reason (ADR-044); interface validation; `Analyzers`, each analyzer's name and site and what it measures by its approved mappings, for `quality` (ADR-083)
+- **API:** analyzer and mapping admin; the unmatched queue, each result assigned to its sample, which matches it again, or dismissed with a reason (ADR-044); interface validation; `Analyzers`, each analyzer's name and site and what it measures by its approved mappings, for `quality` (ADR-083); `InstrumentResults.find(ids)`, each result's exact text, for LIS verification (ADR-085)
 
 ### 22.15 `quality` (QUAL)
 
 **Purpose in Phase 1.** Internal QC, the QC gate, the data behind NABL symbol control, and LIS verification. The full quality system follows in Phase 2.
 
-- **Owns:** `qc_material` (lot, level, expiry), `qc_target` (the lab's own mean and SD for each analyzer, test parameter and material, so lot and level), `qc_run` (a test's QC on an analyzer, and what the rules made of it), `qc_result` (each value, the target it was compared with and the rules it failed), `qc_rule_set` (the Westgard rules chosen for each test), `qc_violation` (with its resolution, corrective action and the later run that passed; ADR-083), `accreditation` (a site's NABL certificate number, dates, symbol and suspension) and `accreditation_scope` (the tests in its scope, with when each was added and removed; ADR-084), `lis_verification_run`
+- **Owns:** `qc_material` (lot, level, expiry), `qc_target` (the lab's own mean and SD for each analyzer, test parameter and material, so lot and level), `qc_run` (a test's QC on an analyzer, and what the rules made of it), `qc_result` (each value, the target it was compared with and the rules it failed), `qc_rule_set` (the Westgard rules chosen for each test), `qc_violation` (with its resolution, corrective action and the later run that passed; ADR-083), `accreditation` (a site's NABL certificate number, dates, symbol and suspension) and `accreditation_scope` (the tests in its scope, with when each was added and removed; ADR-084), `lis_verification` (a run over a site and period, what it concluded and its review) and `lis_verification_value` (each value it compared: the analyzer's, the stored and the printed; ADR-085)
 - **Must always hold:**
   - a rejection-rule violation blocks validation of that test on that analyzer until someone resolves and documents it (plan §3.4)
   - QC targets are the lab's own, with the lot recorded
   - LIS verification covers at least 10 test types every six months, comparing the raw analyzer value with the stored and printed values (plan §3.7)
 - **Publishes:** `QcViolationRaised`, `QcViolationResolved`
 - **Listens to:** `QcResultReceived`
-- **API:** QC entry, and import from analyzers' QC messages later; Levey-Jennings data; `Quality.held(subjects)`, the tests on analyzers whose violations are open (ADR-083); `Accreditations`, what a site's report may claim on a day (ADR-084); the LIS verification report
+- **API:** QC entry, and import from analyzers' QC messages later; Levey-Jennings data; `Quality.held(subjects)`, the tests on analyzers whose violations are open (ADR-083); `Accreditations`, what a site's report may claim on a day (ADR-084); the LIS verification report, which declares `VerifiableResults`, provided by `results`, and `PrintedValues`, provided by `reporting`, so neither is called by `quality` (ADR-085)
 
 ### 22.16 `results` (RSLT)
 
@@ -1253,7 +1253,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - reflex tests run only within sample stability, with approval and billing (plan §3.4)
 - **Publishes:** `ResultRecorded`, `ResultValidated`, `CriticalValueDetected`, `CriticalCallLogged`
 - **Listens to:** `InstrumentResultReceived`, `SpecimenAccepted`
-- **API:** worklists; manual entry; reruns; validation, one result or a batch; the critical-call log; `TestResults.ofVisit`, a visit's test results with their reported values, for `reporting` (ADR-046)
+- **API:** worklists; manual entry; reruns; validation, one result or a batch; the critical-call log; `TestResults.ofVisit`, a visit's test results with their reported values, for `reporting` (ADR-046); `quality`'s `VerifiableResults`, the test results LIS verification picks (ADR-085)
 
 ### 22.17 `reporting` (REPT)
 
@@ -1281,7 +1281,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - fetal sex never appears in any report, export or API (§10.2, plan §4.4)
 - **Publishes:** `ReportAuthorised`, `ReportReleased`, `ReportDelivered`, `ReportAmended`
 - **Listens to:** `ResultValidated`, to assemble drafts; its own `ReportAuthorised`, to send the link on its own; `MessageSent` and `MessageFailed`, for each delivery's status (ADR-050); billing's `PaymentReceived`, to send a report held for dues once its bill is paid (ADR-072)
-- **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); whether the signatory may sign, in the report's details, for holders of `reporting.report.authorise` (ADR-047); each signed version and its PDF; registering a signatory's certificate, and preparing and completing a sign batch, which the signing helper drives (ADR-048); authorising reports through the signatory's helper, and the batch's progress (ADR-049); reopening a signed report to amend it (ADR-073); signing a draft as an interim (ADR-076); a visit's deliveries, sending a signed report's link, and the delivery settings (ADR-050); the report settings (ADR-075); a signed version's copy for letterhead (ADR-077); the verification page (ADR-048); the patient link page (ADR-050)
+- **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); whether the signatory may sign, in the report's details, for holders of `reporting.report.authorise` (ADR-047); each signed version and its PDF; registering a signatory's certificate, and preparing and completing a sign batch, which the signing helper drives (ADR-048); authorising reports through the signatory's helper, and the batch's progress (ADR-049); reopening a signed report to amend it (ADR-073); signing a draft as an interim (ADR-076); a visit's deliveries, sending a signed report's link, and the delivery settings (ADR-050); the report settings (ADR-075); a signed version's copy for letterhead (ADR-077); the verification page (ADR-048); the patient link page (ADR-050); `quality`'s `PrintedValues`, what each signed version printed, for LIS verification (ADR-085)
 
 ### 22.18 `analytics` (ANLY)
 

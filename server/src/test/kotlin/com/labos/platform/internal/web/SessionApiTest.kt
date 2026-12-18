@@ -284,6 +284,8 @@ class SessionApiTest
                     "probe.record.export",
                     "quality.accreditation.manage",
                     "quality.accreditation.view",
+                    "quality.lis-verification.run",
+                    "quality.lis-verification.view",
                     "quality.qc.view",
                     "reporting.delivery.configure",
                     "reporting.report.configure",

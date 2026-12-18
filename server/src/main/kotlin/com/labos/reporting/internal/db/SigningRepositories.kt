@@ -8,6 +8,7 @@ import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.reporting.ReportId
 import com.labos.reporting.ReportVersionId
+import com.labos.reporting.internal.db.jooq.Tables.REPORT
 import com.labos.reporting.internal.db.jooq.Tables.REPORT_VERSION
 import com.labos.reporting.internal.db.jooq.Tables.REPORT_VERSION_MODEL
 import com.labos.reporting.internal.db.jooq.Tables.SIGNING_CERTIFICATE
@@ -289,6 +290,33 @@ internal class ReportVersionRepository(
             .fetchOne(REPORT_VERSION_MODEL.MODEL)
             ?.data()
 
+    /**
+     * The kept render models of the signed versions of [visits]' reports, latest version first, as
+     * JSON: what each version printed (ADR-077), for LIS verification (ADR-085).
+     */
+    fun printedModels(visits: Collection<UUID>): List<PrintedModel> =
+        if (visits.isEmpty()) {
+            emptyList()
+        } else {
+            dsl
+                .select(REPORT.VISIT_ID, REPORT_VERSION.NUMBER, REPORT_VERSION.SIGNED_AT, REPORT_VERSION_MODEL.MODEL)
+                .from(REPORT_VERSION)
+                .join(REPORT)
+                .on(REPORT.TENANT_ID.eq(REPORT_VERSION.TENANT_ID), REPORT.ID.eq(REPORT_VERSION.REPORT_ID))
+                .join(REPORT_VERSION_MODEL)
+                .on(REPORT_VERSION_MODEL.TENANT_ID.eq(REPORT_VERSION.TENANT_ID), REPORT_VERSION_MODEL.VERSION_ID.eq(REPORT_VERSION.ID))
+                .where(REPORT.VISIT_ID.`in`(visits))
+                .orderBy(REPORT.VISIT_ID, REPORT_VERSION.NUMBER.desc())
+                .fetch { row ->
+                    PrintedModel(
+                        row[REPORT.VISIT_ID],
+                        row[REPORT_VERSION.NUMBER],
+                        row[REPORT_VERSION.SIGNED_AT].toInstant(),
+                        row[REPORT_VERSION_MODEL.MODEL].data(),
+                    )
+                }
+        }
+
     /** Those of [versions] whose render model is kept. */
     fun withModels(versions: Collection<ReportVersionId>): Set<ReportVersionId> =
         if (versions.isEmpty()) {
@@ -372,4 +400,14 @@ internal class ReportVersionRepository(
             interim = record.interim,
             followsInterim = record.followsInterim,
         )
+}
+
+/** A signed version's render model, as JSON, with its report's visit (ADR-085). */
+internal data class PrintedModel(
+    val visitId: UUID,
+    val number: Int,
+    val signedAt: Instant,
+    val model: String,
+) {
+    override fun toString(): String = "PrintedModel(visitId=$visitId, number=$number)"
 }

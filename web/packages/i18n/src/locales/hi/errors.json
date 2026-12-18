@@ -179,6 +179,8 @@
   "QUALITY_RUN_INVALID": "QC रन मान्य नहीं है।",
   "QUALITY_TARGET_INVALID": "टारगेट मान्य नहीं है।",
   "QUALITY_TARGET_MISSING": "पहले रन के हर मटीरियल और पैरामीटर के लिए टारगेट सेट करें।",
+  "QUALITY_VERIFICATION_INVALID": "LIS सत्यापन का विवरण सही नहीं है।",
+  "QUALITY_VERIFICATION_REVIEWED": "इस LIS सत्यापन की समीक्षा पहले ही हो चुकी है।",
   "QUALITY_VIOLATION_RESOLVED": "उल्लंघन पहले ही हल हो चुका है।",
   "REPORTING_AMENDMENT_INVALID": "संशोधन मान्य नहीं है। कारण और चुनी गई जाँचें जाँचें।",
   "REPORTING_CERTIFICATE_REFUSED": "यह सर्टिफ़िकेट रिपोर्ट पर हस्ताक्षर नहीं कर सकता। जाँचें कि टोकन में आपके पंजीकृत नाम का आपका अपना Class 3 सर्टिफ़िकेट है।",

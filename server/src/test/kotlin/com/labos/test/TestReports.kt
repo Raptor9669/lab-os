@@ -81,6 +81,11 @@ internal class TestReports(
             results.enter(lab.bench, result, parameter, version = index + 1, value = value).andExpect { status { isOk() } }
         }
         results.validate(lab.bench, result, version = values.size + 1).andExpect { status { isOk() } }
+        return awaitReady(lab)
+    }
+
+    /** [lab]'s one report, once a validated test has made it ready. */
+    fun awaitReady(lab: ResultsLab): ReadyReport {
         val viewer = labs.staff(lab.tenant, StandardRole.SIGNATORY)
         var body = ""
         await().atMost(WAIT).until {

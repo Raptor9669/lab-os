@@ -34,4 +34,7 @@ data class InstrumentResult(
 interface InstrumentResults {
     /** The received result [id], or null when the lab has none: one never announced is never found. */
     fun find(id: InstrumentResultId): InstrumentResult?
+
+    /** Those of [ids] the lab received, by ID, such as the values LIS verification compares (ADR-085). */
+    fun find(ids: Collection<InstrumentResultId>): Map<InstrumentResultId, InstrumentResult>
 }

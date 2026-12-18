@@ -27,6 +27,8 @@ import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch
 import type { PackageRateItem, RateCardDetails, RateCardSummary, RateItem } from '@labos/api-client/pricing';
 import type {
   Accreditation,
+  LisVerification,
+  LisVerificationValue,
   LeveyJennings,
   QcMaterial,
   QcRuleCode,
@@ -108,6 +110,7 @@ export const lisEntitlements: PlanEntitlements = {
     'orders.visits',
     'pricing.rates',
     'quality.accreditation',
+    'quality.lis-verification',
     'quality.qc',
     'reporting.reports',
     'results.results',
@@ -236,6 +239,8 @@ export const adminSession: StaffSession = {
     'pricing.rate.view',
     'quality.accreditation.manage',
     'quality.accreditation.view',
+    'quality.lis-verification.run',
+    'quality.lis-verification.view',
     'reporting.report.view',
     'results.critical-call.log',
     'results.critical-policy.manage',
@@ -274,6 +279,7 @@ export const pathologistSession: StaffSession = {
     'orders.visit.view',
     'pricing.rate.view',
     'quality.accreditation.view',
+    'quality.lis-verification.view',
     'quality.qc.configure',
     'quality.qc.record',
     'quality.qc.view',
@@ -1771,6 +1777,50 @@ export function accreditationOf(changes: Partial<Accreditation> = {}): Accredita
     removed: [],
     updatedAt: '2026-01-02T04:30:00Z',
     version: 3,
+    ...changes,
+  };
+}
+
+export const LIS_VERIFICATIONS_PATH = '/api/v1/quality/lis-verifications';
+
+/** A LIS verification of the main site over six months, with too few test types and not yet reviewed (ADR-085). */
+export function lisVerificationOf(changes: Partial<LisVerification> = {}): LisVerification {
+  return {
+    id: '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b',
+    site: { id: mainSite.id, name: mainSite.name },
+    from: '2026-06-18',
+    until: '2026-12-18',
+    outcome: 'too-few-tests',
+    testTypes: 1,
+    compared: 1,
+    mismatched: 0,
+    notPrinted: 0,
+    createdAt: '2026-12-18T05:00:00Z',
+    version: 1,
+    ...changes,
+  };
+}
+
+/** The haemoglobin of a CBC, followed from the analyzer to version 1 of its report: invented values. */
+export function lisVerificationValueOf(changes: Partial<LisVerificationValue> = {}): LisVerificationValue {
+  return {
+    test: { id: cbcRate.testId, code: 'CBC', name: 'Complete blood count' },
+    sampleId: '2612160001',
+    validatedAt: '2026-12-16T05:00:00Z',
+    parameterCode: 'HB',
+    parameterName: 'Haemoglobin',
+    analyzer: { id: haematologyAnalyzer.id, name: haematologyAnalyzer.name },
+    analyzerValue: '9.8',
+    analyzerUnits: 'g/dL',
+    receivedAt: '2026-12-16T04:00:00Z',
+    storedValue: '9.8',
+    reportedValue: '9.8',
+    storedUnit: 'g/dL',
+    reportVersion: 1,
+    signedAt: '2026-12-16T06:00:00Z',
+    printedValue: '9.8',
+    printedUnit: 'g/dL',
+    outcome: 'match',
     ...changes,
   };
 }

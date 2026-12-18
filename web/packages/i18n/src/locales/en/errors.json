@@ -179,6 +179,8 @@
   "QUALITY_RUN_INVALID": "The QC run isn't valid.",
   "QUALITY_TARGET_INVALID": "The target isn't valid.",
   "QUALITY_TARGET_MISSING": "Set a target for every material and parameter of the run first.",
+  "QUALITY_VERIFICATION_INVALID": "The LIS verification isn't valid.",
+  "QUALITY_VERIFICATION_REVIEWED": "The LIS verification is already reviewed.",
   "QUALITY_VIOLATION_RESOLVED": "The violation is already resolved.",
   "REPORTING_AMENDMENT_INVALID": "The amendment isn't valid. Check the reason and the tests chosen.",
   "REPORTING_CERTIFICATE_REFUSED": "This certificate can't sign reports. Check that the token holds your own Class 3 certificate, in your registered name.",

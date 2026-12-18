@@ -2,7 +2,8 @@
   "nav": {
     "qc": "QC",
     "setup": "QC set-up",
-    "accreditation": "NABL"
+    "accreditation": "NABL",
+    "verification": "LIS verification"
   },
   "status": {
     "accepted": "Accepted",
@@ -206,6 +207,90 @@
       "removed_one": "{{count}} removed from the scope",
       "removed_other": "{{count}} removed from the scope",
       "removedItem": "{{test}}: in scope from {{added}} to {{removed}}"
+    }
+  },
+  "verification": {
+    "title": "LIS verification",
+    "intro": "Every six months, NABL 112A asks the lab to check, for at least 10 test types, that what the analyzer sent is what Lab OS stored and printed. A verification picks the first, middle and last test result of each test with values from an analyzer in the period, and puts the three values side by side.",
+    "site": "Site",
+    "from": "From",
+    "until": "Until",
+    "period": "Period",
+    "periodValue": "{{from}} to {{until}}",
+    "outcome": "Outcome",
+    "testTypes": "Test types",
+    "testTypesValue_one": "{{count}} of {{minimum}}",
+    "testTypesValue_other": "{{count}} of {{minimum}}",
+    "outcomes": {
+      "passed": "Passed",
+      "failed": "Failed",
+      "too-few-tests": "Too few tests"
+    },
+    "outcomeHints": {
+      "passed": "At least {{minimum}} test types compared, and every value matched.",
+      "failed": "A value didn't match: look at each mismatch below and record what was found and done.",
+      "too-few-tests": "Fewer than {{minimum}} test types could be compared: choose a longer period, or verify once more tests come from analyzers."
+    },
+    "valueOutcomes": {
+      "match": "Match",
+      "mismatch": "Mismatch",
+      "not-printed": "Not printed"
+    },
+    "reported": "Reported {{value}}",
+    "version": "Version {{version}}",
+    "due": {
+      "title": "When verification is due",
+      "never": "{{site}}: no verification has passed yet. Run one and review it.",
+      "next": "{{site}}: last passed {{last}}; the next is due by {{next}}.",
+      "overdue": "{{site}}: last passed {{last}}; the next was due by {{next}} and is overdue."
+    },
+    "run": {
+      "title": "Run a verification",
+      "intro": "Sensitive tests and values entered by hand aren't picked: no analyzer produced the latter, and the former are for their signatories alone.",
+      "submit": "Run the verification",
+      "running": "Comparing…",
+      "problems": {
+        "date": "Enter a date as DD-MM-YYYY.",
+        "future": "The period can't end after today.",
+        "order": "Until can't be before from.",
+        "long": "The period can be a year at most."
+      }
+    },
+    "runs": {
+      "title": "Verifications",
+      "empty": "No verification has been run yet.",
+      "run": "Run"
+    },
+    "columns": {
+      "test": "Test",
+      "sample": "Sample ID",
+      "parameter": "Parameter",
+      "analyzer": "Analyzer sent",
+      "stored": "Stored",
+      "printed": "Printed"
+    },
+    "details": {
+      "title": "LIS verification",
+      "back": "All verifications",
+      "heading": "{{site}}, {{from}} to {{until}}",
+      "counts": "Run {{at}}: {{testTypes}} test types, {{compared}} values compared, {{mismatched}} mismatched, {{notPrinted}} not printed.",
+      "print": "Print",
+      "empty": "No test result in the period had values from an analyzer."
+    },
+    "review": {
+      "title": "Review",
+      "status": "Reviewed",
+      "pending": "Not reviewed yet",
+      "note": "Note",
+      "noteHint": "What was found and done, if anything.",
+      "noteRequired": "What was found and done: a failed verification needs it.",
+      "submit": "Record the review",
+      "saving": "Saving…",
+      "done": "Reviewed {{at}}.",
+      "doneWithNote": "Reviewed {{at}}: {{note}}",
+      "problems": {
+        "required": "Record what was found and done."
+      }
     }
   }
 }

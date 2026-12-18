@@ -83,3 +83,28 @@
   source: [plan §2, NABL 133, ADR-084]
   risk: high
   verify: automated
+
+- id: REQ-QUAL-009
+  title: A LIS verification compares the analyzer's, stored and printed values of at least 10 test types
+  statement: >
+    The quality manager or the lab admin runs a LIS verification of a site over a period of at most
+    366 days. For each test with values from an analyzer validated there in the period, it picks the
+    first, middle and last test result, never of a sensitive test, and records for each value still
+    the analyzer's the analyzer's text, the value stored and reported, and the value the last signed
+    version printed. A value matches when the stored value is the analyzer's text and the printed
+    value is the reported one. The run passes with at least 10 test types compared and every value
+    matching, fails on any mismatch, and otherwise has too few tests. It is kept as found.
+  source: [plan §3.7, NABL 112A, ADR-085]
+  risk: high
+  verify: automated
+
+- id: REQ-QUAL-010
+  title: A LIS verification is reviewed once, with a note a failed one must have, and the next is due six months on
+  statement: >
+    A person reviews each verification once, at the version they saw, with a note of what was found
+    and done, which a failed verification must have. Each site shows when its last verification
+    reviewed as passed was made and when the next is due, six months later. Running and reviewing
+    are audited.
+  source: [plan §3.7, NABL 112A, ADR-085]
+  risk: medium
+  verify: automated

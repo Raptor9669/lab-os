@@ -14,7 +14,12 @@ import { PatientPermissions } from '../features/patients/permissions';
 import { focusPatientSearch } from '../features/patients/search-input';
 import { RATES_FEATURE, RatePermissions } from '../features/rates/permissions';
 import { REPORTS_FEATURE, ReportPermissions } from '../features/reports/permissions';
-import { ACCREDITATION_FEATURE, QUALITY_FEATURE, QualityPermissions } from '../features/quality/permissions';
+import {
+  ACCREDITATION_FEATURE,
+  LIS_VERIFICATION_FEATURE,
+  QUALITY_FEATURE,
+  QualityPermissions,
+} from '../features/quality/permissions';
 import { RESULTS_FEATURE, ResultPermissions } from '../features/results/permissions';
 import { SAMPLES_FEATURE, SamplePermissions } from '../features/samples/permissions';
 import { SendOutPermissions } from '../features/send-outs/permissions';
@@ -87,6 +92,8 @@ export function Shell() {
   const canConfigureQc = useCan(QualityPermissions.configure) && qualityIncluded;
   const accreditationIncluded = useIncludes(ACCREDITATION_FEATURE);
   const canViewAccreditations = useCan(QualityPermissions.viewAccreditations) && accreditationIncluded;
+  const verificationIncluded = useIncludes(LIS_VERIFICATION_FEATURE);
+  const canViewVerifications = useCan(QualityPermissions.viewVerifications) && verificationIncluded;
   const analyzersIncluded = useIncludes(ANALYZERS_FEATURE);
   const canViewAnalyzers = useCan(AnalyzerPermissions.view) && analyzersIncluded;
   // The privacy kit is in every plan, so only the permission decides.
@@ -158,6 +165,7 @@ export function Shell() {
               {canViewQc ? <NavItem to="/qc">{t('quality:nav.qc')}</NavItem> : null}
               {canConfigureQc ? <NavItem to="/qc-setup">{t('quality:nav.setup')}</NavItem> : null}
               {canViewAccreditations ? <NavItem to="/accreditations">{t('quality:nav.accreditation')}</NavItem> : null}
+              {canViewVerifications ? <NavItem to="/lis-verification">{t('quality:nav.verification')}</NavItem> : null}
               {canViewReports ? <NavItem to="/reports">{t('reporting:nav.reports')}</NavItem> : null}
               {canConfigureDelivery ? <NavItem to="/report-delivery">{t('reporting:nav.delivery')}</NavItem> : null}
               {canConfigureReports ? <NavItem to="/report-settings">{t('reporting:nav.settings')}</NavItem> : null}
@@ -238,6 +246,7 @@ interface NavItemProps {
     | '/qc'
     | '/qc-setup'
     | '/accreditations'
+    | '/lis-verification'
     | '/reports'
     | '/analyzers'
     | '/privacy-notice'

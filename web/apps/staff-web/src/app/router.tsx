@@ -57,6 +57,7 @@ import { DiscountLimitsPage } from '../features/discounts/discount-limits-page';
 import { DiscountsPage } from '../features/discounts/discounts-page';
 import { QcPage } from '../features/quality/qc-page';
 import { AccreditationsPage } from '../features/quality/accreditations-page';
+import { LisVerificationDetailsPage, LisVerificationPage } from '../features/quality/lis-verification-page';
 import { QcSetupPage } from '../features/quality/qc-setup-page';
 import { CriticalCallsPage } from '../features/results/critical-calls-page';
 import { TestResultPage } from '../features/results/test-result-page';
@@ -339,6 +340,18 @@ const accreditationsRoute = createRoute({
   component: AccreditationsPage,
 });
 
+const lisVerificationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/lis-verification',
+  component: LisVerificationPage,
+});
+
+const lisVerificationDetailsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/lis-verification/$verificationId',
+  component: LisVerificationDetailsPage,
+});
+
 export const testResultRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/results/$testResultId',
@@ -571,6 +584,8 @@ const routeTree = rootRoute.addChildren([
   qcRoute,
   qcSetupRoute,
   accreditationsRoute,
+  lisVerificationRoute,
+  lisVerificationDetailsRoute,
   reportQueueRoute,
   reportRoute,
   analyzersRoute,

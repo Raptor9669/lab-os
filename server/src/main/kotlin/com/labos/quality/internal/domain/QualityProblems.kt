@@ -65,3 +65,11 @@ class InvalidAccreditation(
 
 /** The site already holds an accreditation: renew that one instead (REQ-QUAL-007). */
 class AccreditationExists : StateConflict("QUALITY_ACCREDITATION_EXISTS", "The site already holds an accreditation")
+
+/** A LIS verification's period or review note breaks a rule (REQ-QUAL-009, REQ-QUAL-010). */
+class InvalidVerification(
+    errors: List<FieldError>,
+) : InvalidInput("QUALITY_VERIFICATION_INVALID", "The LIS verification isn't valid", errors)
+
+/** The LIS verification is already reviewed (REQ-QUAL-010). */
+class VerificationReviewed : StateConflict("QUALITY_VERIFICATION_REVIEWED", "The LIS verification is already reviewed")

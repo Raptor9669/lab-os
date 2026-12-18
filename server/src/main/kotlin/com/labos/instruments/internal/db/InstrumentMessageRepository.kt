@@ -245,30 +245,37 @@ internal class InstrumentMessageRepository(
     }
 
     /** The received result [id], or null when there is none. */
-    fun received(id: InstrumentResultId): InstrumentResult? =
-        dsl
-            .select(INSTRUMENT_RESULT.asterisk(), INSTRUMENT_MESSAGE.ANALYZER_ID, INSTRUMENT_MESSAGE.RECEIVED_AT)
-            .from(INSTRUMENT_RESULT)
-            .join(INSTRUMENT_MESSAGE)
-            .on(INSTRUMENT_MESSAGE.TENANT_ID.eq(INSTRUMENT_RESULT.TENANT_ID), INSTRUMENT_MESSAGE.ID.eq(INSTRUMENT_RESULT.MESSAGE_ID))
-            .where(INSTRUMENT_RESULT.ID.eq(id.value), INSTRUMENT_RESULT.OUTCOME.eq(ResultOutcome.RECEIVED.code))
-            .fetchOne { row ->
-                val result = row.into(INSTRUMENT_RESULT)
-                InstrumentResult(
-                    id = InstrumentResultId(result.id),
-                    analyzerId = AnalyzerId(row[INSTRUMENT_MESSAGE.ANALYZER_ID]),
-                    specimenId = SpecimenId(checkNotNull(result.specimenId)),
-                    orderItemId = OrderItemId(checkNotNull(result.orderItemId)),
-                    testVersionId = TestVersionId(checkNotNull(result.testVersionId)),
-                    parameterCode = checkNotNull(result.parameterCode),
-                    value = result.value,
-                    units = result.units,
-                    referenceRange = result.referenceRange,
-                    flags = result.flags,
-                    status = result.resultStatus,
-                    receivedAt = row[INSTRUMENT_MESSAGE.RECEIVED_AT].toInstant(),
-                )
-            }
+    fun received(id: InstrumentResultId): InstrumentResult? = received(listOf(id))[id]
+
+    /** Those of [ids] that are received results, by ID. */
+    fun received(ids: Collection<InstrumentResultId>): Map<InstrumentResultId, InstrumentResult> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .select(INSTRUMENT_RESULT.asterisk(), INSTRUMENT_MESSAGE.ANALYZER_ID, INSTRUMENT_MESSAGE.RECEIVED_AT)
+                .from(INSTRUMENT_RESULT)
+                .join(INSTRUMENT_MESSAGE)
+                .on(INSTRUMENT_MESSAGE.TENANT_ID.eq(INSTRUMENT_RESULT.TENANT_ID), INSTRUMENT_MESSAGE.ID.eq(INSTRUMENT_RESULT.MESSAGE_ID))
+                .where(INSTRUMENT_RESULT.ID.`in`(ids.map { it.value }), INSTRUMENT_RESULT.OUTCOME.eq(ResultOutcome.RECEIVED.code))
+                .fetch { row ->
+                    val result = row.into(INSTRUMENT_RESULT)
+                    InstrumentResult(
+                        id = InstrumentResultId(result.id),
+                        analyzerId = AnalyzerId(row[INSTRUMENT_MESSAGE.ANALYZER_ID]),
+                        specimenId = SpecimenId(checkNotNull(result.specimenId)),
+                        orderItemId = OrderItemId(checkNotNull(result.orderItemId)),
+                        testVersionId = TestVersionId(checkNotNull(result.testVersionId)),
+                        parameterCode = checkNotNull(result.parameterCode),
+                        value = result.value,
+                        units = result.units,
+                        referenceRange = result.referenceRange,
+                        flags = result.flags,
+                        status = result.resultStatus,
+                        receivedAt = row[INSTRUMENT_MESSAGE.RECEIVED_AT].toInstant(),
+                    )
+                }.associateBy { it.id }
+        }
 
     private fun toResult(record: InstrumentResultRecord): StoredResult =
         StoredResult(

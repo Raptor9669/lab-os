@@ -38,6 +38,7 @@ internal class EntitlementsApiTest
                             "orders.visits",
                             "pricing.rates",
                             "quality.accreditation",
+                            "quality.lis-verification",
                             "quality.qc",
                             "reporting.reports",
                             "results.results",
