@@ -56,7 +56,7 @@ internal class NoticeApiTest
                 jsonPath("$.items[0].version") { value(2) }
                 jsonPath("$.items[0].languages") { value(contains("en", "hi")) }
                 jsonPath("$.items[0].purposes") {
-                    value(contains("testing-and-reporting", "report-by-sms", "reminders", "report-by-whatsapp"))
+                    value(contains("testing-and-reporting", "report-by-sms", "reminders", "report-by-whatsapp", "report-by-email"))
                 }
             }
             mvc.get(NOTICE) { with(desk) }.andExpect {
@@ -87,7 +87,7 @@ internal class NoticeApiTest
                     jsonPath("$.details.fiduciaryName") { value("Demo Diagnostics") }
                     jsonPath("$.texts[2]") { doesNotExist() }
                     jsonPath("$.texts[0].purposes[*].code") {
-                        value(contains("testing-and-reporting", "report-by-sms", "reminders", "report-by-whatsapp"))
+                        value(contains("testing-and-reporting", "report-by-sms", "reminders", "report-by-whatsapp", "report-by-email"))
                     }
                     jsonPath("$.contentHash") { value(matchesPattern("^[0-9a-f]{64}$")) }
                 }.andReturn().response.contentAsString

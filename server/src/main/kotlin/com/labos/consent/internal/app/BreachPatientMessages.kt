@@ -137,7 +137,7 @@ internal class SendBreachMessages(
                     messaging.send(
                         OutboundMessage(
                             channel = MessageChannel.SMS,
-                            mobile = mobile.digits,
+                            recipient = mobile.digits,
                             template = TEMPLATE,
                             language = languages[patient] ?: DEFAULT_LANGUAGE,
                             parameters = mapOf("labName" to labName, "link" to privacyLinks.issue(patient)),

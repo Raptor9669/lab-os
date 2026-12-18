@@ -63,6 +63,9 @@ labos:
   integration:
     messaging:
       provider: fake
+      email:
+        provider: fake
+        from: reports@mail.labos.invalid
     # The payment gateway simulator, whose webhooks the tests sign (ADR-062).
     payments:
       providers: [simulator]

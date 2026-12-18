@@ -2,11 +2,13 @@ package com.labos.identity.internal.web
 
 import com.labos.identity.PatientId
 import com.labos.identity.internal.IdentityPermissions
+import com.labos.identity.internal.app.ChangePatientEmail
 import com.labos.identity.internal.app.FindPatients
 import com.labos.identity.internal.app.ImportPatients
 import com.labos.identity.internal.app.PatientMerges
 import com.labos.identity.internal.app.RegisterPatient
 import com.labos.identity.internal.web.api.PatientsApi
+import com.labos.identity.internal.web.api.model.PatientEmail
 import com.labos.identity.internal.web.api.model.PatientImport
 import com.labos.identity.internal.web.api.model.PatientImportSummary
 import com.labos.identity.internal.web.api.model.PatientLookup
@@ -34,6 +36,7 @@ internal class PatientController(
     private val patients: FindPatients,
     private val importer: ImportPatients,
     private val merges: PatientMerges,
+    private val emails: ChangePatientEmail,
     private val idempotency: Idempotency,
     private val clock: Clock,
 ) : PatientsApi {
@@ -58,6 +61,18 @@ internal class PatientController(
             .ok()
             .eTag(ETags.of(patient.version))
             .body(patient.toView(clock.todayInIst(), merges.currentOf(patient)))
+    }
+
+    @Requires(IdentityPermissions.REGISTER)
+    override fun changePatientEmail(
+        patientId: UUID,
+        patientEmail: PatientEmail,
+    ): ResponseEntity<PatientView> {
+        val patient = emails.change(PatientId(patientId), patientEmail.email)
+        return ResponseEntity
+            .ok()
+            .eTag(ETags.of(patient.version))
+            .body(patient.toView(clock.todayInIst()))
     }
 
     @Requires(IdentityPermissions.VIEW)

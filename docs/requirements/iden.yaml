@@ -128,3 +128,14 @@
   source: [plan §6.1, guide §22.7, ADR-036, ADR-059]
   risk: high
   verify: automated
+
+- id: REQ-IDEN-013
+  title: The desk gives a patient's record their own email address
+  statement: >
+    The desk gives the patient's own email address when it registers them, in an import, or later,
+    when they ask for reports by email; it can take the address away. An address is one mailbox at
+    a domain, kept with its domain in lower case. A record merged into another keeps its address as
+    it was. Giving or taking away the address is audited, without the address.
+  source: [plan §3.5, guide §12.4, ADR-081]
+  risk: low
+  verify: automated

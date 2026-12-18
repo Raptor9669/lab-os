@@ -10,6 +10,7 @@ import com.labos.identity.internal.domain.BirthDateOutOfRange
 import com.labos.identity.internal.domain.BirthInput
 import com.labos.identity.internal.domain.Contact
 import com.labos.identity.internal.domain.ContactRelationship
+import com.labos.identity.internal.domain.EmailAddress
 import com.labos.identity.internal.domain.FreeText
 import com.labos.identity.internal.domain.LabReference
 import com.labos.identity.internal.domain.MobileNumber
@@ -18,6 +19,7 @@ import com.labos.identity.internal.domain.PatientName
 import com.labos.identity.internal.domain.Pincode
 import com.labos.platform.CsvRead
 import com.labos.platform.CsvTables
+import com.labos.platform.EmailAddresses
 import com.labos.platform.FieldError
 import com.labos.platform.InvalidInput
 import java.time.LocalDate
@@ -45,13 +47,14 @@ internal object PatientCsv {
     const val MOBILE_RELATIONSHIP = "mobile_relationship"
     const val ADDRESS = "address"
     const val PINCODE = "pincode"
+    const val EMAIL = "email"
 
     /** Not a column: a row needs exactly one of [BIRTH_COLUMNS], and its problem is named so. */
     const val BIRTH = "birth"
 
     val REQUIRED_COLUMNS = listOf(LAB_REFERENCE, FULL_NAME, SEX)
     val BIRTH_COLUMNS = listOf(DATE_OF_BIRTH, BIRTH_YEAR, AGE_YEARS)
-    private val OPTIONAL_COLUMNS = BIRTH_COLUMNS + listOf(MOBILE, MOBILE_RELATIONSHIP, ADDRESS, PINCODE)
+    private val OPTIONAL_COLUMNS = BIRTH_COLUMNS + listOf(MOBILE, MOBILE_RELATIONSHIP, ADDRESS, PINCODE, EMAIL)
 
     private val SEXES =
         Sex.entries.associateBy { it.code } + Sex.entries.associateBy { it.code.take(1) }
@@ -104,6 +107,7 @@ internal object PatientCsv {
                 cell(MOBILE_RELATIONSHIP) { code -> ContactRelationship.entries.firstOrNull { it.code == code.lowercase(Locale.ROOT) } }
             val line = cell(ADDRESS, parse = ::addressLine)
             val pincode = cell(PINCODE, parse = Pincode::of)
+            val email = cell(EMAIL) { entered -> EmailAddresses.parse(entered)?.let(EmailAddress::fromStored) }
             if (errors.isNotEmpty()) return null
             // A required cell that gave nothing is a problem, so with none, each of them is here.
             return PatientDetails(
@@ -113,6 +117,7 @@ internal object PatientCsv {
                 contacts = listOfNotNull(mobile?.let { Contact(it, relationship ?: ContactRelationship.SELF) }),
                 address = Address(line, pincode).takeIf { line != null || pincode != null },
                 labReference = checkNotNull(reference),
+                email = email,
             )
         }
 

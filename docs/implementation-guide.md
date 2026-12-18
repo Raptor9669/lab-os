@@ -1067,7 +1067,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - every webhook is verified and processed at most once
   - every provider is on the sub-processor list
 - **Publishes:** `MessageSent` and `MessageFailed` (ADR-050), `MessageDelivered` once providers' webhooks arrive, `PaymentConfirmed`
-- **API:** the ports (`Messaging`, `Payments`, `ESign`, `Timestamps`), and `Fhir.toBundle(...)`
+- **API:** the ports (`Messaging`, by SMS, WhatsApp or email (ADR-081), `Payments`, `ESign`, `Timestamps`), and `Fhir.toBundle(...)`
 
 ### 22.6 `connect` (CONN)
 
@@ -1093,6 +1093,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - the birth date with its precision: `exact`, `year` or `estimated`
   - contact numbers, each with its relationship to the patient
   - the address with its pincode
+  - the patient's own email address, optional, for reports by email (ADR-081)
   - an optional ABHA number and address
 - **Matching:**
   - Names are normalised with ICU4J transliteration: any script to Latin, then to ASCII, in lower case.

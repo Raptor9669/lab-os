@@ -41,3 +41,16 @@
   source: [guide §12.5, guide §22.5, ADR-062]
   risk: high
   verify: automated
+
+- id: REQ-INTG-004
+  title: A message may go by email, from the lab's name, only from a template with a subject
+  statement: >
+    A message from a template with a subject in each of its languages may go by email to one
+    address, as plain UTF-8 text, from our address under the lab's name; one from a template without
+    a subject is refused by email, and a subject that names an unknown value, or a template that
+    goes by email without the lab's name, stops the server. Email is queued, delivered after the
+    commit, retried and erased as text messages are. Each environment names its email provider:
+    Amazon SES where the server runs, a fake that shows each email in a local mailbox elsewhere.
+  source: [guide §12.4, guide §22.5, ADR-081]
+  risk: medium
+  verify: automated

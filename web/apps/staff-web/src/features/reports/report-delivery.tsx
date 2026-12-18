@@ -1,7 +1,8 @@
 import { newIdempotencyKey } from '@labos/api-client';
+import { useChangePatientEmail } from '@labos/api-client/identity';
 import {
   type Delivery,
-  type DeliveryChannel,
+  DeliveryChannel,
   DeliveryLanguage,
   type DeliveryMobile,
   DeliveryStatus,
@@ -16,6 +17,8 @@ import {
   Badge,
   Button,
   ChoiceGroup,
+  Field,
+  Input,
   Table,
   TableBody,
   TableCell,
@@ -28,6 +31,9 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
 import { ProblemAlert } from '../../app/problem-alert';
+import { useCan } from '../../app/session';
+import { PatientPermissions } from '../patients/permissions';
+import { isEmail } from '../patients/registration-form';
 import { languageName } from '../privacy-notice/notice-document';
 import { DoctorCopy } from './doctor-copy';
 import { DELIVERY_STATUS_TONES } from './report-format';
@@ -37,7 +43,8 @@ const FOLLOW_MS = 5000;
 
 /**
  * Where a visit's signed report has gone, and sending it to the patient (REQ-REPT-012, ADR-050): a
- * link of its own by WhatsApp or SMS, to a number on their record, only by a channel they agreed to.
+ * link of its own by WhatsApp or SMS to a number on their record, or by email to their own address
+ * (ADR-081), only by a channel they agreed to.
  * The report goes out on its own once signed, unless the lab turned that off or a test is sensitive;
  * here the desk sends it again, by another channel or to another number. While the lab holds reports
  * for dues and the bill is due, it says what is due and offers no sending (ADR-072). The visit's
@@ -106,13 +113,15 @@ function DeliveryList({ items }: { items: Delivery[] }) {
               </span>
             </TableCell>
             <TableCell>
-              {t('delivery.to', {
-                channel: t(`delivery.channels.${delivery.channel}`),
-                lastFour: delivery.lastFour,
-                relationship: t(`identity:relationship.${delivery.relationship}`, {
-                  defaultValue: delivery.relationship,
-                }),
-              })}
+              {delivery.channel === DeliveryChannel.email
+                ? t('delivery.toEmail', { email: delivery.email })
+                : t('delivery.to', {
+                    channel: t(`delivery.channels.${delivery.channel}`),
+                    lastFour: delivery.lastFour,
+                    relationship: t(`identity:relationship.${delivery.relationship}`, {
+                      defaultValue: delivery.relationship,
+                    }),
+                  })}
             </TableCell>
             <TableCell>
               <Badge tone={DELIVERY_STATUS_TONES[delivery.status]}>{t(`delivery.statuses.${delivery.status}`)}</Badge>
@@ -136,7 +145,9 @@ function SendForm({ visitId, options }: { visitId: string; options: ReportDelive
   const { t } = useTranslation(['reporting', 'identity']);
   const headingId = useId();
   const queryClient = useQueryClient();
-  const [channel, setChannel] = useState<DeliveryChannel | undefined>(options.channels[0]);
+  // A text message needs a number on the record; an email, the patient's own address, which the desk can add here.
+  const offered = options.channels.filter((each) => each === DeliveryChannel.email || options.mobiles.length > 0);
+  const [channel, setChannel] = useState<DeliveryChannel | undefined>(offered[0]);
   const [mobile, setMobile] = useState(String(firstMobile(options.mobiles)));
   const [language, setLanguage] = useState<DeliveryLanguage>(options.language);
   const [sent, setSent] = useState<string>();
@@ -144,19 +155,22 @@ function SendForm({ visitId, options }: { visitId: string; options: ReportDelive
     mutation: {
       onSuccess: (delivery) => {
         setSent(
-          t('delivery.sent', { channel: t(`delivery.channels.${delivery.channel}`), lastFour: delivery.lastFour }),
+          delivery.channel === DeliveryChannel.email
+            ? t('delivery.sentEmail', { email: delivery.email })
+            : t('delivery.sent', { channel: t(`delivery.channels.${delivery.channel}`), lastFour: delivery.lastFour }),
         );
         void queryClient.invalidateQueries({ queryKey: getListDeliveriesQueryKey(visitId) });
       },
     },
   });
+  const byEmail = channel === DeliveryChannel.email;
 
   const unavailable =
-    options.mobiles.length === 0
-      ? t('delivery.noMobile')
-      : options.channels.length === 0
+    offered.length === 0
+      ? options.channels.length === 0
         ? t('delivery.noConsent')
-        : undefined;
+        : t('delivery.noMobile')
+      : undefined;
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
@@ -170,11 +184,11 @@ function SendForm({ visitId, options }: { visitId: string; options: ReportDelive
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (channel === undefined) return;
+            if (channel === undefined || (byEmail && options.email === undefined)) return;
             setSent(undefined);
             send.mutate({
               visitId,
-              data: { channel, mobile: Number(mobile), language },
+              data: byEmail ? { channel, language } : { channel, mobile: Number(mobile), language },
               headers: { 'Idempotency-Key': newIdempotencyKey() },
             });
           }}
@@ -182,23 +196,31 @@ function SendForm({ visitId, options }: { visitId: string; options: ReportDelive
           <ChoiceGroup
             name={`${headingId}-channel`}
             legend={t('delivery.send.channel')}
-            choices={options.channels.map((value) => ({ value, label: t(`delivery.channels.${value}`) }))}
+            choices={offered.map((value) => ({ value, label: t(`delivery.channels.${value}`) }))}
             value={channel}
             onChange={setChannel}
           />
-          <ChoiceGroup
-            name={`${headingId}-mobile`}
-            legend={t('delivery.send.mobile')}
-            choices={options.mobiles.map((each) => ({
-              value: String(each.index),
-              label: t('delivery.send.number', {
-                lastFour: each.lastFour,
-                relationship: t(`identity:relationship.${each.relationship}`, { defaultValue: each.relationship }),
-              }),
-            }))}
-            value={mobile}
-            onChange={setMobile}
-          />
+          {byEmail ? (
+            options.email === undefined ? (
+              <PatientEmail visitId={visitId} patientId={options.patientId} />
+            ) : (
+              <p className="text-muted-foreground">{t('delivery.send.emailTo', { email: options.email })}</p>
+            )
+          ) : (
+            <ChoiceGroup
+              name={`${headingId}-mobile`}
+              legend={t('delivery.send.mobile')}
+              choices={options.mobiles.map((each) => ({
+                value: String(each.index),
+                label: t('delivery.send.number', {
+                  lastFour: each.lastFour,
+                  relationship: t(`identity:relationship.${each.relationship}`, { defaultValue: each.relationship }),
+                }),
+              }))}
+              value={mobile}
+              onChange={setMobile}
+            />
+          )}
           <ChoiceGroup
             name={`${headingId}-language`}
             legend={t('delivery.send.language')}
@@ -210,7 +232,11 @@ function SendForm({ visitId, options }: { visitId: string; options: ReportDelive
             onChange={setLanguage}
           />
           {send.error === null ? null : <ProblemAlert problem={send.error} />}
-          <Button type="submit" className="w-fit" disabled={send.isPending || channel === undefined}>
+          <Button
+            type="submit"
+            className="w-fit"
+            disabled={send.isPending || channel === undefined || (byEmail && options.email === undefined)}
+          >
             {send.isPending ? t('delivery.send.sending') : t('delivery.send.submit')}
           </Button>
         </form>
@@ -218,6 +244,63 @@ function SendForm({ visitId, options }: { visitId: string; options: ReportDelive
         <Alert tone="info">{unavailable}</Alert>
       )}
     </section>
+  );
+}
+
+/**
+ * Adds the patient's own email address to their record, for a report by email (ADR-081), when the
+ * staff member may register patients; otherwise says the record has none.
+ */
+function PatientEmail({ visitId, patientId }: { visitId: string; patientId: string | undefined }) {
+  const { t } = useTranslation('reporting');
+  const id = useId();
+  const queryClient = useQueryClient();
+  const canGive = useCan(PatientPermissions.register);
+  const [email, setEmail] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const give = useChangePatientEmail({
+    mutation: { onSuccess: () => void queryClient.invalidateQueries({ queryKey: getListDeliveriesQueryKey(visitId) }) },
+  });
+  if (!canGive || patientId === undefined) return <Alert tone="info">{t('delivery.email.missingNoPermission')}</Alert>;
+  const save = () => {
+    setInvalid(!isEmail(email));
+    if (isEmail(email)) give.mutate({ patientId, data: { email: email.trim() } });
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-muted-foreground">{t('delivery.email.missing')}</p>
+      <Field
+        id={`${id}-email`}
+        label={t('delivery.email.label')}
+        error={invalid ? t('delivery.email.invalid') : undefined}
+        required
+      >
+        {(control) => (
+          <Input
+            {...control}
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            className="max-w-md"
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              // Inside the send form: Enter saves the address rather than sending the report.
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                save();
+              }
+            }}
+          />
+        )}
+      </Field>
+      {give.error === null ? null : <ProblemAlert problem={give.error} />}
+      <Button type="button" variant="secondary" className="w-fit" disabled={give.isPending} onClick={save}>
+        {t('delivery.email.save')}
+      </Button>
+    </div>
   );
 }
 

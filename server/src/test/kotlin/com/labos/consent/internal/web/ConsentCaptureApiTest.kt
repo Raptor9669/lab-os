@@ -76,16 +76,16 @@ internal class ConsentCaptureApiTest
                     jsonPath("$.language") { value("hi") }
                     jsonPath("$.channel") { value("desk") }
                     jsonPath("$.choices[*].purpose") {
-                        value(contains("testing-and-reporting", "report-by-sms", "reminders", "report-by-whatsapp"))
+                        value(contains("testing-and-reporting", "report-by-sms", "reminders", "report-by-whatsapp", "report-by-email"))
                     }
-                    jsonPath("$.choices[*].given") { value(contains(true, false, true, false)) }
+                    jsonPath("$.choices[*].given") { value(contains(true, false, true, false, false)) }
                 }
             mvc.get("$PATIENTS/${scene.patient}") { with(technologist) }.andExpect {
                 status { isOk() }
                 jsonPath("$.purposes[*].purpose") {
-                    value(contains("testing-and-reporting", "report-by-sms", "reminders", "report-by-whatsapp"))
+                    value(contains("testing-and-reporting", "report-by-sms", "reminders", "report-by-whatsapp", "report-by-email"))
                 }
-                jsonPath("$.purposes[*].status") { value(contains("given", "declined", "given", "declined")) }
+                jsonPath("$.purposes[*].status") { value(contains("given", "declined", "given", "declined", "declined")) }
                 jsonPath("$.purposes[0].noticeVersion") { value(1) }
                 jsonPath("$.lastCapture.mobileLastFour") { value(scene.mobile.takeLast(4)) }
             }
@@ -149,7 +149,7 @@ internal class ConsentCaptureApiTest
             }
             mvc.get("$PATIENTS/${scene.patient}/captures/$first") { with(scene.desk) }.andExpect {
                 status { isOk() }
-                jsonPath("$.choices[*].given") { value(contains(true, false, false, false)) }
+                jsonPath("$.choices[*].given") { value(contains(true, false, false, false, false)) }
             }
             audited(scene.lab).count { it == "consent.capture.recorded" } shouldBe 1
         }
@@ -162,7 +162,7 @@ internal class ConsentCaptureApiTest
                 .andExpect { status { isCreated() } }
 
             mvc.get("$PATIENTS/${scene.patient}") { with(scene.desk) }.andExpect {
-                jsonPath("$.purposes[*].status") { value(contains("given", "declined", "declined", "declined")) }
+                jsonPath("$.purposes[*].status") { value(contains("given", "declined", "declined", "declined", "declined")) }
             }
             records(scene) shouldContainExactly
                 listOf(

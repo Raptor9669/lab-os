@@ -146,7 +146,7 @@ internal class InvitePatient(
         messaging.send(
             OutboundMessage(
                 channel = delivery.channel,
-                mobile = delivery.number.digits,
+                recipient = delivery.number.digits,
                 template = TEMPLATE,
                 language = delivery.language,
                 parameters =

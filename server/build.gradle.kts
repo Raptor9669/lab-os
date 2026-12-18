@@ -50,6 +50,13 @@ dependencies {
     implementation(libs.dss.crl.parser.x509crl)
     implementation(libs.dss.cms.`object`)
     // Flyway runs only in the one-off migration task (Migrations.kt), never inside the application.
+    // Email by Amazon SES (implementation guide §12.4), over the JDK's own HTTP client, not Netty's or Apache's.
+    implementation(platform(libs.awssdk.bom))
+    implementation(libs.awssdk.sesv2) {
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+    }
+    implementation(libs.awssdk.url.connection.client)
     implementation(libs.flyway.core)
     implementation(libs.flyway.postgresql)
     implementation(libs.logstash.logback.encoder)

@@ -182,7 +182,7 @@ internal class RightsRequestIntake(
         return messaging.send(
             OutboundMessage(
                 channel = channel,
-                mobile = mobile,
+                recipient = mobile,
                 template = template,
                 language = request.language,
                 parameters =

@@ -37,6 +37,7 @@ internal fun PatientRegistration.toForm(): PatientForm =
         addressLine = address?.line,
         pincode = address?.pincode,
         labReference = labReference,
+        email = email,
     )
 
 /** Exactly one of the date, the year or the age. */
@@ -65,6 +66,7 @@ internal fun Patient.toView(
         contacts = details.contacts.map { ContactView(it.mobile.digits, ContactView.Relationship.forValue(it.relationship.code)) },
         address = details.address?.let { AddressView(line = it.line, pincode = it.pincode?.value) },
         labReference = details.labReference?.value,
+        email = details.email?.value,
         registeredAt = registeredAt.atUtc(),
         version = version,
         mergedInto =

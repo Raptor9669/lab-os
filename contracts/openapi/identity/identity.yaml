@@ -107,6 +107,46 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/identity/patients/{patientId}/email:
+    put:
+      tags: [patients]
+      operationId: changePatientEmail
+      summary: Give or take away a patient's email address
+      description: >
+        The address reports go to by email, if the patient agrees to it (ADR-081), or none.
+        IDENTITY_EMAIL_INVALID unless it is one address; IDENTITY_PATIENT_MERGED for a record merged
+        into another, which is kept as it was.
+      x-permission: identity.patient.register
+      parameters:
+        - name: patientId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientEmail'
+      responses:
+        '200':
+          description: The patient, with the address given.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/identity/patients/{patientId}/merges:
     get:
       tags: [merges]
@@ -538,6 +578,19 @@ components:
           $ref: '#/components/schemas/Address'
         labReference:
           $ref: '#/components/schemas/LabReference'
+        email:
+          type: string
+          maxLength: 320
+          description: >
+            The patient's own email address, for reports by email if they agree to it (ADR-081).
+            IDENTITY_EMAIL_INVALID unless it is one address, such as name@example.com.
+    PatientEmail:
+      type: object
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          description: One email address; absent to take the address away.
     BirthInput:
       type: object
       description: >
@@ -638,6 +691,9 @@ components:
           $ref: '#/components/schemas/Address'
         labReference:
           $ref: '#/components/schemas/LabReference'
+        email:
+          type: string
+          description: The patient's own email address (ADR-081), its domain in lower case.
         registeredAt:
           type: string
           format: date-time
@@ -786,7 +842,7 @@ components:
             The patients as CSV, at most 10,000, with a header row. Required columns:
             `lab_reference`, `full_name`, `sex` (female, male, other, or F, M, O), and exactly one
             of `date_of_birth` (YYYY-MM-DD), `birth_year` or `age_years` in each row. Optional:
-            `mobile`, `mobile_relationship` (self if left out), `address` and `pincode`. Other
+            `mobile`, `mobile_relationship` (self if left out), `address`, `pincode` and `email`. Other
             columns are ignored.
           example: "lab_reference,full_name,sex,age_years,mobile\nLAB-00451,Invented Patient,F,34,9000000001\n"
     PatientImportSummary:

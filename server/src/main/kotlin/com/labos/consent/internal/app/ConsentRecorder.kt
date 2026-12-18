@@ -171,7 +171,7 @@ internal class ConsentRecorder(
         messaging.send(
             OutboundMessage(
                 channel = check.channel,
-                mobile = check.mobile,
+                recipient = check.mobile,
                 template = RECEIPT,
                 language = capture.language,
                 parameters =

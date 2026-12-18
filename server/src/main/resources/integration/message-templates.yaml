@@ -1,4 +1,5 @@
-# The text messages Lab OS sends to patients, by SMS or WhatsApp (implementation guide §12.2, §12.3).
+# The messages Lab OS sends to patients, by SMS or WhatsApp, and some by email (implementation guide
+# §12.2 to §12.4).
 #
 # Each lab sends from its own sender: it registers these exact texts as its DLT templates and its
 # WhatsApp utility templates, and records their IDs in its provider account. Changing a text, or
@@ -12,6 +13,8 @@
 #   action (ADR-031).
 # - text: one text per language; English is required, and is sent when the patient's language has
 #   no text. Hindi texts need a Hindi reader's review before go-live.
+# - subject: for a message that may go by email too, its subject in each language the text has. The
+#   text is the email's body, and it goes from the lab's name, its labName parameter (ADR-081).
 
 templates:
   - key: consent.mobile-check
@@ -70,6 +73,9 @@ templates:
     text:
       en: "Your report from {labName} is ready. To open it, go to {link} To see or withdraw your consent, open {privacy}"
       hi: "{labName} से आपकी रिपोर्ट तैयार है। इसे खोलने के लिए यहाँ जाएँ: {link} अपनी सहमति देखने या वापस लेने के लिए खोलें: {privacy}"
+    subject:
+      en: "Your report from {labName} is ready"
+      hi: "{labName} से आपकी रिपोर्ट तैयार है"
 
   # An amended report's link, to everyone who had the version it replaces (plan §3.5, ADR-073).
   - key: reporting.report-amended
@@ -78,6 +84,9 @@ templates:
     text:
       en: "Your report from {labName} was corrected. To open the corrected report, go to {link} To see or withdraw your consent, open {privacy}"
       hi: "{labName} से आपकी रिपोर्ट में सुधार किया गया है। सुधरी हुई रिपोर्ट खोलने के लिए यहाँ जाएँ: {link} अपनी सहमति देखने या वापस लेने के लिए खोलें: {privacy}"
+    subject:
+      en: "Your corrected report from {labName}"
+      hi: "{labName} से आपकी सुधारी गई रिपोर्ट"
 
   # The doctor's copy of a report, sent to the referring doctor at the desk's asking (ADR-080). It
   # carries no privacy link: that page is the patient's own.
@@ -109,3 +118,6 @@ templates:
     text:
       en: "{code} is your code to open your report from {labName}. It expires in {minutes} minutes. Do not share it."
       hi: "{labName} से अपनी रिपोर्ट खोलने के लिए आपका कोड {code} है। यह {minutes} मिनट में समाप्त हो जाएगा। इसे किसी से साझा न करें।"
+    subject:
+      en: "Your code to open your report from {labName}"
+      hi: "{labName} से आपकी रिपोर्ट खोलने का कोड"

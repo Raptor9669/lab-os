@@ -81,7 +81,7 @@ internal class MobileChecks(
             messaging.send(
                 OutboundMessage(
                     channel = channel,
-                    mobile = number.digits,
+                    recipient = number.digits,
                     template = TEMPLATE,
                     language = language,
                     parameters =

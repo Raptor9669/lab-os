@@ -34,7 +34,7 @@ internal class OutboundMessageRepository(
             .set(OUTBOUND_MESSAGE.ID, id.value)
             .set(OUTBOUND_MESSAGE.TENANT_ID, TenantContext.current().value)
             .set(OUTBOUND_MESSAGE.CHANNEL, message.channel.code)
-            .set(OUTBOUND_MESSAGE.RECIPIENT, message.mobile)
+            .set(OUTBOUND_MESSAGE.RECIPIENT, message.recipient)
             .set(OUTBOUND_MESSAGE.TEMPLATE, message.template)
             .set(OUTBOUND_MESSAGE.LANGUAGE, language)
             .set(OUTBOUND_MESSAGE.PARAMETERS, JSONB.valueOf(json.writeValueAsString(message.parameters)))
@@ -50,7 +50,7 @@ internal class OutboundMessageRepository(
             StoredMessage(
                 id = MessageId(record.id),
                 channel = MessageChannel.fromCode(record.channel),
-                mobile = record.recipient,
+                recipient = record.recipient,
                 template = record.template,
                 language = record.language,
                 parameters = record.parameters?.let { json.readValue<Map<String, String>>(it.data()) },

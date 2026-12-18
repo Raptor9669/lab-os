@@ -40,4 +40,7 @@ object ConsentPurposes {
 
     /** Reports sent as a link in a text message. */
     const val REPORT_BY_SMS = "report-by-sms"
+
+    /** Reports sent as a link by email, to the patient's own address (ADR-081). */
+    const val REPORT_BY_EMAIL = "report-by-email"
 }

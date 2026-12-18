@@ -72,9 +72,9 @@ internal class WithdrawalApiTest
 
             mvc.get("$PATIENTS/${scene.patient}") { with(scenes.staff(scene.lab, StandardRole.TECHNOLOGIST)) }.andExpect {
                 jsonPath("$.purposes[*].purpose") {
-                    value(contains("testing-and-reporting", "report-by-sms", "reminders", "report-by-whatsapp"))
+                    value(contains("testing-and-reporting", "report-by-sms", "reminders", "report-by-whatsapp", "report-by-email"))
                 }
-                jsonPath("$.purposes[*].status") { value(contains("given", "declined", "withdrawn", "declined")) }
+                jsonPath("$.purposes[*].status") { value(contains("given", "declined", "withdrawn", "declined", "declined")) }
                 jsonPath("$.purposes[2].noticeVersion") { value(1) }
             }
             mvc.get("$PATIENTS/${scene.patient}/withdrawals/$withdrawal") { with(scene.desk) }.andExpect {

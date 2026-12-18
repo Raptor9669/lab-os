@@ -11,6 +11,9 @@ interface Patients {
     /** The mobile numbers on [patient]'s record, in the order the desk gave them; null when the lab has no such patient. */
     fun mobiles(patient: PatientId): List<PatientMobile>?
 
+    /** [patient]'s own email address, for reports by email (ADR-081); null when the record has none, or the lab has no such patient. */
+    fun email(patient: PatientId): String?
+
     /**
      * The first letter of each word of [patient]'s name, such as `R. K.`, for a page that mustn't
      * show the whole name; null when the lab has no such patient.

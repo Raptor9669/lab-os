@@ -31,7 +31,7 @@ internal data class RequestForm(
 ) {
     val requestType: RightsRequestType? get() = type?.let(RightsRequestType::fromCode)
     val mobileIndex: Int? get() = mobile?.toIntOrNull()?.takeIf { it >= 0 }
-    val channel: MessageChannel? get() = MessageChannel.entries.firstOrNull { it.code == via }
+    val channel: MessageChannel? get() = MessageChannel.TEXT.firstOrNull { it.code == via }
     val checkId: UUID? get() = check?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 
     /** The request it asks, of [type], for the patient to be written to in [language]. */
@@ -151,7 +151,7 @@ internal class RequestPageViews(
                 page.mobiles.mapIndexed { index, mobile ->
                     InvitationPageView.MobileOption(index, mobile.lastFour, mobile.relationship, index == selectedMobile)
                 },
-            channels = MessageChannel.entries.map { InvitationPageView.ChannelOption(it.code, it == selectedChannel) },
+            channels = MessageChannel.TEXT.map { InvitationPageView.ChannelOption(it.code, it == selectedChannel) },
             sent = sent,
             details = form.details.orEmpty(),
             maxDetails = RightsRequest.MAX_TEXT,

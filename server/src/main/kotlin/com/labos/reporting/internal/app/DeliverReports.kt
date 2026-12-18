@@ -54,6 +54,7 @@ import com.labos.reporting.internal.domain.DeliveryStatus
 import com.labos.reporting.internal.domain.InvalidDelivery
 import com.labos.reporting.internal.domain.InvalidDeliverySettings
 import com.labos.reporting.internal.domain.NoChannelConsent
+import com.labos.reporting.internal.domain.NoEmailOnRecord
 import com.labos.reporting.internal.domain.NoReferringDoctor
 import com.labos.reporting.internal.domain.ReferringDoctorHasNoMobile
 import com.labos.reporting.internal.domain.Report
@@ -71,10 +72,13 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
 
-/** What the desk asks for: the version's link, to the number at [mobileIndex] of the patient's record, by [channel], in [language]. */
+/**
+ * What the desk asks for: the version's link by [channel] in [language], to the number at
+ * [mobileIndex] of the patient's record by WhatsApp or SMS, or by email to their own address.
+ */
 internal data class DeliveryRequest(
     val channel: MessageChannel,
-    val mobileIndex: Int,
+    val mobileIndex: Int?,
     val language: String,
 )
 
@@ -95,10 +99,14 @@ internal data class DeliverySent(
 internal data class DeliveryOptions(
     /** The visit's report; null until it has one, or when the staff member can't see its site. */
     val report: Report?,
+    /** The visit's patient; null until the visit has a report. */
+    val patient: PatientId?,
     /** Whether a test of the visit is sensitive, so its report never goes out on its own (plan §3.5). */
     val sensitive: Boolean,
     /** The numbers on the patient's record, in its order; staff see their last four digits only. */
     val mobiles: List<PatientMobile>,
+    /** The patient's own email address, which staff see in part (ADR-081); null when the record has none. */
+    val email: String?,
     /** The channels the patient has agreed to receive reports by, now. */
     val channels: List<MessageChannel>,
     /** The language the patient read the notice in, to send in unless the desk chooses another. */
@@ -121,9 +129,10 @@ internal data class DeliveryOptions(
 /**
  * Sends a signed report's link to the patient (REQ-REPT-012, implementation guide §10.6, §12.2,
  * ADR-050): never the PDF, only a link of its own, behind a check of the patient's date of birth or a
- * code. It goes by WhatsApp or SMS only if the patient agreed to reports that way, and to a number on
- * their record. Once a report is signed it goes out on its own, unless the lab turned that off or a
- * test is sensitive; the desk can send it again, by another channel or to another number.
+ * code. It goes by WhatsApp or SMS to a number on their record, or by email to their own address
+ * (ADR-081), each only if the patient agreed to reports that way. Once a report is signed it goes out
+ * on its own, unless the lab turned that off or a test is sensitive; the desk can send it again, by
+ * another channel or to another number.
  */
 @Service
 internal class DeliverReports(
@@ -160,8 +169,10 @@ internal class DeliverReports(
         val found = deliveries.ofReport(report.id)
         return DeliveryOptions(
             report = report,
+            patient = patient,
             sensitive = sensitive(visit.items.map { it.testVersionId }),
             mobiles = patients.mobiles(patient).orEmpty(),
+            email = patients.email(patient),
             channels = consentedChannels(patient),
             language = languageOf(patient),
             heldForDues = heldFor(report.visitId),
@@ -223,10 +234,11 @@ internal class DeliverReports(
         channel: MessageChannel,
         language: String,
     ): Recipient {
+        if (channel == MessageChannel.EMAIL) throw InvalidDelivery(listOf(FieldError("channel", "Unsupported")))
         if (sensitive(visit.items.map { it.testVersionId })) throw SensitiveReportToDoctor()
         val doctor = visit.referringDoctor ?: throw NoReferringDoctor()
         val mobile = practitioners.mobile(doctor.id) ?: throw ReferringDoctorHasNoMobile()
-        return Recipient(channel, PatientMobile(mobile, REFERRING_DOCTOR), language, doctor.id)
+        return Recipient(channel, mobile, REFERRING_DOCTOR, language, doctor.id)
     }
 
     /** [report]'s current signed version, which is the one a patient gets. */
@@ -236,21 +248,29 @@ internal class DeliverReports(
         return versions.ofReport(report.id).lastOrNull() ?: throw ReportNotAuthorised()
     }
 
-    /** Who [request] sends to: a number on [patient]'s record, by a channel they agreed to. */
+    /** Who [request] sends to, by a channel [patient] agreed to: a number on their record, or their own email address. */
     private fun askedFor(
         patient: PatientId,
         request: DeliveryRequest,
     ): Recipient {
+        if (request.channel != MessageChannel.EMAIL && request.mobileIndex == null) {
+            throw InvalidDelivery(listOf(FieldError("mobile", "Required")))
+        }
         if (!consents.has(patient, purposeOf(request.channel))) throw NoChannelConsent()
-        val mobile = patients.mobiles(patient)?.getOrNull(request.mobileIndex) ?: throw DeliveryMobileNotOnRecord()
-        return Recipient(request.channel, mobile, request.language)
+        if (request.channel == MessageChannel.EMAIL) {
+            val email = patients.email(patient) ?: throw NoEmailOnRecord()
+            return Recipient(request.channel, email, SELF, request.language)
+        }
+        val mobile = patients.mobiles(patient)?.getOrNull(checkNotNull(request.mobileIndex)) ?: throw DeliveryMobileNotOnRecord()
+        return Recipient(request.channel, mobile.digits, mobile.relationship, request.language)
     }
 
     /**
      * Sends [report]'s signed version on its own, as the system, once it is signed (REQ-REPT-012):
      * by WhatsApp if the patient agreed to it, else by SMS if they agreed to that, to their own number
-     * if the record has one, else its first. Nothing goes out when the lab turned this off, a test is
-     * sensitive, or the patient agreed to neither; the desk sends it then. Heard more than once, it sends once.
+     * if the record has one, else its first; and by email too, if they agreed to it and the record
+     * has their address (ADR-081). Nothing goes out when the lab turned this off, a test is
+     * sensitive, or the patient agreed to none; the desk sends it then. Heard more than once, it sends once.
      */
     @Transactional
     fun automatically(event: ReportAuthorised) {
@@ -292,11 +312,11 @@ internal class DeliverReports(
             heldFor(visit.id) != null -> return withhold(report, version, "dues")
             sensitive(visit.items.map { it.testVersionId }) -> return withhold(report, version, "sensitive")
         }
-        val own = if (automatic) automaticTarget(patient) else null
+        val own = if (automatic) automaticTargets(patient) else null
         val recipients =
             (if (replaces) earlierRecipients(report, patient) + earlierDoctors(report, visit) else emptyList())
-                .plus(listOfNotNull(own as? Recipient))
-                .distinctBy { it.channel to it.mobile.digits }
+                .plus((own as? Targets)?.recipients.orEmpty())
+                .distinctBy { it.channel to it.address }
         if (recipients.isEmpty()) return withhold(report, version, (own as? Withheld)?.reason ?: "no-recipient")
         recipients.forEach { issue(report, version, patient, it, requester = null) }
     }
@@ -319,32 +339,58 @@ internal class DeliverReports(
 
     /**
      * Who [patient]'s report goes to on its own: by WhatsApp if they agreed to it, else SMS, to their
-     * own number if the record has one, else its first; or why it doesn't go.
+     * own number if the record has one, else its first; and by email to their own address if they
+     * agreed to that (ADR-081). Or why it goes to no one: no-consent, no-mobile or no-email.
      */
-    private fun automaticTarget(patient: PatientId): AutomaticTarget {
-        val channel = consentedChannels(patient).firstOrNull() ?: return Withheld("no-consent")
-        val mobiles = patients.mobiles(patient).orEmpty()
-        val mobile = mobiles.firstOrNull { it.relationship == SELF } ?: mobiles.firstOrNull() ?: return Withheld("no-mobile")
-        return Recipient(channel, mobile, languageOf(patient))
+    private fun automaticTargets(patient: PatientId): AutomaticTarget {
+        val channels = consentedChannels(patient)
+        if (channels.isEmpty()) return Withheld("no-consent")
+        val language = languageOf(patient)
+        val textChannel = channels.firstOrNull { it != MessageChannel.EMAIL }
+        val text =
+            textChannel?.let { channel ->
+                val mobiles = patients.mobiles(patient).orEmpty()
+                (mobiles.firstOrNull { it.relationship == SELF } ?: mobiles.firstOrNull())
+                    ?.let { Recipient(channel, it.digits, it.relationship, language) }
+            }
+        val email =
+            if (MessageChannel.EMAIL in channels) {
+                patients.email(patient)?.let { Recipient(MessageChannel.EMAIL, it, SELF, language) }
+            } else {
+                null
+            }
+        val recipients = listOfNotNull(text, email)
+        return when {
+            recipients.isNotEmpty() -> Targets(recipients)
+            textChannel != null -> Withheld("no-mobile")
+            else -> Withheld("no-email")
+        }
     }
 
     /**
      * Everyone an earlier version of [report] reached or is reaching, each once, by the channel and
-     * in the language it went in, while the number is still on [patient]'s record and they still
-     * agree to reports by that channel (ADR-073).
+     * in the language it went in, while the number or address is still on [patient]'s record and
+     * they still agree to reports by that channel (ADR-073).
      */
     private fun earlierRecipients(
         report: Report,
         patient: PatientId,
     ): List<Recipient> {
         val mobiles = patients.mobiles(patient).orEmpty()
+        val email = patients.email(patient)
         val channels = consentedChannels(patient)
         return deliveries
             .ofReport(report.id)
             .filter { it.status != DeliveryStatus.FAILED && !it.toDoctor && it.channel in channels }
             .distinctBy { it.channel to it.recipient }
             .mapNotNull { earlier ->
-                mobiles.firstOrNull { it.digits == earlier.recipient }?.let { Recipient(earlier.channel, it, earlier.language) }
+                if (earlier.channel == MessageChannel.EMAIL) {
+                    email?.takeIf { it == earlier.recipient }?.let { Recipient(earlier.channel, it, SELF, earlier.language) }
+                } else {
+                    mobiles
+                        .firstOrNull { it.digits == earlier.recipient }
+                        ?.let { Recipient(earlier.channel, it.digits, it.relationship, earlier.language) }
+                }
             }
     }
 
@@ -363,7 +409,7 @@ internal class DeliverReports(
             .ofReport(report.id)
             .filter { it.status != DeliveryStatus.FAILED && it.practitionerId == doctor.id && it.recipient == mobile }
             .distinctBy { it.channel }
-            .map { Recipient(it.channel, PatientMobile(mobile, REFERRING_DOCTOR), it.language, doctor.id) }
+            .map { Recipient(it.channel, mobile, REFERRING_DOCTOR, it.language, doctor.id) }
     }
 
     /** Hears from integration that a delivery's message was sent, or failed for good. */
@@ -425,17 +471,24 @@ internal class DeliverReports(
 
     private sealed interface AutomaticTarget
 
+    /** Who a delivery goes to: a mobile number by WhatsApp or SMS, or an email address, and whose it is. */
     private data class Recipient(
         val channel: MessageChannel,
-        val mobile: PatientMobile,
+        val address: String,
+        val relationship: String,
         val language: String,
         /** The referring doctor, for the doctor's copy (ADR-080). */
         val doctor: PractitionerId? = null,
+    )
+
+    /** Who a report goes to on its own. */
+    private data class Targets(
+        val recipients: List<Recipient>,
     ) : AutomaticTarget
 
     /**
-     * Why a report didn't go out on its own: dues, sensitive, no-consent, no-mobile, or no-recipient
-     * for an amendment that no one can be sent.
+     * Why a report didn't go out on its own: dues, sensitive, no-consent, no-mobile, no-email, or
+     * no-recipient for an amendment that no one can be sent.
      */
     private data class Withheld(
         val reason: String,
@@ -459,8 +512,8 @@ internal class DeliverReports(
                 versionId = version.id,
                 patientId = patient,
                 channel = recipient.channel,
-                recipient = recipient.mobile.digits,
-                relationship = recipient.mobile.relationship,
+                recipient = recipient.address,
+                relationship = recipient.relationship,
                 language = recipient.language,
                 tokenHash = token.hash,
                 messageId = message,
@@ -491,7 +544,7 @@ internal class DeliverReports(
                     "report" to report.id.value,
                     "version" to version.id.value,
                     "channel" to recipient.channel.code,
-                    "relationship" to recipient.mobile.relationship,
+                    "relationship" to recipient.relationship,
                     "messageId" to message.value,
                     "automatic" to (requester == null),
                     "toDoctor" to (recipient.doctor != null),
@@ -511,7 +564,7 @@ internal class DeliverReports(
         messaging.send(
             OutboundMessage(
                 channel = recipient.channel,
-                mobile = recipient.mobile.digits,
+                recipient = recipient.address,
                 template = templateFor(version, recipient),
                 language = recipient.language,
                 parameters =
@@ -564,8 +617,10 @@ internal class DeliverReports(
     private fun noReport(): DeliveryOptions =
         DeliveryOptions(
             report = null,
+            patient = null,
             sensitive = false,
             mobiles = emptyList(),
+            email = null,
             channels = emptyList(),
             language = LANGUAGES.first(),
             heldForDues = null,
@@ -596,13 +651,14 @@ internal class DeliverReports(
         val LANGUAGES = listOf("en", "hi")
 
         /** WhatsApp first: the main channel (plan §11). */
-        private val CHANNELS = listOf(MessageChannel.WHATSAPP, MessageChannel.SMS)
+        private val CHANNELS = listOf(MessageChannel.WHATSAPP, MessageChannel.SMS, MessageChannel.EMAIL)
         private val log = LoggerFactory.getLogger(DeliverReports::class.java)
 
         fun purposeOf(channel: MessageChannel): String =
             when (channel) {
                 MessageChannel.WHATSAPP -> ConsentPurposes.REPORT_BY_WHATSAPP
                 MessageChannel.SMS -> ConsentPurposes.REPORT_BY_SMS
+                MessageChannel.EMAIL -> ConsentPurposes.REPORT_BY_EMAIL
             }
     }
 }

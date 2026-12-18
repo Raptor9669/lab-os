@@ -24,6 +24,8 @@ class AddressTooLong : InvalidInput("IDENTITY_ADDRESS_TOO_LONG", "An address lin
 
 class InvalidPincode : InvalidInput("IDENTITY_PINCODE_INVALID", "A pincode has six digits and doesn't start with 0")
 
+class InvalidEmail : InvalidInput("IDENTITY_EMAIL_INVALID", "Enter one email address, such as name@example.com")
+
 class InvalidSearchQuery : InvalidInput("IDENTITY_SEARCH_QUERY_INVALID", "Search for a name, a mobile number or a patient ID")
 
 class InvalidLabReference : InvalidInput(
@@ -59,6 +61,9 @@ class PractitionerRegistered : BusinessRuleViolation(
 internal class InvalidMerge(
     errors: List<FieldError>,
 ) : InvalidInput("IDENTITY_MERGE_INVALID", "The records can't be merged as asked", errors)
+
+/** A record merged into another is kept as it was (ADR-059): the desk changes the record kept instead. */
+internal class PatientMerged : BusinessRuleViolation("IDENTITY_PATIENT_MERGED", "The record is merged into another: change that one")
 
 /** The merge is already undone. */
 internal class MergeUndone : BusinessRuleViolation("IDENTITY_MERGE_UNDONE", "The merge is already undone")

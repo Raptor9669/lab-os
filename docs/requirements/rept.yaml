@@ -281,3 +281,15 @@
   source: [plan §3.5, plan §4.4, ADR-080]
   risk: medium
   verify: automated
+
+- id: REQ-REPT-023
+  title: A signed report's link goes by email to the patient's own address, if they agree to it
+  statement: >
+    A signed report's link goes by email to the patient's own address only if they agreed to reports
+    by email, on its own once signed alongside the WhatsApp or SMS message, or when the desk sends
+    it. It opens as the other links do, the code going to the same address. An amended version
+    goes again to an address that had the earlier one while it is still the record's and the
+    patient still agrees. The doctor's copy never goes by email.
+  source: [plan §3.5, plan §5.3, guide §12.4, ADR-081]
+  risk: medium
+  verify: automated

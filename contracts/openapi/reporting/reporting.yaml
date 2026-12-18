@@ -356,15 +356,16 @@ paths:
       operationId: deliverReport
       summary: Send the signed report's link to the patient
       description: >
-        Sends a new link to the report's current version, by WhatsApp or SMS, to a number on the
-        patient's record. The link opens behind the patient's date of birth, or a code for a record
-        with only an age. REPORTING_REPORT_NOT_AUTHORISED until the report is signed;
+        Sends a new link to the report's current version, by WhatsApp or SMS to a number on the
+        patient's record, or by email to their own address (ADR-081). The link opens behind the
+        patient's date of birth, or a code for a record with only an age. REPORTING_REPORT_NOT_AUTHORISED until the report is signed;
         REPORTING_REPORT_HELD_FOR_DUES while the lab holds reports for dues and the visit's bill is
         still due, unless the report has a critical value (ADR-072); REPORTING_REPORT_BEING_AMENDED
         while a signatory amends it, until its new version is signed (ADR-073);
         REPORTING_NO_CHANNEL_CONSENT when the patient hasn't agreed to reports that way;
         REPORTING_MOBILE_NOT_ON_RECORD when the number has left the record;
-        REPORTING_DELIVERY_INVALID for an unknown language.
+        REPORTING_NO_EMAIL_ON_RECORD by email when the record has no address;
+        REPORTING_DELIVERY_INVALID for an unknown language, or no number by WhatsApp or SMS.
       x-permission: reporting.report.deliver
       parameters:
         - $ref: '../common/parameters.yaml#/IdempotencyKey'
@@ -577,7 +578,8 @@ components:
   schemas:
     DeliveryChannel:
       type: string
-      enum: [whatsapp, sms]
+      enum: [whatsapp, sms, email]
+      description: By email only to the patient's own address (ADR-081).
     DeliveryLanguage:
       type: string
       enum: [en, hi]
@@ -596,6 +598,10 @@ components:
           type: string
           format: uuid
           description: Absent until the visit has a report; the lists are empty then.
+        patientId:
+          type: string
+          format: uuid
+          description: The visit's patient, whose record the desk adds an email address to (ADR-081); absent until the visit has a report.
         reportStatus:
           $ref: '#/components/schemas/ReportStatus'
         sensitive:
@@ -622,6 +628,10 @@ components:
           description: The numbers on the patient's record, in its order.
           items:
             $ref: '#/components/schemas/DeliveryMobile'
+        email:
+          type: string
+          example: r•••@example.com
+          description: The patient's own email address, shown in part; absent when the record has none (ADR-081).
         channels:
           type: array
           description: The channels the patient has agreed to receive reports by, now.
@@ -653,6 +663,7 @@ components:
           description: The last four digits of the number the doctor's copy goes to; absent until the lab gives it.
     NewDoctorDelivery:
       type: object
+      description: By WhatsApp or SMS; REPORTING_DELIVERY_INVALID names `channel` (Unsupported) for email (ADR-081).
       required: [channel, language]
       properties:
         channel:
@@ -675,7 +686,7 @@ components:
           example: self
     Delivery:
       type: object
-      required: [id, versionNumber, channel, lastFour, relationship, language, status, automatic, queuedAt, expiresAt]
+      required: [id, versionNumber, channel, relationship, language, status, automatic, queuedAt, expiresAt]
       properties:
         id:
           type: string
@@ -687,7 +698,11 @@ components:
           $ref: '#/components/schemas/DeliveryChannel'
         lastFour:
           type: string
-          description: The last four digits of the number it went to.
+          description: The last four digits of the number it went to, by WhatsApp or SMS.
+        email:
+          type: string
+          example: r•••@example.com
+          description: The address it went to by email, shown in part (ADR-081).
         relationship:
           type: string
           description: Whose number it went to, as the record says, or referring-doctor for the doctor's copy (ADR-080).
@@ -720,7 +735,7 @@ components:
           description: When the patient last opened the report from it.
     NewDelivery:
       type: object
-      required: [channel, mobile, language]
+      required: [channel, language]
       properties:
         channel:
           $ref: '#/components/schemas/DeliveryChannel'
@@ -729,7 +744,10 @@ components:
           format: int32
           minimum: 0
           maximum: 9
-          description: The number's place on the patient's record, as listed.
+          description: >
+            The number's place on the patient's record, as listed, by WhatsApp or SMS: without it,
+            REPORTING_DELIVERY_INVALID names `mobile` (Required). By email the report goes to the
+            patient's own address, and this is left out.
         language:
           $ref: '#/components/schemas/DeliveryLanguage'
     DeliverySettings:

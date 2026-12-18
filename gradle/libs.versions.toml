@@ -96,6 +96,8 @@ logstash-logback-encoder = { module = "net.logstash.logback:logstash-logback-enc
 logback-classic = { module = "ch.qos.logback:logback-classic" }
 slf4j-api = { module = "org.slf4j:slf4j-api" }
 awssdk-s3 = { module = "software.amazon.awssdk:s3" }
+awssdk-sesv2 = { module = "software.amazon.awssdk:sesv2" }
+awssdk-url-connection-client = { module = "software.amazon.awssdk:url-connection-client" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
 testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }

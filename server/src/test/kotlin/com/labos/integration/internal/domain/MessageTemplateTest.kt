@@ -58,4 +58,32 @@ internal class MessageTemplateTest {
         shouldThrow<IllegalArgumentException> { MessageTemplate("test.x", setOf("a"), mapOf("hi" to "{a}")) }.message shouldContain
             "has no English text"
     }
+
+    @Test
+    @Verifies("REQ-INTG-004")
+    fun `an email's subject is in the patient's language, and needs the lab's name to send from`() {
+        val email =
+            MessageTemplate(
+                key = "test.ready",
+                parameters = setOf("labName", "link"),
+                texts = mapOf("en" to "Your report from {labName}: {link}", "hi" to "{labName} से आपकी रिपोर्ट: {link}"),
+                links = setOf("link"),
+                subjects = mapOf("en" to "Your report from {labName}", "hi" to "{labName} से आपकी रिपोर्ट"),
+            )
+        val values = mapOf("labName" to "Test Lab", "link" to "https://patient.example.invalid/d/abc")
+
+        email.byEmail shouldBe true
+        template.byEmail shouldBe false
+        email.subject("hi", values) shouldBe "Test Lab से आपकी रिपोर्ट"
+        email.subject("ta", values) shouldBe "Your report from Test Lab"
+        shouldThrow<IllegalStateException> { template.subject("en", mapOf("name" to "A", "code" to "1")) }
+
+        MessageTemplate.subjectProblemsIn(mapOf("en" to "Ready"), setOf("link"), setOf("en")) shouldContainExactly
+            listOf("an email needs the parameter labName to send from")
+        MessageTemplate.subjectProblemsIn(mapOf("en" to "From {lab}"), setOf("labName"), setOf("en", "hi")) shouldContainExactly
+            listOf("subject.hi is missing", "subject.en: unknown placeholder {lab}")
+        MessageTemplate.subjectProblemsIn(mapOf("en" to "A".repeat(121)), setOf("labName"), setOf("en")) shouldContainExactly
+            listOf("subject.en must be one line of 1 to 120 characters")
+        MessageTemplate.subjectProblemsIn(emptyMap(), setOf("code"), setOf("en")) shouldBe emptyList()
+    }
 }

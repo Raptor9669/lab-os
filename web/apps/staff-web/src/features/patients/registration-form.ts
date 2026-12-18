@@ -35,6 +35,16 @@ export const limits = {
 const NAME = /^\p{L}(?:[\p{L}\p{M} .'’-]|\u200C|\u200D)*$/u;
 const MOBILE = /^[6-9]\d{9}$/;
 const PINCODE = /^[1-9]\d{5}$/;
+const EMAIL_ATOM = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+";
+const EMAIL_LABEL = '[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?';
+const EMAIL = new RegExp(`^${EMAIL_ATOM}(?:\\.${EMAIL_ATOM})*@${EMAIL_LABEL}(?:\\.${EMAIL_LABEL})+$`);
+const MAX_EMAIL = 254;
+
+/** Whether [text], trimmed, is one email address as the server keeps it (server: EmailAddresses, ADR-081). */
+export function isEmail(text: string): boolean {
+  const email = text.trim();
+  return email.length <= MAX_EMAIL && EMAIL.test(email);
+}
 const WHOLE_NUMBER = /^\d{1,6}$/;
 /** The patient's ID in the lab's own LIS, as the identity contract allows it. */
 export const LAB_REFERENCE = /^[A-Za-z0-9][A-Za-z0-9/._-]{0,39}$/;
@@ -50,6 +60,7 @@ const validationKeys = new Set<string>([
   'mobile',
   'mobileDuplicate',
   'pincode',
+  'email',
   'addressLength',
   'labReference',
   'labReferenceTaken',
@@ -153,6 +164,10 @@ export function registrationSchema(today: string, labReferenceMode: LabReference
         .string()
         .transform((pincode) => pincode.trim())
         .pipe(z.string().refine((pincode) => pincode === '' || PINCODE.test(pincode), { error: 'pincode' })),
+      email: z
+        .string()
+        .transform((email) => email.trim())
+        .pipe(z.string().refine((email) => email === '' || isEmail(email), { error: 'email' })),
     })
     .superRefine(
       (values, context) => {
@@ -186,6 +201,7 @@ export function registrationSchema(today: string, labReferenceMode: LabReference
         birth: birth.valid ? birth.birth : {},
         ...(contacts.length === 0 ? {} : { contacts }),
         ...(Object.keys(address).length === 0 ? {} : { address }),
+        ...(values.email === '' ? {} : { email: values.email }),
         ...(labReferenceMode === 'none' ? {} : { labReference: values.labReference }),
       };
     });
@@ -207,6 +223,7 @@ export function emptyRegistration(labReference = ''): RegistrationValues {
     contacts: [{ mobile: '', relationship: 'self' }],
     addressLine: '',
     pincode: '',
+    email: '',
   };
 }
 

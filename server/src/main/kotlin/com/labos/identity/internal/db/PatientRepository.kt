@@ -12,6 +12,7 @@ import com.labos.identity.internal.domain.BirthDate
 import com.labos.identity.internal.domain.BirthDatePrecision
 import com.labos.identity.internal.domain.Contact
 import com.labos.identity.internal.domain.ContactRelationship
+import com.labos.identity.internal.domain.EmailAddress
 import com.labos.identity.internal.domain.LabReference
 import com.labos.identity.internal.domain.MatchCandidate
 import com.labos.identity.internal.domain.MatchingRules
@@ -120,6 +121,7 @@ internal class PatientRepository(
             details.address?.line,
             details.address?.pincode?.value,
             details.labReference?.value,
+            details.email?.value,
             importId,
             RETENTION_CLASS,
             patient.version,
@@ -287,6 +289,23 @@ internal class PatientRepository(
             .where(PATIENT.MERGED_INTO.eq(kept.value))
             .fetchSet { PatientId(it.value1()) }
 
+    /** Gives [patient]'s record [email], or takes it away. */
+    fun setEmail(
+        patient: PatientId,
+        email: EmailAddress?,
+        at: Instant,
+        by: UserId?,
+    ) {
+        dsl
+            .update(PATIENT)
+            .set(PATIENT.EMAIL, email?.value)
+            .set(PATIENT.VERSION, PATIENT.VERSION.plus(1))
+            .set(PATIENT.UPDATED_AT, at.atUtc())
+            .set(PATIENT.UPDATED_BY, by?.value)
+            .where(PATIENT.ID.eq(patient.value))
+            .execute()
+    }
+
     /** Marks [patient] merged into [kept], or its own again when [kept] is null: a change to its record, by [by] at [at]. */
     fun markMerged(
         patient: PatientId,
@@ -414,6 +433,7 @@ internal class PatientRepository(
                     contacts = contacts,
                     address = if (addressLine == null && pincode == null) null else Address(addressLine, pincode?.let(Pincode::of)),
                     labReference = labReference?.let(LabReference::fromStored),
+                    email = email?.let(EmailAddress::fromStored),
                 ),
             registeredAt = createdAt.toInstant(),
             version = version,
@@ -476,6 +496,7 @@ internal class PatientRepository(
                 PATIENT.ADDRESS_LINE,
                 PATIENT.PINCODE,
                 PATIENT.LAB_REFERENCE,
+                PATIENT.EMAIL,
                 PATIENT.IMPORT_ID,
                 PATIENT.RETENTION_CLASS,
                 PATIENT.VERSION,

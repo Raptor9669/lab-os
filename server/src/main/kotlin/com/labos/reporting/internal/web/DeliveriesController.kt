@@ -3,6 +3,7 @@ package com.labos.reporting.internal.web
 import com.labos.integration.MessageChannel
 import com.labos.orders.VisitId
 import com.labos.platform.ETags
+import com.labos.platform.EmailAddresses
 import com.labos.platform.Idempotency
 import com.labos.platform.IdempotentResponse
 import com.labos.platform.Purpose
@@ -99,12 +100,14 @@ internal class DeliveriesController(
     private fun DeliveryOptions.toView(): ReportDeliveries =
         ReportDeliveries(
             reportId = report?.id?.value,
+            patientId = patient?.value,
             reportStatus = report?.let { ReportStatus.forValue(it.status.code) },
             sensitive = sensitive,
             heldForDuesPaise = heldForDues?.value,
             beingAmended = beingAmended,
             interim = interim,
             mobiles = mobiles.mapIndexed { index, mobile -> DeliveryMobile(index, mobile.lastFour, mobile.relationship) },
+            email = email?.let(EmailAddresses::masked),
             channels = channels.map { DeliveryChannel.forValue(it.code) },
             language = DeliveryLanguage.forValue(language),
             referrer =
@@ -130,7 +133,8 @@ internal class DeliveriesController(
             id = id,
             versionNumber = versionNumber,
             channel = DeliveryChannel.forValue(channel.code),
-            lastFour = recipient.takeLast(LAST_DIGITS),
+            lastFour = if (channel == MessageChannel.EMAIL) null else recipient.takeLast(LAST_DIGITS),
+            email = if (channel == MessageChannel.EMAIL) EmailAddresses.masked(recipient) else null,
             relationship = relationship,
             language = DeliveryLanguage.forValue(language),
             status = DeliveryStatus.forValue(status.code),

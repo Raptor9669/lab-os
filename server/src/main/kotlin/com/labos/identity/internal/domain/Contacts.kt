@@ -1,5 +1,7 @@
 package com.labos.identity.internal.domain
 
+import com.labos.platform.EmailAddresses
+
 /**
  * An Indian mobile number: ten digits, starting 6 to 9. Never a key: one number often covers a
  * whole family (plan §11), so many patients may share it.
@@ -53,6 +55,25 @@ data class Contact(
     val mobile: MobileNumber,
     val relationship: ContactRelationship,
 )
+
+/**
+ * The patient's own email address, for reports by email (ADR-081): one mailbox, its domain in lower
+ * case. Never a key: families share addresses as they share numbers.
+ */
+@JvmInline
+value class EmailAddress private constructor(
+    val value: String,
+) {
+    val masked: String get() = EmailAddresses.masked(value)
+
+    override fun toString(): String = "EmailAddress($masked)"
+
+    companion object {
+        fun of(entered: String): EmailAddress = EmailAddresses.parse(entered)?.let(::EmailAddress) ?: throw InvalidEmail()
+
+        fun fromStored(value: String): EmailAddress = EmailAddress(value)
+    }
+}
 
 /** A postal pincode: six digits, never starting with 0. */
 @JvmInline

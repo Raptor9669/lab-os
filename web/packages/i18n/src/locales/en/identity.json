@@ -92,6 +92,8 @@
     "address": "Address",
     "addressLine": "Address",
     "pincode": "Pincode",
+    "email": "Email address",
+    "emailHint": "The patient's own. Optional: for reports by email, if they agree.",
     "submit": "Register patient",
     "submitting": "Registering…",
     "registered": "Patient {{number}} registered.",
@@ -106,6 +108,7 @@
       "mobile": "Enter 10 digits starting with 6, 7, 8 or 9.",
       "mobileDuplicate": "This number is already listed.",
       "pincode": "Enter 6 digits.",
+      "email": "Enter one email address, such as name@example.com.",
       "addressLength": "Keep the address to {{max}} characters.",
       "labReference": "Enter the ID as your LIS shows it: up to 40 letters, digits and / . _ -",
       "labReferenceTaken": "Another patient has this ID."

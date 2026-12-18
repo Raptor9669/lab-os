@@ -1,5 +1,6 @@
 package com.labos.integration.internal.app
 
+import com.labos.integration.MessageChannel
 import com.labos.integration.MessageId
 import com.labos.integration.Messaging
 import com.labos.integration.OutboundMessage
@@ -26,6 +27,7 @@ internal class QueueMessage(
     override fun send(message: OutboundMessage): MessageId {
         val template = requireNotNull(templates.find(message.template)) { "There is no message template ${message.template}" }
         template.check(message.parameters)
+        require(message.channel != MessageChannel.EMAIL || template.byEmail) { "Message template ${message.template} has no email subject" }
         val id = MessageId(Ids.new())
         messages.insert(id, message, template.languageFor(message.language), clock.nowMicros())
         queue.deliver(id)

@@ -138,7 +138,7 @@ internal class OpenReportLink(
             messaging.send(
                 OutboundMessage(
                     channel = delivery.channel,
-                    mobile = delivery.recipient,
+                    recipient = delivery.recipient,
                     template = if (delivery.toDoctor) DOCTOR_CODE_TEMPLATE else CODE_TEMPLATE,
                     language = language.takeIf { it in DeliverReports.LANGUAGES } ?: delivery.language,
                     parameters =

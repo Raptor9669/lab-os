@@ -1,6 +1,8 @@
 package com.labos.reporting.internal.web
 
+import com.labos.integration.MessageChannel
 import com.labos.platform.ApplicationProblem
+import com.labos.platform.EmailAddresses
 import com.labos.platform.OneTimeCode
 import com.labos.platform.PatientLinkToken
 import com.labos.platform.PatientPage
@@ -381,7 +383,8 @@ internal data class ReportLinkPageView(
     val form: LinkForm,
     /** The code sent, while it can open the link. */
     val sentId: UUID?,
-    val lastFour: String,
+    /** Where the code goes: the number's last four digits, or the email address shown in part. */
+    val sentTo: String,
     val channel: String,
     val codeUntil: String?,
     val linkExpires: String,
@@ -437,7 +440,12 @@ internal data class ReportLinkPageView(
                 alert = alert,
                 form = form,
                 sentId = page.code?.id,
-                lastFour = delivery.recipient.takeLast(LAST_DIGITS),
+                sentTo =
+                    if (delivery.channel == MessageChannel.EMAIL) {
+                        EmailAddresses.masked(delivery.recipient)
+                    } else {
+                        delivery.recipient.takeLast(LAST_DIGITS)
+                    },
                 channel = delivery.channel.code,
                 codeUntil = page.code?.let { ReportFormat.time(it.expiresAt) },
                 linkExpires = ReportFormat.date(delivery.expiresAt.minusSeconds(1)),

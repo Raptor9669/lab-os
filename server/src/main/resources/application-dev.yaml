@@ -71,6 +71,9 @@ labos:
       provider: fake
       fake:
         mailbox: http://localhost:8025
+      email:
+        provider: fake
+        from: reports@mail.labos.invalid
     # The payment gateway simulator, which takes no money: its webhooks are signed with the secret
     # the lab admin enters (ADR-062).
     payments:

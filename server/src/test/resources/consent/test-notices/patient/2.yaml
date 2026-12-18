@@ -10,6 +10,7 @@ purposes:
   - report-by-sms
   - reminders
   - report-by-whatsapp
+  - report-by-email
 text:
   en:
     title: Privacy notice
@@ -32,6 +33,10 @@ text:
         title: Reports by WhatsApp
         description: [To send your report's link by WhatsApp when it is ready.]
         data: [Your mobile number]
+      report-by-email:
+        title: Reports by email
+        description: [To send your report's link by email when it is ready.]
+        data: [Your email address]
     sections:
       - heading: Withdrawing your consent
         paragraphs: ["Write to {contactEmail} or call {contactPhone}."]
@@ -56,6 +61,10 @@ text:
         title: व्हाट्सऐप से रिपोर्ट
         description: [रिपोर्ट तैयार होने पर उसका लिंक व्हाट्सऐप से भेजना।]
         data: [आपका मोबाइल नंबर]
+      report-by-email:
+        title: ईमेल से रिपोर्ट
+        description: [रिपोर्ट तैयार होने पर उसका लिंक ईमेल से भेजना।]
+        data: [आपका ईमेल पता]
     sections:
       - heading: अपनी सहमति वापस लेना
         paragraphs: ["{contactEmail} पर लिखें या {contactPhone} पर फ़ोन करें।"]

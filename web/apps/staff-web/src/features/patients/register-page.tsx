@@ -222,6 +222,18 @@ function RegistrationForm({ labReferenceMode }: { labReferenceMode: LabReference
               </Field>
             </fieldset>
 
+            <Field
+              id="email"
+              label={t('register.email')}
+              hint={t('register.emailHint')}
+              error={message(errors.email?.message)}
+              className="max-w-md"
+            >
+              {(control) => (
+                <Input {...control} {...form.register('email')} type="email" inputMode="email" autoComplete="off" />
+              )}
+            </Field>
+
             <div className="flex items-center gap-3">
               <Button type="submit" size="lg" disabled={registration.isPending}>
                 {registration.isPending ? t('register.submitting') : t('register.submit')}

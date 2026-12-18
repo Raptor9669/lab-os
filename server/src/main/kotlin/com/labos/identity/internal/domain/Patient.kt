@@ -40,6 +40,8 @@ data class PatientForm(
     val pincode: String? = null,
     /** The patient's ID in the lab's own LIS (ADR-036). */
     val labReference: String? = null,
+    /** The patient's own email address (ADR-081). */
+    val email: String? = null,
 ) {
     data class ContactForm(
         val mobile: String,
@@ -63,6 +65,7 @@ data class PatientForm(
             contacts = contacts,
             address = Address(line, pincode).takeIf { line != null || pincode != null },
             labReference = labReference?.let(LabReference::of),
+            email = email?.takeIf { it.isNotBlank() }?.let(EmailAddress::of),
         )
     }
 }
@@ -75,6 +78,7 @@ data class PatientDetails(
     val contacts: List<Contact>,
     val address: Address?,
     val labReference: LabReference? = null,
+    val email: EmailAddress? = null,
 ) {
     val mobiles: Set<MobileNumber> get() = contacts.map { it.mobile }.toSet()
 }

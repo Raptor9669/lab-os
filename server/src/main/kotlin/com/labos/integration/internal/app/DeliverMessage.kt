@@ -1,5 +1,6 @@
 package com.labos.integration.internal.app
 
+import com.labos.integration.MessageChannel
 import com.labos.integration.MessageId
 import com.labos.integration.events.MessageFailed
 import com.labos.integration.events.MessageSent
@@ -7,6 +8,7 @@ import com.labos.integration.internal.adapters.MessageSender
 import com.labos.integration.internal.adapters.RenderedMessage
 import com.labos.integration.internal.db.OutboundMessageRepository
 import com.labos.integration.internal.domain.MessageStatus
+import com.labos.integration.internal.domain.MessageTemplate
 import com.labos.integration.internal.domain.StoredMessage
 import com.labos.platform.Actor
 import com.labos.platform.ActorContext
@@ -29,12 +31,20 @@ import java.time.Clock
 internal class DeliverMessage(
     private val messages: OutboundMessageRepository,
     private val templates: MessageTemplates,
-    private val sender: MessageSender,
+    senders: List<MessageSender>,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
     transactionManager: PlatformTransactionManager,
 ) {
     private val transactions = TransactionTemplate(transactionManager)
+    private val senders: Map<MessageChannel, MessageSender> =
+        MessageChannel.entries.associateWith { channel ->
+            val serving = senders.filter { channel in it.channels }
+            check(serving.size == 1) {
+                "Channel ${channel.code} needs one message sender, not ${serving.size}: name its provider in labos.integration.messaging"
+            }
+            serving.single()
+        }
 
     /**
      * Sends [message] of [tenant], unless it was sent or given up on already: a delivery can run
@@ -50,7 +60,7 @@ internal class DeliverMessage(
         } else {
             val providerId =
                 try {
-                    sender.send(rendered(stored))
+                    senders.getValue(stored.channel).send(rendered(stored))
                 } catch (e: Exception) {
                     transactions.executeWithoutResult { messages.recordFailedAttempt(message, e.javaClass.name) }
                     throw MessageNotSent(message, e)
@@ -88,11 +98,13 @@ internal class DeliverMessage(
         return RenderedMessage(
             id = stored.id,
             channel = stored.channel,
-            mobile = stored.mobile,
+            recipient = stored.recipient,
             template = stored.template,
             language = stored.language,
             parameters = parameters,
             text = template.render(stored.language, parameters),
+            subject = if (stored.channel == MessageChannel.EMAIL) template.subject(stored.language, parameters) else null,
+            senderName = if (stored.channel == MessageChannel.EMAIL) parameters.getValue(MessageTemplate.SENDER_NAME) else null,
         )
     }
 

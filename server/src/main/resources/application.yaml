@@ -164,6 +164,8 @@ labos:
       # No provider here: each environment names its own (implementation guide §12.1).
       retries: 5
       first-retry-delay: 30s
+      # Email goes from our domain under each lab's name (guide §12.4): each environment names its
+      # provider and the address, labos.integration.messaging.email.provider and .from.
     # No payment gateway is enabled here: each environment names those labs may connect (ADR-062).
     payments:
       request-lifetime: 15m

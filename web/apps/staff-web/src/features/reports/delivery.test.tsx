@@ -18,6 +18,7 @@ import { renderApp } from '../../test/render-app';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const SETTINGS = '/api/v1/reporting/delivery-settings';
 const deliveriesPath = (visitId: string) => `/api/v1/reporting/visits/${visitId}/deliveries`;
+const PATIENT_ID = '6071829a-3b4c-4d5e-8f60-718293a4b5c6';
 
 /** The desk and the signatory, who send signed reports to patients (ADR-050). */
 const desk = { ...deskSession, permissions: [...deskSession.permissions, 'reporting.report.deliver'] };
@@ -136,6 +137,67 @@ describe("a signed report's delivery", () => {
     expect(within(delivery).getByText("The report's link hasn't been sent yet.")).toBeInTheDocument();
     expect(within(delivery).getByText(/hasn't agreed to receive reports by WhatsApp or SMS/)).toBeInTheDocument();
     expect(within(delivery).queryByRole('button', { name: 'Send the link' })).toBeNull();
+  });
+
+  it("adds the patient's email address, then sends the link by email [REQ-REPT-023]", async () => {
+    const byEmail: Delivery = {
+      ...automatic,
+      id: '5f607182-93a4-4b52-8d6e-7f8091a2b3c5',
+      channel: 'email',
+      lastFour: undefined,
+      email: 'i•••@example.com',
+      status: 'queued',
+      automatic: false,
+      sentBy: 'Pathologist Tester',
+    };
+    const withEmail = { ...deliveries, patientId: PATIENT_ID, channels: ['whatsapp', 'email'] as const };
+    const api = fakeApi({
+      ...signedIn({ ...signatory, permissions: [...signatory.permissions, 'identity.patient.register'] }),
+      [`GET ${REPORTS_PATH}/${signedReport.id}`]: json(signedReport),
+      [`GET ${deliveriesPath(signedReport.visitId)}`]: [
+        json({ ...withEmail, channels: [...withEmail.channels] }),
+        json({ ...withEmail, channels: [...withEmail.channels], email: 'i•••@example.com' }),
+        json({
+          ...withEmail,
+          channels: [...withEmail.channels],
+          email: 'i•••@example.com',
+          items: [automatic, byEmail],
+        }),
+      ],
+      [`PUT /api/v1/identity/patients/${PATIENT_ID}/email`]: json({ id: PATIENT_ID }),
+      [`POST ${deliveriesPath(signedReport.visitId)}`]: json(byEmail, 201),
+    });
+    const { user } = renderApp(`/reports/${signedReport.id}`);
+
+    const delivery = await screen.findByRole('region', { name: 'Sending to the patient' });
+    await user.click(await within(delivery).findByRole('radio', { name: 'Email' }));
+    expect(within(delivery).queryByRole('radiogroup', { name: 'To' })).toBeNull();
+    expect(within(delivery).getByRole('button', { name: 'Send the link' })).toBeDisabled();
+    await user.type(within(delivery).getByRole('textbox', { name: /Patient's email address/ }), 'not an address');
+    await user.click(within(delivery).getByRole('button', { name: 'Save the address' }));
+    expect(await within(delivery).findByText('Enter one email address, such as name@example.com.')).toBeInTheDocument();
+    const address = within(delivery).getByRole('textbox', { name: /Patient's email address/ });
+    await user.clear(address);
+    await user.type(address, 'invented.patient@example.com');
+    await user.click(within(delivery).getByRole('button', { name: 'Save the address' }));
+    expect(api.sentTo(`PUT /api/v1/identity/patients/${PATIENT_ID}/email`)[0]?.body).toEqual({
+      email: 'invented.patient@example.com',
+    });
+
+    expect(
+      await within(delivery).findByText("It goes to the patient's own address, i•••@example.com."),
+    ).toBeInTheDocument();
+    await user.click(within(delivery).getByRole('button', { name: 'Send the link' }));
+    expect(
+      await within(delivery).findByText("The report's link was sent by email to i•••@example.com."),
+    ).toBeInTheDocument();
+    expect(api.sentTo(`POST ${deliveriesPath(signedReport.visitId)}`)[0]?.body).toEqual({
+      channel: 'email',
+      language: 'hi',
+    });
+    expect(
+      await within(delivery).findByRole('row', { name: /Email to i•••@example\.com ?Queued.*Pathologist Tester/ }),
+    ).toBeInTheDocument();
   });
 
   it("says a report held for dues isn't sent until the bill is paid [REQ-REPT-014]", async () => {

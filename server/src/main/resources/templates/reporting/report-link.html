@@ -76,7 +76,9 @@
       <th:block th:if="${page.check == 'code'}">
         <form th:if="${page.sentId == null}" class="stack" method="post" th:action="@{|${page.path}/code|}">
           <input type="hidden" name="lang" th:value="${page.language}">
-          <p th:text="${#messages.msg(page.forDoctor ? 'reporting.link.doctor.code.intro' : 'reporting.link.code.intro', page.lastFour,
+          <p th:if="${page.channel == 'email'}" th:text="#{reporting.link.code.intro-email(${page.sentTo})}">We'll send a code to r•••@example.com.</p>
+          <p th:unless="${page.channel == 'email'}"
+             th:text="${#messages.msg(page.forDoctor ? 'reporting.link.doctor.code.intro' : 'reporting.link.code.intro', page.sentTo,
                        #messages.msg('reporting.link.channel.' + page.channel))}">We'll send a code to the number ending 4321.</p>
           <button class="button" type="submit" th:text="#{reporting.link.code.send}">Send code</button>
         </form>
@@ -86,8 +88,10 @@
                 th:with="error=${page.errorFor('code')}">
             <input type="hidden" name="lang" th:value="${page.language}">
             <input type="hidden" name="sent" th:value="${page.sentId}">
-            <p class="alert" role="status"
-               th:text="${#messages.msg('reporting.link.code.sent', page.lastFour,
+            <p class="alert" role="status" th:if="${page.channel == 'email'}"
+               th:text="#{reporting.link.code.sent-email(${page.sentTo}, ${page.codeUntil})}">A code was sent.</p>
+            <p class="alert" role="status" th:unless="${page.channel == 'email'}"
+               th:text="${#messages.msg('reporting.link.code.sent', page.sentTo,
                          #messages.msg('reporting.link.channel.' + page.channel), page.codeUntil)}">A code was sent.</p>
             <div class="field">
               <label for="code" th:text="#{reporting.link.code.label}">Code from the message</label>

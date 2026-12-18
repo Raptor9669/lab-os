@@ -184,7 +184,8 @@
     "automatic": "On its own, once signed",
     "channels": {
       "whatsapp": "WhatsApp",
-      "sms": "SMS"
+      "sms": "SMS",
+      "email": "Email"
     },
     "sent": "The report's link was sent by {{channel}} to the number ending {{lastFour}}.",
     "send": {
@@ -194,9 +195,19 @@
       "number": "Number ending {{lastFour}} ({{relationship}})",
       "language": "Language of the message and page",
       "submit": "Send the link",
-      "sending": "Sending…"
+      "sending": "Sending…",
+      "emailTo": "It goes to the patient's own address, {{email}}."
     },
-    "interim": "The signed report is an interim: some tests are still to come. The final report goes to everyone who had it once it is signed."
+    "interim": "The signed report is an interim: some tests are still to come. The final report goes to everyone who had it once it is signed.",
+    "toEmail": "Email to {{email}}",
+    "sentEmail": "The report's link was sent by email to {{email}}.",
+    "email": {
+      "missing": "The patient's record has no email address. Add it to send the report by email.",
+      "missingNoPermission": "The patient's record has no email address.",
+      "label": "Patient's email address",
+      "invalid": "Enter one email address, such as name@example.com.",
+      "save": "Save the address"
+    }
   },
   "deliverySettings": {
     "title": "Report delivery",

@@ -73,10 +73,10 @@ test.describe('The privacy kit', () => {
     await expect(desk.getByRole('heading', { level: 1, name: fullName })).toBeVisible();
 
     const choices = desk.getByRole('region', { name: 'Privacy choices' });
-    await expect(choices.getByText('Not asked')).toHaveCount(4);
+    await expect(choices.getByText('Not asked')).toHaveCount(5);
     await choices.getByRole('link', { name: 'Ask for consent' }).click();
 
-    // The patient reads the notice in Hindi, and agrees to two purposes of four.
+    // The patient reads the notice in Hindi, and agrees to two purposes of five.
     await desk.getByRole('button', { name: 'हिन्दी' }).click();
     await desk.getByRole('checkbox', { name: 'मैं इसके लिए सहमत हूँ: आपके नमूनों की जाँच और रिपोर्ट' }).check();
     await desk.getByRole('checkbox', { name: 'मैं इसके लिए सहमत हूँ: दोबारा जाँच की याद' }).check();
@@ -100,7 +100,7 @@ test.describe('The privacy kit', () => {
 
     await desk.getByRole('link', { name: 'Back to the record' }).click();
     await expect(choices.getByText('Agreed')).toHaveCount(2);
-    await expect(choices.getByText('Declined')).toHaveCount(2);
+    await expect(choices.getByText('Declined')).toHaveCount(3);
     await deskBrowser.close();
   });
 
@@ -166,7 +166,7 @@ test.describe('The privacy kit', () => {
     await desk.getByRole('link', { name: 'Back to the record' }).click();
     const choices = desk.getByRole('region', { name: 'Privacy choices' });
     await expect(choices.getByText('Agreed')).toHaveCount(1);
-    await expect(choices.getByText('Declined')).toHaveCount(3);
+    await expect(choices.getByText('Declined')).toHaveCount(4);
     await deskBrowser.close();
   });
 

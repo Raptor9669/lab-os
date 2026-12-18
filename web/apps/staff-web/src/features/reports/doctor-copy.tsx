@@ -16,6 +16,9 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { PractitionerPermissions } from '../practitioners/permissions';
 import { languageName } from '../privacy-notice/notice-document';
 
+/** The doctor's copy goes by WhatsApp or SMS, never by email (ADR-080, ADR-081). */
+const DOCTOR_CHANNELS = [DeliveryChannel.whatsapp, DeliveryChannel.sms];
+
 /** Ten digits starting 6 to 9, once spaces and hyphens are dropped (server: PractitionerTerms.mobile). */
 const MOBILE = /^[6-9]\d{9}$/;
 
@@ -146,7 +149,7 @@ function SendToDoctor({
       <ChoiceGroup
         name={`${id}-channel`}
         legend={t('delivery.send.channel')}
-        choices={Object.values(DeliveryChannel).map((value) => ({ value, label: t(`delivery.channels.${value}`) }))}
+        choices={DOCTOR_CHANNELS.map((value) => ({ value, label: t(`delivery.channels.${value}`) }))}
         value={channel}
         onChange={setChannel}
       />

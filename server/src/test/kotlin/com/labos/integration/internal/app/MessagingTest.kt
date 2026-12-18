@@ -8,6 +8,7 @@ import com.labos.integration.events.MessageFailed
 import com.labos.integration.events.MessageSent
 import com.labos.integration.internal.adapters.MessageSender
 import com.labos.integration.internal.adapters.RenderedMessage
+import com.labos.integration.internal.adapters.fake.FakeEmailSender
 import com.labos.integration.internal.adapters.fake.FakeMessageSender
 import com.labos.integration.internal.db.OutboundMessageRepository
 import com.labos.integration.internal.domain.MessageStatus
@@ -46,6 +47,7 @@ internal class MessagingTest
         private val messages: OutboundMessageRepository,
         private val templates: MessageTemplates,
         private val fake: FakeMessageSender,
+        private val fakeEmail: FakeEmailSender,
         private val transactions: TransactionTemplate,
         private val transactionManager: PlatformTransactionManager,
         private val dsl: DSLContext,
@@ -108,7 +110,7 @@ internal class MessagingTest
             val lab = tenants.create()
             val mobile = people.next().mobile
             val id = lab.asSystem { transactions.execute { messaging.send(code(mobile, "771100")) } }
-            val unreachable = DeliverMessage(messages, templates, Unreachable(), publisher, clock, transactionManager)
+            val unreachable = DeliverMessage(messages, templates, listOf(Unreachable()), publisher, clock, transactionManager)
 
             shouldThrow<MessageNotSent> { unreachable.deliver(lab.tenantId, id) }.message shouldBe
                 "Message $id was not sent: ${ProviderDown::class.java.name}"
@@ -130,6 +132,55 @@ internal class MessagingTest
             lastError(lab, id) shouldBe ProviderDown::class.java.name
             events.stream(MessageFailed::class.java).filter { it.messageId == id }.count() shouldBe 1
             events.stream(MessageSent::class.java).filter { it.messageId == id }.count() shouldBe 0
+        }
+
+        @Test
+        @Verifies("REQ-INTG-004")
+        fun `an email goes from the lab's name with its template's subject, and only from a template with one`() {
+            val lab = tenants.create()
+            val address = "invented.patient@example.com"
+            val id =
+                lab.asSystem {
+                    transactions.execute {
+                        messaging.send(
+                            OutboundMessage(
+                                channel = MessageChannel.EMAIL,
+                                recipient = address,
+                                template = "reporting.report-code",
+                                language = "hi",
+                                parameters = mapOf("code" to "246810", "labName" to "Test Lab", "minutes" to "10"),
+                                sensitive = true,
+                            ),
+                        )
+                    }
+                }
+
+            deliver.deliver(lab.tenantId, id)
+
+            val email = fakeEmail.sentTo(address).single { it.id == id }
+            email.subject shouldBe "Test Lab से आपकी रिपोर्ट खोलने का कोड"
+            email.senderName shouldBe "Test Lab"
+            email.text shouldContain "246810"
+            fake.sent(id) shouldHaveSize 0
+            lab.stored(id).let {
+                it.status shouldBe MessageStatus.SENT
+                it.parameters.shouldBeNull()
+            }
+            events.stream(MessageSent::class.java).filter { it.messageId == id }.toList().map { it.channel } shouldBe
+                listOf(MessageChannel.EMAIL)
+
+            lab.asSystem {
+                transactions.execute { status ->
+                    shouldThrow<IllegalArgumentException> {
+                        messaging.send(code(people.next().mobile, "1").copy(channel = MessageChannel.EMAIL, recipient = address))
+                    }.message shouldContain "has no email subject"
+                    status.setRollbackOnly()
+                }
+            }
+            shouldThrow<IllegalArgumentException> {
+                code(people.next().mobile, "1").copy(channel = MessageChannel.EMAIL, recipient = "not an address")
+            }
+            shouldThrow<IllegalArgumentException> { code(address, "1") }
         }
 
         @Test
@@ -157,7 +208,7 @@ internal class MessagingTest
             code: String,
         ) = OutboundMessage(
             channel = MessageChannel.SMS,
-            mobile = mobile,
+            recipient = mobile,
             template = "consent.mobile-check",
             language = "en",
             parameters = mapOf("code" to code, "labName" to "Test Lab", "minutes" to "10"),
@@ -189,6 +240,8 @@ internal class MessagingTest
         private class ProviderDown : RuntimeException("The provider is down")
 
         private class Unreachable : MessageSender {
+            override val channels = MessageChannel.entries.toSet()
+
             override fun send(message: RenderedMessage): String = throw ProviderDown()
         }
     }

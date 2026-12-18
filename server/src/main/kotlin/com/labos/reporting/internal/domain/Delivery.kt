@@ -212,6 +212,10 @@ class NoChannelConsent :
 class DeliveryMobileNotOnRecord :
     BusinessRuleViolation("REPORTING_MOBILE_NOT_ON_RECORD", "That number is no longer on the patient's record; choose again")
 
+/** The patient's record has no email address for a report by email (ADR-081): the desk gives it first. */
+class NoEmailOnRecord :
+    BusinessRuleViolation("REPORTING_NO_EMAIL_ON_RECORD", "The patient's record has no email address; add it first")
+
 /** A sensitive report's release is the patient's own: it never goes to the doctor's copy (ADR-080). */
 class SensitiveReportToDoctor :
     BusinessRuleViolation("REPORTING_SENSITIVE_TO_DOCTOR", "A report with a sensitive test isn't sent to the doctor; the patient shares it")

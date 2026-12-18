@@ -30,7 +30,7 @@ internal object MessageTemplateFile {
             }
         val problems = problemsIn(document)
         check(problems.isEmpty()) { "Message templates ${resource.description} are invalid:\n" + problems.joinToString("\n") { "  $it" } }
-        return document.templates.map { MessageTemplate(it.key, it.parameters.toSet(), it.text, it.links.toSet()) }
+        return document.templates.map { MessageTemplate(it.key, it.parameters.toSet(), it.text, it.links.toSet(), it.subject) }
     }
 
     private fun problemsIn(document: TemplatesDocument): List<String> =
@@ -53,6 +53,9 @@ internal object MessageTemplateFile {
                     if (!MessageTemplate.LANGUAGE_FORMAT.matches(language)) add("$key: $language is not a language code")
                     MessageTemplate.problemsIn(text, template.parameters.toSet()).forEach { add("$key: text.$language: $it") }
                 }
+                MessageTemplate
+                    .subjectProblemsIn(template.subject, template.parameters.toSet(), template.text.keys)
+                    .forEach { add("$key: $it") }
             }
         }
 
@@ -65,5 +68,6 @@ internal object MessageTemplateFile {
         val parameters: List<String>,
         val text: Map<String, String>,
         val links: List<String> = emptyList(),
+        val subject: Map<String, String> = emptyMap(),
     )
 }

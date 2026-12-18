@@ -24,7 +24,7 @@ internal data class AnswerForm(
     val code: String? = null,
 ) {
     val mobileIndex: Int? get() = mobile?.toIntOrNull()?.takeIf { it >= 0 }
-    val channel: MessageChannel? get() = MessageChannel.entries.firstOrNull { it.code == via }
+    val channel: MessageChannel? get() = MessageChannel.TEXT.firstOrNull { it.code == via }
     val checkId: UUID? get() = check?.let { runCatching { UUID.fromString(it) }.getOrNull() }
     val noticeVersion: Int? get() = notice?.toIntOrNull()
     val purposes: List<String> get() = purpose.orEmpty().distinct()
@@ -158,7 +158,7 @@ internal class InvitationPageViews(
                 page.mobiles.mapIndexed { index, mobile ->
                     InvitationPageView.MobileOption(index, mobile.lastFour, mobile.relationship, index == selectedMobile)
                 },
-            channels = MessageChannel.entries.map { InvitationPageView.ChannelOption(it.code, it == selectedChannel) },
+            channels = MessageChannel.TEXT.map { InvitationPageView.ChannelOption(it.code, it == selectedChannel) },
             sent = sent,
             errors = errors,
             alert = alert,

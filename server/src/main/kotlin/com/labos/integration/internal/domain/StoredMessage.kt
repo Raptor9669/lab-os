@@ -18,12 +18,12 @@ internal enum class MessageStatus(
 
 /**
  * A queued message as stored. [parameters] is null once a sensitive message is sent or fails for
- * good. Its string form leaves out the number and the values.
+ * good. Its string form leaves out the recipient and the values.
  */
 internal data class StoredMessage(
     val id: MessageId,
     val channel: MessageChannel,
-    val mobile: String,
+    val recipient: String,
     val template: String,
     val language: String,
     val parameters: Map<String, String>?,

@@ -23,6 +23,9 @@ internal class PatientDirectory(
         patients.findById(patient)?.details?.contacts?.map { PatientMobile(it.mobile.digits, it.relationship.code) }
 
     @Transactional(readOnly = true)
+    override fun email(patient: PatientId): String? = patients.findById(patient)?.details?.email?.value
+
+    @Transactional(readOnly = true)
     override fun initials(patient: PatientId): String? = patients.findById(patient)?.details?.name?.initials
 
     @Transactional(readOnly = true)

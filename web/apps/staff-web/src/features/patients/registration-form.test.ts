@@ -100,6 +100,14 @@ describe('the registration form', () => {
     });
   });
 
+  it("takes the patient's own email address, trimmed, and refuses anything else [REQ-IDEN-013]", () => {
+    expect(schema.parse(form({ email: ' invented.patient@example.com ' })).email).toBe('invented.patient@example.com');
+    expect(schema.parse(form({ email: '' })).email).toBeUndefined();
+    for (const email of ['name', 'name@example', 'two@at@example.com', 'a b@example.com']) {
+      expect(problems(form({ email }))).toEqual({ email: 'email' });
+    }
+  });
+
   it('refuses invalid and repeated mobile numbers', () => {
     const contacts = [
       { mobile: '98765 43210', relationship: 'self' as const },

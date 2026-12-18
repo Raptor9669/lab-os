@@ -1,6 +1,7 @@
 package com.labos.test
 
 import com.labos.integration.internal.adapters.RenderedMessage
+import com.labos.integration.internal.adapters.fake.FakeEmailSender
 import com.labos.integration.internal.adapters.fake.FakeMessageSender
 import com.labos.integration.internal.app.DeliverMessage
 import com.labos.integration.internal.app.DeliveryQueue
@@ -17,6 +18,7 @@ internal class TestMessages(
     private val dsl: DSLContext,
     private val deliver: DeliverMessage,
     private val fake: FakeMessageSender,
+    private val fakeEmail: FakeEmailSender,
 ) {
     /** Delivers every queued message. */
     fun deliverQueued() {
@@ -36,6 +38,12 @@ internal class TestMessages(
     fun sentTo(mobile: String): List<RenderedMessage> {
         deliverQueued()
         return fake.sentTo(mobile)
+    }
+
+    /** The emails sent to [address], newest first, once everything queued is delivered. */
+    fun emailsTo(address: String): List<RenderedMessage> {
+        deliverQueued()
+        return fakeEmail.sentTo(address)
     }
 
     /** The latest one-time code sent to [mobile]. */
