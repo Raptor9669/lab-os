@@ -104,6 +104,7 @@ val jooqCodegen =
         postgresImage.set(postgresImageName)
         historySchema.set("framework")
         schemaPackages.set(moduleSchemas)
+        viewsPackage.set("com.labos.analytics.internal.db.views")
         outputDirectory.set(layout.buildDirectory.dir("generated/jooq"))
     }
 

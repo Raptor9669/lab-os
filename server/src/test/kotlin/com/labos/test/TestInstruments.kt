@@ -101,10 +101,22 @@ class TestInstruments(
         tenant: TestTenant,
         vararg tests: UUID,
         patient: UUID? = null,
+        priority: String = "routine",
+    ): AcceptedTube {
+        val tube = receivedSample(tenant, *tests, patient = patient, priority = priority)
+        step(labs.staff(tenant, StandardRole.TECHNOLOGIST), tube.specimenId, "acceptance")
+        return tube
+    }
+
+    /** A sample of a visit for [tests] at the lab's main site, for [patient] or a new one, labelled, collected and received. */
+    fun receivedSample(
+        tenant: TestTenant,
+        vararg tests: UUID,
+        patient: UUID? = null,
+        priority: String = "routine",
     ): AcceptedTube {
         val desk = labs.staff(tenant, StandardRole.FRONT_DESK)
-        val bench = labs.staff(tenant, StandardRole.TECHNOLOGIST)
-        val visit = labs.visit(desk, patient ?: labs.patient(desk), tenant.siteId, *tests)
+        val visit = labs.visit(desk, patient ?: labs.patient(desk), tenant.siteId, *tests, priority = priority)
         val labels =
             mvc
                 .post(SPECIMENS) { sendJson(desk, mapOf("visitId" to visit)) }
@@ -113,8 +125,7 @@ class TestInstruments(
                 .response.contentAsString
         val specimen = UUID.fromString(JsonPath.read(labels, "$.items[0].id"))
         step(labs.staff(tenant, StandardRole.PHLEBOTOMIST), specimen, "collection")
-        step(bench, specimen, "receipt")
-        step(bench, specimen, "acceptance")
+        step(labs.staff(tenant, StandardRole.TECHNOLOGIST), specimen, "receipt")
         return AcceptedTube(specimen, JsonPath.read(labels, "$.items[0].sampleId"))
     }
 

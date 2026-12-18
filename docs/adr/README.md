@@ -99,3 +99,4 @@ Number new records from the next free number.
 | [ADR-083](ADR-083-internal-quality-control-and-the-qc-gate.md) | Internal quality control and the QC gate | Proposed |
 | [ADR-084](ADR-084-nabl-symbol-control.md) | NABL symbol control | Proposed |
 | [ADR-085](ADR-085-lis-verification.md) | LIS verification | Proposed |
+| [ADR-086](ADR-086-tat-boards-and-basic-mis.md) | TAT targets, the TAT board and basic MIS | Proposed |

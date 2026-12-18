@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./analytics": "./src/generated/analytics/analytics.ts",
     "./billing": "./src/generated/billing/billing.ts",
     "./catalog": "./src/generated/catalog/catalog.ts",
     "./connect": "./src/generated/connect/connect.ts",

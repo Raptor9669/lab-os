@@ -244,7 +244,7 @@ signatories:                       # usually inherited from the national pack (A
 
 - One PostgreSQL database, `labos`, with one schema per module (`platform`, `identity`, `billing` and so on). A module reads and writes only its own schema.
 - Foreign keys stay inside a schema, except references to `platform.tenant`, `platform.site` and `platform.app_user`. Other cross-module references are plain UUID columns, which the writing module checks through the owning module's API.
-- Reporting reads use views that a module publishes for the purpose, such as `billing.rpt_daily_collections`. `analytics` reads only `rpt_*` views and its own tables.
+- Reporting reads use views that a module publishes for the purpose, such as `billing.rpt_collection`. `analytics` reads only `rpt_*` views and its own tables. Each view is made `with (security_invoker = true)`, so row-level security applies to whoever reads it, and holds no patient's name, number or contact. jOOQ generates the views into `analytics`' internal package, not the owning module's (ADR-086).
 - **jOOQ code generation** runs one execution per schema (the official jOOQ Gradle plugin supports several). Each writes its schema's classes into that module's `internal.db` package, so Spring Modulith also stops other modules from using them. Generation runs against a throwaway PostgreSQL container with the migrations applied.
 - **Flyway migrations** live in `server/src/main/resources/db/migration/<module>/` and use timestamp versions, so two changes never collide: `V2026_11_16_1030__billing_create_bill.sql`.
 - **Two database roles.** Migrations run as `labos_owner`, in a one-off task before each deployment. The app itself has Flyway turned off and connects as `labos_app`, which owns nothing.
@@ -1285,11 +1285,12 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 ### 22.18 `analytics` (ANLY)
 
-**Purpose in Phase 1.** Operational MIS and TAT boards (plan §5.3).
+**Purpose in Phase 1.** Operational MIS and TAT boards (plan §5.3, ADR-086).
 
-- **Owns:** projections built from events (`tat_sample`, `daily_counts`) and saved report definitions
+- **Owns:** nothing in Phase 1: it joins the modules' `rpt_*` views when asked. Projections built from events (`tat_sample`, `daily_counts`) and saved report definitions come when volume needs them
 - **Must always hold:** it reads only `rpt_*` views and its own tables, writes nowhere else, and every figure can be traced back to its source rows
-- **Phase 1 views:** daily registrations, collections by payment mode, pending reports, TAT by test and priority, rejections, critical calls and QC violations
+- **Phase 1 views:** daily registrations, collections by payment mode, pending reports, TAT by test and priority, rejections, critical calls and QC violations; the TAT board of each site's tests not yet authorised, against the catalogue's targets (ADR-086)
+- **Reads:** `orders.rpt_visit`, `catalog.rpt_test_version`, `results.rpt_test_result`, `results.rpt_critical_alert`, `specimen.rpt_rejection`, `reporting.rpt_report`, `reporting.rpt_report_version`, `reporting.rpt_delivery`, `billing.rpt_collection`, `quality.rpt_qc_violation`
 
 ---
 

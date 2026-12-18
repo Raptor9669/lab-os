@@ -1,0 +1,101 @@
+{
+  "nav": {
+    "tat": "TAT board",
+    "mis": "MIS"
+  },
+  "site": "Site",
+  "priority": {
+    "routine": "Routine",
+    "urgent": "Urgent"
+  },
+  "duration": {
+    "minutes": "{{minutes}} min",
+    "hours": "{{hours}} h {{minutes}} min",
+    "days": "{{days}} d {{hours}} h"
+  },
+  "tat": {
+    "title": "TAT board",
+    "intro": "Tests accepted for testing and not yet signed, against the turnaround target of the test version ordered: urgent for an urgent visit when the test has one, routine otherwise. Past due first. It refreshes every minute.",
+    "summary": "{{total}} tests not yet signed, {{breached}} past due. Read at {{at}}.",
+    "capped": "Showing the {{shown}} due first.",
+    "empty": "Every test accepted at this site is signed.",
+    "columns": {
+      "sample": "Sample",
+      "visit": "Visit",
+      "test": "Test",
+      "priority": "Priority",
+      "stage": "Stage",
+      "received": "Received",
+      "due": "Due",
+      "left": "Time left"
+    },
+    "stage": {
+      "in-process": "In process",
+      "to-validate": "To validate",
+      "to-sign": "To sign"
+    },
+    "breached": "Late by {{duration}}"
+  },
+  "mis": {
+    "title": "MIS",
+    "intro": "A site's day-to-day figures over up to 93 days, counted from its own records. Reports pending are as they stand now.",
+    "none": "None in this period.",
+    "total": "Total",
+    "pending": {
+      "title": "Reports pending now",
+      "awaitingResults": "Awaiting results",
+      "awaitingSignature": "Awaiting signature",
+      "beingAmended": "Being amended"
+    },
+    "registrations": {
+      "title": "Visits registered",
+      "day": "Day"
+    },
+    "collections": {
+      "title": "Collections",
+      "method": "Method",
+      "taken": "Taken",
+      "refunded": "Refunded",
+      "net": "Net",
+      "methods": {
+        "cash": "Cash",
+        "upi": "UPI",
+        "upi-gateway": "UPI (online)"
+      }
+    },
+    "turnaround": {
+      "title": "Turnaround by test",
+      "intro": "Tests validated in the period and since signed. Lab time runs from receipt to signing; transport time from collection to receipt.",
+      "authorised": "Signed",
+      "withinTarget": "Within target",
+      "medianLab": "Median lab time",
+      "p90Lab": "90% within",
+      "medianTransport": "Median transport time"
+    },
+    "patient": {
+      "title": "Patient turnaround",
+      "intro": "Visits registered in the period, and the time from registration to the report first sent. A report collected on paper isn't counted.",
+      "registered": "Registered",
+      "delivered": "Report sent",
+      "median": "Median time"
+    },
+    "rejections": {
+      "title": "Rejected samples",
+      "reason": "Reason",
+      "count": "Samples"
+    },
+    "critical": {
+      "title": "Critical calls",
+      "opened": "Critical values",
+      "calledInTime": "Called in time",
+      "calledLate": "Called late",
+      "openPastDue": "Not called, past due"
+    },
+    "qc": {
+      "title": "QC violations",
+      "intro": "At every site of the lab.",
+      "raised": "Raised",
+      "resolved": "Resolved"
+    }
+  }
+}

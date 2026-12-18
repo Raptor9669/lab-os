@@ -3,6 +3,7 @@
 import { defineConfig } from 'orval';
 
 const modules = [
+  'analytics',
   'billing',
   'catalog',
   'connect',

@@ -30,6 +30,8 @@ internal class EntitlementsApiTest
                 jsonPath("$.features") {
                     value(
                         contains(
+                            "analytics.mis",
+                            "analytics.tat",
                             "billing.bills",
                             "catalog.tests",
                             "connect.devices",

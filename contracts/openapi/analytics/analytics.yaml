@@ -1,0 +1,314 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, analytics module
+  version: v1
+  description: >
+    The TAT board and basic MIS (implementation guide §22.18, ADR-086). Every figure is counted from
+    the views the other modules publish of their own rows, and none names a patient. The board holds
+    each site's tests not yet authorised against the catalogue's turnaround targets; MIS gives a
+    site's registrations, collections, pending reports, turnaround times, rejections, critical calls
+    and QC violations over a period.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: tat
+    description: The TAT board of tests not yet authorised.
+  - name: mis
+    description: Operational MIS.
+paths:
+  /api/v1/analytics/tat-board:
+    get:
+      tags: [tat]
+      operationId: getTatBoard
+      summary: Show a site's TAT board
+      description: >
+        The site's tests accepted for testing and not yet authorised by a signed version, final or
+        interim, with when each is due: its receipt plus the target of the test version it was
+        ordered with, urgent for an urgent visit when the version has one and routine otherwise
+        (REQ-ANLY-001). The 300 due first, breached ones first, and how many there are in all.
+        404 when the staff member doesn't work at the site.
+      x-permission: analytics.tat.view
+      parameters:
+        - $ref: '#/components/parameters/SiteId'
+      responses:
+        '200':
+          description: The board.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TatBoard'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/analytics/mis:
+    get:
+      tags: [mis]
+      operationId: getMis
+      summary: Show a site's MIS over a period
+      description: >
+        The site's figures over a period, both days included, in India (REQ-ANLY-002); the pending
+        reports are as they stand now. ANALYTICS_PERIOD_INVALID names `until` when it is before
+        `from` (Order) or after today (Future), and `from` when the period is longer than 93 days
+        (Size). 404 when the staff member doesn't work at the site.
+      x-permission: analytics.mis.view
+      parameters:
+        - $ref: '#/components/parameters/SiteId'
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: until
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The figures.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mis'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  parameters:
+    SiteId:
+      name: siteId
+      in: query
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Priority:
+      type: string
+      enum: [routine, urgent]
+    AnalyticsSite:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    AnalyticsTest:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+    TatStage:
+      type: string
+      description: In process, waiting to be validated, or validated and waiting to be signed.
+      enum: [in-process, to-validate, to-sign]
+    TatBoardItem:
+      type: object
+      required: [testResultId, sampleId, visitNumber, test, priority, stage, receivedAt, dueAt, minutesLeft]
+      properties:
+        testResultId:
+          type: string
+          format: uuid
+        sampleId:
+          type: string
+        visitNumber:
+          type: string
+        test:
+          $ref: '#/components/schemas/AnalyticsTest'
+        priority:
+          $ref: '#/components/schemas/Priority'
+        stage:
+          $ref: '#/components/schemas/TatStage'
+        receivedAt:
+          type: string
+          format: date-time
+        dueAt:
+          type: string
+          format: date-time
+        minutesLeft:
+          type: integer
+          format: int64
+          description: Whole minutes until it is due; negative once breached.
+    TatBoard:
+      type: object
+      required: [site, at, total, breached, items]
+      properties:
+        site:
+          $ref: '#/components/schemas/AnalyticsSite'
+        at:
+          type: string
+          format: date-time
+          description: When the board was read.
+        total:
+          type: integer
+          description: The site's tests not yet authorised, of which items lists the 300 due first.
+        breached:
+          type: integer
+          description: How many of them are past due.
+        items:
+          type: array
+          maxItems: 300
+          items:
+            $ref: '#/components/schemas/TatBoardItem'
+    DailyRegistrations:
+      type: object
+      required: [day, routine, urgent]
+      properties:
+        day:
+          type: string
+          format: date
+        routine:
+          type: integer
+        urgent:
+          type: integer
+    PaymentMethod:
+      type: string
+      enum: [cash, upi, upi-gateway]
+    Collection:
+      type: object
+      required: [method, takenPaise, refundedPaise]
+      properties:
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        takenPaise:
+          type: integer
+          format: int64
+        refundedPaise:
+          type: integer
+          format: int64
+    PendingReports:
+      type: object
+      required: [awaitingResults, awaitingSignature, beingAmended]
+      properties:
+        awaitingResults:
+          type: integer
+        awaitingSignature:
+          type: integer
+        beingAmended:
+          type: integer
+    TestTurnaround:
+      type: object
+      description: >
+        Tests validated in the period and since authorised. Times are in whole minutes; the lab time
+        runs from receipt to authorisation, the transport time from collection to receipt.
+      required: [test, priority, authorised, withinTarget, medianLabMinutes, p90LabMinutes, medianTransportMinutes]
+      properties:
+        test:
+          $ref: '#/components/schemas/AnalyticsTest'
+        priority:
+          $ref: '#/components/schemas/Priority'
+        authorised:
+          type: integer
+        withinTarget:
+          type: integer
+        medianLabMinutes:
+          type: integer
+        p90LabMinutes:
+          type: integer
+        medianTransportMinutes:
+          type: integer
+    PatientTurnaround:
+      type: object
+      description: Visits registered in the period whose report has been sent; time from registration to the first sending.
+      required: [priority, registered, delivered]
+      properties:
+        priority:
+          $ref: '#/components/schemas/Priority'
+        registered:
+          type: integer
+        delivered:
+          type: integer
+        medianMinutes:
+          type: integer
+    Rejections:
+      type: object
+      required: [reason, count]
+      properties:
+        reason:
+          type: string
+          description: The rejection reason's code, as specimen records it.
+        count:
+          type: integer
+    CriticalCalls:
+      type: object
+      required: [opened, calledInTime, calledLate, openPastDue]
+      properties:
+        opened:
+          type: integer
+        calledInTime:
+          type: integer
+        calledLate:
+          type: integer
+        openPastDue:
+          type: integer
+          description: Opened in the period, not yet called, and past due now.
+    QcViolations:
+      type: object
+      description: The lab's QC violations raised in the period, at every site.
+      required: [raised, resolved]
+      properties:
+        raised:
+          type: integer
+        resolved:
+          type: integer
+    Mis:
+      type: object
+      required:
+        [site, from, until, registrations, collections, pendingReports, turnaround, patientTurnaround, rejections, criticalCalls, qcViolations]
+      properties:
+        site:
+          $ref: '#/components/schemas/AnalyticsSite'
+        from:
+          type: string
+          format: date
+        until:
+          type: string
+          format: date
+        registrations:
+          type: array
+          items:
+            $ref: '#/components/schemas/DailyRegistrations'
+        collections:
+          type: array
+          items:
+            $ref: '#/components/schemas/Collection'
+        pendingReports:
+          $ref: '#/components/schemas/PendingReports'
+        turnaround:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestTurnaround'
+        patientTurnaround:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientTurnaround'
+        rejections:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rejections'
+        criticalCalls:
+          $ref: '#/components/schemas/CriticalCalls'
+        qcViolations:
+          $ref: '#/components/schemas/QcViolations'

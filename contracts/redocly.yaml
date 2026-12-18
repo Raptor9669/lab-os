@@ -3,6 +3,8 @@
 # module's package.
 
 apis:
+  analytics:
+    root: openapi/analytics/analytics.yaml
   billing:
     root: openapi/billing/billing.yaml
   catalog:

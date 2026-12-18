@@ -123,8 +123,9 @@ class TestLabs(
         tube: String = "edta",
         parameters: List<Map<String, Any>> = listOf(TestCatalog.HAEMOGLOBIN),
         sensitive: Boolean = false,
+        urgentHours: Int? = null,
     ): UUID {
-        val test = catalog.orderable(tenant, code, tube = tube, parameters = parameters, sensitive = sensitive)
+        val test = catalog.orderable(tenant, code, tube = tube, parameters = parameters, sensitive = sensitive, urgentHours = urgentHours)
         price(staff(tenant, StandardRole.LAB_ADMIN), test, amountPaise)
         return test
     }
@@ -141,6 +142,7 @@ class TestLabs(
         rateCard: UUID? = null,
         reference: String? = null,
         packages: List<UUID> = emptyList(),
+        priority: String = "routine",
     ): UUID =
         id(
             mvc.post("/api/v1/orders/visits") {
@@ -149,7 +151,7 @@ class TestLabs(
                     mapOf(
                         "siteId" to site.value,
                         "patientId" to patient,
-                        "priority" to "routine",
+                        "priority" to priority,
                         "testIds" to tests.toList(),
                         "packageIds" to packages.takeIf { it.isNotEmpty() },
                         "rateCardId" to rateCard,

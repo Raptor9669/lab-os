@@ -33,8 +33,9 @@ class TestCatalog(
         tube: String = "edta",
         parameters: List<Map<String, Any>> = listOf(HAEMOGLOBIN),
         sensitive: Boolean = false,
+        urgentHours: Int? = null,
     ): UUID {
-        val test = draft(lab, code, name, tube, parameters, sensitive)
+        val test = draft(lab, code, name, tube, parameters, sensitive, urgentHours)
         approve(lab, test, testVersion = 1)
         return test
     }
@@ -68,6 +69,7 @@ class TestCatalog(
         tube: String = "edta",
         parameters: List<Map<String, Any>> = listOf(HAEMOGLOBIN),
         sensitive: Boolean = false,
+        urgentHours: Int? = null,
     ): UUID {
         val body =
             mvc
@@ -76,7 +78,8 @@ class TestCatalog(
                     with(csrfToken())
                     header("Idempotency-Key", UUID.randomUUID())
                     contentType = MediaType.APPLICATION_JSON
-                    content = json.writeValueAsString(mapOf("code" to code, "version" to version(name, tube, parameters, sensitive)))
+                    content =
+                        json.writeValueAsString(mapOf("code" to code, "version" to version(name, tube, parameters, sensitive, urgentHours)))
                 }.andExpect { status { isCreated() } }
                 .andReturn()
                 .response.contentAsString
@@ -103,18 +106,22 @@ class TestCatalog(
         tube: String = "edta",
         parameters: List<Map<String, Any>> = listOf(HAEMOGLOBIN),
         sensitive: Boolean = false,
+        urgentHours: Int? = null,
     ): Map<String, Any> =
         mapOf(
             "name" to name,
             "department" to "haematology",
             "tube" to tube,
-            "turnaroundHours" to mapOf("routine" to 6),
+            "turnaroundHours" to listOfNotNull("routine" to ROUTINE_HOURS, urgentHours?.let { "urgent" to it }).toMap(),
             "parameters" to parameters,
             "sensitive" to sensitive,
         )
 
     companion object {
         private const val TESTS = "/api/v1/catalog/tests"
+
+        /** The routine turnaround target, in hours, of every test made here. */
+        const val ROUTINE_HOURS = 6
 
         /** Haemoglobin, in g/dL to one decimal, with one placeholder range for anyone. */
         val HAEMOGLOBIN: Map<String, Any> =

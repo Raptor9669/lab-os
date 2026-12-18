@@ -1,0 +1,36 @@
+# Analytics: the TAT board and basic MIS (implementation guide §22.18, ADR-086).
+
+- id: REQ-ANLY-001
+  title: The TAT board shows each test not yet authorised against its catalogue target, breached first
+  statement: >
+    For a site, the TAT board lists every test accepted for testing and not yet authorised by a
+    signed version, final or interim, with its sample ID, visit number, test, priority, stage, when
+    it was received and when it is due: receipt plus the urgent target of the test version it was
+    ordered with when the visit is urgent and the version has one, and its routine target
+    otherwise. Tests past due are breached and come first. It never shows a patient's name.
+  source: [plan §3.2, plan §3.7, guide §22.18, ADR-086]
+  risk: medium
+  verify: automated
+
+- id: REQ-ANLY-002
+  title: Basic MIS reports a site's registrations, collections, pending reports, TAT, rejections, critical calls and QC
+  statement: >
+    For a site and a period of up to 93 days, MIS gives the visits registered each day by priority;
+    the money taken and refunded by method; the reports awaiting results, awaiting signature and
+    being amended; for each test and priority, the tests authorised, the median and 90th-percentile
+    lab time, how many were within target and the median transport time; the median patient time
+    by priority; rejections by reason; critical alerts opened, called in time, called late and open
+    past due; and the lab's QC violations raised and resolved. Every figure is counted from the
+    modules' own rows.
+  source: [plan §3.2, plan §3.7, plan §5.3, guide §22.18, ADR-086]
+  risk: medium
+  verify: automated
+
+- id: REQ-ANLY-003
+  title: The rpt views MIS reads apply row-level security to their reader
+  statement: >
+    Every view in a module's schema is made with security_invoker, so a lab's staff read only their
+    own lab's rows through it, and holds no patient's name, number or contact.
+  source: [guide §6.1, ADR-086]
+  risk: high
+  verify: automated

@@ -11,6 +11,7 @@ import java.sql.Connection
  * Schema guards that run against the migrated database (implementation guide §6.3, §6.1).
  *
  * - Every table with a tenant_id column has row-level security on and the tenant_isolation policy.
+ * - Every view reads as the person asking (security_invoker), so that policy applies through it.
  * - Every table without one is on `db/global-tables.txt`, and every listed table exists.
  * - The application role may delete only from tables on `db/deletable-tables.txt`.
  * - The application role owns nothing, so row-level security always applies to it.
@@ -43,6 +44,30 @@ class RlsCoverageTest {
 
         withClue("Tenant tables without row-level security: call platform.enable_tenant_isolation in the migration") {
             unprotected.shouldBeEmpty()
+        }
+    }
+
+    @Test
+    @Verifies("REQ-ANLY-003")
+    fun `every view reads as the person asking, so row-level security applies to them`() {
+        val definerViews =
+            TestDatabase.ownerConnection().use { connection ->
+                connection.query(
+                    """
+                    select n.nspname || '.' || c.relname
+                      from pg_class c
+                      join pg_namespace n on n.oid = c.relnamespace
+                     where c.relkind in ('v', 'm')
+                       and n.nspname = any (?)
+                       and not coalesce('security_invoker=true' = any (c.reloptions), false)
+                     order by 1
+                    """,
+                    schemas,
+                )
+            }
+
+        withClue("Views without security_invoker, which read as their owner and so bypass row-level security") {
+            definerViews.shouldBeEmpty()
         }
     }
 

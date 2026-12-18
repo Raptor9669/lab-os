@@ -58,6 +58,8 @@ import { DiscountsPage } from '../features/discounts/discounts-page';
 import { QcPage } from '../features/quality/qc-page';
 import { AccreditationsPage } from '../features/quality/accreditations-page';
 import { LisVerificationDetailsPage, LisVerificationPage } from '../features/quality/lis-verification-page';
+import { MisPage } from '../features/analytics/mis-page';
+import { TatBoardPage } from '../features/analytics/tat-board-page';
 import { QcSetupPage } from '../features/quality/qc-setup-page';
 import { CriticalCallsPage } from '../features/results/critical-calls-page';
 import { TestResultPage } from '../features/results/test-result-page';
@@ -352,6 +354,18 @@ const lisVerificationDetailsRoute = createRoute({
   component: LisVerificationDetailsPage,
 });
 
+const tatBoardRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tat',
+  component: TatBoardPage,
+});
+
+const misRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/mis',
+  component: MisPage,
+});
+
 export const testResultRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/results/$testResultId',
@@ -586,6 +600,8 @@ const routeTree = rootRoute.addChildren([
   accreditationsRoute,
   lisVerificationRoute,
   lisVerificationDetailsRoute,
+  tatBoardRoute,
+  misRoute,
   reportQueueRoute,
   reportRoute,
   analyzersRoute,

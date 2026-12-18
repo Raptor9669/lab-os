@@ -8,10 +8,12 @@ import org.springframework.modulith.PackageInfo
  * control materials, its own targets for each analyzer, test parameter and material, the Westgard
  * rules each test uses, the QC runs checked against them with Levey-Jennings charts, and the
  * violations of rejected runs, which hold the test's results from the analyzer until the corrective
- * action is recorded ([Quality]).
+ * action is recorded ([Quality]). NABL symbol control: each site's accreditation and its scope,
+ * which decide what reports claim ([Accreditations], ADR-084). The six-monthly LIS verification of
+ * the analyzer's, stored and printed values, through what results and reporting provide
+ * ([VerifiableResults], [PrintedValues], ADR-085).
  *
- * Still to come, in Phase 1: QC values read from analyzers, NABL symbol control and the LIS
- * verification report.
+ * Still to come, in Phase 1: QC values read from analyzers.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

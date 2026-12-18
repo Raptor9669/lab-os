@@ -25,6 +25,7 @@ import type { Prescription, ReferenceLab, SendOut, Visit } from '@labos/api-clie
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
 import type { PackageRateItem, RateCardDetails, RateCardSummary, RateItem } from '@labos/api-client/pricing';
+import type { Mis, TatBoard } from '@labos/api-client/analytics';
 import type {
   Accreditation,
   LisVerification,
@@ -102,6 +103,8 @@ export const ENTITLEMENTS_PATH = '/api/v1/saas/entitlements';
 /** What a lab on an LIS plan may use. */
 export const lisEntitlements: PlanEntitlements = {
   features: [
+    'analytics.mis',
+    'analytics.tat',
     'billing.bills',
     'catalog.tests',
     'connect.devices',
@@ -185,6 +188,8 @@ export const adminSession: StaffSession = {
   ...deskSession,
   displayName: 'Admin Tester',
   permissions: [
+    'analytics.mis.view',
+    'analytics.tat.view',
     'billing.bill.create',
     'billing.bill.view',
     'billing.close.view',
@@ -262,6 +267,7 @@ export const pathologistSession: StaffSession = {
   ...deskSession,
   displayName: 'Pathologist Tester',
   permissions: [
+    'analytics.tat.view',
     'catalog.mapping.approve',
     'catalog.mapping.propose',
     'catalog.mapping.view',
@@ -1154,6 +1160,7 @@ export const technologistSession: StaffSession = {
   ...deskSession,
   displayName: 'Bench Tester',
   permissions: [
+    'analytics.tat.view',
     'catalog.test.view',
     'connect.printer.view',
     'consent.notice.view',
@@ -1777,6 +1784,81 @@ export function accreditationOf(changes: Partial<Accreditation> = {}): Accredita
     removed: [],
     updatedAt: '2026-01-02T04:30:00Z',
     version: 3,
+    ...changes,
+  };
+}
+
+export const TAT_BOARD_PATH = '/api/v1/analytics/tat-board';
+export const MIS_PATH = '/api/v1/analytics/mis';
+
+/** The main site's TAT board with one urgent test past due and one routine test in time (ADR-086): invented samples. */
+export function tatBoardOf(changes: Partial<TatBoard> = {}): TatBoard {
+  return {
+    site: { id: mainSite.id, name: mainSite.name },
+    at: '2026-12-18T06:00:00Z',
+    total: 2,
+    breached: 1,
+    items: [
+      {
+        testResultId: '6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d',
+        sampleId: '2612180002',
+        visitNumber: 'MAIN-261218-0002',
+        test: { code: 'ESR', name: 'Erythrocyte sedimentation rate' },
+        priority: 'urgent',
+        stage: 'to-validate',
+        receivedAt: '2026-12-18T04:00:00Z',
+        dueAt: '2026-12-18T05:00:00Z',
+        minutesLeft: -60,
+      },
+      {
+        testResultId: '7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e',
+        sampleId: '2612180001',
+        visitNumber: 'MAIN-261218-0001',
+        test: { code: 'CBC', name: 'Complete blood count' },
+        priority: 'routine',
+        stage: 'in-process',
+        receivedAt: '2026-12-18T04:30:00Z',
+        dueAt: '2026-12-18T10:30:00Z',
+        minutesLeft: 270,
+      },
+    ],
+    ...changes,
+  };
+}
+
+/** The main site's MIS for a week: invented figures. */
+export function misOf(changes: Partial<Mis> = {}): Mis {
+  return {
+    site: { id: mainSite.id, name: mainSite.name },
+    from: '2026-12-12',
+    until: '2026-12-18',
+    registrations: [
+      { day: '2026-12-17', routine: 40, urgent: 3 },
+      { day: '2026-12-18', routine: 35, urgent: 2 },
+    ],
+    collections: [
+      { method: 'cash', takenPaise: 1_250_000, refundedPaise: 45_000 },
+      { method: 'upi', takenPaise: 2_000_050, refundedPaise: 0 },
+    ],
+    pendingReports: { awaitingResults: 12, awaitingSignature: 4, beingAmended: 1 },
+    turnaround: [
+      {
+        test: { code: 'CBC', name: 'Complete blood count' },
+        priority: 'routine',
+        authorised: 60,
+        withinTarget: 57,
+        medianLabMinutes: 150,
+        p90LabMinutes: 330,
+        medianTransportMinutes: 45,
+      },
+    ],
+    patientTurnaround: [
+      { priority: 'routine', registered: 75, delivered: 70, medianMinutes: 1500 },
+      { priority: 'urgent', registered: 5, delivered: 0 },
+    ],
+    rejections: [{ reason: 'clotted', count: 2 }],
+    criticalCalls: { opened: 3, calledInTime: 2, calledLate: 1, openPastDue: 0 },
+    qcViolations: { raised: 1, resolved: 1 },
     ...changes,
   };
 }

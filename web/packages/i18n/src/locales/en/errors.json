@@ -1,4 +1,5 @@
 {
+  "ANALYTICS_PERIOD_INVALID": "Check the period: it must end by today, after it starts, and span 93 days at most.",
   "BILLING_ADVANCE_INVALID": "The advance can't be recorded as it is. Check the UPI reference.",
   "BILLING_BILL_CANCELLED": "This bill is cancelled. It owes nothing and takes no payment or refund.",
   "BILLING_BILL_DUE": "This bill still has something due. Cancel it instead, or take the payment first.",

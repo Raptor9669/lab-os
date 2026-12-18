@@ -29,6 +29,7 @@ import org.jooq.meta.jaxb.Target
 import org.postgresql.ds.PGSimpleDataSource
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
+import java.sql.Connection
 import javax.sql.DataSource
 
 /**
@@ -62,6 +63,13 @@ abstract class JooqCodegenTask : DefaultTask() {
     @get:Input
     abstract val schemaPackages: MapProperty<String, String>
 
+    /**
+     * The package each schema's reporting views (`rpt_*`) go into instead, in a subpackage named
+     * after the schema: the reading module's, so the owning module never reads them (guide §6.1).
+     */
+    @get:Input
+    abstract val viewsPackage: Property<String>
+
     @get:OutputDirectory
     abstract val outputDirectory: DirectoryProperty
 
@@ -91,7 +99,13 @@ abstract class JooqCodegenTask : DefaultTask() {
 
             owner.connection.use { connection ->
                 schemaPackages.get().toSortedMap().forEach { (schema, packageName) ->
-                    GenerationTool().apply { setConnection(connection) }.run(configuration(schema, packageName, output.absolutePath))
+                    val tables = Objects(includes = ".*", excludes = "flyway_schema_history|$VIEWS")
+                    GenerationTool().apply { setConnection(connection) }.run(configuration(schema, packageName, tables, output.absolutePath))
+                    if (hasViews(connection, schema)) {
+                        val views = Objects(includes = VIEWS, excludes = "")
+                        val viewsPackageName = "${viewsPackage.get()}.$schema"
+                        GenerationTool().apply { setConnection(connection) }.run(configuration(schema, viewsPackageName, views, output.absolutePath))
+                    }
                 }
             }
         }
@@ -108,9 +122,27 @@ abstract class JooqCodegenTask : DefaultTask() {
             this.password = password
         }
 
+    /** Whether [schema] has any reporting view. */
+    private fun hasViews(
+        connection: Connection,
+        schema: String,
+    ): Boolean =
+        connection.prepareStatement("select exists (select 1 from pg_views where schemaname = ? and viewname ~ ?)").use { statement ->
+            statement.setString(1, schema)
+            statement.setString(2, "^$VIEWS$")
+            statement.executeQuery().use { it.next() && it.getBoolean(1) }
+        }
+
+    /** The objects of a schema one generation includes and excludes, as jOOQ's regular expressions. */
+    private data class Objects(
+        val includes: String,
+        val excludes: String,
+    )
+
     private fun configuration(
         schema: String,
         packageName: String,
+        objects: Objects,
         directory: String,
     ): Configuration =
         Configuration()
@@ -124,8 +156,8 @@ abstract class JooqCodegenTask : DefaultTask() {
                             .withName("org.jooq.meta.postgres.PostgresDatabase")
                             .withInputSchema(schema)
                             .withOutputSchemaToDefault(false)
-                            .withIncludes(".*")
-                            .withExcludes("flyway_schema_history"),
+                            .withIncludes(objects.includes)
+                            .withExcludes(objects.excludes),
                     ).withGenerate(
                         Generate()
                             .withRecords(true)
@@ -163,5 +195,8 @@ abstract class JooqCodegenTask : DefaultTask() {
     private companion object {
         /** Created by the bootstrap script; its password equals its name outside production. */
         const val OWNER_ROLE = "labos_owner"
+
+        /** Reporting views, which only the module that reads them sees (guide §6.1, ADR-086). */
+        const val VIEWS = "rpt_.*"
     }
 }

@@ -8,6 +8,7 @@ import { DayClosePermissions } from '../features/day-close/permissions';
 import { RefundPermissions } from '../features/refunds/permissions';
 import { CatalogPermissions, TESTS_FEATURE } from '../features/catalogue/permissions';
 import { ANALYZERS_FEATURE, AnalyzerPermissions } from '../features/analyzers/permissions';
+import { AnalyticsPermissions, MIS_FEATURE, TAT_FEATURE } from '../features/analytics/permissions';
 import { ConnectPermissions, DEVICES_FEATURE } from '../features/lab-connect/permissions';
 import { ConsentPermissions } from '../features/privacy-notice/permissions';
 import { PatientPermissions } from '../features/patients/permissions';
@@ -46,6 +47,7 @@ export function Shell() {
     'orders',
     'results',
     'quality',
+    'analytics',
     'reporting',
     'instruments',
     'consent',
@@ -94,6 +96,10 @@ export function Shell() {
   const canViewAccreditations = useCan(QualityPermissions.viewAccreditations) && accreditationIncluded;
   const verificationIncluded = useIncludes(LIS_VERIFICATION_FEATURE);
   const canViewVerifications = useCan(QualityPermissions.viewVerifications) && verificationIncluded;
+  const tatIncluded = useIncludes(TAT_FEATURE);
+  const canViewTat = useCan(AnalyticsPermissions.viewTat) && tatIncluded;
+  const misIncluded = useIncludes(MIS_FEATURE);
+  const canViewMis = useCan(AnalyticsPermissions.viewMis) && misIncluded;
   const analyzersIncluded = useIncludes(ANALYZERS_FEATURE);
   const canViewAnalyzers = useCan(AnalyzerPermissions.view) && analyzersIncluded;
   // The privacy kit is in every plan, so only the permission decides.
@@ -162,10 +168,12 @@ export function Shell() {
               {canManageReferenceLabs ? <NavItem to="/reference-labs">{t('orders:nav.referenceLabs')}</NavItem> : null}
               {canViewResults ? <NavItem to="/results">{t('results:nav.worklist')}</NavItem> : null}
               {canViewResults ? <NavItem to="/critical-calls">{t('results:nav.criticalCalls')}</NavItem> : null}
+              {canViewTat ? <NavItem to="/tat">{t('analytics:nav.tat')}</NavItem> : null}
               {canViewQc ? <NavItem to="/qc">{t('quality:nav.qc')}</NavItem> : null}
               {canConfigureQc ? <NavItem to="/qc-setup">{t('quality:nav.setup')}</NavItem> : null}
               {canViewAccreditations ? <NavItem to="/accreditations">{t('quality:nav.accreditation')}</NavItem> : null}
               {canViewVerifications ? <NavItem to="/lis-verification">{t('quality:nav.verification')}</NavItem> : null}
+              {canViewMis ? <NavItem to="/mis">{t('analytics:nav.mis')}</NavItem> : null}
               {canViewReports ? <NavItem to="/reports">{t('reporting:nav.reports')}</NavItem> : null}
               {canConfigureDelivery ? <NavItem to="/report-delivery">{t('reporting:nav.delivery')}</NavItem> : null}
               {canConfigureReports ? <NavItem to="/report-settings">{t('reporting:nav.settings')}</NavItem> : null}
@@ -247,6 +255,8 @@ interface NavItemProps {
     | '/qc-setup'
     | '/accreditations'
     | '/lis-verification'
+    | '/tat'
+    | '/mis'
     | '/reports'
     | '/analyzers'
     | '/privacy-notice'

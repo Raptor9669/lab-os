@@ -46,6 +46,8 @@ internal class EntitlementsTest
                             QC,
                             ACCREDITATION,
                             LIS_VERIFICATION,
+                            TAT_BOARD,
+                            MIS,
                         ),
                         mapOf(
                             USERS to 3L,
@@ -161,6 +163,8 @@ internal class EntitlementsTest
             const val QC = "quality.qc"
             const val ACCREDITATION = "quality.accreditation"
             const val LIS_VERIFICATION = "quality.lis-verification"
+            const val TAT_BOARD = "analytics.tat"
+            const val MIS = "analytics.mis"
             const val ANALYZER_INTERFACES = "instruments.analyzer-interfaces"
             const val MONTHLY_VISITS = "orders.monthly-visits"
             const val USERS = "platform.users"

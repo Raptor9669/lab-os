@@ -227,6 +227,8 @@ class SessionApiTest
             /** What the lab admin who provisioned the lab holds. */
             val ADMIN_PERMISSIONS =
                 arrayOf(
+                    "analytics.mis.view",
+                    "analytics.tat.view",
                     "billing.bill.create",
                     "billing.bill.view",
                     "billing.close.view",
@@ -308,6 +310,7 @@ class SessionApiTest
             /** What a technologist holds: they see much, validate, and receive, store and dispose of samples, but register no one. */
             val TECHNOLOGIST_PERMISSIONS =
                 arrayOf(
+                    "analytics.tat.view",
                     "catalog.mapping.view",
                     "catalog.test.view",
                     "connect.printer.view",
