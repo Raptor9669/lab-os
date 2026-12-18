@@ -75,7 +75,8 @@
     "reference": "Reference",
     "package": "Package",
     "inPackage": "In package",
-    "referredBy": "Referred by"
+    "referredBy": "Referred by",
+    "sentOutTo": "Sent to {{lab}}"
   },
   "priority": {
     "routine": "Routine",
@@ -109,6 +110,120 @@
       "Empty": "This file is empty. Take the photo again.",
       "Size": "This file is more than 10 MB. Take the photo at a lower size, or scan at a lower resolution.",
       "Type": "Only a JPEG or PNG photo, or a PDF, can be attached."
+    }
+  },
+  "nav": {
+    "sendOuts": "Send-outs",
+    "referenceLabs": "Reference labs"
+  },
+  "referenceLabs": {
+    "title": "Reference labs",
+    "intro": "The labs you send tests to. Our report names the lab that did each test sent out. Retire a lab you no longer use; its send-outs keep it.",
+    "empty": "No reference labs yet. Add the first below.",
+    "columns": {
+      "name": "Name",
+      "city": "City",
+      "accreditation": "NABL certificate",
+      "actions": "Actions"
+    },
+    "retire": "Retire",
+    "retireLabel": "Retire {{name}}",
+    "retired": "{{name}} retired.",
+    "add": {
+      "title": "Add a reference lab",
+      "name": "Name",
+      "city": "City",
+      "accreditation": "NABL certificate number",
+      "accreditationHint": "As on its certificate, if it has one.",
+      "submit": "Add reference lab",
+      "added": "{{name}} added."
+    },
+    "errors": {
+      "name": {
+        "Required": "Enter the lab's name.",
+        "Size": "Keep the name to 80 characters.",
+        "Taken": "A reference lab in use has this name."
+      },
+      "city": {
+        "Size": "Keep the city to 60 characters."
+      },
+      "accreditation": {
+        "Size": "Keep the certificate number to 40 characters."
+      }
+    }
+  },
+  "sendOuts": {
+    "title": "Send-outs",
+    "intro": "Scan the tube going to a reference lab, usually the aliquot you poured for it, and choose its tests. When the reference lab's report comes back, record it below, then enter its values as results.",
+    "scan": "Sample ID",
+    "scanHint": "Scan the tube's label, or type its 10 digits.",
+    "scanInvalid": "A sample ID has 10 digits.",
+    "find": "Find",
+    "notFound": "No sample {{sampleId}} at your sites.",
+    "sent_one": "{{count}} test sent to {{lab}}.",
+    "sent_other": "{{count}} tests sent to {{lab}}.",
+    "form": {
+      "title": "Sample {{sampleId}} · Visit {{visit}} · {{patient}}",
+      "tests": "Tests to send",
+      "testsRequired": "Choose at least one test.",
+      "sentTo": "Sent to {{lab}}",
+      "referenceLab": "Reference lab",
+      "labChoice": "{{name}}, {{city}}",
+      "noReferenceLabs": "The lab has no reference labs yet. Ask your lab admin to add one.",
+      "note": "Note",
+      "noteHint": "Such as the courier and its docket number.",
+      "submit": "Send out",
+      "submitting": "Sending…",
+      "cancel": "Cancel"
+    },
+    "errors": {
+      "orderItemIds": {
+        "Visits": "Send one visit's tests at a time."
+      },
+      "referenceLabId": {
+        "Unknown": "Choose a reference lab in use."
+      },
+      "note": {
+        "Size": "Keep the note to 200 characters."
+      }
+    },
+    "outstanding": {
+      "title": "Out at reference labs",
+      "empty": "No tests are out.",
+      "record": "Record the report",
+      "recordLabel": "Record the report for {{test}}, visit {{visit}}"
+    },
+    "receive": {
+      "title": "{{test}} · Visit {{visit}} · from {{lab}}",
+      "file": "The reference lab's report",
+      "fileHint": "A JPEG, PNG or PDF, at most 10 MB. It is kept unchanged as long as our report.",
+      "reference": "Their report number",
+      "referenceSize": "Keep the report number to 40 characters.",
+      "submit": "Record report",
+      "submitting": "Recording…",
+      "cancel": "Cancel",
+      "received": "Report recorded for {{test}}, visit {{visit}}. Enter its values as results.",
+      "refused": {
+        "Empty": "Choose the report's file.",
+        "Size": "This file is more than 10 MB. Scan it at a lower resolution.",
+        "Type": "Only a JPEG or PNG photo, or a PDF, can be recorded."
+      }
+    },
+    "received": {
+      "title": "Reports received",
+      "intro": "The latest first. Each opening is recorded.",
+      "empty": "No reports received yet.",
+      "open": "Open the report for {{test}}, visit {{visit}}"
+    },
+    "columns": {
+      "visit": "Visit",
+      "test": "Test",
+      "referenceLab": "Reference lab",
+      "dispatched": "Sent",
+      "received": "Received",
+      "note": "Note",
+      "reference": "Their report number",
+      "actions": "Actions"
     }
   }
 }

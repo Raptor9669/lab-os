@@ -57,6 +57,8 @@ data class VisitSummary(
         val amount: Paise?,
         /** The line of the package the test is in; null for a test ordered on its own. */
         val packageLine: Int? = null,
+        /** The reference lab that did the test, as our report names it, once sent out (ADR-066). */
+        val sentOutTo: String? = null,
     )
 
     /** A package ordered at the visit, as it was then. */

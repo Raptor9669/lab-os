@@ -79,3 +79,4 @@ Number new records from the next free number.
 | [ADR-063](ADR-063-rejection-and-recollection.md) | Rejection and recollection | Proposed |
 | [ADR-064](ADR-064-sample-storage-and-disposal.md) | Sample storage and disposal | Proposed |
 | [ADR-065](ADR-065-aliquots.md) | Aliquots | Proposed |
+| [ADR-066](ADR-066-send-outs.md) | Send-outs to reference labs | Proposed |

@@ -6,7 +6,6 @@ import com.labos.orders.internal.app.PrescriptionDetails
 import com.labos.orders.internal.app.Prescriptions
 import com.labos.orders.internal.domain.PrescriptionId
 import com.labos.orders.internal.domain.PrescriptionTerms
-import com.labos.orders.internal.domain.PrescriptionType
 import com.labos.orders.internal.web.api.PrescriptionsApi
 import com.labos.orders.internal.web.api.model.Prescription
 import com.labos.orders.internal.web.api.model.PrescriptionList
@@ -16,12 +15,7 @@ import com.labos.platform.Purpose
 import com.labos.platform.Requires
 import com.labos.platform.atUtc
 import com.labos.platform.execute
-import org.springframework.core.io.ByteArrayResource
 import org.springframework.core.io.Resource
-import org.springframework.http.CacheControl
-import org.springframework.http.ContentDisposition
-import org.springframework.http.HttpHeaders
-import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MultipartFile
@@ -57,27 +51,14 @@ internal class PrescriptionController(
             ),
         )
 
-    /**
-     * The file as attached, with its own type. An image may be shown and nothing more: its policy
-     * sandboxes it. A PDF opens in the browser's own viewer, which a sandbox would refuse.
-     */
+    /** The file as attached (ADR-058). */
     @Requires(OrdersPermissions.VIEW_VISITS, Purpose.CARE)
     override fun getPrescriptionFile(
         visitId: UUID,
         prescriptionId: UUID,
     ): ResponseEntity<Resource> {
         val file = prescriptions.open(VisitId(visitId), PrescriptionId(prescriptionId))
-        val type = file.prescription.type
-        val name = "prescription-${file.prescription.id}.${type.extension}"
-        val response =
-            ResponseEntity
-                .ok()
-                .contentType(MediaType.parseMediaType(type.mediaType))
-                .cacheControl(CacheControl.noStore().cachePrivate())
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(name).build().toString())
-                .header(CONTENT_TYPE_OPTIONS, NOSNIFF)
-        if (type != PrescriptionType.PDF) response.header(CONTENT_SECURITY_POLICY, IMAGE_POLICY)
-        return response.body(ByteArrayResource(file.content))
+        return InlineFiles.of(file.prescription.type, "prescription-${file.prescription.id}", file.content)
     }
 
     private fun PrescriptionDetails.toView(): Prescription =
@@ -92,9 +73,5 @@ internal class PrescriptionController(
 
     private companion object {
         const val ATTACH_OPERATION = "orders.prescription.attach"
-        const val CONTENT_TYPE_OPTIONS = "X-Content-Type-Options"
-        const val NOSNIFF = "nosniff"
-        const val CONTENT_SECURITY_POLICY = "Content-Security-Policy"
-        const val IMAGE_POLICY = "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"
     }
 }

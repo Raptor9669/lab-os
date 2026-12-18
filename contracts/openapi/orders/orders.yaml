@@ -5,7 +5,8 @@ info:
   description: >
     Visits and the tests ordered at them (implementation guide §22.11, ADR-039). A visit keeps a
     copy of who the patient was when it was made, and each test the version and walk-in price it
-    had then. Visits hold personal data: staff see them at the sites they work at.
+    had then. Tests the lab doesn't run go to its reference labs, and come back with their report
+    (ADR-066). Visits hold personal data: staff see them at the sites they work at.
 servers:
   - url: /
 security:
@@ -15,6 +16,10 @@ tags:
     description: A patient's visits to the lab's sites, with their tests.
   - name: prescriptions
     description: Photos and PDFs of the prescription behind a visit (ADR-058).
+  - name: reference-labs
+    description: The labs the lab sends tests to (ADR-066).
+  - name: send-outs
+    description: Tests sent to reference labs, and the reports they send back (ADR-066).
 paths:
   /api/v1/orders/visits:
     get:
@@ -224,8 +229,241 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/orders/reference-labs:
+    get:
+      tags: [reference-labs]
+      operationId: listReferenceLabs
+      summary: List the reference labs in use
+      description: The lab's reference labs in use, by name.
+      x-permission: orders.send-out.manage
+      responses:
+        '200':
+          description: The reference labs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceLabList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [reference-labs]
+      operationId: createReferenceLab
+      summary: Add a reference lab
+      description: >
+        ORDERS_REFERENCE_LAB_INVALID names each field it can't accept: `name` blank (Required),
+        longer than 80 characters (Size) or that of another reference lab in use (Taken), `city`
+        longer than 60 characters or `accreditation` longer than 40 (Size).
+      x-permission: orders.reference-lab.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewReferenceLab'
+      responses:
+        '201':
+          description: The reference lab, added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceLab'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+  /api/v1/orders/reference-labs/{referenceLabId}/retirement:
+    put:
+      tags: [reference-labs]
+      operationId: retireReferenceLab
+      summary: Retire a reference lab
+      description: Stops the reference lab being offered; its send-outs keep it. Retiring it again changes nothing.
+      x-permission: orders.reference-lab.manage
+      parameters:
+        - name: referenceLabId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The reference lab, retired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceLab'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/orders/send-outs:
+    get:
+      tags: [send-outs]
+      operationId: listSendOuts
+      summary: List send-outs
+      description: >
+        The send-outs at the sites where the staff member sends tests out: those still out, the
+        oldest dispatch first, or those received, the latest first; at most 200.
+      x-permission: orders.send-out.manage
+      parameters:
+        - name: status
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/SendOutStatus'
+      responses:
+        '200':
+          description: The send-outs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SendOutList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [send-outs]
+      operationId: sendOut
+      summary: Send tests out to a reference lab
+      description: >
+        Sends one visit's tests to a reference lab, and each moves to Sent out. 404 when the lab
+        has no such test at a site where the staff member sends tests out. ORDERS_SEND_OUT_INVALID
+        names `orderItemIds` when the tests are of more than one visit (Visits), `referenceLabId`
+        when it isn't a reference lab in use (Unknown), or `note` longer than 200 characters
+        (Size). ORDERS_NOT_IN_PROCESS when a test's sample isn't accepted yet, or the test is
+        sent out already or done.
+      x-permission: orders.send-out.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewSendOut'
+      responses:
+        '201':
+          description: A send-out for each test.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SendOutList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/orders/send-outs/{sendOutId}/receipt:
+    put:
+      tags: [send-outs]
+      operationId: receiveSendOut
+      summary: Record the reference lab's report
+      description: >
+        Keeps the reference lab's report in write-once storage as long as our report, and the test
+        moves to Result received. Its type comes from its bytes: a JPEG, PNG or PDF.
+        ORDERS_SEND_OUT_REPORT_INVALID names `file` when it is empty (Empty), more than 10 MB (Size)
+        or of another type (Type), or `reference` longer than 40 characters (Size); a larger request
+        is refused with PLATFORM_CONTENT_TOO_LARGE. The same file again changes nothing;
+        ORDERS_SEND_OUT_RECEIVED when another was received already.
+      x-permission: orders.send-out.manage
+      parameters:
+        - $ref: '#/components/parameters/SendOutId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                reference:
+                  type: string
+                  description: The reference lab's report number.
+      responses:
+        '200':
+          description: The send-out, received.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SendOut'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/orders/send-outs/{sendOutId}/report:
+    get:
+      tags: [send-outs]
+      operationId: getSendOutReport
+      summary: Open the reference lab's report
+      description: >
+        The file exactly as recorded, inline, with a content security policy that lets it be shown
+        and never run. Opened in the browser, not through the API client.
+      x-permission: orders.send-out.manage
+      parameters:
+        - $ref: '#/components/parameters/SendOutId'
+      responses:
+        '200':
+          description: The file.
+          headers:
+            Cache-Control:
+              description: Always `private, no-store`; it holds patient data.
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
 components:
   parameters:
+    SendOutId:
+      name: sendOutId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     VisitId:
       name: visitId
       in: path
@@ -378,6 +616,9 @@ components:
           description: The line of the visit's package the test is in. Absent for a test ordered on its own.
         status:
           $ref: '#/components/schemas/OrderItemStatus'
+        sentOutTo:
+          type: string
+          description: The reference lab the test was sent to, once sent out (ADR-066).
     VisitPackage:
       type: object
       description: A package ordered at the visit, as it was then, at its price (ADR-052).
@@ -505,6 +746,131 @@ components:
         attachedByName:
           type: string
           description: Who attached it, when they are on the lab's staff list.
+    NewReferenceLab:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          example: Invented Reference Laboratory
+        city:
+          type: string
+        accreditation:
+          type: string
+          description: Its NABL certificate number.
+    ReferenceLab:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        city:
+          type: string
+        accreditation:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        retiredAt:
+          type: string
+          format: date-time
+    ReferenceLabList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReferenceLab'
+    SendOutStatus:
+      type: string
+      enum: [sent, received]
+    NewSendOut:
+      type: object
+      required: [orderItemIds, referenceLabId]
+      properties:
+        orderItemIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        referenceLabId:
+          type: string
+          format: uuid
+        note:
+          type: string
+          description: Such as the courier and its docket number.
+    SendOutVisit:
+      type: object
+      required: [id, number, patientName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        patientName:
+          type: string
+    SendOutReceipt:
+      type: object
+      required: [at, contentType, sizeBytes]
+      properties:
+        at:
+          type: string
+          format: date-time
+        by:
+          type: string
+        reference:
+          type: string
+          description: The reference lab's report number.
+        contentType:
+          $ref: '#/components/schemas/PrescriptionType'
+        sizeBytes:
+          type: integer
+          format: int32
+    SendOut:
+      type: object
+      required: [id, orderItemId, testCode, testName, visit, referenceLab, status, dispatchedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orderItemId:
+          type: string
+          format: uuid
+        testCode:
+          type: string
+        testName:
+          type: string
+        visit:
+          $ref: '#/components/schemas/SendOutVisit'
+        referenceLab:
+          $ref: '#/components/schemas/ReferenceLab'
+        status:
+          $ref: '#/components/schemas/SendOutStatus'
+        note:
+          type: string
+        dispatchedAt:
+          type: string
+          format: date-time
+        dispatchedBy:
+          type: string
+        received:
+          $ref: '#/components/schemas/SendOutReceipt'
+    SendOutList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SendOut'
     PrescriptionList:
       type: object
       required: [items, maxFiles]

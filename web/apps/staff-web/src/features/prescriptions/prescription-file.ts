@@ -20,9 +20,12 @@ export function refusalOf(file: File): FileRefusal | undefined {
   return undefined;
 }
 
-/** The server's reason the file was refused, when it named one. */
-export function serverRefusal(problem: ApiProblem): FileRefusal | undefined {
-  if (problem.code !== 'ORDERS_PRESCRIPTION_INVALID') return undefined;
+/**
+ * The server's reason the file was refused, when it named one: by default for a prescription, or
+ * for another kept file, such as a reference lab's report, by its problem's [code].
+ */
+export function serverRefusal(problem: ApiProblem, code = 'ORDERS_PRESCRIPTION_INVALID'): FileRefusal | undefined {
+  if (problem.code !== code) return undefined;
   const reason = problem.errors.find((error) => error.field === 'file')?.code;
   return reason === 'Empty' || reason === 'Size' || reason === 'Type' ? reason : undefined;
 }

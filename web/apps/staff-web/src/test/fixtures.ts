@@ -21,7 +21,7 @@ import type {
 } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary, Practitioner } from '@labos/api-client/identity';
 import type { Advance, Bill, DayClose, DayTakings, Discount, Due, Refund } from '@labos/api-client/billing';
-import type { Prescription, Visit } from '@labos/api-client/orders';
+import type { Prescription, ReferenceLab, SendOut, Visit } from '@labos/api-client/orders';
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
 import type { PackageRateItem, RateCardDetails, RateCardSummary, RateItem } from '@labos/api-client/pricing';
@@ -208,6 +208,8 @@ export const adminSession: StaffSession = {
     'instruments.message.view',
     'integration.payment-gateway.manage',
     'orders.prescription.attach',
+    'orders.reference-lab.manage',
+    'orders.send-out.manage',
     'orders.visit.create',
     'orders.visit.view',
     'platform.device.manage',
@@ -1130,6 +1132,7 @@ export const technologistSession: StaffSession = {
     'instruments.analyzer.view',
     'instruments.message.view',
     'instruments.result.resolve',
+    'orders.send-out.manage',
     'orders.visit.view',
     'platform.site.view',
     'reporting.report.view',
@@ -1632,4 +1635,30 @@ export const hcBill: Bill = {
   subtotalPaise: 80000,
   totalPaise: 80000,
   duePaise: 80000,
+};
+
+export const REFERENCE_LABS_PATH = '/api/v1/orders/reference-labs';
+export const SEND_OUTS_PATH = '/api/v1/orders/send-outs';
+
+/** An invented reference lab the lab sends tests to (ADR-066). */
+export const referenceLab: ReferenceLab = {
+  id: 'e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b',
+  name: 'Invented Reference Laboratory',
+  city: 'Pune',
+  accreditation: 'MC-0000',
+  createdAt: '2026-12-01T04:30:00Z',
+};
+
+/** [cbcVisit]'s CBC, sent to [referenceLab] at 11:00 AM on 14 December 2026. */
+export const cbcSendOut: SendOut = {
+  id: 'f2a3b4c5-d6e7-4f8a-9b0c-1d2e3f4a5b6c',
+  orderItemId: cbcVisit.items[0]?.id ?? '',
+  testCode: 'CBC',
+  testName: 'Complete blood count',
+  visit: { id: cbcVisit.id, number: cbcVisit.number, patientName: cbcVisit.patient.fullName },
+  referenceLab,
+  status: 'sent',
+  note: 'Courier docket 0000',
+  dispatchedAt: '2026-12-14T05:30:00Z',
+  dispatchedBy: 'Bench Tester',
 };

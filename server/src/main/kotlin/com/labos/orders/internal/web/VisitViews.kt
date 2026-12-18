@@ -99,4 +99,5 @@ private fun OrderItem.toView(): OrderItemView =
         amountPaise = amount?.value,
         packageLine = packageLine,
         status = OrderItemStatusView.forValue(status.code),
+        sentOutTo = sentOutTo,
     )

@@ -99,6 +99,17 @@ class ReportModelTest {
     }
 
     @Test
+    @Verifies("REQ-ORDR-010")
+    fun `a test sent out names the reference lab that did it, and a test done here names none`() {
+        val content = ReportContentFixture.content()
+        val sentOut =
+            content.copy(tests = content.tests.map { it.copy(item = it.item.copy(sentOutTo = "Invented Reference Laboratory, Pune")) })
+
+        ReportModel.of(sentOut, preview = true).tests.single().testedAt shouldBe "Invented Reference Laboratory, Pune"
+        ReportModel.of(content, preview = true).tests.single().testedAt.shouldBeNull()
+    }
+
+    @Test
     fun `a lab known by its legal name prints it once`() {
         val content = ReportContentFixture.content()
         val sameName = content.copy(lab = content.lab.copy(displayName = content.lab.legalName))

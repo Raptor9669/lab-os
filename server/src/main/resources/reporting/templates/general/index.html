@@ -60,6 +60,7 @@
     <h2 th:text="${test.name}">Test</h2>
     <p class="sample" th:text="${'Sample: ' + test.sample + ' · Sample ID ' + test.sampleId + ' · Collected ' + test.collectedAt + ' · Received ' + test.receivedAt}">Sample</p>
     <p class="method" th:if="${test.method != null}" th:text="${'Method: ' + test.method}">Method</p>
+    <p class="method" th:if="${test.testedAt != null}" th:text="${'Tested at: ' + test.testedAt}">Tested at</p>
     <table>
       <thead>
         <tr><th scope="col">Parameter</th><th scope="col">Result</th><th scope="col">Flag</th><th scope="col">Unit</th><th scope="col">Reference interval</th></tr>

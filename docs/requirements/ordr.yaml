@@ -76,3 +76,33 @@
   source: [plan §3.1, plan §4.7, guide §22.11, ADR-048, ADR-058]
   risk: medium
   verify: automated
+
+- id: REQ-ORDR-008
+  title: The lab admin keeps the lab's reference labs
+  statement: >
+    The lab admin adds the reference labs the lab sends tests to, each with a name unique among
+    those in use, and optionally its city and NABL certificate number, and retires one no longer
+    used. Each change is audited.
+  source: [plan §3.1, guide §22.11, ADR-066]
+  risk: low
+  verify: automated
+
+- id: REQ-ORDR-009
+  title: The bench sends out tests whose sample is accepted, and records the reference lab's report
+  statement: >
+    The bench sends out one or more of a visit's tests whose sample is accepted to a reference lab,
+    and each moves to Sent out, once. When the reference lab's report comes back, the bench records
+    it, a PDF or photo kept unchanged as long as our report, and the test moves to Result received.
+    Each step and each opening of the report is audited.
+  source: [plan §3.1, plan §3.2, guide §22.11, ADR-058, ADR-066]
+  risk: high
+  verify: automated
+
+- id: REQ-ORDR-010
+  title: Our report names the reference lab that did a test
+  statement: >
+    A test sent out carries its reference lab's name on the visit, and our report says under the
+    test that it was tested at that lab.
+  source: [plan §3.5, ISO 15189:2022 §7.4, ADR-066]
+  risk: high
+  verify: automated

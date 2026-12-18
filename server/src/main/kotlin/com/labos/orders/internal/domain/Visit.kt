@@ -82,6 +82,8 @@ internal data class OrderItem(
     val status: OrderItemStatus,
     /** The line of the visit's package the test is in; null for a test ordered on its own. */
     val packageLine: Int? = null,
+    /** The reference lab it was sent to, as our report names it, once sent out (ADR-066). */
+    val sentOutTo: String? = null,
 ) {
     init {
         require((amount == null) == (packageLine != null)) { "A test is priced on its own or by its package" }

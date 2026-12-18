@@ -16,11 +16,13 @@ import { RATES_FEATURE, RatePermissions } from '../features/rates/permissions';
 import { REPORTS_FEATURE, ReportPermissions } from '../features/reports/permissions';
 import { RESULTS_FEATURE, ResultPermissions } from '../features/results/permissions';
 import { SAMPLES_FEATURE, SamplePermissions } from '../features/samples/permissions';
+import { SendOutPermissions } from '../features/send-outs/permissions';
 import { PaymentGatewayPermissions } from '../features/payment-gateway/permissions';
 import { SharedPcPermissions } from '../features/shared-pcs/permissions';
 import { SitePermissions } from '../features/sites/permissions';
 import { StaffPermissions } from '../features/staff/permissions';
 import { TestPermissions } from '../features/tests/permissions';
+import { VISITS_FEATURE } from '../features/visits/permissions';
 import { LanguageSelect } from './language-select';
 import { useCan, useIncludes, useSession } from './session';
 import { type Shortcut, shortcuts, useShortcut } from './shortcuts';
@@ -35,6 +37,7 @@ export function Shell() {
     'pricing',
     'billing',
     'specimen',
+    'orders',
     'results',
     'reporting',
     'instruments',
@@ -68,6 +71,9 @@ export function Shell() {
   const canDisposeSamples = useCan(SamplePermissions.dispose) && samplesIncluded;
   const canManageRacks = useCan(SamplePermissions.manageRacks);
   const canSeeRacks = (canStoreSamples || canManageRacks) && samplesIncluded;
+  const visitsIncluded = useIncludes(VISITS_FEATURE);
+  const canSendOut = useCan(SendOutPermissions.manage) && visitsIncluded;
+  const canManageReferenceLabs = useCan(SendOutPermissions.manageReferenceLabs) && visitsIncluded;
   const resultsIncluded = useIncludes(RESULTS_FEATURE);
   const canViewResults = useCan(ResultPermissions.view) && resultsIncluded;
   const reportsIncluded = useIncludes(REPORTS_FEATURE);
@@ -137,6 +143,8 @@ export function Shell() {
               {canStoreSamples ? <NavItem to="/storage">{t('specimen:nav.storage')}</NavItem> : null}
               {canSeeRacks ? <NavItem to="/racks">{t('specimen:nav.racks')}</NavItem> : null}
               {canDisposeSamples ? <NavItem to="/disposals">{t('specimen:nav.disposals')}</NavItem> : null}
+              {canSendOut ? <NavItem to="/send-outs">{t('orders:nav.sendOuts')}</NavItem> : null}
+              {canManageReferenceLabs ? <NavItem to="/reference-labs">{t('orders:nav.referenceLabs')}</NavItem> : null}
               {canViewResults ? <NavItem to="/results">{t('results:nav.worklist')}</NavItem> : null}
               {canViewReports ? <NavItem to="/reports">{t('reporting:nav.reports')}</NavItem> : null}
               {canConfigureDelivery ? <NavItem to="/report-delivery">{t('reporting:nav.delivery')}</NavItem> : null}
@@ -210,6 +218,8 @@ interface NavItemProps {
     | '/storage'
     | '/racks'
     | '/disposals'
+    | '/send-outs'
+    | '/reference-labs'
     | '/results'
     | '/reports'
     | '/analyzers'

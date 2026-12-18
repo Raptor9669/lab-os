@@ -188,6 +188,9 @@ function ItemRow({ item, inPackage = false }: { item: OrderItem; inPackage?: boo
       <TableCell>{item.testName}</TableCell>
       <TableCell>
         <Badge tone="neutral">{t(`itemStatus.${item.status}`)}</Badge>
+        {item.sentOutTo === undefined ? null : (
+          <span className="block text-sm text-muted-foreground">{t('visit.sentOutTo', { lab: item.sentOutTo })}</span>
+        )}
       </TableCell>
       <TableCell className="text-right tabular-nums">
         {item.amountPaise === undefined ? (

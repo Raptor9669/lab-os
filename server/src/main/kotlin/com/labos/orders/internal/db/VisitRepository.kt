@@ -11,6 +11,8 @@ import com.labos.orders.OrderItemId
 import com.labos.orders.VisitId
 import com.labos.orders.VisitRateCard
 import com.labos.orders.internal.db.jooq.Tables.ORDER_ITEM
+import com.labos.orders.internal.db.jooq.Tables.REFERENCE_LAB
+import com.labos.orders.internal.db.jooq.Tables.SEND_OUT
 import com.labos.orders.internal.db.jooq.Tables.VISIT
 import com.labos.orders.internal.db.jooq.Tables.VISIT_COUNTER
 import com.labos.orders.internal.db.jooq.Tables.VISIT_PACKAGE
@@ -183,8 +185,38 @@ internal class VisitRepository(
                 .fetch()
                 .groupBy({ it.visitId }) { toItem(it, it.visitPackageId?.let(packageLines::getValue)) }
         val packagesByVisit = packages.groupBy({ it.visitId }, ::toPackage)
-        return visits.map { toVisit(it, items[it.id].orEmpty(), packagesByVisit[it.id].orEmpty()) }
+        val sentOutTo = sentOutTo(ids)
+        return visits.map { visit ->
+            val visitItems = items[visit.id].orEmpty().map { item -> sentOutTo[item.id.value]?.let { item.copy(sentOutTo = it) } ?: item }
+            toVisit(visit, visitItems, packagesByVisit[visit.id].orEmpty())
+        }
     }
+
+    /** The reference lab each of [visits]' tests sent out went to, as our report names it: its name, then its city. */
+    private fun sentOutTo(visits: Collection<UUID>): Map<UUID, String> =
+        dsl
+            .select(SEND_OUT.ORDER_ITEM_ID, REFERENCE_LAB.NAME, REFERENCE_LAB.CITY)
+            .from(SEND_OUT)
+            .join(REFERENCE_LAB)
+            .on(REFERENCE_LAB.TENANT_ID.eq(SEND_OUT.TENANT_ID), REFERENCE_LAB.ID.eq(SEND_OUT.REFERENCE_LAB_ID))
+            .where(SEND_OUT.VISIT_ID.`in`(visits))
+            .fetch()
+            .associate { it.value1() to listOfNotNull(it.value2(), it.value3()).joinToString(", ") }
+
+    /** Holds [items] still until the transaction ends, and says the visit of each the lab has. */
+    fun lockItems(items: Collection<OrderItemId>): Map<OrderItemId, VisitId> =
+        if (items.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .select(ORDER_ITEM.ID, ORDER_ITEM.VISIT_ID)
+                .from(ORDER_ITEM)
+                .where(ORDER_ITEM.ID.`in`(items.map { it.value }))
+                .orderBy(ORDER_ITEM.ID)
+                .forUpdate()
+                .fetch()
+                .associate { OrderItemId(it.value1()) to VisitId(it.value2()) }
+        }
 
     private fun toVisit(
         record: VisitRecord,

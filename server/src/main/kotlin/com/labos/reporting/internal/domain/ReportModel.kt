@@ -84,6 +84,8 @@ data class ReportModel(
         /** When the lab accepted the sample. */
         val receivedAt: String,
         val lines: List<Line>,
+        /** The reference lab that did the test, with its city, when it was sent out (ADR-066). */
+        val testedAt: String? = null,
     )
 
     /** One parameter's value, as the report prints it. */
@@ -152,6 +154,7 @@ data class ReportModel(
                 sampleId = result.sampleId,
                 collectedAt = ReportFormat.dateTime(result.collectedAt),
                 receivedAt = ReportFormat.dateTime(result.receivedAt),
+                testedAt = test.item.sentOutTo,
                 lines =
                     test.version.parameters.mapNotNull { parameter ->
                         values[parameter.code]?.let { value ->
@@ -176,7 +179,8 @@ enum class ReportTemplate(
 ) {
     /**
      * For every department, until each has its own (Phase 1, September). Version 2 adds the
-     * signatory's block, the time authorised and the verification QR code (ADR-048).
+     * signatory's block, the time authorised and the verification QR code (ADR-048); version 3
+     * names the reference lab that did a test sent out (ADR-066).
      */
-    GENERAL("general", 2),
+    GENERAL("general", 3),
 }
