@@ -45,6 +45,7 @@ internal class PractitionerRepository(
             .set(PRACTITIONER.REGISTER_STATE, practitioner.registerState)
             .set(PRACTITIONER.REGISTRATION_NUMBER, practitioner.registrationNumber)
             .set(PRACTITIONER.HPR_ID, practitioner.hprId)
+            .set(PRACTITIONER.MOBILE, practitioner.mobile)
             .set(PRACTITIONER.CREATED_AT, practitioner.createdAt.atUtc())
             .set(PRACTITIONER.CREATED_BY, by?.value)
             .execute()
@@ -58,6 +59,12 @@ internal class PractitionerRepository(
         dsl.selectFrom(
             PRACTITIONER,
         ).where(PRACTITIONER.ID.eq(id.value)).fetchOne()?.let(::toPractitioner)
+
+    /** Gives [id]'s mobile number as [mobile], or takes it away; whether the lab has [id]. */
+    fun setMobile(
+        id: PractitionerId,
+        mobile: String?,
+    ): Boolean = dsl.update(PRACTITIONER).set(PRACTITIONER.MOBILE, mobile).where(PRACTITIONER.ID.eq(id.value)).execute() == 1
 
     /** Whether the lab has a practitioner with [details]' registration, or its HPR ID. */
     fun isRegistered(details: PractitionerDetails): Boolean {
@@ -123,6 +130,7 @@ internal class PractitionerRepository(
             registrationNumber = record.registrationNumber,
             hprId = record.hprId,
             createdAt = record.createdAt.toInstant(),
+            mobile = record.mobile,
         )
 
     private companion object {

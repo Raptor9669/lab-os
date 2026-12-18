@@ -399,6 +399,43 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/identity/practitioners/{practitionerId}/mobile:
+    put:
+      tags: [practitioners]
+      operationId: changePractitionerMobile
+      summary: Give or take away a practitioner's mobile number
+      description: >
+        The number the doctor's copy of reports goes to (ADR-080), or none. IDENTITY_PRACTITIONER_INVALID
+        names `mobile` (Format) unless it is ten digits starting 6 to 9; spaces and hyphens are dropped.
+      x-permission: identity.practitioner.register
+      parameters:
+        - name: practitionerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PractitionerMobile'
+      responses:
+        '200':
+          description: The practitioner, with the number given.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Practitioner'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
 components:
   securitySchemes:
     session:
@@ -438,6 +475,17 @@ components:
           type: string
           maxLength: 20
           description: Their ID in ABDM's Health Professional Registry, 14 digits; hyphens and spaces are dropped.
+        mobile:
+          type: string
+          maxLength: 20
+          description: For the doctor's copy of reports (ADR-080); ten digits starting 6 to 9, spaces and hyphens dropped.
+    PractitionerMobile:
+      type: object
+      properties:
+        mobile:
+          type: string
+          maxLength: 20
+          description: Ten digits starting 6 to 9; absent to take the number away.
     Practitioner:
       type: object
       required: [id, fullName, registerKind, registerState, registrationNumber]
@@ -457,6 +505,9 @@ components:
           type: string
         hprId:
           type: string
+        mobile:
+          type: string
+          description: The number the doctor's copy of reports goes to (ADR-080); absent until the desk gives it.
     PractitionerList:
       type: object
       required: [items]

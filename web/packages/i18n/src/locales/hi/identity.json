@@ -21,7 +21,8 @@
     "sibling": "भाई या बहन",
     "guardian": "अभिभावक",
     "relative": "रिश्तेदार",
-    "other": "कोई और"
+    "other": "कोई और",
+    "referring-doctor": "रेफ़र करने वाले डॉक्टर"
   },
   "age": {
     "years_one": "{{count}} वर्ष",

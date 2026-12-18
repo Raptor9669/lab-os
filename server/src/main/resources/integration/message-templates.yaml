@@ -79,6 +79,30 @@ templates:
       en: "Your report from {labName} was corrected. To open the corrected report, go to {link} To see or withdraw your consent, open {privacy}"
       hi: "{labName} से आपकी रिपोर्ट में सुधार किया गया है। सुधरी हुई रिपोर्ट खोलने के लिए यहाँ जाएँ: {link} अपनी सहमति देखने या वापस लेने के लिए खोलें: {privacy}"
 
+  # The doctor's copy of a report, sent to the referring doctor at the desk's asking (ADR-080). It
+  # carries no privacy link: that page is the patient's own.
+  - key: reporting.doctor-report-ready
+    parameters: [labName, link]
+    links: [link]
+    text:
+      en: "A report from {labName} for your patient is ready. To open it, go to {link} You will be sent a code to this number."
+      hi: "{labName} से आपके मरीज़ की रिपोर्ट तैयार है। इसे खोलने के लिए यहाँ जाएँ: {link} इसी नंबर पर आपको एक कोड भेजा जाएगा।"
+
+  # The doctor's copy of an amended report, to a doctor who had the version it replaces (ADR-073, ADR-080).
+  - key: reporting.doctor-report-amended
+    parameters: [labName, link]
+    links: [link]
+    text:
+      en: "A report from {labName} for your patient was corrected. To open the corrected report, go to {link} You will be sent a code to this number."
+      hi: "{labName} से आपके मरीज़ की रिपोर्ट में सुधार किया गया है। सुधरी हुई रिपोर्ट खोलने के लिए यहाँ जाएँ: {link} इसी नंबर पर आपको एक कोड भेजा जाएगा।"
+
+  # The code that opens the doctor's copy, sent to the doctor's number (ADR-080).
+  - key: reporting.doctor-report-code
+    parameters: [code, labName, minutes]
+    text:
+      en: "{code} is your code to open your patient's report from {labName}. It expires in {minutes} minutes. Do not share it."
+      hi: "{labName} से अपने मरीज़ की रिपोर्ट खोलने के लिए आपका कोड {code} है। यह {minutes} मिनट में समाप्त हो जाएगा। इसे किसी से साझा न करें।"
+
   # The code that opens a report link for a patient whose record has no exact date of birth (ADR-050).
   - key: reporting.report-code
     parameters: [code, labName, minutes]

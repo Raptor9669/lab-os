@@ -18,6 +18,7 @@ import com.labos.platform.Entitlements
 import com.labos.platform.FieldError
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
+import com.labos.platform.ResourceNotFound
 import com.labos.platform.nowMicros
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -52,6 +53,7 @@ internal class PractitionerIndex(
                 registrationNumber = details.registrationNumber,
                 hprId = details.hprId,
                 createdAt = clock.nowMicros(),
+                mobile = details.mobile,
             )
         practitioners.insert(practitioner, ActorContext.current().userId)
         auditLog.record(
@@ -60,10 +62,38 @@ internal class PractitionerIndex(
                 "identity.practitioner",
                 practitioner.id.value,
                 Purpose.CARE,
-                detail = mapOf("registerKind" to practitioner.registerKind.code, "hpr" to (practitioner.hprId != null)),
+                detail =
+                    mapOf(
+                        "registerKind" to practitioner.registerKind.code,
+                        "hpr" to (practitioner.hprId != null),
+                        "mobile" to (practitioner.mobile != null),
+                    ),
             ),
         )
         return practitioner
+    }
+
+    /** Gives [id]'s mobile number for the doctor's copy of reports, or takes it away when [entered] is null (ADR-080). */
+    @Transactional
+    fun changeMobile(
+        id: PractitionerId,
+        entered: String?,
+    ): Practitioner {
+        entitlements.require(IdentityFeatures.PATIENTS)
+        policy.require(IdentityPermissions.REGISTER_PRACTITIONERS, Purpose.CARE)
+        val mobile = PractitionerTerms.mobile(entered)
+        if (entered != null && mobile == null) throw InvalidPractitioner(listOf(FieldError("mobile", "Format")))
+        if (!practitioners.setMobile(id, mobile)) throw ResourceNotFound("practitioner")
+        auditLog.record(
+            AuditEntry(
+                "identity.practitioner.mobile-changed",
+                "identity.practitioner",
+                id.value,
+                Purpose.CARE,
+                mapOf("given" to (mobile != null)),
+            ),
+        )
+        return checkNotNull(practitioners.find(id))
     }
 
     @Transactional(readOnly = true)
@@ -77,6 +107,9 @@ internal class PractitionerIndex(
     @Transactional(readOnly = true)
     override fun referring(practitioner: PractitionerId): ReferringPractitioner? =
         practitioners.find(practitioner)?.let { ReferringPractitioner(it.id, it.name.asEntered, it.qualification) }
+
+    @Transactional(readOnly = true)
+    override fun mobile(practitioner: PractitionerId): String? = practitioners.find(practitioner)?.mobile
 
     private companion object {
         const val MAX_FOUND = 20

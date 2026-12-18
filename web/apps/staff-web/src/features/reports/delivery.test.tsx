@@ -188,6 +188,85 @@ describe("the visit's report, for the desk", () => {
     expect(within(report).getByRole('button', { name: 'Send the link' })).toBeEnabled();
   });
 
+  it("gives the referring doctor's number, then sends the doctor a copy [REQ-REPT-022]", async () => {
+    const referrer = {
+      practitionerId: '3d4e5f60-7182-4930-9b4c-5d6e7f8091a3',
+      name: 'Ravi Mehta',
+      qualification: 'MBBS',
+    };
+    const toDoctor: Delivery = {
+      ...automatic,
+      id: '4e5f6071-8293-4a41-8c5d-6e7f8091a2b4',
+      channel: 'sms',
+      lastFour: '9988',
+      relationship: 'referring-doctor',
+      status: 'queued',
+      automatic: false,
+      sentBy: 'Desk Tester',
+    };
+    const api = fakeApi({
+      ...signedIn({ ...desk, permissions: [...desk.permissions, 'identity.practitioner.register'] }),
+      ...visitReplies,
+      [`GET ${deliveriesPath(cbcVisit.id)}`]: [
+        json({ ...deliveries, referrer }),
+        json({ ...deliveries, referrer: { ...referrer, lastFour: '9988' } }),
+        json({ ...deliveries, referrer: { ...referrer, lastFour: '9988' }, items: [automatic, toDoctor] }),
+      ],
+      [`PUT /api/v1/identity/practitioners/${referrer.practitionerId}/mobile`]: json({
+        id: referrer.practitionerId,
+        fullName: referrer.name,
+        registerKind: 'medical',
+        registerState: 'IN-HR',
+        registrationNumber: 'HR/1234',
+        mobile: '9876549988',
+      }),
+      [`POST /api/v1/reporting/visits/${cbcVisit.id}/doctor-deliveries`]: json(toDoctor, 201),
+    });
+    const { user } = renderApp(`/visits/${cbcVisit.id}`);
+
+    const copy = await screen.findByRole('region', { name: 'Copy for Ravi Mehta, MBBS' });
+    await user.type(within(copy).getByRole('textbox', { name: /Doctor's mobile number/ }), '12345');
+    await user.click(within(copy).getByRole('button', { name: 'Save the number' }));
+    expect(await within(copy).findByText('Enter ten digits, starting with 6, 7, 8 or 9.')).toBeInTheDocument();
+    const mobile = within(copy).getByRole('textbox', { name: /Doctor's mobile number/ });
+    await user.clear(mobile);
+    await user.type(mobile, '98765 49988');
+    await user.click(within(copy).getByRole('button', { name: 'Save the number' }));
+    expect(api.sentTo(`PUT /api/v1/identity/practitioners/${referrer.practitionerId}/mobile`)[0]?.body).toEqual({
+      mobile: '9876549988',
+    });
+
+    await user.click(await within(copy).findByRole('radio', { name: 'SMS' }));
+    await user.click(within(copy).getByRole('button', { name: 'Send to the doctor' }));
+    expect(await within(copy).findByText("Sent to the doctor's number ending 9988.")).toBeInTheDocument();
+    const [request] = api.sentTo(`POST /api/v1/reporting/visits/${cbcVisit.id}/doctor-deliveries`);
+    expect(request?.body).toEqual({ channel: 'sms', language: 'hi' });
+    expect(request?.headers.get('Idempotency-Key')).toMatch(UUID);
+    const report = screen.getByRole('region', { name: 'Report' });
+    expect(
+      await within(report).findByRole('row', { name: /SMS to the number ending 9988 \(Referring doctor\)/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("says a sensitive test's report isn't sent to the doctor [REQ-REPT-022]", async () => {
+    fakeApi({
+      ...signedIn(desk),
+      ...visitReplies,
+      [`GET ${deliveriesPath(cbcVisit.id)}`]: json({
+        ...deliveries,
+        sensitive: true,
+        referrer: { practitionerId: '3d4e5f60-7182-4930-9b4c-5d6e7f8091a3', name: 'Ravi Mehta', lastFour: '9988' },
+      }),
+    });
+    renderApp(`/visits/${cbcVisit.id}`);
+
+    const copy = await screen.findByRole('region', { name: 'Copy for Ravi Mehta' });
+    expect(
+      within(copy).getByText("A report with a sensitive test isn't sent to the doctor. The patient shares it."),
+    ).toBeInTheDocument();
+    expect(within(copy).queryByRole('button', { name: 'Send to the doctor' })).toBeNull();
+  });
+
   it('says nothing is sent while a signatory amends the report [REQ-REPT-015]', async () => {
     fakeApi({
       ...signedIn(desk),

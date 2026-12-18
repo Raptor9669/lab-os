@@ -1,6 +1,7 @@
 package com.labos.reporting.internal.db
 
 import com.labos.identity.PatientId
+import com.labos.identity.PractitionerId
 import com.labos.integration.MessageChannel
 import com.labos.integration.MessageId
 import com.labos.platform.TenantContext
@@ -89,6 +90,7 @@ internal class DeliveryRepository(
             .set(DELIVERY.CHANNEL, delivery.channel.code)
             .set(DELIVERY.RECIPIENT, delivery.recipient)
             .set(DELIVERY.RELATIONSHIP, delivery.relationship)
+            .set(DELIVERY.PRACTITIONER_ID, delivery.practitionerId?.value)
             .set(DELIVERY.LANGUAGE, delivery.language)
             .set(DELIVERY.TOKEN_HASH, delivery.tokenHash)
             .set(DELIVERY.MESSAGE_ID, delivery.messageId.value)
@@ -205,6 +207,7 @@ internal class DeliveryRepository(
                     Delivery.Opening(hash, checkNotNull(record.openingExpiresAt) { "An opening has an expiry" }.toInstant())
                 },
             openedAt = record.openedAt?.toInstant(),
+            practitionerId = record.practitionerId?.let(::PractitionerId),
         )
 
     private companion object {

@@ -370,6 +370,8 @@ internal data class ReportLinkPageView(
     val otherLanguageHref: String,
     val labName: String,
     val initials: String,
+    /** Whether it is the doctor's copy, which speaks to the doctor of their patient's report (ADR-080). */
+    val forDoctor: Boolean,
     /** check, locked or report. */
     val state: String,
     /** birth-date or code. */
@@ -423,6 +425,7 @@ internal data class ReportLinkPageView(
                 otherLanguageHref = "/${ReportLinks.PREFIX}/$token?lang=$other",
                 labName = summary.labName,
                 initials = summary.patientInitials,
+                forDoctor = delivery.toDoctor,
                 state =
                     when {
                         opening != null -> "report"

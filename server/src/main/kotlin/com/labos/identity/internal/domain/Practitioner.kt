@@ -61,6 +61,8 @@ internal data class Practitioner(
     val registrationNumber: String,
     val hprId: String?,
     val createdAt: Instant,
+    /** For the doctor's copy of reports (ADR-080); null until the desk gives it. */
+    val mobile: String? = null,
 ) {
     override fun toString(): String = "Practitioner($id)"
 }
@@ -73,6 +75,7 @@ internal data class PractitionerForm(
     val registerState: String,
     val registrationNumber: String,
     val hprId: String?,
+    val mobile: String? = null,
 )
 
 /** A practitioner's details, checked. */
@@ -83,6 +86,7 @@ internal data class PractitionerDetails(
     val registerState: String,
     val registrationNumber: String,
     val hprId: String?,
+    val mobile: String?,
 )
 
 /** How a practitioner's details are checked (ADR-057). */
@@ -137,8 +141,9 @@ internal object PractitionerTerms {
 
     private val REGISTRATION = Regex("^[A-Z0-9][A-Z0-9/.-]{0,29}$")
     private val SPACES = Regex("""\s+""")
-    private val HPR_SEPARATORS = Regex("[\\s-]+")
+    private val SEPARATORS = Regex("[\\s-]+")
     private val HPR = Regex("^[0-9]{$HPR_DIGITS}$")
+    private val MOBILE = Regex("^[6-9][0-9]{9}$")
 
     /** [form]'s details, or every reason they can't be, each at the field it concerns. */
     fun check(form: PractitionerForm): Pair<PractitionerDetails?, List<FieldError>> {
@@ -153,12 +158,17 @@ internal object PractitionerTerms {
             number.isEmpty() -> errors += FieldError("registrationNumber", "Required")
             !REGISTRATION.matches(number) -> errors += FieldError("registrationNumber", "Format")
         }
-        val hpr = form.hprId?.replace(HPR_SEPARATORS, "")?.takeIf { it.isNotEmpty() }
+        val hpr = form.hprId?.replace(SEPARATORS, "")?.takeIf { it.isNotEmpty() }
         if (hpr != null && !HPR.matches(hpr)) errors += FieldError("hprId", "Format")
+        val mobile = mobile(form.mobile)
+        if (form.mobile != null && mobile == null) errors += FieldError("mobile", "Format")
         if (errors.isNotEmpty()) return null to errors
-        val details = PractitionerDetails(checkNotNull(name), qualification, form.registerKind, form.registerState, number, hpr)
+        val details = PractitionerDetails(checkNotNull(name), qualification, form.registerKind, form.registerState, number, hpr, mobile)
         return details to emptyList()
     }
+
+    /** [entered] as a mobile number, ten digits starting 6 to 9 once spaces and hyphens are dropped; null if it isn't one. */
+    fun mobile(entered: String?): String? = entered?.replace(SEPARATORS, "")?.takeIf(MOBILE::matches)
 
     /**
      * What a practitioner search looks for: a registration number's start when [query] has a digit,

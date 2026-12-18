@@ -9,6 +9,9 @@ import com.labos.consent.Consents
 import com.labos.identity.PatientId
 import com.labos.identity.PatientMobile
 import com.labos.identity.Patients
+import com.labos.identity.PractitionerId
+import com.labos.identity.Practitioners
+import com.labos.identity.ReferringPractitioner
 import com.labos.integration.MessageChannel
 import com.labos.integration.MessageId
 import com.labos.integration.MessageNames
@@ -17,6 +20,7 @@ import com.labos.integration.OutboundMessage
 import com.labos.integration.events.MessageFailed
 import com.labos.integration.events.MessageSent
 import com.labos.orders.VisitId
+import com.labos.orders.VisitSummary
 import com.labos.orders.Visits
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
@@ -50,12 +54,15 @@ import com.labos.reporting.internal.domain.DeliveryStatus
 import com.labos.reporting.internal.domain.InvalidDelivery
 import com.labos.reporting.internal.domain.InvalidDeliverySettings
 import com.labos.reporting.internal.domain.NoChannelConsent
+import com.labos.reporting.internal.domain.NoReferringDoctor
+import com.labos.reporting.internal.domain.ReferringDoctorHasNoMobile
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportBeingAmended
 import com.labos.reporting.internal.domain.ReportHeldForDues
 import com.labos.reporting.internal.domain.ReportNotAuthorised
 import com.labos.reporting.internal.domain.ReportStatus
 import com.labos.reporting.internal.domain.ReportVersion
+import com.labos.reporting.internal.domain.SensitiveReportToDoctor
 import com.labos.results.TestResults
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -69,6 +76,12 @@ internal data class DeliveryRequest(
     val channel: MessageChannel,
     val mobileIndex: Int,
     val language: String,
+)
+
+/** A visit's referring doctor, with the number the doctor's copy goes to, if the lab has one (ADR-080). */
+internal data class Referrer(
+    val doctor: ReferringPractitioner,
+    val mobile: String?,
 )
 
 /** A delivery the desk asked for, with its version's number and the sender's name. */
@@ -96,6 +109,8 @@ internal data class DeliveryOptions(
     val beingAmended: Boolean,
     /** Whether the signed version in force is an interim, its other tests still to come (ADR-076). */
     val interim: Boolean,
+    /** The visit's referring doctor, for the doctor's copy (ADR-080); null when the patient came on their own. */
+    val referrer: Referrer?,
     val deliveries: List<Delivery>,
     /** The number of each version [deliveries] sent. */
     val versionNumbers: Map<ReportVersionId, Int>,
@@ -120,6 +135,7 @@ internal class DeliverReports(
     private val visits: Visits,
     private val tests: Tests,
     private val patients: Patients,
+    private val practitioners: Practitioners,
     private val consents: Consents,
     private val messaging: Messaging,
     private val pages: PatientPages,
@@ -151,6 +167,7 @@ internal class DeliverReports(
             heldForDues = heldFor(report.visitId),
             beingAmended = report.amendment != null,
             interim = report.interimVersion != null,
+            referrer = visit.referringDoctor?.let { Referrer(it, practitioners.mobile(it.id)) },
             deliveries = found,
             versionNumbers = versions.ofReport(report.id).associate { it.id to it.number },
             senders = staffNames.of(found.mapNotNull { it.requestedBy }.toSet()),
@@ -176,6 +193,40 @@ internal class DeliverReports(
         val requester = checkNotNull(ActorContext.current().userId) { "Staff send reports" }
         val delivery = checkNotNull(issue(report, version, patient, recipient, requester))
         return DeliverySent(delivery, version.number, staffNames.of(setOf(requester))[requester])
+    }
+
+    /**
+     * Sends the current version of [visitId]'s report to the visit's referring doctor, by [channel] in
+     * [language], at the desk's asking (ADR-080): to the number the lab has for the doctor, opened with
+     * a code sent to it. Never a sensitive report's: its release is the patient's own.
+     */
+    @Transactional
+    fun sendToDoctor(
+        visitId: VisitId,
+        channel: MessageChannel,
+        language: String,
+    ): DeliverySent {
+        policy.require(ReportingPermissions.DELIVER, Purpose.CARE)
+        if (language !in LANGUAGES) throw InvalidDelivery(listOf(FieldError("language", "Unknown")))
+        val report = seen(visitId)
+        val version = signedVersion(report)
+        if (heldFor(report.visitId) != null) throw ReportHeldForDues()
+        val visit = visits.find(report.visitId) ?: throw ResourceNotFound("report")
+        val requester = checkNotNull(ActorContext.current().userId) { "Staff send reports" }
+        val delivery = checkNotNull(issue(report, version, visit.patientId, doctorOf(visit, channel, language), requester))
+        return DeliverySent(delivery, version.number, staffNames.of(setOf(requester))[requester])
+    }
+
+    /** [visit]'s referring doctor, at the number the lab has for them, if its report may go to them. */
+    private fun doctorOf(
+        visit: VisitSummary,
+        channel: MessageChannel,
+        language: String,
+    ): Recipient {
+        if (sensitive(visit.items.map { it.testVersionId })) throw SensitiveReportToDoctor()
+        val doctor = visit.referringDoctor ?: throw NoReferringDoctor()
+        val mobile = practitioners.mobile(doctor.id) ?: throw ReferringDoctorHasNoMobile()
+        return Recipient(channel, PatientMobile(mobile, REFERRING_DOCTOR), language, doctor.id)
     }
 
     /** [report]'s current signed version, which is the one a patient gets. */
@@ -243,7 +294,7 @@ internal class DeliverReports(
         }
         val own = if (automatic) automaticTarget(patient) else null
         val recipients =
-            (if (replaces) earlierRecipients(report, patient) else emptyList())
+            (if (replaces) earlierRecipients(report, patient) + earlierDoctors(report, visit) else emptyList())
                 .plus(listOfNotNull(own as? Recipient))
                 .distinctBy { it.channel to it.mobile.digits }
         if (recipients.isEmpty()) return withhold(report, version, (own as? Withheld)?.reason ?: "no-recipient")
@@ -290,11 +341,29 @@ internal class DeliverReports(
         val channels = consentedChannels(patient)
         return deliveries
             .ofReport(report.id)
-            .filter { it.status != DeliveryStatus.FAILED && it.channel in channels }
+            .filter { it.status != DeliveryStatus.FAILED && !it.toDoctor && it.channel in channels }
             .distinctBy { it.channel to it.recipient }
             .mapNotNull { earlier ->
                 mobiles.firstOrNull { it.digits == earlier.recipient }?.let { Recipient(earlier.channel, it, earlier.language) }
             }
+    }
+
+    /**
+     * The referring doctor, if an earlier version of [report] reached them or is reaching them, by
+     * the channel and in the language it went in, while [visit] still names them and the lab still
+     * has the number it went to (ADR-080).
+     */
+    private fun earlierDoctors(
+        report: Report,
+        visit: VisitSummary,
+    ): List<Recipient> {
+        val doctor = visit.referringDoctor ?: return emptyList()
+        val mobile = practitioners.mobile(doctor.id) ?: return emptyList()
+        return deliveries
+            .ofReport(report.id)
+            .filter { it.status != DeliveryStatus.FAILED && it.practitionerId == doctor.id && it.recipient == mobile }
+            .distinctBy { it.channel }
+            .map { Recipient(it.channel, PatientMobile(mobile, REFERRING_DOCTOR), it.language, doctor.id) }
     }
 
     /** Hears from integration that a delivery's message was sent, or failed for good. */
@@ -360,6 +429,8 @@ internal class DeliverReports(
         val channel: MessageChannel,
         val mobile: PatientMobile,
         val language: String,
+        /** The referring doctor, for the doctor's copy (ADR-080). */
+        val doctor: PractitionerId? = null,
     ) : AutomaticTarget
 
     /**
@@ -403,6 +474,7 @@ internal class DeliverReports(
                 lockedUntil = null,
                 opening = null,
                 openedAt = null,
+                practitionerId = recipient.doctor,
             )
         // Two hearings of one signing race only on the automatic delivery; the loser's message is rolled back with it.
         if (!deliveries.insert(delivery)) {
@@ -422,6 +494,7 @@ internal class DeliverReports(
                     "relationship" to recipient.mobile.relationship,
                     "messageId" to message.value,
                     "automatic" to (requester == null),
+                    "toDoctor" to (recipient.doctor != null),
                 ),
             ),
         )
@@ -439,17 +512,31 @@ internal class DeliverReports(
             OutboundMessage(
                 channel = recipient.channel,
                 mobile = recipient.mobile.digits,
-                template = if (version.amendmentReason != null) AMENDED_TEMPLATE else TEMPLATE,
+                template = templateFor(version, recipient),
                 language = recipient.language,
                 parameters =
-                    mapOf(
-                        "labName" to MessageNames.labName(version.summary.labName),
-                        "link" to pages.link(links, token),
-                        "privacy" to consents.privacyLink(patient),
-                    ),
+                    buildMap {
+                        put("labName", MessageNames.labName(version.summary.labName))
+                        put("link", pages.link(links, token))
+                        // The privacy page is the patient's own: the doctor's copy doesn't carry it.
+                        if (recipient.doctor == null) put("privacy", consents.privacyLink(patient))
+                    },
                 sensitive = true,
             ),
         )
+
+    private fun templateFor(
+        version: ReportVersion,
+        recipient: Recipient,
+    ): String {
+        val amended = version.amendmentReason != null
+        return when {
+            recipient.doctor != null && amended -> DOCTOR_AMENDED_TEMPLATE
+            recipient.doctor != null -> DOCTOR_TEMPLATE
+            amended -> AMENDED_TEMPLATE
+            else -> TEMPLATE
+        }
+    }
 
     /** When a link sent at [now] stops opening: the lab's period of days later, at the end of that day in IST. */
     private fun expiryFrom(now: Instant): Instant {
@@ -484,6 +571,7 @@ internal class DeliverReports(
             heldForDues = null,
             beingAmended = false,
             interim = false,
+            referrer = null,
             deliveries = emptyList(),
             versionNumbers = emptyMap(),
             senders = emptyMap(),
@@ -496,6 +584,13 @@ internal class DeliverReports(
         /** The message that carries an amended version's link (ADR-073). */
         const val AMENDED_TEMPLATE = "reporting.report-amended"
         const val SELF = "self"
+
+        /** Whose number a doctor's copy went to (ADR-080). */
+        const val REFERRING_DOCTOR = "referring-doctor"
+
+        /** The messages that carry the doctor's copy, first and amended (ADR-080). */
+        const val DOCTOR_TEMPLATE = "reporting.doctor-report-ready"
+        const val DOCTOR_AMENDED_TEMPLATE = "reporting.doctor-report-amended"
 
         /** The languages the report's messages and page are written in. */
         val LANGUAGES = listOf("en", "hi")

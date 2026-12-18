@@ -393,6 +393,48 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/reporting/visits/{visitId}/doctor-deliveries:
+    parameters:
+      - $ref: '#/components/parameters/VisitId'
+    post:
+      tags: [delivery]
+      operationId: deliverReportToDoctor
+      summary: Send the doctor's copy of the signed report
+      description: >
+        Sends a new link to the report's current version to the visit's referring doctor, by WhatsApp
+        or SMS, at the number the lab has for them (ADR-080). It opens with a code sent to that
+        number. An amended version goes to the doctor again. REPORTING_NO_REFERRING_DOCTOR when the
+        visit names none; REPORTING_DOCTOR_HAS_NO_MOBILE until the lab gives the doctor's number;
+        REPORTING_SENSITIVE_TO_DOCTOR for a report with a sensitive test, whose release is the
+        patient's own; otherwise as sending to the patient.
+      x-permission: reporting.report.deliver
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewDoctorDelivery'
+      responses:
+        '201':
+          description: The delivery, queued with the provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delivery'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/reporting/delivery-settings:
     get:
       tags: [delivery]
@@ -587,11 +629,36 @@ components:
             $ref: '#/components/schemas/DeliveryChannel'
         language:
           $ref: '#/components/schemas/DeliveryLanguage'
+        referrer:
+          $ref: '#/components/schemas/DeliveryReferrer'
         items:
           type: array
           description: Each delivery, the first first.
           items:
             $ref: '#/components/schemas/Delivery'
+    DeliveryReferrer:
+      type: object
+      description: The visit's referring doctor, for the doctor's copy (ADR-080); absent when the patient came on their own.
+      required: [practitionerId, name]
+      properties:
+        practitionerId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        qualification:
+          type: string
+        lastFour:
+          type: string
+          description: The last four digits of the number the doctor's copy goes to; absent until the lab gives it.
+    NewDoctorDelivery:
+      type: object
+      required: [channel, language]
+      properties:
+        channel:
+          $ref: '#/components/schemas/DeliveryChannel'
+        language:
+          $ref: '#/components/schemas/DeliveryLanguage'
     DeliveryMobile:
       type: object
       required: [index, lastFour, relationship]
@@ -623,6 +690,7 @@ components:
           description: The last four digits of the number it went to.
         relationship:
           type: string
+          description: Whose number it went to, as the record says, or referring-doctor for the doctor's copy (ADR-080).
         language:
           $ref: '#/components/schemas/DeliveryLanguage'
         status:

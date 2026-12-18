@@ -1,6 +1,7 @@
 package com.labos.reporting.internal.domain
 
 import com.labos.identity.PatientId
+import com.labos.identity.PractitionerId
 import com.labos.integration.MessageChannel
 import com.labos.integration.MessageId
 import com.labos.platform.BusinessRuleViolation
@@ -88,8 +89,13 @@ data class Delivery(
     val lockedUntil: Instant?,
     val opening: Opening?,
     val openedAt: Instant?,
+    /** The referring doctor it went to, for the doctor's copy (ADR-080); null when it went to the patient's record. */
+    val practitionerId: PractitionerId? = null,
 ) {
     val automatic: Boolean get() = requestedBy == null
+
+    /** Whether it is the doctor's copy, which opens with a code sent to the doctor (ADR-080). */
+    val toDoctor: Boolean get() = practitionerId != null
 
     fun opensAt(now: Instant): Boolean = now.isBefore(expiresAt)
 
@@ -205,6 +211,18 @@ class NoChannelConsent :
 /** The number chosen isn't on the patient's record any more. */
 class DeliveryMobileNotOnRecord :
     BusinessRuleViolation("REPORTING_MOBILE_NOT_ON_RECORD", "That number is no longer on the patient's record; choose again")
+
+/** A sensitive report's release is the patient's own: it never goes to the doctor's copy (ADR-080). */
+class SensitiveReportToDoctor :
+    BusinessRuleViolation("REPORTING_SENSITIVE_TO_DOCTOR", "A report with a sensitive test isn't sent to the doctor; the patient shares it")
+
+/** The visit names no referring doctor to send the doctor's copy to (ADR-080). */
+class NoReferringDoctor :
+    StateConflict("REPORTING_NO_REFERRING_DOCTOR", "The visit names no referring doctor")
+
+/** The lab has no mobile number for the referring doctor (ADR-080). */
+class ReferringDoctorHasNoMobile :
+    BusinessRuleViolation("REPORTING_DOCTOR_HAS_NO_MOBILE", "The lab has no mobile number for the referring doctor; add it first")
 
 /** A delivery asked for what can't be sent: an unknown channel or language. */
 class InvalidDelivery(

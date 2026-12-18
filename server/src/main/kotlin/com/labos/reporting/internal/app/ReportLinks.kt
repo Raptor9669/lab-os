@@ -128,7 +128,7 @@ internal class OpenReportLink(
         policy.require(ReportingPermissions.OPEN_LINK, Purpose.CARE)
         val delivery = deliveryFor(token, lock = true)
         val now = clock.nowMicros()
-        if (checkFor(delivery.patientId) != LinkCheck.CODE) throw PermissionDenied(ReportingPermissions.OPEN_LINK)
+        if (checkFor(delivery) != LinkCheck.CODE) throw PermissionDenied(ReportingPermissions.OPEN_LINK)
         if (delivery.lockedAt(now)) throw ReportLinkLocked()
         if (codes.countSentSince(delivery.id, now - CODE_WINDOW) >= MAX_CODES) throw TooManyLinkCodes()
         val version = checkNotNull(versions.find(delivery.versionId)) { "A delivery's version is kept" }
@@ -139,7 +139,7 @@ internal class OpenReportLink(
                 OutboundMessage(
                     channel = delivery.channel,
                     mobile = delivery.recipient,
-                    template = CODE_TEMPLATE,
+                    template = if (delivery.toDoctor) DOCTOR_CODE_TEMPLATE else CODE_TEMPLATE,
                     language = language.takeIf { it in DeliverReports.LANGUAGES } ?: delivery.language,
                     parameters =
                         mapOf(
@@ -169,8 +169,8 @@ internal class OpenReportLink(
         val delivery = deliveryFor(token, lock = true)
         val now = clock.nowMicros()
         if (delivery.lockedAt(now)) throw ReportLinkLocked()
+        if (checkFor(delivery) != LinkCheck.BIRTH_DATE) throw PermissionDenied(ReportingPermissions.OPEN_LINK)
         val demographics = patients.demographics(delivery.patientId) ?: throw ResourceNotFound("patient")
-        if (demographics.birthDateApproximate) throw PermissionDenied(ReportingPermissions.OPEN_LINK)
         if (demographics.birthDate != birthDate) failed(delivery, now) { WrongBirthDate() }
         return opened(delivery, now, LinkCheck.BIRTH_DATE)
     }
@@ -245,7 +245,7 @@ internal class OpenReportLink(
         LinkPage(
             delivery = delivery,
             version = currentVersion(delivery),
-            check = checkFor(delivery.patientId),
+            check = checkFor(delivery),
             locked = delivery.lockedAt(now),
             code = code,
         )
@@ -282,8 +282,10 @@ internal class OpenReportLink(
         return OpenedLink(page(reopened, null, now), opening)
     }
 
-    private fun checkFor(patient: PatientId): LinkCheck {
-        val demographics = patients.demographics(patient) ?: throw ResourceNotFound("patient")
+    /** How [delivery]'s link opens: the doctor's copy by a code sent to the doctor (ADR-080), else as its patient's record allows. */
+    private fun checkFor(delivery: Delivery): LinkCheck {
+        if (delivery.toDoctor) return LinkCheck.CODE
+        val demographics = patients.demographics(delivery.patientId) ?: throw ResourceNotFound("patient")
         return if (demographics.birthDateApproximate) LinkCheck.CODE else LinkCheck.BIRTH_DATE
     }
 
@@ -318,6 +320,9 @@ internal class OpenReportLink(
     private companion object {
         const val LINK_ENTITY = "reporting.report-link"
         const val CODE_TEMPLATE = "reporting.report-code"
+
+        /** The code that opens the doctor's copy, sent to the doctor (ADR-080). */
+        const val DOCTOR_CODE_TEMPLATE = "reporting.doctor-report-code"
         const val MAX_CODES = 5
         val CODE_WINDOW: Duration = Duration.ofHours(1)
     }

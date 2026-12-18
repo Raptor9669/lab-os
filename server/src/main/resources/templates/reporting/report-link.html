@@ -5,12 +5,12 @@
   the report's summary shows with its signed PDF to download. Its model, `page`, is
   ReportLinkPageView, with every value formatted already; this template only branches (ADR-013).
 */-->
-<html th:replace="~{patient-pages/layout :: page(title=#{reporting.link.page-title(${page.labName})}, content=~{::main})}"
+<html th:replace="~{patient-pages/layout :: page(title=${page.forDoctor} ? #{reporting.link.doctor.page-title(${page.labName})} : #{reporting.link.page-title(${page.labName})}, content=~{::main})}"
       xmlns:th="http://www.thymeleaf.org">
   <main id="main" tabindex="-1" class="page">
     <header class="stack">
       <p class="lab" th:text="${page.labName}">Demo Diagnostics</p>
-      <h1 th:text="#{reporting.link.title}">Your lab report</h1>
+      <h1 th:text="${page.forDoctor} ? #{reporting.link.doctor.title} : #{reporting.link.title}">Your lab report</h1>
       <p th:text="#{reporting.link.for(${page.initials})}">For R. K.</p>
       <nav th:aria-label="#{reporting.link.language}">
         <ul class="languages">
@@ -70,13 +70,13 @@
             </div>
           </div>
         </fieldset>
-        <button class="button" type="submit" th:text="#{reporting.link.open}">Open my report</button>
+        <button class="button" type="submit" th:text="${page.forDoctor} ? #{reporting.link.doctor.open} : #{reporting.link.open}">Open my report</button>
       </form>
 
       <th:block th:if="${page.check == 'code'}">
         <form th:if="${page.sentId == null}" class="stack" method="post" th:action="@{|${page.path}/code|}">
           <input type="hidden" name="lang" th:value="${page.language}">
-          <p th:text="${#messages.msg('reporting.link.code.intro', page.lastFour,
+          <p th:text="${#messages.msg(page.forDoctor ? 'reporting.link.doctor.code.intro' : 'reporting.link.code.intro', page.lastFour,
                        #messages.msg('reporting.link.channel.' + page.channel))}">We'll send a code to the number ending 4321.</p>
           <button class="button" type="submit" th:text="#{reporting.link.code.send}">Send code</button>
         </form>
@@ -97,7 +97,7 @@
                      th:aria-describedby="${error != null} ? 'code-hint code-error' : 'code-hint'"
                      th:aria-invalid="${error != null} ? 'true' : null">
             </div>
-            <button class="button" type="submit" th:text="#{reporting.link.open}">Open my report</button>
+            <button class="button" type="submit" th:text="${page.forDoctor} ? #{reporting.link.doctor.open} : #{reporting.link.open}">Open my report</button>
           </form>
           <form method="post" th:action="@{|${page.path}/code|}">
             <input type="hidden" name="lang" th:value="${page.language}">
@@ -110,7 +110,7 @@
 
     <th:block th:if="${page.state == 'report'}">
       <section class="alert success stack" aria-labelledby="ready-title">
-        <h2 id="ready-title" th:text="#{reporting.link.report.title}">Your report is ready</h2>
+        <h2 id="ready-title" th:text="${page.forDoctor} ? #{reporting.link.doctor.report.title} : #{reporting.link.report.title}">Your report is ready</h2>
         <p th:text="#{reporting.link.report.open-until(${page.report.openUntil})}">This page stays open until 09:27.</p>
       </section>
       <section class="alert stack" th:if="${page.report.amendmentReason != null}" aria-labelledby="amended-title">

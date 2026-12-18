@@ -19,9 +19,11 @@ import com.labos.reporting.internal.web.api.DeliveryApi
 import com.labos.reporting.internal.web.api.model.DeliveryChannel
 import com.labos.reporting.internal.web.api.model.DeliveryLanguage
 import com.labos.reporting.internal.web.api.model.DeliveryMobile
+import com.labos.reporting.internal.web.api.model.DeliveryReferrer
 import com.labos.reporting.internal.web.api.model.DeliverySettingsChange
 import com.labos.reporting.internal.web.api.model.DeliveryStatus
 import com.labos.reporting.internal.web.api.model.NewDelivery
+import com.labos.reporting.internal.web.api.model.NewDoctorDelivery
 import com.labos.reporting.internal.web.api.model.ReportDeliveries
 import com.labos.reporting.internal.web.api.model.ReportStatus
 import org.springframework.http.ResponseEntity
@@ -52,6 +54,23 @@ internal class DeliveriesController(
                 val request =
                     DeliveryRequest(MessageChannel.fromCode(newDelivery.channel.value), newDelivery.mobile, newDelivery.language.value)
                 val sent = deliver.send(VisitId(visitId), request)
+                IdempotentResponse.created(sent.delivery.toView(sent.versionNumber, sent.sentBy))
+            }.toResponseEntity()
+
+    @Requires(ReportingPermissions.DELIVER, Purpose.CARE)
+    override fun deliverReportToDoctor(
+        visitId: UUID,
+        idempotencyKey: UUID,
+        newDoctorDelivery: NewDoctorDelivery,
+    ): ResponseEntity<DeliveryView> =
+        idempotency
+            .execute(idempotencyKey, DELIVER_TO_DOCTOR, mapOf("visit" to visitId, "delivery" to newDoctorDelivery)) {
+                val sent =
+                    deliver.sendToDoctor(
+                        VisitId(visitId),
+                        MessageChannel.fromCode(newDoctorDelivery.channel.value),
+                        newDoctorDelivery.language.value,
+                    )
                 IdempotentResponse.created(sent.delivery.toView(sent.versionNumber, sent.sentBy))
             }.toResponseEntity()
 
@@ -88,6 +107,15 @@ internal class DeliveriesController(
             mobiles = mobiles.mapIndexed { index, mobile -> DeliveryMobile(index, mobile.lastFour, mobile.relationship) },
             channels = channels.map { DeliveryChannel.forValue(it.code) },
             language = DeliveryLanguage.forValue(language),
+            referrer =
+                referrer?.let {
+                    DeliveryReferrer(
+                        practitionerId = it.doctor.id.value,
+                        name = it.doctor.fullName,
+                        qualification = it.doctor.qualification,
+                        lastFour = it.mobile?.takeLast(LAST_DIGITS),
+                    )
+                },
             items =
                 deliveries.map { delivery ->
                     delivery.toView(versionNumbers.getValue(delivery.versionId), delivery.requestedBy?.let { senders[it] })
@@ -117,6 +145,7 @@ internal class DeliveriesController(
 
     private companion object {
         const val DELIVER = "reporting.deliveries.create"
+        const val DELIVER_TO_DOCTOR = "reporting.doctor-deliveries.create"
         const val LAST_DIGITS = 4
     }
 }

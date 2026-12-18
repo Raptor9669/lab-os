@@ -248,5 +248,17 @@
     "restricted": "This report has a sensitive test. Its results are shown only to staff allowed to see sensitive results, so they are left out here, with its preview and PDFs.",
     "audited": "This report has a sensitive test. Each time you open its results is recorded.",
     "withheld": "Validated. Its results are shown only to staff allowed to see sensitive results."
+  },
+  "doctorCopy": {
+    "title": "Copy for {{doctor}}",
+    "intro": "The link goes to the doctor's number ending {{lastFour}}, and opens with a code sent there.",
+    "send": "Send to the doctor",
+    "sent": "Sent to the doctor's number ending {{lastFour}}.",
+    "sensitive": "A report with a sensitive test isn't sent to the doctor. The patient shares it.",
+    "noMobile": "The lab has no mobile number for the doctor. Add it to send them a copy.",
+    "mobile": "Doctor's mobile number",
+    "mobileHint": "Ten digits.",
+    "mobileInvalid": "Enter ten digits, starting with 6, 7, 8 or 9.",
+    "saveMobile": "Save the number"
   }
 }

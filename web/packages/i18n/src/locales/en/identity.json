@@ -21,7 +21,8 @@
     "sibling": "Brother or sister",
     "guardian": "Guardian",
     "relative": "Relative",
-    "other": "Someone else"
+    "other": "Someone else",
+    "referring-doctor": "Referring doctor"
   },
   "age": {
     "years_one": "{{count}} year",

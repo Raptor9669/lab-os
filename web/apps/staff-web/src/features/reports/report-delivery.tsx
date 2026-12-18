@@ -29,6 +29,7 @@ import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
 import { ProblemAlert } from '../../app/problem-alert';
 import { languageName } from '../privacy-notice/notice-document';
+import { DoctorCopy } from './doctor-copy';
 import { DELIVERY_STATUS_TONES } from './report-format';
 
 /** How often the list asks again while a message waits for the provider, so its status shows as it changes. */
@@ -39,7 +40,8 @@ const FOLLOW_MS = 5000;
  * link of its own by WhatsApp or SMS, to a number on their record, only by a channel they agreed to.
  * The report goes out on its own once signed, unless the lab turned that off or a test is sensitive;
  * here the desk sends it again, by another channel or to another number. While the lab holds reports
- * for dues and the bill is due, it says what is due and offers no sending (ADR-072).
+ * for dues and the bill is due, it says what is due and offers no sending (ADR-072). The visit's
+ * referring doctor can be sent a copy too (ADR-080).
  */
 export function ReportDelivery({ visitId }: { visitId: string }) {
   const { t } = useTranslation(['reporting', 'common']);
@@ -72,6 +74,9 @@ export function ReportDelivery({ visitId }: { visitId: string }) {
       )}
       <DeliveryList items={data.items} />
       {data.heldForDuesPaise === undefined ? <SendForm visitId={visitId} options={data} /> : null}
+      {data.heldForDuesPaise === undefined && data.referrer !== undefined ? (
+        <DoctorCopy visitId={visitId} referrer={data.referrer} sensitive={data.sensitive} language={data.language} />
+      ) : null}
     </div>
   );
 }

@@ -547,7 +547,7 @@ validated results → render model (JSON) → Thymeleaf template → HTML
 - **The QR code** links to `verify.<domain>/r/<reference>`, where the reference is the lab's ID and the version's ID as 43 base64url characters, so the page sets the lab before it reads (ADR-048). The page needs no sign-in, sets no cookie and is rate-limited. It shows the lab, the report time, the patient's initials with age and sex, the test names, the signatory and the status: Valid, Amended or Superseded.
 - **Checking a file.** Visitors can drop the PDF onto the verification page. The browser hashes it and compares the result, so the file is never uploaded. The page explains that only the original file matches, and that a copy an app has re-saved won't.
 - **Patient links** (`<patient pages>/d/<token>`) use a random 256-bit token, not the report ID, and only the token's hash is stored. Each delivery has its own. Links expire at the end of the day a period each tenant sets has passed, 30 days by default, 1 to 90 (ADR-050).
-- **Opening a link** needs the date of birth, or an OTP sent by the delivery's channel for patients registered with an age only. Five failures lock the link for an hour. A passed check opens the report for 15 minutes, carried in the page's forms because patient pages set no cookie (ADR-031, ADR-050).
+- **Opening a link** needs the date of birth, or an OTP sent by the delivery's channel for patients registered with an age only. The doctor's copy, which the desk sends the referring doctor at the patient's asking and never for a sensitive test, opens only with an OTP sent to the doctor (ADR-080). Five failures lock the link for an hour. A passed check opens the report for 15 minutes, carried in the page's forms because patient pages set no cookie (ADR-031, ADR-050).
 - **Amendments.** A signatory reopens a signed report with a reason, sending back to the bench the tests whose values were wrong. The next version signed says which version it replaces and why. The old version's page says "Superseded" and links to the new one, everyone who received the old version is sent the new one, and an old link opens the current version (plan §3.5, ADR-073).
 
 ### 10.7 Labels
@@ -1086,7 +1086,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** The patient master index.
 
-- **Owns:** `patient`, `patient_link` (guardians and family), `patient_merge` (each duplicate merged into the record kept, why and by whom, and its undoing; the duplicate is marked, never deleted or rewritten; ADR-059), and `practitioner` (referring doctors: name, qualification, the register and state they are on, their registration number and HPR ID; one registration is one practitioner; ADR-057). A patient record holds:
+- **Owns:** `patient`, `patient_link` (guardians and family), `patient_merge` (each duplicate merged into the record kept, why and by whom, and its undoing; the duplicate is marked, never deleted or rewritten; ADR-059), and `practitioner` (referring doctors: name, qualification, the register and state they are on, their registration number and HPR ID, and the mobile number the doctor's copy goes to; one registration is one practitioner; ADR-057, ADR-080). A patient record holds:
   - the patient ID
   - the full name as entered, its script, and a normalised Latin form
   - sex
@@ -1105,7 +1105,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - every merge can be undone, exactly: other modules' records are never rewritten, and they read a person's records together through `Patients.records`
   - no merge chains: a merged record is never kept, and a record with merges is never merged
 - **Publishes:** `PatientRegistered`, `PatientUpdated`, `PatientsMerged`, `PatientsUnmerged`
-- **API:** register; search by name, mobile number, patient ID or ABHA; update; find matches; merge; unmerge; `Patients.records(id)` (the record kept and those merged into it); add practitioners and find them by name or registration number, and `Practitioners.referring(id)` for visits
+- **API:** register; search by name, mobile number, patient ID or ABHA; update; find matches; merge; unmerge; `Patients.records(id)` (the record kept and those merged into it); add practitioners and find them by name or registration number, give their mobile number, `Practitioners.referring(id)` for visits and `Practitioners.mobile(id)` for the doctor's copy
 
 ### 22.8 `consent` (CONS)
 
