@@ -126,6 +126,8 @@ data class ReportContent(
     val rules: RulePack,
     val visit: VisitSummary,
     val tests: List<ReportTest>,
+    /** The lab's report settings it was gathered with (ADR-075). */
+    val settings: ReportSettings = ReportSettings.DEFAULT,
 ) {
     /** What the lab has yet to give before the report can be signed. */
     val missing: List<MissingDetail>
@@ -147,6 +149,8 @@ data class ReportTest(
     val tube: Tube,
     /** Its result, or null before its sample was accepted. */
     val result: VisitTestResult?,
+    /** The patient's earlier validated results of the test, the latest first, when the lab shows them (ADR-075). */
+    val earlier: List<VisitTestResult> = emptyList(),
 ) {
     /** Whether it goes on the report: validated. Any other test is still pending. */
     val validated: Boolean get() = result?.validated == true

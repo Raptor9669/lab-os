@@ -283,6 +283,7 @@ class SessionApiTest
                     "pricing.rate.view",
                     "probe.record.export",
                     "reporting.delivery.configure",
+                    "reporting.report.configure",
                     "reporting.report.deliver",
                     "reporting.report.view",
                     "results.critical-call.log",

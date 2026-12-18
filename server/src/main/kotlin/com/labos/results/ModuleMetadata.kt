@@ -11,7 +11,8 @@ import org.springframework.modulith.PackageInfo
  * value is normal, a batch. Values may be answers from a list or narratives (ADR-067); critical
  * values raise alerts whose calls are logged (ADR-068); reruns and dilutions are kinds of repeat
  * (ADR-069); a value is checked against the patient's last (ADR-070); calculated parameters follow
- * their formulas (ADR-071); and a validated test is reopened for a report's amendment (ADR-073).
+ * their formulas (ADR-071); a validated test is reopened for a report's amendment (ADR-073); and a
+ * patient's earlier validated results of a test are read for cumulative reports (ADR-075).
  *
  * Still to come, in Phase 1: the QC gate and reflex tests.
  *

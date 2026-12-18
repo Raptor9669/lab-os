@@ -1,7 +1,8 @@
 {
   "nav": {
     "reports": "Reports",
-    "delivery": "Report delivery"
+    "delivery": "Report delivery",
+    "settings": "Report settings"
   },
   "status": {
     "draft": "Draft",
@@ -208,5 +209,17 @@
     "save": "Save",
     "saving": "Saving…",
     "saved": "The delivery settings are saved."
+  },
+  "reportSettings": {
+    "title": "Report settings",
+    "intro": "How the lab's reports print. A change applies to reports made from now on; a signed report keeps what it printed.",
+    "earlier": "Earlier results shown beside each test",
+    "earlierNone": "None",
+    "earlierCount_one": "The last {{count}}",
+    "earlierCount_other": "The last {{count}}",
+    "earlierHint": "A cumulative report: each column is one of the patient's earlier validated results of the same test, from any of their records, headed by the date it was collected. A value in another unit is left blank.",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "The report settings are saved."
   }
 }

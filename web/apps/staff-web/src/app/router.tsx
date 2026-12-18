@@ -14,6 +14,7 @@ import { UnmatchedPage } from '../features/analyzers/unmatched-page';
 import { DevicesPage } from '../features/lab-connect/devices-page';
 import { SigningHelperPage } from '../features/signing-helper/signing-helper-page';
 import { DeliverySettingsPage } from '../features/reports/delivery-settings-page';
+import { ReportSettingsPage } from '../features/reports/report-settings-page';
 import { ReportPage } from '../features/reports/report-page';
 import { ReportQueuePage } from '../features/reports/report-queue-page';
 import { RecordRightsRequestPage } from '../features/rights-requests/record-request-page';
@@ -449,6 +450,12 @@ const deliverySettingsRoute = createRoute({
   component: DeliverySettingsPage,
 });
 
+const reportSettingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/report-settings',
+  component: ReportSettingsPage,
+});
+
 const paymentGatewayRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/payment-gateway',
@@ -554,6 +561,7 @@ const routeTree = rootRoute.addChildren([
   devicesRoute,
   signingHelperRoute,
   deliverySettingsRoute,
+  reportSettingsRoute,
   sitesRoute,
   paymentGatewayRoute,
   sharedPcsRoute,

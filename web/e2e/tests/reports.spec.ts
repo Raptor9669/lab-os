@@ -231,6 +231,19 @@ test.describe('Reports', () => {
     await expect(page.getByText('A report with a critical value is never held.', { exact: false })).toBeVisible();
     await expectAccessible(page);
   });
+
+  // Earlier results on a report are proved against the server (ReportCumulativeTest): saving the
+  // setting here would change the reports of the journeys running alongside this one.
+  test('[REQ-REPT-016] the lab admin finds, with the report settings, how many earlier results each test shows', async ({
+    page,
+  }) => {
+    await signIn(page, 'admin', '/');
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Report settings' }).click();
+    const earlier = page.getByRole('radiogroup', { name: 'Earlier results shown beside each test' });
+    await expect(earlier.getByRole('radio', { name: 'None' })).toBeVisible();
+    await expect(earlier.getByRole('radio', { name: 'The last 3' })).toBeVisible();
+    await expectAccessible(page);
+  });
 });
 
 /** Why the journey's report is amended: a detail of the visit, so no test goes back to the bench. */

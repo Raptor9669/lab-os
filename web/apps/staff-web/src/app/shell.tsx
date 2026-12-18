@@ -79,6 +79,7 @@ export function Shell() {
   const reportsIncluded = useIncludes(REPORTS_FEATURE);
   const canViewReports = useCan(ReportPermissions.view) && reportsIncluded;
   const canConfigureDelivery = useCan(ReportPermissions.configureDelivery) && reportsIncluded;
+  const canConfigureReports = useCan(ReportPermissions.configure) && reportsIncluded;
   const analyzersIncluded = useIncludes(ANALYZERS_FEATURE);
   const canViewAnalyzers = useCan(AnalyzerPermissions.view) && analyzersIncluded;
   // The privacy kit is in every plan, so only the permission decides.
@@ -149,6 +150,7 @@ export function Shell() {
               {canViewResults ? <NavItem to="/critical-calls">{t('results:nav.criticalCalls')}</NavItem> : null}
               {canViewReports ? <NavItem to="/reports">{t('reporting:nav.reports')}</NavItem> : null}
               {canConfigureDelivery ? <NavItem to="/report-delivery">{t('reporting:nav.delivery')}</NavItem> : null}
+              {canConfigureReports ? <NavItem to="/report-settings">{t('reporting:nav.settings')}</NavItem> : null}
               {canViewAnalyzers ? <NavItem to="/analyzers">{t('instruments:nav.analyzers')}</NavItem> : null}
               {canViewDues ? <NavItem to="/dues">{t('billing:nav.dues')}</NavItem> : null}
               {canApproveDiscounts ? <NavItem to="/discounts">{t('billing:nav.discounts')}</NavItem> : null}
@@ -232,6 +234,7 @@ interface NavItemProps {
     | '/lab-connect'
     | '/signing-helper'
     | '/report-delivery'
+    | '/report-settings'
     | '/sites'
     | '/shared-pcs'
     | '/payment-gateway'

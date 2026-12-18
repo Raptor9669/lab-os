@@ -22,6 +22,8 @@ tags:
     description: Signing reports through the signatory's signing helper.
   - name: delivery
     description: Sending signed reports to patients as links, and how the lab does it.
+  - name: settings
+    description: How the lab's reports print.
 paths:
   /api/v1/reporting/reports:
     get:
@@ -405,6 +407,65 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '412':
           $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/reporting/report-settings:
+    get:
+      tags: [settings]
+      operationId: getReportSettings
+      summary: How the lab's reports print
+      description: How many of the patient's earlier results of each test a report shows (ADR-075).
+      x-permission: reporting.report.configure
+      responses:
+        '200':
+          description: The settings.
+          headers:
+            ETag:
+              description: The settings' version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportSettings'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    put:
+      tags: [settings]
+      operationId: changeReportSettings
+      summary: Change how the lab's reports print
+      description: >
+        Applies to reports rendered from then on; a signed version keeps what it printed.
+        REPORTING_REPORT_SETTINGS_INVALID for a number of earlier results outside 0 to 3.
+      x-permission: reporting.report.configure
+      parameters:
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportSettingsChange'
+      responses:
+        '200':
+          description: The settings as changed.
+          headers:
+            ETag:
+              description: The settings' new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportSettings'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
 components:
   securitySchemes:
     session:
@@ -563,6 +624,29 @@ components:
               type: integer
               format: int32
               description: Zero until the lab first changes them; send it back in If-Match.
+    ReportSettings:
+      allOf:
+        - $ref: '#/components/schemas/ReportSettingsChange'
+        - type: object
+          required: [version]
+          properties:
+            version:
+              type: integer
+              format: int32
+              description: Zero until the lab first changes them; send it back in If-Match.
+    ReportSettingsChange:
+      type: object
+      required: [earlierResults]
+      properties:
+        earlierResults:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 3
+          description: >
+            How many of the patient's earlier validated results of each test a report shows beside
+            the current one, the latest first, from all of the person's records; none turns
+            cumulative reports off (ADR-075).
     DeliverySettingsChange:
       type: object
       required: [automatic, linkDays]

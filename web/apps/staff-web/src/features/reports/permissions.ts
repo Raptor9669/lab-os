@@ -9,6 +9,8 @@ export const ReportPermissions = {
   deliver: 'reporting.report.deliver',
   /** Held by the lab admin: whether reports go out on their own, and how long links open. */
   configureDelivery: 'reporting.delivery.configure',
+  /** Held by the lab admin: how reports print, such as the earlier results they show (ADR-075). */
+  configure: 'reporting.report.configure',
 } as const;
 
 /** The plan feature of reports (server: ReportingFeatures). Every LIS plan includes it. */

@@ -183,6 +183,7 @@
   "REPORTING_REPORT_NOT_AMENDABLE": "Only a signed report that isn't already being amended can be amended.",
   "REPORTING_REPORT_NOT_AUTHORISED": "Only a signed report can be sent to the patient.",
   "REPORTING_REPORT_NOT_READY": "A chosen report isn't ready to sign, or is signed already.",
+  "REPORTING_REPORT_SETTINGS_INVALID": "The report settings can't be saved as given. Choose from none to the last 3 earlier results.",
   "REPORTING_SIGNATORY_NOT_REGISTERED": "Ask the lab admin to record your council registration before you sign.",
   "REPORTING_SIGNATURE_INVALID": "A signature didn't match its report, so nothing was signed. Try again.",
   "REPORTING_SIGNING_BLOCKED": "A chosen report can't be signed. Open it to see why.",

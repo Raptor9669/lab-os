@@ -3,6 +3,8 @@ package com.labos.reporting.internal.domain
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.labos.platform.IST
 import com.labos.platform.RegistrationDocument
+import com.labos.results.ReportedValue
+import com.labos.results.VisitTestResult
 
 /**
  * A report as its template shows it (implementation guide §10.2, ADR-046): built once, with every
@@ -94,6 +96,12 @@ data class ReportModel(
         val lines: List<Line>,
         /** The reference lab that did the test, with its city, when it was sent out (ADR-066). */
         val testedAt: String? = null,
+        /**
+         * When each earlier result shown was collected, the latest first: a cumulative report's
+         * columns (ADR-075). Left out of the model's JSON when empty, so a report without them hashes as before.
+         */
+        @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+        val earlier: List<String> = emptyList(),
     )
 
     /** One parameter's value, as the report prints it. */
@@ -106,6 +114,12 @@ data class ReportModel(
         val flag: String,
         /** A narrative, such as a smear's findings, printed across the row with its line breaks (ADR-067). */
         val narrative: Boolean = false,
+        /**
+         * The parameter's value in each of [Test.earlier], with its flag; empty where that result has
+         * none in this unit. Left out of the model's JSON when empty.
+         */
+        @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+        val earlier: List<String> = emptyList(),
     ) {
         val marked: Boolean get() = flag.isNotEmpty()
     }
@@ -166,6 +180,7 @@ data class ReportModel(
                 collectedAt = ReportFormat.dateTime(result.collectedAt),
                 receivedAt = ReportFormat.dateTime(result.receivedAt),
                 testedAt = test.item.sentOutTo,
+                earlier = test.earlier.map { ReportFormat.date(it.collectedAt) },
                 lines =
                     test.version.parameters.mapNotNull { parameter ->
                         values[parameter.code]?.let { value ->
@@ -176,11 +191,22 @@ data class ReportModel(
                                 range = ReportFormat.range(value.rangeLow, value.rangeHigh, parameter.decimals),
                                 flag = ReportFormat.flag(value.flag),
                                 narrative = parameter.narrative,
+                                earlier = if (parameter.narrative) emptyList() else test.earlier.map { earlierValue(it, value) },
                             )
                         }
                     },
             )
         }
+
+        /** [current]'s parameter as [earlier] reported it, with its flag, if in the same unit; else empty. */
+        private fun earlierValue(
+            earlier: VisitTestResult,
+            current: ReportedValue,
+        ): String =
+            earlier.values
+                .firstOrNull { it.parameterCode == current.parameterCode && it.unit == current.unit }
+                ?.let { listOf(it.reported, ReportFormat.flag(it.flag)).filter(String::isNotEmpty).joinToString(" ") }
+                .orEmpty()
     }
 }
 
@@ -195,7 +221,8 @@ enum class ReportTemplate(
      * names the reference lab that did a test sent out (ADR-066); version 4 marks an abnormal
      * answer A and prints a narrative with its line breaks (ADR-067); version 5 marks a critical
      * value LL or HH (ADR-068); version 6 says an amended report is one, which version it replaces
-     * and why (ADR-073).
+     * and why (ADR-073); version 7 shows the patient's earlier results beside each test's, when the
+     * lab shows them (ADR-075).
      */
-    GENERAL("general", 6),
+    GENERAL("general", 7),
 }

@@ -12,7 +12,9 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
 import java.util.UUID
 
@@ -167,6 +169,39 @@ class ReportModelTest {
 
         lines.map { Triple(it.value, it.flag, it.narrative) } shouldContainExactly
             listOf(Triple("Positive", "A", false), Triple("Line one\nLine two", "", true))
+    }
+
+    @Test
+    @Verifies("REQ-REPT-016")
+    fun `earlier results head their columns with the date collected, and show each value in the same unit with its flag`() {
+        val content = ReportContentFixture.content()
+        val test = content.tests.single()
+        val result = checkNotNull(test.result)
+        val latest =
+            result.copy(
+                collectedAt = Instant.parse("2026-11-02T04:00:00Z"),
+                values =
+                    listOf(
+                        ReportedValue("HB", "11.0", "g/dL", ValueFlag.LOW, null, null),
+                        ReportedValue("TLC", "7.10", "10*3/uL", ValueFlag.NORMAL, null, null),
+                    ),
+            )
+        val older =
+            result.copy(
+                collectedAt = Instant.parse("2026-08-14T04:00:00Z"),
+                values = listOf(ReportedValue("HB", "110", "g/L", ValueFlag.NORMAL, null, null)),
+            )
+        val cumulative = content.copy(tests = listOf(test.copy(earlier = listOf(latest, older))))
+
+        ReportModel.of(cumulative, preview = true).tests.single().let {
+            it.earlier shouldContainExactly listOf("02-11-2026", "14-08-2026")
+            it.lines.map { line -> line.earlier } shouldContainExactly listOf(listOf("11.0 L", ""), listOf("7.10", ""))
+        }
+        ReportModel.of(content, preview = true).tests.single().let {
+            it.earlier.shouldBeEmpty()
+            it.lines.flatMap { line -> line.earlier }.shouldBeEmpty()
+        }
+        JsonMapper().writeValueAsString(ReportModel.of(content, preview = true)) shouldNotContain "earlier"
     }
 
     @Test

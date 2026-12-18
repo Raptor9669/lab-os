@@ -13,10 +13,10 @@ import org.springframework.modulith.PackageInfo
  * each signed version, by WhatsApp or SMS with the patient's consent, opening the patient's report
  * page behind a check of their date of birth or a code. A lab may hold a signed report until its
  * visit's bill is paid, never one with a critical value (ADR-072). A signatory amends a signed
- * report: the next version replaces it, says why, and goes to everyone who had it (ADR-073).
+ * report: the next version replaces it, says why, and goes to everyone who had it (ADR-073). A
+ * report shows the patient's earlier results of each test when the lab asks (ADR-075).
  *
- * Still to come, in Phase 1: every department's template, letterhead mode, and cumulative and
- * interim reports.
+ * Still to come, in Phase 1: every department's template, letterhead mode, and interim reports.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

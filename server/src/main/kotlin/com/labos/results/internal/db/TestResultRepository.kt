@@ -255,6 +255,26 @@ internal class TestResultRepository(
                 reported.toBigDecimalOrNull()?.let { PreviousValue(it, TestResultId(id), collectedAt.toInstant()) }
             }
 
+    /** The validated results of [test] for any of [patients] collected before [before], the latest first, at most [limit]. */
+    fun validatedBefore(
+        patients: Set<PatientId>,
+        test: TestId,
+        before: Instant,
+        limit: Int,
+    ): List<TestResult> =
+        withParameters(
+            dsl
+                .selectFrom(TEST_RESULT)
+                .where(
+                    TEST_RESULT.PATIENT_ID.`in`(patients.map { it.value }),
+                    TEST_RESULT.TEST_ID.eq(test.value),
+                    TEST_RESULT.STATUS.eq(TestResultStatus.VALIDATED.code),
+                    TEST_RESULT.COLLECTED_AT.lt(before.atUtc()),
+                ).orderBy(TEST_RESULT.COLLECTED_AT.desc(), TEST_RESULT.ID)
+                .limit(limit)
+                .fetch(),
+        )
+
     /** Moves [test] to [status], from [expectedVersion]. */
     fun updateStatus(
         test: TestResultId,

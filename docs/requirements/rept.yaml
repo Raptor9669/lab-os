@@ -201,3 +201,15 @@
   source: [plan §3.5, guide §10.6, guide §22.17, ISO 15189:2022 7.4.1.6, ADR-073]
   risk: high
   verify: automated
+
+- id: REQ-REPT-016
+  title: A report shows the patient's earlier results of each test when the lab asks for it
+  statement: >
+    The lab admin chooses how many of a patient's earlier results, none to three, a report shows
+    beside each test's current one. Each earlier result is a validated one of the same test,
+    collected before, from any of the person's records; it is headed by its collection date and
+    shows each parameter's value in the same unit, with its flag. A signed version keeps what it
+    printed and the hash of the settings it was rendered with.
+  source: [plan §3.5, guide §10.2, ADR-075]
+  risk: medium
+  verify: automated

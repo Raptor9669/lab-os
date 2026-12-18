@@ -1,6 +1,8 @@
 package com.labos.results
 
+import com.labos.catalog.TestId
 import com.labos.catalog.TestVersionId
+import com.labos.identity.PatientId
 import com.labos.orders.OrderItemId
 import com.labos.orders.VisitId
 import com.labos.platform.UserId
@@ -87,4 +89,15 @@ data class VisitTestResult(
 interface TestResults {
     /** Every test result on [visit], validated or not, in no particular order. */
     fun ofVisit(visit: VisitId): List<VisitTestResult>
+
+    /**
+     * The validated results of [test] for any of [patients] (one person's records, ADR-059) collected
+     * before [before], the latest first, at most [limit]: a cumulative report's earlier results (ADR-075).
+     */
+    fun earlier(
+        patients: Set<PatientId>,
+        test: TestId,
+        before: Instant,
+        limit: Int,
+    ): List<VisitTestResult>
 }

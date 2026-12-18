@@ -19,7 +19,7 @@ internal class ReportingConfiguration {
      * signatories authorise them, and only those the signatory engine finds them eligible for (ADR-047);
      * only signatories reopen a signed report to amend it (ADR-073).
      * The desk, signatories and the lab admin send signed reports to patients, as links; the lab admin
-     * sets how; and a patient opens their own report from its link (ADR-050).
+     * sets how, and how reports print (ADR-075); and a patient opens their own report from its link (ADR-050).
      */
     @Bean
     fun reportingPermissions(): PermissionSet =
@@ -39,6 +39,7 @@ internal class ReportingConfiguration {
                     setOf(StandardRole.FRONT_DESK, StandardRole.SIGNATORY, StandardRole.LAB_ADMIN),
                 ),
                 PermissionDefinition(ReportingPermissions.CONFIGURE_DELIVERY, setOf(Purpose.CARE), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(ReportingPermissions.CONFIGURE_REPORTS, setOf(Purpose.CARE), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(ReportingPermissions.OPEN_LINK, setOf(Purpose.CARE), emptySet(), patients = true),
             ),
         )
@@ -70,5 +71,6 @@ internal object ReportingPermissions {
     const val AMEND = "reporting.report.amend"
     const val DELIVER = "reporting.report.deliver"
     const val CONFIGURE_DELIVERY = "reporting.delivery.configure"
+    const val CONFIGURE_REPORTS = "reporting.report.configure"
     const val OPEN_LINK = "reporting.report-link.open"
 }

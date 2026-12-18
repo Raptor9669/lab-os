@@ -1,10 +1,12 @@
 package com.labos.reporting.internal.app
 
 import com.labos.catalog.Tests
+import com.labos.identity.Patients
 import com.labos.orders.Visits
 import com.labos.platform.Labs
 import com.labos.platform.RulePacks
 import com.labos.platform.Sites
+import com.labos.reporting.internal.db.ReportSettingsRepository
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
 import com.labos.reporting.internal.domain.ReportModel
@@ -18,7 +20,8 @@ import java.security.MessageDigest
 
 /**
  * Gathers what a report shows from the modules that hold it (ADR-046), afresh each time, so it never
- * shows details that have since changed. Use cases call it inside their own read, having checked
+ * shows details that have since changed; with the patient's earlier results of each test when the
+ * lab shows them, from all of the person's records (ADR-059, ADR-075). Use cases call it inside their own read, having checked
  * their own permissions first.
  */
 @Component
@@ -29,6 +32,8 @@ internal class ReportContents(
     private val visits: Visits,
     private val tests: Tests,
     private val testResults: TestResults,
+    private val patients: Patients,
+    private val reportSettings: ReportSettingsRepository,
     private val mapper: JsonMapper,
 ) {
     fun of(report: Report): ReportContent {
@@ -38,19 +43,31 @@ internal class ReportContents(
         val versionIds = visit.items.map { it.testVersionId }.toSet()
         val versions = tests.versions(versionIds)
         val tubes = tests.tubes(versionIds)
+        val settings = reportSettings.current()
+        val earlierCount = settings.earlierResults
+        val records = if (earlierCount == 0) null else patients.records(visit.patientId)
         return ReportContent(
             report = report,
             lab = labs.current(),
             site = checkNotNull(sites.find(report.siteId)) { "A report's site is the lab's" },
             rules = rulePacks.forSite(report.siteId),
             visit = visit,
+            settings = settings,
             tests =
                 visit.items.sortedBy { it.line }.map { item ->
+                    val version = checkNotNull(versions[item.testVersionId]) { "An ordered test's version is the lab's" }
+                    val result = results[item.id]
                     ReportTest(
                         item = item,
-                        version = checkNotNull(versions[item.testVersionId]) { "An ordered test's version is the lab's" },
+                        version = version,
                         tube = checkNotNull(tubes[item.testVersionId]) { "An ordered test's version has a tube" },
-                        result = results[item.id],
+                        result = result,
+                        earlier =
+                            if (records == null || result?.validated != true) {
+                                emptyList()
+                            } else {
+                                testResults.earlier(records.all, version.testId, result.collectedAt, earlierCount)
+                            },
                     )
                 },
         )
@@ -63,6 +80,15 @@ internal class ReportContents(
      */
     fun hash(content: ReportContent): ByteArray {
         val json = mapper.writeValueAsString(ReportModel.of(content, preview = false))
+        return MessageDigest.getInstance("SHA-256").digest(JsonCanonicalizer(json).encodedUTF8)
+    }
+
+    /**
+     * SHA-256 of the lab's report settings [content] was gathered with, as RFC 8785 canonical JSON
+     * (implementation guide §10.2): a signed version keeps it, to explain later what it printed.
+     */
+    fun configurationHash(content: ReportContent): ByteArray {
+        val json = mapper.writeValueAsString(mapOf("earlierResults" to content.settings.earlierResults))
         return MessageDigest.getInstance("SHA-256").digest(JsonCanonicalizer(json).encodedUTF8)
     }
 }

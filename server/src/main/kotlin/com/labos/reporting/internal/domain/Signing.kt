@@ -140,6 +140,8 @@ data class ReportVersion(
     /** The template it was rendered with, at the version it then had (guide §10.2). */
     val templateId: String,
     val templateVersion: Int,
+    /** SHA-256 of the lab's report settings it was rendered with; null for a version signed before labs had them (ADR-075). */
+    val configurationHash: ByteArray? = null,
     val file: StoredFile,
     /** SHA-256 of the signed PDF: a copy anyone holds matches it only if unchanged. */
     val sha256: ByteArray,

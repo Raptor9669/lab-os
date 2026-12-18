@@ -32,6 +32,8 @@
     td.range { width: 34mm; color: #444; }
     tr.out td.value, tr.out td.flag { font-weight: 700; }
     td.narrative { white-space: pre-line; }
+    th.earlier, td.earlier { width: 20mm; color: #444; }
+    th.earlier span { display: block; font-weight: 400; }
     .pending { border: 0.3mm dashed #999; padding: 2mm 3mm; margin: 4mm 0; }
     .pending h2 { font-size: 10pt; margin: 0 0 1mm; }
     .pending ul { margin: 0; padding-left: 5mm; }
@@ -71,7 +73,7 @@
     <p class="method" th:if="${test.testedAt != null}" th:text="${'Tested at: ' + test.testedAt}">Tested at</p>
     <table>
       <thead>
-        <tr><th scope="col">Parameter</th><th scope="col">Result</th><th scope="col">Flag</th><th scope="col">Unit</th><th scope="col">Reference interval</th></tr>
+        <tr><th scope="col">Parameter</th><th scope="col">Result</th><th scope="col">Flag</th><th scope="col">Unit</th><th scope="col">Reference interval</th><th scope="col" class="earlier" th:each="date : ${test.earlier}">Earlier<span th:text="${date}">01 Jan 2026</span></th></tr>
       </thead>
       <tbody>
         <tr th:each="line : ${test.lines}" th:class="${line.marked} ? 'out'">
@@ -81,8 +83,9 @@
             <td class="flag" th:text="${line.flag}"></td>
             <td class="unit" th:text="${line.unit}">unit</td>
             <td class="range" th:text="${line.range}">0.0–0.0</td>
+            <td class="earlier" th:each="value : ${line.earlier}" th:text="${value}">0.0</td>
           </th:block>
-          <td class="narrative" colspan="4" th:if="${line.narrative}" th:text="${line.value}">Findings</td>
+          <td class="narrative" th:colspan="${4 + #lists.size(test.earlier)}" th:if="${line.narrative}" th:text="${line.value}">Findings</td>
         </tr>
       </tbody>
     </table>

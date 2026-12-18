@@ -236,6 +236,7 @@ internal class ReportVersionRepository(
             .set(REPORT_VERSION.CONTENT_HASH, version.contentHash)
             .set(REPORT_VERSION.TEMPLATE_ID, version.templateId)
             .set(REPORT_VERSION.TEMPLATE_VERSION, version.templateVersion)
+            .set(REPORT_VERSION.CONFIGURATION_HASH, version.configurationHash)
             .set(REPORT_VERSION.FILE_KEY, version.file.key)
             .set(REPORT_VERSION.SHA256, version.sha256)
             .set(REPORT_VERSION.SIZE_BYTES, version.sizeBytes)
@@ -299,6 +300,7 @@ internal class ReportVersionRepository(
             contentHash = record.contentHash,
             templateId = record.templateId,
             templateVersion = record.templateVersion,
+            configurationHash = record.configurationHash,
             file = StoredFile(record.fileKey),
             sha256 = record.sha256,
             sizeBytes = record.sizeBytes,

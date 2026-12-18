@@ -1,5 +1,7 @@
 package com.labos.results.internal.app
 
+import com.labos.catalog.TestId
+import com.labos.identity.PatientId
 import com.labos.orders.VisitId
 import com.labos.results.ReportedValue
 import com.labos.results.TestResults
@@ -10,6 +12,7 @@ import com.labos.results.internal.domain.Flag
 import com.labos.results.internal.domain.TestResult
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
 
 /** Answers the modules that report results with a visit's test results and their current values. */
 @Service
@@ -18,6 +21,17 @@ internal class VisitResults(
 ) : TestResults {
     @Transactional(readOnly = true)
     override fun ofVisit(visit: VisitId): List<VisitTestResult> = results.findByVisit(visit).map(::toVisitResult)
+
+    @Transactional(readOnly = true)
+    override fun earlier(
+        patients: Set<PatientId>,
+        test: TestId,
+        before: Instant,
+        limit: Int,
+    ): List<VisitTestResult> {
+        require(limit > 0) { "At least one earlier result is asked for" }
+        return if (patients.isEmpty()) emptyList() else results.validatedBefore(patients, test, before, limit).map(::toVisitResult)
+    }
 
     private fun toVisitResult(test: TestResult): VisitTestResult =
         VisitTestResult(

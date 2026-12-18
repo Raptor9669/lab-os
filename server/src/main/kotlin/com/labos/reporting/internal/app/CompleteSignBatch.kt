@@ -304,6 +304,7 @@ internal class CompleteSignBatch(
             contentHash = item.contentHash,
             templateId = ReportTemplate.GENERAL.id,
             templateVersion = ReportTemplate.GENERAL.version,
+            configurationHash = contents.configurationHash(content),
             file = file,
             sha256 = hash,
             sizeBytes = pdf.size,
