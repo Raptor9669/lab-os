@@ -45,6 +45,7 @@ internal data class NewTestResult(
     val patientSex: Sex,
     val ageDays: Int,
     val collectedAt: Instant,
+    val receivedAt: Instant,
     val acceptedAt: Instant,
     val parameters: List<String>,
 )
@@ -74,6 +75,7 @@ internal class TestResultRepository(
                 .set(TEST_RESULT.PATIENT_SEX, test.patientSex.code)
                 .set(TEST_RESULT.AGE_DAYS, test.ageDays)
                 .set(TEST_RESULT.COLLECTED_AT, test.collectedAt.atUtc())
+                .set(TEST_RESULT.RECEIVED_AT, test.receivedAt.atUtc())
                 .set(TEST_RESULT.ACCEPTED_AT, test.acceptedAt.atUtc())
                 .set(TEST_RESULT.STATUS, TestResultStatus.IN_PROCESS.code)
                 .set(TEST_RESULT.CREATED_AT, at.atUtc())
@@ -271,6 +273,7 @@ internal class TestResultRepository(
             patientSex = Sex.fromCode(record.patientSex),
             ageDays = record.ageDays,
             collectedAt = record.collectedAt.toInstant(),
+            receivedAt = record.receivedAt.toInstant(),
             acceptedAt = record.acceptedAt.toInstant(),
             status = TestResultStatus.fromCode(record.status),
             validatedAt = record.validatedAt?.toInstant(),

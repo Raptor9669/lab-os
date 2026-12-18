@@ -124,6 +124,7 @@ internal object ReportContentFixture {
             testVersionId = item.testVersionId,
             sampleId = "2612160001",
             collectedAt = Instant.parse("2026-12-16T03:42:00Z"),
+            receivedAt = Instant.parse("2026-12-16T04:12:00Z"),
             acceptedAt = Instant.parse("2026-12-16T04:12:00Z"),
             ageDays = 12_251,
             validatedAt = Instant.parse("2026-12-16T05:00:00Z"),

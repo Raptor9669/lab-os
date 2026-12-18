@@ -35,7 +35,8 @@ aliquots only. The aliquot and its first sample each name the other in their vie
 and the tests that moved. Results moves those tests' results to the aliquot's sample ID, and
 instruments moves them in the analyzers' order cache: the aliquot's barcode gets an entry for
 them, and the first sample's entry is sent again without them. A moved result names the time the
-aliquot was accepted, since that is when its tube was. Events arrive at least once and in no fixed
+aliquot was accepted, since that is when its tube was, while the report shows when the lab
+received the sample, which the aliquot keeps. Events arrive at least once and in no fixed
 order, so both listeners keep one rule: a test belongs to the latest accepted of the samples that
 carry it, as an aliquot is always accepted after the sample it is poured from. Whichever event
 comes first, each test ends with the tube that holds it. An analyzer that

@@ -14,7 +14,9 @@ data class SpecimenSummary(
     val items: List<OrderItemId>,
     /** When it was collected, or null before then. */
     val collectedAt: Instant?,
-    /** When the lab accepted it for testing, or null before then. */
+    /** When the lab received it, or null before then; an aliquot keeps its first sample's (ADR-065). */
+    val receivedAt: Instant?,
+    /** When the lab accepted it for testing, or null before then; an aliquot's is when it was poured. */
     val acceptedAt: Instant?,
 )
 

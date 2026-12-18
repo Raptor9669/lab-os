@@ -151,7 +151,7 @@ data class ReportModel(
                 sample = ReportFormat.tube(test.tube),
                 sampleId = result.sampleId,
                 collectedAt = ReportFormat.dateTime(result.collectedAt),
-                receivedAt = ReportFormat.dateTime(result.acceptedAt),
+                receivedAt = ReportFormat.dateTime(result.receivedAt),
                 lines =
                     test.version.parameters.mapNotNull { parameter ->
                         values[parameter.code]?.let { value ->

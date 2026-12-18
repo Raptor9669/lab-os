@@ -50,7 +50,9 @@ data class VisitTestResult(
     val testVersionId: TestVersionId,
     val sampleId: String,
     val collectedAt: Instant,
-    /** When the lab accepted the sample: its receipt, on the report. */
+    /** When the lab received the sample, as the report shows it. */
+    val receivedAt: Instant,
+    /** When the lab accepted the tube that holds the test: an aliquot's is when it was poured (ADR-065). */
     val acceptedAt: Instant,
     /** The patient's age on the day of collection, in days, which chose the ranges. */
     val ageDays: Int,

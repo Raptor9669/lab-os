@@ -21,6 +21,7 @@ internal class SpecimenDirectory(
                 sampleId = it.sampleId.value,
                 items = it.items,
                 collectedAt = it.collected?.at,
+                receivedAt = it.received?.at,
                 acceptedAt = it.accepted?.at,
             )
         }

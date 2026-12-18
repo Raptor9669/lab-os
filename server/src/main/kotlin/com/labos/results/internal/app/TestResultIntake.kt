@@ -155,6 +155,7 @@ internal class TestResultIntake(
         val specimen = specimens.find(specimenId) ?: return
         val acceptedAt = specimen.acceptedAt ?: return
         val collectedAt = checkNotNull(specimen.collectedAt) { "An accepted sample was collected" }
+        val receivedAt = checkNotNull(specimen.receivedAt) { "An accepted sample was received" }
         val visit = checkNotNull(visits.find(specimen.visitId)) { "A sample's visit is the lab's" }
         val items = visit.items.filter { it.id in specimen.items }
         val versions = tests.versions(items.map { it.testVersionId }.toSet())
@@ -174,6 +175,7 @@ internal class TestResultIntake(
                     patientSex = visit.patientSex,
                     ageDays = Math.toIntExact(ageDays),
                     collectedAt = collectedAt,
+                    receivedAt = receivedAt,
                     acceptedAt = acceptedAt,
                     parameters = version.parameters.map { it.code },
                 ),

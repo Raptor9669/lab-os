@@ -36,6 +36,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor
 import tools.jackson.databind.json.JsonMapper
 import java.nio.charset.StandardCharsets
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
 /** Aliquots poured from accepted samples, and the tests that follow them to their own sample IDs (ADR-065). */
@@ -98,6 +99,8 @@ internal class AliquotApiTest
             }
 
             awaitHolders(lab, mapOf(cbc to sample, abo to aliquot))
+            // The report shows the sample's receipt, which the aliquot keeps.
+            receivedAt(abo) shouldBe Instant.parse(JsonPath.read(first, "$.received.at"))
             labs.audited(lab.tenant, "specimen.sample").filter { it.endsWith(".aliquoted") } shouldContainExactly
                 listOf("specimen.sample.aliquoted")
             mvc.put("$SPECIMENS/$aliquot/acceptance") {
@@ -204,6 +207,18 @@ internal class AliquotApiTest
         ) {
             await().atMost(WAIT).until { holders(lab) == mapOf("instruments" to expected, "results" to expected) }
         }
+
+        /** When the lab received the sample of [item]'s test result, as results keeps it. */
+        private fun receivedAt(item: UUID): Instant =
+            TestDatabase.ownerConnection().use { connection ->
+                connection.prepareStatement("select received_at from results.test_result where order_item_id = ?").use { statement ->
+                    statement.setObject(1, item)
+                    statement.executeQuery().use { rows ->
+                        check(rows.next()) { "No test result for $item" }
+                        rows.getObject(1, java.time.OffsetDateTime::class.java).toInstant()
+                    }
+                }
+            }
 
         /** The sample that holds each order item, in instruments' order cache and in results. */
         private fun holders(lab: PricedLab): Map<String, Map<UUID, UUID>> =

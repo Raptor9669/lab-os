@@ -131,6 +131,7 @@ data class TestResult(
     val patientSex: Sex,
     val ageDays: Int,
     val collectedAt: Instant,
+    val receivedAt: Instant,
     val acceptedAt: Instant,
     val status: TestResultStatus,
     val validatedAt: Instant?,

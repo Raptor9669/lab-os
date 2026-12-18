@@ -26,6 +26,7 @@ internal class VisitResults(
             testVersionId = test.testVersionId,
             sampleId = test.sampleId,
             collectedAt = test.collectedAt,
+            receivedAt = test.receivedAt,
             acceptedAt = test.acceptedAt,
             ageDays = test.ageDays,
             validatedAt = test.validatedAt,

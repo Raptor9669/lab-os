@@ -149,7 +149,7 @@ private fun ReportTest.toView(): ReportTestView {
         testResultId = result?.id?.value,
         sampleId = result?.sampleId,
         collectedAt = result?.collectedAt?.atUtc(),
-        receivedAt = result?.acceptedAt?.atUtc(),
+        receivedAt = result?.receivedAt?.atUtc(),
         validatedAt = result?.validatedAt?.atUtc(),
         propertyValues =
             shown?.values.orEmpty().map { value ->
