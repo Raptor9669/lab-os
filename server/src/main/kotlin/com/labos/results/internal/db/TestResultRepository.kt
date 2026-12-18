@@ -124,6 +124,27 @@ internal class TestResultRepository(
         return withParameters(records).associateBy { it.id }
     }
 
+    /**
+     * Moves the test results of [items] to [specimen], with [sampleId], accepted at [acceptedAt]: the
+     * aliquot they were poured into. A test held by a tube accepted later stays with it, as that
+     * tube was poured from this one (ADR-065).
+     */
+    fun moveToSpecimen(
+        items: Collection<OrderItemId>,
+        specimen: SpecimenId,
+        sampleId: String,
+        acceptedAt: Instant,
+    ) {
+        if (items.isEmpty()) return
+        dsl
+            .update(TEST_RESULT)
+            .set(TEST_RESULT.SPECIMEN_ID, specimen.value)
+            .set(TEST_RESULT.SAMPLE_ID, sampleId)
+            .set(TEST_RESULT.ACCEPTED_AT, acceptedAt.atUtc())
+            .where(TEST_RESULT.ORDER_ITEM_ID.`in`(items.map { it.value }), TEST_RESULT.ACCEPTED_AT.lt(acceptedAt.atUtc()))
+            .execute()
+    }
+
     /** Whether [specimen] has its test results already. */
     fun hasSpecimen(specimen: SpecimenId): Boolean = dsl.fetchExists(TEST_RESULT, TEST_RESULT.SPECIMEN_ID.eq(specimen.value))
 

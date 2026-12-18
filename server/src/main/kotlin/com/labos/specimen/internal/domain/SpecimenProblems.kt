@@ -77,6 +77,11 @@ internal class InvalidStorage(
     errors: List<FieldError>,
 ) : InvalidInput("SPECIMEN_STORAGE_INVALID", "Check the rack and position", errors)
 
+/** An aliquot for a test its sample doesn't carry. */
+internal class InvalidAliquot(
+    errors: List<FieldError>,
+) : InvalidInput("SPECIMEN_ALIQUOT_INVALID", "Check the tests", errors)
+
 /** Retention that names a tube type twice, or days out of range. */
 internal class InvalidRetention(
     errors: List<FieldError>,

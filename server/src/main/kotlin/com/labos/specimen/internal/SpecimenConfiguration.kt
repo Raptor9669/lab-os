@@ -31,6 +31,7 @@ internal class SpecimenConfiguration {
                 PermissionDefinition(SpecimenPermissions.COLLECT, care, collectors),
                 PermissionDefinition(SpecimenPermissions.RECEIVE, care, bench),
                 PermissionDefinition(SpecimenPermissions.ACCEPT, care, bench),
+                PermissionDefinition(SpecimenPermissions.ALIQUOT, care, bench),
                 PermissionDefinition(SpecimenPermissions.STORE, care, bench),
                 PermissionDefinition(SpecimenPermissions.DISPOSE, care, bench),
                 PermissionDefinition(SpecimenPermissions.MANAGE_RACKS, care, setOf(StandardRole.LAB_ADMIN)),
@@ -47,7 +48,7 @@ internal class SpecimenConfiguration {
                 listOf(
                     FeatureDefinition(
                         SpecimenFeatures.SAMPLES,
-                        "Sample IDs, labels, collection, receipt, acceptance or rejection, storage and disposal",
+                        "Sample IDs, labels, collection, receipt, acceptance or rejection, aliquots, storage and disposal",
                     ),
                 ),
         )
@@ -64,6 +65,7 @@ internal object SpecimenPermissions {
     const val COLLECT = "specimen.sample.collect"
     const val RECEIVE = "specimen.sample.receive"
     const val ACCEPT = "specimen.sample.accept"
+    const val ALIQUOT = "specimen.sample.aliquot"
     const val STORE = "specimen.sample.store"
     const val DISPOSE = "specimen.sample.dispose"
     const val MANAGE_RACKS = "specimen.rack.manage"

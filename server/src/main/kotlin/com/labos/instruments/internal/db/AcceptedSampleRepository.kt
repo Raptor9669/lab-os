@@ -22,28 +22,67 @@ import java.util.UUID
 internal class AcceptedSampleRepository(
     private val dsl: DSLContext,
 ) {
-    /** Records [sample], once: false when it was already recorded. */
+    /**
+     * Records [sample], once: false when it was already recorded. A test belongs to the latest
+     * accepted of the samples that carry it, since an aliquot is accepted after the sample it is
+     * poured from (ADR-065): this sample takes those of its tests an earlier one has, and leaves
+     * those a later one has. So the samples come out the same in whatever order they are heard of.
+     */
     fun insert(
         sample: AcceptedSample,
         visitId: UUID,
     ): Boolean {
-        val inserted =
+        if (!insertSample(sample, visitId)) return false
+        val items = sample.tests.map { it.orderItemId.value }
+        val holders =
             dsl
-                .insertInto(ACCEPTED_SAMPLE)
-                .set(ACCEPTED_SAMPLE.SPECIMEN_ID, sample.specimenId.value)
-                .set(ACCEPTED_SAMPLE.TENANT_ID, TenantContext.current().value)
-                .set(ACCEPTED_SAMPLE.SAMPLE_ID, sample.sampleId)
-                .set(ACCEPTED_SAMPLE.SITE_ID, sample.siteId.value)
-                .set(ACCEPTED_SAMPLE.VISIT_ID, visitId)
-                .set(ACCEPTED_SAMPLE.ACCEPTED_AT, sample.acceptedAt.atUtc())
-                .onConflictDoNothing()
-                .execute() == 1
-        if (!inserted) return false
+                .select(ACCEPTED_TEST.ORDER_ITEM_ID, ACCEPTED_SAMPLE.ACCEPTED_AT)
+                .from(ACCEPTED_TEST)
+                .join(ACCEPTED_SAMPLE)
+                .on(ACCEPTED_SAMPLE.TENANT_ID.eq(ACCEPTED_TEST.TENANT_ID), ACCEPTED_SAMPLE.SPECIMEN_ID.eq(ACCEPTED_TEST.SPECIMEN_ID))
+                .where(ACCEPTED_TEST.ORDER_ITEM_ID.`in`(items), ACCEPTED_TEST.SPECIMEN_ID.ne(sample.specimenId.value))
+                .fetchMap({ it.value1() }, { it.value2().toInstant() })
+        val earlier = holders.filterValues { it.isBefore(sample.acceptedAt) }.keys
+        if (earlier.isNotEmpty()) {
+            dsl
+                .update(ACCEPTED_TEST)
+                .set(ACCEPTED_TEST.SPECIMEN_ID, sample.specimenId.value)
+                .where(ACCEPTED_TEST.ORDER_ITEM_ID.`in`(earlier), ACCEPTED_TEST.SPECIMEN_ID.ne(sample.specimenId.value))
+                .execute()
+        }
+        insertTests(sample.specimenId, sample.tests.filterNot { it.orderItemId.value in holders })
+        return true
+    }
+
+    /** The accepted sample [specimen], or null when it is still to be heard of. */
+    fun find(specimen: SpecimenId): AcceptedSample? = where(ACCEPTED_SAMPLE.SPECIMEN_ID.eq(specimen.value)).singleOrNull()
+
+    private fun insertSample(
+        sample: AcceptedSample,
+        visitId: UUID,
+    ): Boolean =
+
+        dsl
+            .insertInto(ACCEPTED_SAMPLE)
+            .set(ACCEPTED_SAMPLE.SPECIMEN_ID, sample.specimenId.value)
+            .set(ACCEPTED_SAMPLE.TENANT_ID, TenantContext.current().value)
+            .set(ACCEPTED_SAMPLE.SAMPLE_ID, sample.sampleId)
+            .set(ACCEPTED_SAMPLE.SITE_ID, sample.siteId.value)
+            .set(ACCEPTED_SAMPLE.VISIT_ID, visitId)
+            .set(ACCEPTED_SAMPLE.ACCEPTED_AT, sample.acceptedAt.atUtc())
+            .onConflictDoNothing()
+            .execute() == 1
+
+    private fun insertTests(
+        specimen: SpecimenId,
+        tests: List<AcceptedTest>,
+    ) {
+        if (tests.isEmpty()) return
         val rows =
-            sample.tests.map { test ->
+            tests.map { test ->
                 dsl.newRecord(ACCEPTED_TEST).apply {
                     tenantId = TenantContext.current().value
-                    specimenId = sample.specimenId.value
+                    specimenId = specimen.value
                     orderItemId = test.orderItemId.value
                     testVersionId = test.testVersionId.value
                     testId = test.testId.value
@@ -51,7 +90,6 @@ internal class AcceptedSampleRepository(
                 }
             }
         dsl.batchInsert(rows).execute()
-        return true
     }
 
     /** The accepted samples with [sampleIds], by sample ID: those the lab doesn't know are missing. */

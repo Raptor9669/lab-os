@@ -223,6 +223,7 @@ export const adminSession: StaffSession = {
     'specimen.label.create',
     'specimen.rack.manage',
     'specimen.sample.accept',
+    'specimen.sample.aliquot',
     'specimen.sample.collect',
     'specimen.sample.dispose',
     'specimen.sample.receive',
@@ -1136,6 +1137,7 @@ export const technologistSession: StaffSession = {
     'results.result.validate',
     'results.result.view',
     'specimen.sample.accept',
+    'specimen.sample.aliquot',
     'specimen.sample.dispose',
     'specimen.sample.receive',
     'specimen.sample.store',
@@ -1146,6 +1148,7 @@ export const technologistSession: StaffSession = {
 /** The CBC visit's EDTA tube, labelled at 10:06 AM on 14 December 2026. */
 export const cbcSample: Specimen = {
   id: 'd3e4f5a6-b7c8-4d9e-8f0a-1b2c3d4e5f60',
+  siteId: mainSite.id,
   sampleId: '0000000013',
   tube: 'edta',
   status: 'labelled',
@@ -1153,6 +1156,7 @@ export const cbcSample: Specimen = {
   patient: cbcVisit.patient,
   tests: [{ orderItemId: cbcVisit.items[0]?.id ?? '', code: 'CBC', name: 'Complete blood count' }],
   labelled: { at: '2026-12-14T04:36:00Z', by: 'Desk Tester' },
+  aliquots: [],
 };
 
 /** [sample] once it has reached [status], each step a minute after the one before, as the server answers. */

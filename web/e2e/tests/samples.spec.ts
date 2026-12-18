@@ -204,6 +204,66 @@ test.describe('Samples', () => {
       await benchBrowser.close();
     }
   });
+
+  test('[REQ-SPEC-012] the bench pours an aliquot from an accepted sample, and its test follows it to the aliquot’s own sample ID', async ({
+    browser,
+  }) => {
+    const code = inventedLabCode();
+    await addOrderableTest(browser, code, `Blood count ${code}`);
+    await priceWalkIn(browser, code, '450');
+
+    const deskBrowser = await browser.newContext();
+    const desk = await deskBrowser.newPage();
+    const benchBrowser = await browser.newContext();
+    const bench = await benchBrowser.newPage();
+    try {
+      await signIn(desk, 'desk', '/');
+      await makeWalkInVisit(desk, code);
+      const visit = desk.url();
+      const samples = desk.getByRole('region', { name: 'Samples' });
+      await samples.getByRole('button', { name: 'Make labels' }).click();
+      const sampleId = await labelledSampleId(samples);
+      await samples.getByRole('button', { name: `Record that sample ${sampleId} is collected` }).click();
+      await expect(samples.getByText(`Sample ${sampleId} collected.`)).toBeVisible();
+
+      await signIn(bench, 'technologist', '/samples');
+      await receive(bench, sampleId);
+      await bench.getByRole('button', { name: `Accept sample ${sampleId}` }).click();
+      await expect(bench.getByText(`Sample ${sampleId} accepted.`)).toBeVisible();
+      await bench.getByRole('button', { name: `Pour aliquot from sample ${sampleId}` }).click();
+      await bench.getByRole('checkbox', { name: `Blood count ${code}` }).check();
+      await expectAccessible(bench);
+      await bench.getByRole('button', { name: 'Pour', exact: true }).click();
+      // Its label prints when the site has a label printer; the aliquot is poured either way.
+      const poured = bench.getByText(new RegExp(`^Aliquot \\d{10} poured for ${code}\\.`));
+      await expect(poured).toBeVisible();
+      const aliquotId = /^Aliquot (\d{10})/.exec((await poured.textContent()) ?? '')?.[1] ?? '';
+      expect(aliquotId).not.toBe(sampleId);
+      await expect(
+        bench.getByRole('row', { name: new RegExp(`^${aliquotId} .* ${code} Accepted Aliquot of ${sampleId}`) }),
+      ).toBeVisible();
+      await expect(
+        bench.getByRole('row', { name: new RegExp(`^${sampleId} .* Accepted Aliquots: ${aliquotId}`) }),
+      ).toBeVisible();
+
+      // The test is on the worklist under the aliquot's sample ID, not the first sample's.
+      await bench.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Results' }).click();
+      const row = bench.getByRole('row', { name: new RegExp(`^${aliquotId} `) });
+      await expect(async () => {
+        await bench.reload();
+        await expect(row).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 30_000 });
+      await expect(bench.getByRole('row', { name: new RegExp(`^${sampleId} `) })).toHaveCount(0);
+
+      await desk.goto(visit);
+      await expect(
+        samples.getByRole('row', { name: new RegExp(`${aliquotId} ${code} Accepted Aliquot of ${sampleId}`) }),
+      ).toBeVisible();
+    } finally {
+      await deskBrowser.close();
+      await benchBrowser.close();
+    }
+  });
 });
 
 /** The ID of the one sample the [samples] region lists. */

@@ -58,6 +58,10 @@ internal data class Specimen(
     val storage: Storage? = null,
     /** Its disposal, once disposed of. */
     val disposal: Disposal? = null,
+    /** The sample it was poured from, if it is an aliquot (ADR-065). */
+    val aliquotOf: SampleRef? = null,
+    /** The aliquots poured from it, in the order poured. */
+    val aliquots: List<SampleRef> = emptyList(),
 ) {
     /** This sample once [step] is [recorded] for it. */
     fun after(

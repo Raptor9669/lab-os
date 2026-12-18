@@ -6,6 +6,7 @@ export const SamplePermissions = {
   receive: 'specimen.sample.receive',
   /** Also rejects a received sample (ADR-063). */
   accept: 'specimen.sample.accept',
+  aliquot: 'specimen.sample.aliquot',
   store: 'specimen.sample.store',
   dispose: 'specimen.sample.dispose',
   manageRacks: 'specimen.rack.manage',

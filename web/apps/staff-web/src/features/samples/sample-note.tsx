@@ -2,15 +2,20 @@ import type { Specimen } from '@labos/api-client/specimen';
 import { useTranslation } from 'react-i18next';
 
 /**
- * What a sample's status leaves unsaid: which sample it recollects, why it was rejected and what
- * became of its recollection, where it is stored, or where it was disposed of.
+ * What a sample's status leaves unsaid: which sample it recollects or was poured from, its
+ * aliquots, why it was rejected and what became of its recollection, where it is stored, or where
+ * it was disposed of.
  */
 export function SampleNote({ sample }: { sample: Specimen }) {
   const { t } = useTranslation('specimen');
-  const { rejection, recollectionOf, storage, disposal } = sample;
+  const { rejection, recollectionOf, storage, disposal, aliquotOf, aliquots } = sample;
   const recollection = rejection?.recollection;
   const lines = [
     recollectionOf === undefined ? undefined : t('visitSamples.recollectionOf', { sampleId: recollectionOf.sampleId }),
+    aliquotOf === undefined ? undefined : t('where.aliquotOf', { sampleId: aliquotOf.sampleId }),
+    aliquots.length === 0
+      ? undefined
+      : t('where.aliquots', { sampleIds: aliquots.map((each) => each.sampleId).join(', ') }),
     rejection === undefined
       ? undefined
       : `${t(`reasons.${rejection.reason}`)}${rejection.note === undefined ? '' : `: ${rejection.note}`}`,

@@ -111,3 +111,14 @@
   source: [plan §3.6, plan §4.4, guide §22.13, ADR-064]
   risk: medium
   verify: automated
+
+- id: REQ-SPEC-012
+  title: The bench pours an aliquot from an accepted sample, and the tests it takes follow its own sample ID
+  statement: >
+    The bench pours an aliquot from an accepted sample for some or all of its tests. The aliquot gets
+    the site's next sample ID and a label of its own, keeps the first sample's collection and receipt,
+    and is accepted as it is poured. The tests chosen move to it: their results and the analyzers'
+    order cache name the aliquot's sample ID from then on. Each aliquot is audited.
+  source: [plan §3.3, plan §4.5, guide §11.4, guide §20.2, ADR-065]
+  risk: high
+  verify: automated

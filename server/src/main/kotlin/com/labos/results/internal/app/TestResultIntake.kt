@@ -27,6 +27,7 @@ import com.labos.results.internal.domain.ValueSource
 import com.labos.specimen.SpecimenId
 import com.labos.specimen.Specimens
 import com.labos.specimen.events.SpecimenAccepted
+import com.labos.specimen.events.SpecimenAliquoted
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
@@ -54,6 +55,17 @@ internal class TestResultIntake(
     @Transactional
     fun accepted(specimen: SpecimenId) {
         make(specimen)
+    }
+
+    /**
+     * Moves the tests poured into an aliquot to its sample (ADR-065). Each sample's tests are made
+     * as the sample now is, so this works whichever of the events comes first.
+     */
+    @Transactional
+    fun aliquoted(event: SpecimenAliquoted) {
+        make(event.aliquotOf)
+        results.moveToSpecimen(event.items.map { it.orderItemId }, event.specimenId, event.sampleId, event.occurredAt)
+        make(event.specimenId, always = true)
     }
 
     @Transactional
@@ -134,8 +146,12 @@ internal class TestResultIntake(
         )
     }
 
-    private fun make(specimenId: SpecimenId) {
-        if (results.hasSpecimen(specimenId)) return
+    /** Makes [specimenId]'s test results that aren't made yet: [always], or unless it has some, which is usual. */
+    private fun make(
+        specimenId: SpecimenId,
+        always: Boolean = false,
+    ) {
+        if (!always && results.hasSpecimen(specimenId)) return
         val specimen = specimens.find(specimenId) ?: return
         val acceptedAt = specimen.acceptedAt ?: return
         val collectedAt = checkNotNull(specimen.collectedAt) { "An accepted sample was collected" }
@@ -175,13 +191,16 @@ internal class TestResultIntake(
     }
 }
 
-/** Hears of accepted samples from specimen, and of results from instruments. */
+/** Hears of accepted samples and aliquots from specimen, and of results from instruments. */
 @Component
 internal class ResultsListener(
     private val intake: TestResultIntake,
 ) {
     @TenantEventListener
     fun on(event: SpecimenAccepted) = intake.accepted(event.specimenId)
+
+    @TenantEventListener
+    fun on(event: SpecimenAliquoted) = intake.aliquoted(event)
 
     @TenantEventListener
     fun on(event: InstrumentResultReceived) = intake.received(event)

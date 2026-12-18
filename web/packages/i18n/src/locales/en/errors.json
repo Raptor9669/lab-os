@@ -191,6 +191,7 @@
   "SAAS_OVERRIDE_INVALID": "Give a reason, and an end after the start. A limit can't be negative.",
   "SAAS_PLAN_UNKNOWN": "There is no plan by that name.",
   "SAAS_RENEWAL_NOT_IN_FUTURE": "The renewal date must be after today.",
+  "SPECIMEN_ALIQUOT_INVALID": "Choose tests the sample carries.",
   "SPECIMEN_ALREADY_ACCEPTED": "This sample is accepted and its tests have started, so it can't be rejected now.",
   "SPECIMEN_DISPOSED": "This sample was disposed of.",
   "SPECIMEN_IDS_USED_UP": "The lab has used every sample ID. Contact support.",

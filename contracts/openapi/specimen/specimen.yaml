@@ -4,10 +4,11 @@ info:
   version: v1
   description: >
     Samples, from their labels to their disposal (implementation guide §22.13, ADR-041, ADR-042,
-    ADR-063, ADR-064). Making a visit's labels draws a sample for each tube, each
+    ADR-063, ADR-064, ADR-065). Making a visit's labels draws a sample for each tube, each
     with a 10-digit sample ID from its site's block, and prints them on a label printer of the
     visit's site. Staff then record each sample's collection, receipt and acceptance, in that order,
-    or reject a received sample, which opens a task to recollect it. Accepted samples are stored in
+    or reject a received sample, which opens a task to recollect it. The bench pours aliquots from
+    accepted samples, and the tests they take follow them. Accepted samples are stored in
     their site's racks, and disposed of once kept as long as the lab sets. Samples name their
     patients: staff see them at the sites they work at.
 servers:
@@ -17,6 +18,8 @@ security:
 tags:
   - name: specimens
     description: A visit's samples, and the steps each one goes through.
+  - name: aliquots
+    description: Aliquots poured from accepted samples, with the tests they take.
   - name: rejections
     description: Rejected samples, their recollection, and the rejection rate.
   - name: racks
@@ -232,6 +235,48 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/specimens/{specimenId}/aliquots:
+    post:
+      tags: [aliquots]
+      operationId: createAliquot
+      summary: Pour an aliquot
+      description: >
+        Pours an aliquot from an accepted sample, for some or all of the tests it carries: a sample
+        for the same visit, site and tube, with the site's next sample ID, accepted now, which keeps
+        the sample's collection and receipt. The tests move to it. With a printer, its label prints
+        there. 404 when the lab has no such sample at a site where the staff member pours aliquots,
+        or no such printer. SPECIMEN_NOT_ACCEPTED when the sample isn't accepted (or is stored,
+        rejected or disposed of); SPECIMEN_ALIQUOT_INVALID when a test isn't one the sample carries
+        (orderItemIds NotCarried); SPECIMEN_PRINTER_ELSEWHERE when the printer is at another site.
+      x-permission: specimen.sample.aliquot
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+        - $ref: '#/components/parameters/SpecimenId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewAliquot'
+      responses:
+        '201':
+          description: The aliquot, and its label's print when a printer was named.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PouredAliquot'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/specimen/specimens/{specimenId}/rejection:
@@ -745,11 +790,15 @@ components:
           description: The staff member's name; absent for a step recorded by no one now on the staff list.
     Specimen:
       type: object
-      required: [id, sampleId, tube, status, visit, patient, tests, labelled]
+      required: [id, siteId, sampleId, tube, status, visit, patient, tests, labelled, aliquots]
       properties:
         id:
           type: string
           format: uuid
+        siteId:
+          type: string
+          format: uuid
+          description: The site the sample is at, where its labels print.
         sampleId:
           type: string
           description: Ten digits, the last a check digit; what the label's barcode holds.
@@ -782,6 +831,38 @@ components:
           $ref: '#/components/schemas/SpecimenStorage'
         disposal:
           $ref: '#/components/schemas/SpecimenDisposal'
+        aliquotOf:
+          $ref: '#/components/schemas/SampleReference'
+        aliquots:
+          type: array
+          description: The aliquots poured from it, in the order poured.
+          items:
+            $ref: '#/components/schemas/SampleReference'
+    NewAliquot:
+      type: object
+      required: [orderItemIds]
+      properties:
+        orderItemIds:
+          type: array
+          description: The tests the aliquot takes, of those the sample carries.
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        printerId:
+          type: string
+          format: uuid
+          description: A label printer at the sample's site, to print the aliquot's label on.
+    PouredAliquot:
+      type: object
+      required: [aliquot]
+      properties:
+        aliquot:
+          $ref: '#/components/schemas/Specimen'
+        labelPrint:
+          $ref: '#/components/schemas/LabelPrint'
     SpecimenStorage:
       type: object
       description: Where the sample is stored, and since when.

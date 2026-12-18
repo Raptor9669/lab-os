@@ -12,11 +12,12 @@ import org.springframework.modulith.PackageInfo
  * A visit's labels print on a label printer at its site, through Lab Connect (ADR-042). The bench
  * rejects a received sample for a coded reason instead of accepting it, which opens a task to
  * recollect it under a new sample ID, and the rejections count against the samples received
- * (ADR-063). Once tested, an accepted sample is stored at a position in one of its site's racks,
+ * (ADR-063). The bench pours aliquots from accepted samples, each under its own sample ID, and the
+ * tests an aliquot takes follow it (ADR-065). Once tested, an accepted sample is stored at a position in one of its site's racks,
  * kept for the days the lab sets for its tube, and then disposed of into a biomedical waste
  * category (ADR-064). The modules that test samples read them through [Specimens].
  *
- * Still to come, in Phase 1: in transit, the stability checks at receipt, aliquots,
+ * Still to come, in Phase 1: in transit, the stability checks at receipt,
  * downtime blocks, back-entry, and each lab's own label templates.
  *
  * This package is the module's public API; everything under `internal` is hidden.

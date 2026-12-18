@@ -42,6 +42,7 @@ internal fun SpecimenDetails.toView(): SpecimenView =
         sampleId = specimen.sampleId.value,
         tube = Tube.forValue(specimen.tube.code),
         status = SpecimenStatus.forValue(specimen.status.code),
+        siteId = specimen.siteId.value,
         visit = SpecimenVisit(id = visit.id.value, number = visit.number),
         patient =
             SpecimenPatient(
@@ -59,6 +60,8 @@ internal fun SpecimenDetails.toView(): SpecimenView =
         accepted = specimen.accepted?.toView(staffNames),
         rejection = specimen.rejection?.toView(staffNames),
         recollectionOf = specimen.recollectionOf?.toView(),
+        aliquotOf = specimen.aliquotOf?.toView(),
+        aliquots = specimen.aliquots.map { it.toView() },
         storage =
             specimen.storage?.let {
                 SpecimenStorage(

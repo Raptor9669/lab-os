@@ -1195,14 +1195,14 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** Tubes, from label to disposal.
 
-- **Owns:** `sample_id_block` (site, range, and whether it is a normal or downtime block), `specimen` (sample ID, visit, tube type, the tests it carries, status and times), `rejection` (coded reason and the recollection task), `storage_rack` (a site's rack, its size and temperature), `storage` (a sample's rack and position), `retention` (days kept, per tube type), `disposal` (when, by whom, and the waste category), `aliquot`
+- **Owns:** `sample_id_block` (site, range, and whether it is a normal or downtime block), `specimen` (sample ID, visit, tube type, the tests it carries, status and times), `rejection` (coded reason and the recollection task), `storage_rack` (a site's rack, its size and temperature), `storage` (a sample's rack and position), `retention` (days kept, per tube type), `disposal` (when, by whom, and the waste category); an aliquot is a `specimen` that names the sample it was poured from
 - **Status:** Labelled → Collected → In transit → Received → Accepted or Rejected → Stored → Disposed
 - **Must always hold:**
   - a sample ID is unique within the tenant and never reused
   - each tube gets one label showing its tube type and at least two identifiers (plan §3.3)
   - at receipt, stability and transport limits are checked, and a breach raises a warning (plan §3.3)
   - every rejection has a coded reason and creates a recollection task, and rejections count as a quality indicator
-- **Publishes:** `SpecimenCollected`, `SpecimenReceived`, `SpecimenAccepted`, `SpecimenRejected`
+- **Publishes:** `SpecimenCollected`, `SpecimenReceived`, `SpecimenAccepted`, `SpecimenRejected`, `SpecimenAliquoted`
 - **API:** print labels through `connect`; collect; receive one sample or a batch; accept or reject; store and retrieve; back-entry for downtime IDs; `Specimens.find`, a sample's site, visit, tests and steps, for the modules that test it
 
 ### 22.14 `instruments` (INST)

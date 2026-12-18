@@ -155,7 +155,9 @@
   },
   "where": {
     "stored": "In {{rack}} at {{position}}",
-    "disposed": "Disposed of: {{category}}"
+    "disposed": "Disposed of: {{category}}",
+    "aliquotOf": "Aliquot of {{sampleId}}",
+    "aliquots": "Aliquots: {{sampleIds}}"
   },
   "temperatures": {
     "room": "Room temperature",
@@ -279,5 +281,20 @@
     "submitting": "Disposing…",
     "done_one": "{{count}} sample disposed of: {{category}}.",
     "done_other": "{{count}} samples disposed of: {{category}}."
+  },
+  "aliquot": {
+    "action": "Pour aliquot",
+    "actionLabel": "Pour aliquot from sample {{sampleId}}",
+    "title": "Pour an aliquot from sample {{sampleId}}",
+    "intro": "The aliquot gets the next sample ID and a label of its own. The tests you choose move to it, and its barcode tells the analyzers to run them.",
+    "tests": "Tests for the aliquot",
+    "testsRequired": "Choose at least one test.",
+    "printer": "Print its label on",
+    "noPrinter": "No label printer at this sample's site: staff who make labels can print the aliquot's label with the visit's others.",
+    "submit": "Pour",
+    "submitting": "Pouring…",
+    "cancel": "Cancel",
+    "poured": "Aliquot {{sampleId}} poured for {{tests}}.",
+    "printing": "Aliquot {{sampleId}} poured for {{tests}}. Its label is printing on {{printer}}."
   }
 }

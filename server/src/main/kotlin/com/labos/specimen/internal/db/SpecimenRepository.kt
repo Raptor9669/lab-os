@@ -63,6 +63,39 @@ internal class SpecimenRepository(
 
     fun insert(specimens: List<Specimen>) {
         val tenant = TenantContext.current().value
+        insertRecords(specimens)
+        dsl
+            .batchInsert(
+                specimens.flatMap { specimen ->
+                    specimen.items.map { item ->
+                        dsl.newRecord(SPECIMEN_ITEM).apply {
+                            tenantId = tenant
+                            specimenId = specimen.id.value
+                            orderItemId = item.value
+                        }
+                    }
+                },
+            ).execute()
+    }
+
+    /**
+     * Records [aliquot], which takes its tests from the sample it is poured from: they move to it, so
+     * each is carried by one of the samples the lab tests (ADR-065).
+     */
+    fun insertAliquot(aliquot: Specimen) {
+        val from = checkNotNull(aliquot.aliquotOf) { "An aliquot is poured from a sample" }
+        insertRecords(listOf(aliquot))
+        val moved =
+            dsl
+                .update(SPECIMEN_ITEM)
+                .set(SPECIMEN_ITEM.SPECIMEN_ID, aliquot.id.value)
+                .where(SPECIMEN_ITEM.SPECIMEN_ID.eq(from.id.value), SPECIMEN_ITEM.ORDER_ITEM_ID.`in`(aliquot.items.map { it.value }))
+                .execute()
+        check(moved == aliquot.items.size) { "An aliquot takes tests its sample carries" }
+    }
+
+    private fun insertRecords(specimens: List<Specimen>) {
+        val tenant = TenantContext.current().value
         dsl
             .batchInsert(
                 specimens.map {
@@ -77,18 +110,13 @@ internal class SpecimenRepository(
                         status = it.status.code
                         labelledAt = it.labelled.at.atUtc()
                         labelledBy = it.labelled.by?.value
-                    }
-                },
-            ).execute()
-        dsl
-            .batchInsert(
-                specimens.flatMap { specimen ->
-                    specimen.items.map { item ->
-                        dsl.newRecord(SPECIMEN_ITEM).apply {
-                            tenantId = tenant
-                            specimenId = specimen.id.value
-                            orderItemId = item.value
-                        }
+                        collectedAt = it.collected?.at?.atUtc()
+                        collectedBy = it.collected?.by?.value
+                        receivedAt = it.received?.at?.atUtc()
+                        receivedBy = it.received?.by?.value
+                        acceptedAt = it.accepted?.at?.atUtc()
+                        acceptedBy = it.accepted?.by?.value
+                        aliquotOf = it.aliquotOf?.id?.value
                     }
                 },
             ).execute()
@@ -152,7 +180,17 @@ internal class SpecimenRepository(
                 .groupBy({ it.specimenId }, { OrderItemId(it.orderItemId) })
         // The rejections of these samples, and of the samples these recollect.
         val rejections = dsl.selectFrom(REJECTION).where(REJECTION.SPECIMEN_ID.`in`(ids).or(REJECTION.RECOLLECTED_AS.`in`(ids))).fetch()
-        val named = sampleIds(rejections.flatMap { listOfNotNull(it.specimenId, it.recollectedAs) })
+        // The aliquots poured from these samples, in the order poured.
+        val poured =
+            dsl
+                .select(SPECIMEN.ID, SPECIMEN.SAMPLE_ID, SPECIMEN.ALIQUOT_OF)
+                .from(SPECIMEN)
+                .where(SPECIMEN.ALIQUOT_OF.`in`(ids))
+                .orderBy(SPECIMEN.LABELLED_AT, SPECIMEN.POSITION)
+                .fetch()
+                .groupBy({ it.value3() }, { SampleRef(SpecimenId(it.value1()), SampleId.stored(it.value2())) })
+        val named =
+            sampleIds(rejections.flatMap { listOfNotNull(it.specimenId, it.recollectedAs) } + records.mapNotNull { it.aliquotOf })
         val rejected = rejections.associateBy { it.specimenId }
         val recollecting = rejections.filter { it.recollectedAs != null }.associateBy { it.recollectedAs }
         val stored = storage(ids)
@@ -163,6 +201,8 @@ internal class SpecimenRepository(
                 recollectionOf = recollecting[record.id]?.let { ref(it.specimenId, named) },
                 storage = stored[record.id],
                 disposal = disposed[record.id],
+                aliquotOf = record.aliquotOf?.let { ref(it, named) },
+                aliquots = poured[record.id].orEmpty(),
             )
         }
     }

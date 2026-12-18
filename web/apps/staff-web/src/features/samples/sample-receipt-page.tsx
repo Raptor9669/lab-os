@@ -26,6 +26,7 @@ import { useCan } from '../../app/session';
 import { usePatientFormat } from '../patients/format';
 import { ageOn } from '../visits/visit-format';
 import { SAMPLES_FEATURE, SamplePermissions } from './permissions';
+import { PourAliquotForm } from './pour-aliquot';
 import { RejectSampleForm } from './reject-sample';
 import { SampleNote } from './sample-note';
 import { SampleStatus } from './sample-status';
@@ -63,6 +64,7 @@ function SampleReceipt() {
   const [outcome, setOutcome] = useState<{ tone: 'success' | 'warning' | 'info'; text: string }>();
   const [scanned, setScanned] = useState<Specimen[]>([]);
   const [rejecting, setRejecting] = useState<Specimen>();
+  const [pouring, setPouring] = useState<Specimen>();
 
   const remember = (sample: Specimen) => {
     setScanned((list) => [sample, ...list.filter((each) => each.id !== sample.id)]);
@@ -176,7 +178,13 @@ function SampleReceipt() {
               }}
               onReject={(sample) => {
                 setOutcome(undefined);
+                setPouring(undefined);
                 setRejecting(sample);
+              }}
+              onPour={(sample) => {
+                setOutcome(undefined);
+                setRejecting(undefined);
+                setPouring(sample);
               }}
             />
           )}
@@ -196,6 +204,33 @@ function SampleReceipt() {
               }}
             />
           )}
+          {pouring === undefined ? null : (
+            <PourAliquotForm
+              key={pouring.id}
+              sample={pouring}
+              onPoured={({ poured, sample }) => {
+                remember(sample);
+                remember(poured.aliquot);
+                setPouring(undefined);
+                const values = {
+                  sampleId: poured.aliquot.sampleId,
+                  tests: poured.aliquot.tests.map((test) => test.code).join(', '),
+                };
+                setOutcome({
+                  tone: 'success',
+                  text:
+                    poured.labelPrint === undefined
+                      ? t('aliquot.poured', values)
+                      : t('aliquot.printing', { ...values, printer: poured.labelPrint.printer.name }),
+                });
+                input.current?.focus();
+              }}
+              onCancel={() => {
+                setPouring(undefined);
+                input.current?.focus();
+              }}
+            />
+          )}
         </section>
       </CardContent>
     </Card>
@@ -207,13 +242,15 @@ interface ScannedSamplesProps {
   accepting: string | undefined;
   onAccept: (sample: Specimen) => void;
   onReject: (sample: Specimen) => void;
+  onPour: (sample: Specimen) => void;
 }
 
 /** The samples scanned here, the latest first, with the patient to check each label against. */
-function ScannedSamples({ samples, accepting, onAccept, onReject }: ScannedSamplesProps) {
+function ScannedSamples({ samples, accepting, onAccept, onReject, onPour }: ScannedSamplesProps) {
   const { t } = useTranslation('specimen');
   const format = usePatientFormat();
   const canAccept = useCan(SamplePermissions.accept);
+  const canPour = useCan(SamplePermissions.aliquot);
   const today = todayInIst();
   return (
     <Table>
@@ -268,6 +305,19 @@ function ScannedSamples({ samples, accepting, onAccept, onReject }: ScannedSampl
                     }}
                   >
                     {t('reject.action')}
+                  </Button>
+                </div>
+              ) : canPour && sample.status === 'accepted' ? (
+                <div className="flex justify-end">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    aria-label={t('aliquot.actionLabel', { sampleId: sample.sampleId })}
+                    onClick={() => {
+                      onPour(sample);
+                    }}
+                  >
+                    {t('aliquot.action')}
                   </Button>
                 </div>
               ) : null}

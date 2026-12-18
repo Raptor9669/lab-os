@@ -6,6 +6,7 @@ import com.labos.connect.PrinterId
 import com.labos.connect.Printing
 import com.labos.identity.PatientNames
 import com.labos.orders.VisitId
+import com.labos.orders.VisitSummary
 import com.labos.orders.Visits
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -25,6 +26,7 @@ import com.labos.specimen.internal.domain.SampleId
 import com.labos.specimen.internal.domain.Specimen
 import com.labos.specimen.internal.domain.VisitNotLabelled
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
@@ -64,10 +66,23 @@ internal class PrintLabels(
         val visit =
             visits.find(visitId)?.takeIf { policy.allows(SpecimenPermissions.MAKE_LABELS, it.siteId) }
                 ?: throw ResourceNotFound("visit")
+        val samples = specimens.ofVisit(visit.id)
+        return send(visit, printerId, samples, chosen(samples, only))
+    }
+
+    /**
+     * Prints the labels of [printed], of [visit]'s [samples], on [printerId] at the visit's site: for
+     * a use case that has checked its own permission, such as pouring an aliquot (ADR-065).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun send(
+        visit: VisitSummary,
+        printerId: PrinterId,
+        samples: List<Specimen>,
+        printed: List<Specimen>,
+    ): LabelsPrinted {
         val printer = printing.printer(printerId) ?: throw ResourceNotFound("printer")
         if (printer.siteId != visit.siteId) throw PrinterElsewhere()
-        val samples = specimens.ofVisit(visit.id)
-        val printed = chosen(samples, only)
         val name = PatientNames.inCapitalLatin(visit.patientName)
         val today = clock.todayInIst()
         val labels = printed.map { Labels.of(it, samples.size, visit, name, today) }
