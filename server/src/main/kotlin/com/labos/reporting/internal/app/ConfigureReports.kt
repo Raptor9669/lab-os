@@ -11,6 +11,7 @@ import com.labos.platform.TenantContext
 import com.labos.platform.nowMicros
 import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.db.ReportSettingsRepository
+import com.labos.reporting.internal.domain.DepartmentLayout
 import com.labos.reporting.internal.domain.InvalidReportSettings
 import com.labos.reporting.internal.domain.Letterhead
 import com.labos.reporting.internal.domain.ReportSettings
@@ -42,6 +43,7 @@ internal class ConfigureReports(
         expectedVersion: Int,
         earlierResults: Int,
         letterhead: LetterheadMargins? = null,
+        departments: DepartmentLayout = DepartmentLayout.TOGETHER,
     ): ReportSettings {
         policy.require(ReportingPermissions.CONFIGURE_REPORTS, Purpose.CARE)
         val errors =
@@ -51,7 +53,8 @@ internal class ConfigureReports(
                 if (letterhead != null && letterhead.bottomMm !in Letterhead.BOTTOM_MM) add(FieldError("letterhead.bottomMm", "OutOfRange"))
             }
         if (errors.isNotEmpty()) throw InvalidReportSettings(errors)
-        val changed = ReportSettings(earlierResults, expectedVersion + 1, letterhead?.let { Letterhead(it.topMm, it.bottomMm) })
+        val changed =
+            ReportSettings(earlierResults, expectedVersion + 1, letterhead?.let { Letterhead(it.topMm, it.bottomMm) }, departments)
         val user = checkNotNull(ActorContext.current().userId) { "Staff change the settings" }
         if (!settings.save(changed, expectedVersion, clock.nowMicros(), user)) throw StaleVersion()
         auditLog.record(
@@ -62,6 +65,7 @@ internal class ConfigureReports(
                 Purpose.CARE,
                 listOfNotNull(
                     "earlierResults" to earlierResults,
+                    "departments" to departments.code,
                     letterhead?.let { "letterheadTopMm" to it.topMm },
                     letterhead?.let { "letterheadBottomMm" to it.bottomMm },
                 ).toMap(),

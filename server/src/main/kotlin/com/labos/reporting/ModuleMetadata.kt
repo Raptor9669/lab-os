@@ -16,9 +16,9 @@ import org.springframework.modulith.PackageInfo
  * report: the next version replaces it, says why, and goes to everyone who had it (ADR-073). A
  * report shows the patient's earlier results of each test when the lab asks (ADR-075). A signatory
  * signs a draft as an interim report, and its final version replaces it (ADR-076). A signed version
- * prints a copy for the lab's pre-printed letterhead, exactly as signed (ADR-077).
- *
- * Still to come, in Phase 1: every department's template.
+ * prints a copy for the lab's pre-printed letterhead, exactly as signed (ADR-077). The general
+ * template serves Phase 1's departments, by department when the lab asks (ADR-078); microbiology's
+ * and histopathology's templates come with their modules.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

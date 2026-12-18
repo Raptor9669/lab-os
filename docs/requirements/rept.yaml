@@ -237,3 +237,13 @@
   source: [plan §3.5, plan §3.8, guide §10.2, ADR-077]
   risk: medium
   verify: automated
+
+- id: REQ-REPT-019
+  title: A report lays its tests out by department when the lab asks
+  statement: >
+    The lab admin chooses how reports lay out their tests: all together in the visit's order, by
+    department under each department's heading, or by department with each department on a page of
+    its own. Departments come in a fixed order, and tests keep the visit's order within each.
+  source: [plan §3.5, guide §10.2, ADR-078]
+  risk: low
+  verify: automated

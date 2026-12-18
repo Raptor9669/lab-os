@@ -19,6 +19,8 @@
     dl.patient dt { color: #555; }
     dl.patient dd { margin: 0; font-weight: 600; }
     section.test { margin-bottom: 5mm; }
+    h2.department { font-size: 11pt; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 0.3mm solid #111; padding-bottom: 1mm; margin: 5mm 0 3mm; }
+    h2.department.page { break-before: page; }
     section.test h2 { font-size: 10.5pt; margin: 0 0 1mm; }
     p.sample, p.method { margin: 0 0 1.5mm; color: #444; font-size: 8.5pt; }
     table { width: 100%; border-collapse: collapse; }
@@ -82,7 +84,12 @@
     <dt>Visit</dt><dd th:text="${patient.visit}">V0001</dd>
     <th:block th:if="${patient.referredBy != null}"><dt>Referred by</dt><dd th:text="${patient.referredBy}">Dr A. Mehta, MBBS</dd></th:block>
   </dl>
-  <section class="test" th:each="test : ${report.tests}">
+  <th:block th:each="test, row : ${report.tests}">
+  <h2 class="department"
+      th:if="${test.department != null and (row.first or report.tests[row.index - 1].department != test.department)}"
+      th:classappend="${report.departmentPages and !row.first} ? 'page'"
+      th:text="${test.department}">Department</h2>
+  <section class="test">
     <h2 th:text="${test.name}">Test</h2>
     <p class="sample" th:text="${'Sample: ' + test.sample + ' · Sample ID ' + test.sampleId + ' · Collected ' + test.collectedAt + ' · Received ' + test.receivedAt}">Sample</p>
     <p class="method" th:if="${test.method != null}" th:text="${'Method: ' + test.method}">Method</p>
@@ -106,6 +113,7 @@
       </tbody>
     </table>
   </section>
+  </th:block>
   <section class="pending" th:unless="${#lists.isEmpty(report.pending)}">
     <h2 th:text="${report.interim} ? 'Tests to follow' : 'Tests not yet reported'">Tests not yet reported</h2>
     <ul><li th:each="name : ${report.pending}" th:text="${name}">Test</li></ul>

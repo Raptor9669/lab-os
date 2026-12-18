@@ -1,6 +1,7 @@
 package com.labos.reporting.internal.domain
 
 import com.fasterxml.jackson.annotation.JsonInclude
+import com.labos.platform.Department
 import com.labos.platform.IST
 import com.labos.platform.RegistrationDocument
 import com.labos.results.ReportedValue
@@ -40,6 +41,9 @@ data class ReportModel(
      */
     @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
     val letterhead: Boolean = false,
+    /** Whether each department starts a page of its own (ADR-078); left out of the JSON when false. */
+    @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    val departmentPages: Boolean = false,
 ) {
     init {
         require(!(preview && signature != null)) { "A preview is never signed" }
@@ -117,6 +121,12 @@ data class ReportModel(
          */
         @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
         val earlier: List<String> = emptyList(),
+        /**
+         * Its department, as the heading the report prints above the department's first test, when
+         * the lab lays reports out by department (ADR-078); left out of the JSON when null.
+         */
+        @get:JsonInclude(JsonInclude.Include.NON_NULL)
+        val department: String? = null,
     )
 
     /** One parameter's value, as the report prints it. */
@@ -162,7 +172,7 @@ data class ReportModel(
                         visit = visit.number,
                         referredBy = visit.referringDoctor?.let { ReportFormat.practitioner(it.fullName, it.qualification) },
                     ),
-                tests = validated.map(::test),
+                tests = ordered(validated, content.settings.departments),
                 pending = content.tests.filterNot { it.validated }.map { it.version.name },
                 preview = preview,
                 signature = signature,
@@ -170,8 +180,25 @@ data class ReportModel(
                 // Only signing renders a draft as anything but a preview, and it signs a draft only as an interim.
                 interim = !preview && content.report.status == ReportStatus.DRAFT,
                 replacesInterim = content.report.interimVersion,
+                departmentPages = content.settings.departments == DepartmentLayout.OWN_PAGE,
             )
         }
+
+        /**
+         * [tests] as the report prints them: in the visit's order, or, by department, in the order of
+         * [Department]'s entries, each named, and in the visit's order within it (ADR-078).
+         */
+        private fun ordered(
+            tests: List<ReportTest>,
+            layout: DepartmentLayout,
+        ): List<Test> =
+            if (layout == DepartmentLayout.TOGETHER) {
+                tests.map(::test)
+            } else {
+                tests
+                    .sortedBy { it.version.department?.ordinal ?: Int.MAX_VALUE }
+                    .map { test(it).copy(department = ReportFormat.department(it.version.department)) }
+            }
 
         private fun lab(content: ReportContent): Lab {
             val registration =
@@ -242,7 +269,7 @@ enum class ReportTemplate(
      * and why (ADR-073); version 7 shows the patient's earlier results beside each test's, when the
      * lab shows them (ADR-075); version 8 says an interim report is one, with the tests to come, and
      * which interim version a report replaces (ADR-076); version 9 prints a copy for the lab's
-     * pre-printed letterhead (ADR-077).
+     * pre-printed letterhead (ADR-077); version 10 lays tests out by department when the lab asks (ADR-078).
      */
-    GENERAL("general", 9),
+    GENERAL("general", 10),
 }

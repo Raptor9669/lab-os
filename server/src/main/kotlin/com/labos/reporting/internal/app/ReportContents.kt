@@ -88,7 +88,8 @@ internal class ReportContents(
      * (implementation guide §10.2): a signed version keeps it, to explain later what it printed.
      */
     fun configurationHash(content: ReportContent): ByteArray {
-        val json = mapper.writeValueAsString(mapOf("earlierResults" to content.settings.earlierResults))
+        val settings = content.settings
+        val json = mapper.writeValueAsString(mapOf("earlierResults" to settings.earlierResults, "departments" to settings.departments.code))
         return MessageDigest.getInstance("SHA-256").digest(JsonCanonicalizer(json).encodedUTF8)
     }
 }

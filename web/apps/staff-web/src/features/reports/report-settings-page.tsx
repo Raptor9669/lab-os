@@ -1,5 +1,6 @@
 import { ApiProblem } from '@labos/api-client';
 import {
+  DepartmentLayout,
   getGetReportSettingsQueryKey,
   type ReportSettings,
   useChangeReportSettings,
@@ -17,6 +18,12 @@ import { REPORTS_FEATURE, ReportPermissions } from './permissions';
 /** How many earlier results a report can show (contract: ReportSettingsChange). */
 const EARLIER_CHOICES = ['0', '1', '2', '3'] as const;
 const PRECONDITION_FAILED = 412;
+const LAYOUTS = Object.values(DepartmentLayout);
+const LAYOUT_LABELS = {
+  together: 'reportSettings.layoutTogether',
+  headed: 'reportSettings.layoutHeaded',
+  'own-page': 'reportSettings.layoutOwnPage',
+} as const satisfies Record<DepartmentLayout, string>;
 /** The room a letterhead may take, in millimetres (contract: Letterhead). */
 const TOP_MM = { min: 20, max: 120 } as const;
 const BOTTOM_MM = { min: 15, max: 60 } as const;
@@ -54,13 +61,14 @@ function Settings() {
 /**
  * How the lab's reports print: how many of the patient's earlier results of each test a report
  * shows beside the current one, a cumulative report (ADR-075), and the room the lab's pre-printed
- * letterhead takes, when it has some (ADR-077).
+ * letterhead takes, when it has some (ADR-077), and whether tests print by department (ADR-078).
  */
 function SettingsForm({ settings, onStale }: { settings: ReportSettings; onStale: () => void }) {
   const { t } = useTranslation('reporting');
   const id = useId();
   const queryClient = useQueryClient();
   const [earlier, setEarlier] = useState(String(settings.earlierResults));
+  const [layout, setLayout] = useState<string>(settings.departments ?? DepartmentLayout.together);
   const [paper, setPaper] = useState(settings.letterhead === undefined ? 'plain' : 'letterhead');
   const [top, setTop] = useState(String(settings.letterhead?.topMm ?? ''));
   const [bottom, setBottom] = useState(String(settings.letterhead?.bottomMm ?? ''));
@@ -102,6 +110,7 @@ function SettingsForm({ settings, onStale }: { settings: ReportSettings; onStale
             save.mutate({
               data: {
                 earlierResults: Number(earlier),
+                departments: LAYOUTS.find((value) => value === layout) ?? DepartmentLayout.together,
                 ...(onLetterhead && topMm !== undefined && bottomMm !== undefined
                   ? { letterhead: { topMm, bottomMm } }
                   : {}),
@@ -127,6 +136,16 @@ function SettingsForm({ settings, onStale }: { settings: ReportSettings; onStale
               onChange={setEarlier}
             />
             <p className="max-w-prose text-sm text-muted-foreground">{t('reportSettings.earlierHint')}</p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <ChoiceGroup
+              name={`${id}-layout`}
+              legend={t('reportSettings.layout')}
+              choices={LAYOUTS.map((value) => ({ value, label: t(LAYOUT_LABELS[value]) }))}
+              value={layout}
+              onChange={setLayout}
+            />
+            <p className="max-w-prose text-sm text-muted-foreground">{t('reportSettings.layoutHint')}</p>
           </div>
           <div className="flex flex-col gap-3">
             <ChoiceGroup

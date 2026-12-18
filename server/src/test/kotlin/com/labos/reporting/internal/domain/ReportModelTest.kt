@@ -3,6 +3,7 @@ package com.labos.reporting.internal.domain
 import com.labos.catalog.TestVersionDetails
 import com.labos.identity.PractitionerId
 import com.labos.identity.ReferringPractitioner
+import com.labos.platform.Department
 import com.labos.platform.RegistrationDocument
 import com.labos.platform.UserId
 import com.labos.results.ReportedValue
@@ -221,6 +222,51 @@ class ReportModelTest {
             it shouldNotContain "interim"
             it shouldNotContain "replacesInterim"
         }
+    }
+
+    @Test
+    @Verifies("REQ-REPT-019")
+    fun `by department, tests print under their department's heading in the catalogue's order, and together in the visit's`() {
+        val content = ReportContentFixture.content()
+        val cbc = content.tests.single()
+
+        fun named(
+            name: String,
+            department: Department?,
+        ) = cbc.copy(version = cbc.version.copy(name = name, department = department))
+        val tests =
+            listOf(
+                named("Blood count", Department.HAEMATOLOGY),
+                named("Glucose", Department.BIOCHEMISTRY),
+                named("Urine routine", Department.CLINICAL_PATHOLOGY),
+                named("Unplaced", null),
+                named("ESR", Department.HAEMATOLOGY),
+            )
+
+        fun laidOut(layout: DepartmentLayout) =
+            ReportModel.of(content.copy(tests = tests, settings = content.settings.copy(departments = layout)), preview = true)
+
+        laidOut(DepartmentLayout.TOGETHER).let { model ->
+            model.tests.map { it.name } shouldContainExactly listOf("Blood count", "Glucose", "Urine routine", "Unplaced", "ESR")
+            model.tests.map { it.department }.forEach { it.shouldBeNull() }
+            model.departmentPages shouldBe false
+            JsonMapper().writeValueAsString(model).let {
+                it shouldNotContain "department"
+                it shouldNotContain "departmentPages"
+            }
+        }
+        laidOut(DepartmentLayout.HEADED).let { model ->
+            model.tests.map { it.name to it.department } shouldContainExactly
+                listOf(
+                    "Blood count" to "Haematology",
+                    "ESR" to "Haematology",
+                    "Urine routine" to "Clinical pathology",
+                    "Glucose" to "Biochemistry",
+                    "Unplaced" to "Other tests",
+                )
+            model.departmentPages shouldBe false
+        }
+        laidOut(DepartmentLayout.OWN_PAGE).departmentPages shouldBe true
     }
 
     @Test

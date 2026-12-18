@@ -699,6 +699,15 @@ components:
             cumulative reports off (ADR-075).
         letterhead:
           $ref: '#/components/schemas/Letterhead'
+        departments:
+          $ref: '#/components/schemas/DepartmentLayout'
+    DepartmentLayout:
+      type: string
+      enum: [together, headed, own-page]
+      default: together
+      description: >
+        How a report lays out its tests (ADR-078): all together in the visit's order; by department,
+        each under its heading; or by department, each also on a page of its own.
     Letterhead:
       type: object
       description: >

@@ -3,6 +3,7 @@ package com.labos.reporting.internal.domain
 import com.labos.catalog.Tube
 import com.labos.identity.Sex
 import com.labos.platform.CouncilRegistration
+import com.labos.platform.Department
 import com.labos.platform.IST
 import com.labos.platform.Qualification
 import com.labos.results.ValueFlag
@@ -68,6 +69,18 @@ object ReportFormat {
             Sex.FEMALE -> "Female"
             Sex.MALE -> "Male"
             Sex.OTHER -> "Other"
+        }
+
+    /** A department, as a report's heading names it; tests whose version names none are under "Other tests". */
+    fun department(department: Department?): String =
+        when (department) {
+            Department.HAEMATOLOGY -> "Haematology"
+            Department.CLINICAL_PATHOLOGY -> "Clinical pathology"
+            Department.BIOCHEMISTRY -> "Biochemistry"
+            Department.MICROBIOLOGY -> "Microbiology"
+            Department.HISTOPATHOLOGY -> "Histopathology"
+            Department.CYTOPATHOLOGY -> "Cytopathology"
+            null -> "Other tests"
         }
 
     /** The tube a test's sample was collected in, by the name labs use for it. */

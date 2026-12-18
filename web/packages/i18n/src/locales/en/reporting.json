@@ -233,7 +233,12 @@
     "topMm": "Room at the top (mm)",
     "bottomMm": "Room at the bottom (mm)",
     "mmRange": "From {{min}} to {{max}} mm.",
-    "mmInvalid": "Enter a whole number of millimetres from {{min}} to {{max}}."
+    "mmInvalid": "Enter a whole number of millimetres from {{min}} to {{max}}.",
+    "layout": "How reports lay out their tests",
+    "layoutTogether": "All together, in the visit's order",
+    "layoutHeaded": "By department, under each department's heading",
+    "layoutOwnPage": "By department, each on a page of its own",
+    "layoutHint": "Departments come in a fixed order: haematology, clinical pathology, biochemistry, then the others. Tests keep the visit's order within each."
   },
   "interim": {
     "intro": "You can sign the tests validated so far as an interim report, such as a culture's preliminary findings. It says some tests are still to come and lists them; the report you sign once they are validated replaces it.",

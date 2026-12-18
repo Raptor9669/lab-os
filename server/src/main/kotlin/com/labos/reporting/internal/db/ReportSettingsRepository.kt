@@ -4,6 +4,7 @@ import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.reporting.internal.db.jooq.Tables.REPORT_SETTINGS
+import com.labos.reporting.internal.domain.DepartmentLayout
 import com.labos.reporting.internal.domain.Letterhead
 import com.labos.reporting.internal.domain.ReportSettings
 import org.jooq.DSLContext
@@ -26,6 +27,7 @@ internal class ReportSettingsRepository(
                     version = record.version,
                     letterhead =
                         record.letterheadTopMm?.let { top -> Letterhead(top, checkNotNull(record.letterheadBottomMm)) },
+                    departments = DepartmentLayout.fromCode(record.departments),
                 )
             }
             ?: ReportSettings.DEFAULT
@@ -44,6 +46,7 @@ internal class ReportSettingsRepository(
                 .set(REPORT_SETTINGS.EARLIER_RESULTS, settings.earlierResults)
                 .set(REPORT_SETTINGS.LETTERHEAD_TOP_MM, settings.letterhead?.topMm)
                 .set(REPORT_SETTINGS.LETTERHEAD_BOTTOM_MM, settings.letterhead?.bottomMm)
+                .set(REPORT_SETTINGS.DEPARTMENTS, settings.departments.code)
                 .set(REPORT_SETTINGS.UPDATED_AT, at.atUtc())
                 .set(REPORT_SETTINGS.UPDATED_BY, by.value)
                 .set(REPORT_SETTINGS.VERSION, 1)
@@ -56,6 +59,7 @@ internal class ReportSettingsRepository(
                 .set(REPORT_SETTINGS.EARLIER_RESULTS, settings.earlierResults)
                 .set(REPORT_SETTINGS.LETTERHEAD_TOP_MM, settings.letterhead?.topMm)
                 .set(REPORT_SETTINGS.LETTERHEAD_BOTTOM_MM, settings.letterhead?.bottomMm)
+                .set(REPORT_SETTINGS.DEPARTMENTS, settings.departments.code)
                 .set(REPORT_SETTINGS.UPDATED_AT, at.atUtc())
                 .set(REPORT_SETTINGS.UPDATED_BY, by.value)
                 .set(REPORT_SETTINGS.VERSION, expectedVersion + 1)

@@ -14,6 +14,8 @@ data class ReportSettings(
     val version: Int,
     /** The room the lab's pre-printed stationery takes, when it has some (ADR-077); null for plain paper only. */
     val letterhead: Letterhead? = null,
+    /** How a report lays out its departments (ADR-078). */
+    val departments: DepartmentLayout = DepartmentLayout.TOGETHER,
 ) {
     init {
         require(earlierResults in EARLIER_RESULTS) { "A report shows $EARLIER_RESULTS earlier results" }
@@ -40,6 +42,27 @@ data class Letterhead(
     companion object {
         val TOP_MM = 20..120
         val BOTTOM_MM = 15..60
+    }
+}
+
+/** How a report lays out the departments of its tests (ADR-078). */
+enum class DepartmentLayout(
+    val code: String,
+) {
+    /** Every test together, in the order the visit has them. */
+    TOGETHER("together"),
+
+    /** The tests by department, each department under its heading. */
+    HEADED("headed"),
+
+    /** The tests by department, each department under its heading and on a page of its own. */
+    OWN_PAGE("own-page"),
+    ;
+
+    companion object {
+        fun fromCode(
+            code: String,
+        ): DepartmentLayout = checkNotNull(entries.firstOrNull { it.code == code }) { "No department layout $code" }
     }
 }
 
