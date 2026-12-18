@@ -106,3 +106,14 @@
   source: [plan §3.5, plan §4.3 (NABL 112A), guide §22.16, ADR-068]
   risk: high
   verify: automated
+
+- id: REQ-RSLT-011
+  title: A rerun or a dilution keeps the value it replaces, and a dilution its reading and factor
+  statement: >
+    A value is entered as an entry, a rerun of the same sample, or a dilution with its factor from
+    2 to 10,000; any value that replaces another needs a reason and the one replaced is kept. A
+    dilution's reported value is its reading times the factor, rounded and flagged as any value,
+    and the reading and factor are kept. An analyzer's value that replaces one is a rerun.
+  source: [plan §3.4, guide §20.2, guide §22.16, ADR-044, ADR-069]
+  risk: high
+  verify: automated

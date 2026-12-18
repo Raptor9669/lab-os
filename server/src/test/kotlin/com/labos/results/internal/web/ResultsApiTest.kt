@@ -135,6 +135,54 @@ internal class ResultsApiTest
         }
 
         @Test
+        @Verifies("REQ-RSLT-011")
+        fun `a rerun keeps the value it replaces, and a dilution is reported as its reading times its factor, which is kept`() {
+            val lab = results.lab()
+            val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val cbc = results.await(lab.bench, tube.sampleId, count = 1).getValue("CBC")
+
+            results.enter(lab.bench, cbc, "TLC", version = 1, value = "9.1", repeat = "rerun").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].field") { value("repeat") }
+                jsonPath("$.errors[0].code") { value("NothingToRepeat") }
+            }
+            results.enter(lab.bench, cbc, "TLC", version = 1, value = "9.1").andExpect { status { isOk() } }
+            results.enter(lab.bench, cbc, "TLC", version = 2, value = "9.4", reason = "Clot suspected", repeat = "rerun").andExpect {
+                status { isOk() }
+                jsonPath("$.results[1].revisions[0].kind") { value("entry") }
+                jsonPath("$.results[1].revisions[1].kind") { value("rerun") }
+                jsonPath("$.results[1].revisions[1].value") { value("9.4") }
+                jsonPath("$.results[1].revisions[0].value") { value("9.1") }
+            }
+            results.enter(lab.bench, cbc, "TLC", version = 3, value = "1.25", reason = "Above linearity", repeat = "dilution").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].field") { value("dilutionFactor") }
+                jsonPath("$.errors[0].code") { value("Required") }
+            }
+            results
+                .enter(
+                    lab.bench,
+                    cbc,
+                    "TLC",
+                    version = 3,
+                    value = "1.25",
+                    reason = "Above linearity",
+                    repeat = "dilution",
+                    dilutionFactor = 10,
+                )
+                .andExpect {
+                    status { isOk() }
+                    jsonPath("$.results[1].value.kind") { value("dilution") }
+                    jsonPath("$.results[1].value.value") { value("1.25") }
+                    jsonPath("$.results[1].value.dilutionFactor") { value(10) }
+                    jsonPath("$.results[1].value.reportedValue") { value("12.50") }
+                    jsonPath("$.results[1].value.flag") { value("high") }
+                    jsonPath("$.results[1].revisions.length()") { value(3) }
+                }
+            labs.audited(lab.tenant, "results") shouldContainExactly List(3) { "results.result.entered" }
+        }
+
+        @Test
         @Verifies("REQ-CATL-008", "REQ-RSLT-008")
         fun `an answer is chosen from the version's list and flagged by it, and a narrative keeps its lines`() {
             val lab = results.lab()

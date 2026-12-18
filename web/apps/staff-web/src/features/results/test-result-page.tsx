@@ -282,7 +282,7 @@ function Source({ revision }: { revision: Revision }) {
   );
 }
 
-/** Every value [parameter] had, oldest first, each replacement with its reason. */
+/** Every value [parameter] had, oldest first, each replacement with its reason, each rerun and dilution marked (ADR-069). */
 function History({ parameter }: { parameter: ParameterResult }) {
   const { t } = useTranslation('results');
   const clock = useLabClock();
@@ -306,6 +306,16 @@ function History({ parameter }: { parameter: ParameterResult }) {
                 })}
               </span>
             </span>
+            {revision.kind === 'rerun' ? <span className="text-sm">{t('test.rerun')}</span> : null}
+            {revision.kind === 'dilution' && revision.dilutionFactor !== undefined ? (
+              <span className="text-sm">
+                {t('test.dilution', {
+                  factor: revision.dilutionFactor,
+                  reading: revision.value,
+                  unit: parameter.unit ?? '',
+                })}
+              </span>
+            ) : null}
             {revision.reason === undefined ? null : (
               <span className="text-sm">{t('test.reason', { reason: revision.reason })}</span>
             )}

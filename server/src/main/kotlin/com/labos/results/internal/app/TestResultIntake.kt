@@ -21,6 +21,7 @@ import com.labos.results.internal.domain.AnalyzerSource
 import com.labos.results.internal.domain.ParameterResult
 import com.labos.results.internal.domain.ResultRules
 import com.labos.results.internal.domain.Revision
+import com.labos.results.internal.domain.RevisionKind
 import com.labos.results.internal.domain.TestResult
 import com.labos.results.internal.domain.TestResultStatus
 import com.labos.results.internal.domain.ValueSource
@@ -121,6 +122,8 @@ internal class TestResultIntake(
                 reason = if (parameter.current == null) null else REPEATED,
                 recordedAt = clock.nowMicros(),
                 recordedBy = null,
+                // The analyzer ran the sample again (ADR-069).
+                kind = if (parameter.current == null) RevisionKind.ENTRY else RevisionKind.RERUN,
             )
         results.addRevision(parameter.id, revision)
         criticalAlerts.recorded(test, parameter, revision)

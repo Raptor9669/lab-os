@@ -9,9 +9,12 @@ import com.labos.results.internal.app.FindResults
 import com.labos.results.internal.app.RecordValue
 import com.labos.results.internal.app.SeenTestResult
 import com.labos.results.internal.app.ValidateResults
+import com.labos.results.internal.app.ValueEntry
+import com.labos.results.internal.domain.RevisionKind
 import com.labos.results.internal.domain.TestResult
 import com.labos.results.internal.web.api.TestResultsApi
 import com.labos.results.internal.web.api.model.EnteredValue
+import com.labos.results.internal.web.api.model.RepeatKind
 import com.labos.results.internal.web.api.model.TestResultDetails
 import com.labos.results.internal.web.api.model.TestResultList
 import com.labos.results.internal.web.api.model.TestResultStatus
@@ -51,8 +54,17 @@ internal class ResultsController(
                 TestResultId(testResultId),
                 parameterCode,
                 ETags.expectedVersion(ifMatch),
-                enteredValue.value,
-                enteredValue.reason,
+                ValueEntry(
+                    value = enteredValue.value,
+                    reason = enteredValue.reason,
+                    kind =
+                        when (enteredValue.repeat) {
+                            RepeatKind.RERUN -> RevisionKind.RERUN
+                            RepeatKind.DILUTION -> RevisionKind.DILUTION
+                            null -> RevisionKind.ENTRY
+                        },
+                    dilutionFactor = enteredValue.dilutionFactor,
+                ),
             ),
         )
 

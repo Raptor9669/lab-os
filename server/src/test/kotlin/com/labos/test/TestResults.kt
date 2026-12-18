@@ -70,7 +70,10 @@ class TestResults(
         return body
     }
 
-    /** [staff] enters [value] for [parameter] of test result [id], at [version], with [reason]. */
+    /**
+     * [staff] enters [value] for [parameter] of test result [id], at [version], with [reason]: as a
+     * rerun or a dilution when [repeat] says so, with the dilution's [dilutionFactor] (ADR-069).
+     */
     fun enter(
         staff: RequestPostProcessor,
         id: UUID,
@@ -78,6 +81,8 @@ class TestResults(
         version: Int,
         value: String,
         reason: String? = null,
+        repeat: String? = null,
+        dilutionFactor: Int? = null,
     ): ResultActionsDsl =
         mvc.put("$TEST_RESULTS/$id/parameters/$parameter") {
             with(staff)
@@ -86,9 +91,11 @@ class TestResults(
             contentType = MediaType.APPLICATION_JSON
             content =
                 json.writeValueAsString(
-                    buildMap {
+                    buildMap<String, Any> {
                         put("value", value)
                         reason?.let { put("reason", it) }
+                        repeat?.let { put("repeat", it) }
+                        dilutionFactor?.let { put("dilutionFactor", it) }
                     },
                 )
         }

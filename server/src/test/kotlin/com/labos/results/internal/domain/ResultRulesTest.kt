@@ -97,6 +97,33 @@ internal class ResultRulesTest {
     }
 
     @Test
+    @Verifies("REQ-RSLT-011")
+    fun `a rerun must replace a value, and a dilution of a plain number with a unit needs a factor from 2 to 10,000`() {
+        ResultRules.checkEntry("13.2", "Clotted", replaces = true, HAEMOGLOBIN, RevisionKind.RERUN) shouldBe ("13.2" to "Clotted")
+        ResultRules.checkEntry("1.32", null, replaces = false, HAEMOGLOBIN, RevisionKind.DILUTION, 10) shouldBe ("1.32" to null)
+        ResultRules.diluted("1.32", 10) shouldBe "13.20"
+        ResultRules.diluted("0.5", 10_000) shouldBe "5000.0"
+
+        fun errors(
+            value: String,
+            parameter: TestVersionDetails.Parameter,
+            kind: RevisionKind,
+            factor: Int?,
+            replaces: Boolean = true,
+        ) = shouldThrow<InvalidValue> { ResultRules.checkEntry(value, "Why", replaces, parameter, kind, factor) }
+            .fieldErrors
+            .map { "${it.field} ${it.code}" }
+
+        errors("13.2", HAEMOGLOBIN, RevisionKind.RERUN, null, replaces = false) shouldContainExactly listOf("repeat NothingToRepeat")
+        errors("13.2", HAEMOGLOBIN, RevisionKind.RERUN, 10) shouldContainExactly listOf("dilutionFactor NotAllowed")
+        errors("1.3", HAEMOGLOBIN, RevisionKind.DILUTION, null) shouldContainExactly listOf("dilutionFactor Required")
+        errors("1.3", HAEMOGLOBIN, RevisionKind.DILUTION, 1) shouldContainExactly listOf("dilutionFactor Range")
+        errors("1.3", HAEMOGLOBIN, RevisionKind.DILUTION, ResultRules.MAX_DILUTION + 1) shouldContainExactly listOf("dilutionFactor Range")
+        errors(">20", HAEMOGLOBIN, RevisionKind.DILUTION, 10) shouldContainExactly listOf("value Format")
+        errors("B Positive", BLOOD_GROUP, RevisionKind.DILUTION, 10) shouldContainExactly listOf("dilutionFactor NotAllowed")
+    }
+
+    @Test
     @Verifies("REQ-RSLT-009")
     fun `a value beyond a critical limit is flagged critical, and the limit itself is not, and the limits used are kept`() {
         val critical =

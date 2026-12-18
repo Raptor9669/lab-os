@@ -93,7 +93,9 @@
     "reason": "Reason: {{reason}}",
     "validate": "Validate",
     "validating": "Validating…",
-    "validated": "Test validated."
+    "validated": "Test validated.",
+    "rerun": "A rerun of the same sample.",
+    "dilution": "Diluted 1 in {{factor}}: the reading {{reading}} {{unit}}, times {{factor}}."
   },
   "entry": {
     "enterTitle": "Enter {{parameter}}",
@@ -107,13 +109,25 @@
     "problems": {
       "valueRequired": "Enter a value.",
       "reasonRequired": "Say why the value changes.",
-      "answer": "Choose one of the test's answers."
+      "answer": "Choose one of the test's answers.",
+      "readingNumber": "Enter the reading as a number.",
+      "factorRange": "Give a whole number from 2 to 10,000."
     },
     "save": "Save the value",
     "saving": "Saving…",
     "answer": "Answer",
     "chooseAnswer": "Choose an answer",
-    "narrativeHint": "The findings, over as many lines as they take, up to 2,000 characters."
+    "narrativeHint": "The findings, over as many lines as they take, up to 2,000 characters.",
+    "kind": "How it was measured",
+    "kinds": {
+      "entry": "As measured",
+      "rerun": "Rerun",
+      "dilution": "Diluted"
+    },
+    "factor": "Dilution factor",
+    "factorHint": "10 for a 1 in 10 dilution: a whole number from 2 to 10,000.",
+    "readingIn": "Reading on the diluted sample in {{unit}}",
+    "readingHint": "As the analyzer read it. The value reported is the reading times the factor, rounded and flagged."
   },
   "critical": {
     "title": "Critical calls",

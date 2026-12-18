@@ -22,6 +22,10 @@ object ResultRules {
     const val MAX_VALUE = 200
     const val MAX_REASON = 500
 
+    /** The dilutions a lab makes, from 1 in 2 to 1 in 10,000 (ADR-069). */
+    const val MIN_DILUTION = 2
+    const val MAX_DILUTION = 10_000
+
     private val NUMBER = Regex("""^[+-]?(\d+(\.\d*)?|\.\d+)$""")
     private val CONTROL = Regex("""\p{Cntrl}""")
 
@@ -67,25 +71,60 @@ object ResultRules {
 
     /**
      * [entered] as staff typed it for [parameter], checked, and [reason], which a value that replaces
-     * another needs: one of the answers of an answer list, or a narrative of several lines (ADR-067).
+     * another needs: one of the answers of an answer list, or a narrative of several lines (ADR-067);
+     * a rerun, which replaces a value, or a dilution with its factor (ADR-069).
      */
     fun checkEntry(
         entered: String,
         reason: String?,
         replaces: Boolean,
         parameter: TestVersionDetails.Parameter,
+        kind: RevisionKind = RevisionKind.ENTRY,
+        dilutionFactor: Int? = null,
     ): Pair<String, String?> {
         val value = (if (parameter.narrative) entered.replace("\r\n", "\n") else entered).trim()
         val why = reason?.trim()?.takeIf { it.isNotEmpty() }
         val errors =
             buildList {
                 valueError(value, parameter)?.let(::add)
+                addAll(repeatErrors(value, replaces, parameter, kind, dilutionFactor))
                 if (replaces && why == null) add(FieldError("reason", "Required"))
                 if (why != null && (why.length > MAX_REASON || CONTROL.containsMatchIn(why))) add(FieldError("reason", "Format"))
             }
         if (errors.isNotEmpty()) throw InvalidValue(errors)
         return value to (if (replaces) why else null)
     }
+
+    /**
+     * The reported value of a dilution (ADR-069): [reading], a plain number checked by [checkEntry],
+     * times [factor]. It is then rounded and flagged as any value is.
+     */
+    fun diluted(
+        reading: String,
+        factor: Int,
+    ): String = BigDecimal(reading).multiply(BigDecimal(factor)).toPlainString()
+
+    /** What is wrong with the kind of a value: a rerun of nothing, or a dilution without a factor, of a value that can't be. */
+    private fun repeatErrors(
+        value: String,
+        replaces: Boolean,
+        parameter: TestVersionDetails.Parameter,
+        kind: RevisionKind,
+        dilutionFactor: Int?,
+    ): List<FieldError> =
+        buildList {
+            if (kind == RevisionKind.RERUN && !replaces) add(FieldError("repeat", "NothingToRepeat"))
+            if (kind != RevisionKind.DILUTION) {
+                if (dilutionFactor != null) add(FieldError("dilutionFactor", "NotAllowed"))
+                return@buildList
+            }
+            when {
+                parameter.unit == null || parameter.answers.isNotEmpty() -> add(FieldError("dilutionFactor", "NotAllowed"))
+                dilutionFactor == null -> add(FieldError("dilutionFactor", "Required"))
+                dilutionFactor !in MIN_DILUTION..MAX_DILUTION -> add(FieldError("dilutionFactor", "Range"))
+                value.isNotEmpty() && !NUMBER.matches(value) -> add(FieldError("value", "Format"))
+            }
+        }
 
     /** What is wrong with [value] for [parameter], if anything: its length or characters, or not being one of its answers. */
     private fun valueError(

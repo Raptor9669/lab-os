@@ -1,6 +1,11 @@
 import { ApiProblem } from '@labos/api-client';
-import { type ParameterResult, type TestResultDetails, useEnterValue } from '@labos/api-client/results';
-import { Button, Field, Input, Select, Textarea } from '@labos/ui';
+import {
+  type EnteredValue,
+  type ParameterResult,
+  type TestResultDetails,
+  useEnterValue,
+} from '@labos/api-client/results';
+import { Button, ChoiceGroup, Field, Input, Select, Textarea } from '@labos/ui';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProblemAlert } from '../../app/problem-alert';
@@ -10,6 +15,13 @@ const VALUE_LENGTH = 60;
 const NARRATIVE_LENGTH = 2000;
 const REASON_LENGTH = 500;
 
+/** The dilutions the server takes, from 1 in 2 to 1 in 10,000 (server: ResultRules, ADR-069). */
+const MIN_DILUTION = 2;
+const MAX_DILUTION = 10_000;
+
+/** How a value came about: as measured, a rerun of the same sample, or a reading on a diluted one (ADR-069). */
+type Kind = 'entry' | 'rerun' | 'dilution';
+
 interface ValueFormProps {
   test: TestResultDetails;
   parameter: ParameterResult;
@@ -18,14 +30,28 @@ interface ValueFormProps {
 }
 
 interface Problems {
-  value?: 'valueRequired' | 'answer';
+  value?: 'valueRequired' | 'answer' | 'readingNumber';
   reason?: 'reasonRequired';
+  dilutionFactor?: 'factorRange';
+}
+
+/** The server's reason for a field, as the form's own key. */
+function problemsOf(error: ApiProblem): Problems {
+  const fields = new Set(error.errors.map((each) => each.field));
+  const value = error.errorFor('value') === 'Answer' ? 'answer' : 'valueRequired';
+  return {
+    ...(fields.has('value') ? { value } : {}),
+    ...(fields.has('reason') ? { reason: 'reasonRequired' } : {}),
+    ...(fields.has('dilutionFactor') ? { dilutionFactor: 'factorRange' } : {}),
+  };
 }
 
 /**
  * Enters a value for [parameter], at the test's version seen. A value that replaces one needs a
  * reason, kept with it (plan §3.4); the server rounds and flags it against the range. A parameter
  * with an answer list is entered by choosing an answer, and a narrative over several lines (ADR-067).
+ * A value may be a rerun of the same sample, or, for a measurement, a reading on a diluted sample
+ * with its factor, which the server multiplies (ADR-069).
  */
 export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormProps) {
   const { t } = useTranslation(['results', 'common']);
@@ -39,23 +65,25 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
     (answers.length > 0 ? answerSelect : narrative ? narrativeBox : valueInput).current?.focus();
   };
   const replaces = parameter.value !== undefined;
+  const dilutable = parameter.unit !== undefined && answers.length === 0 && !narrative;
+  const kinds: Kind[] = [
+    ...(replaces ? (['entry', 'rerun'] as const) : (['entry'] as const)),
+    ...(dilutable ? (['dilution'] as const) : []),
+  ];
+  const [kind, setKind] = useState<Kind>('entry');
   const [value, setValue] = useState('');
+  const [factor, setFactor] = useState('');
   const [reason, setReason] = useState('');
   const [problems, setProblems] = useState<Problems>({});
   const enter = useEnterValue({
     mutation: {
       onSuccess: onEntered,
       onError: (error) => {
-        if (!(error instanceof ApiProblem)) return;
-        const fields = new Set(error.errors.map((each) => each.field));
-        const valueProblem = error.errorFor('value') === 'Answer' ? ('answer' as const) : ('valueRequired' as const);
-        setProblems({
-          ...(fields.has('value') ? { value: valueProblem } : {}),
-          ...(fields.has('reason') ? { reason: 'reasonRequired' as const } : {}),
-        });
+        if (error instanceof ApiProblem) setProblems(problemsOf(error));
       },
     },
   });
+  const diluted = kind === 'dilution';
   const placed = enter.error instanceof ApiProblem && enter.error.errors.length > 0;
 
   // The value is ready to type as the form opens.
@@ -70,20 +98,34 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
       className="flex flex-col gap-4 rounded-md border border-border p-4"
       onSubmit={(event) => {
         event.preventDefault();
-        const typed = { value: value.trim(), reason: reason.trim() };
+        const typed = { value: value.trim(), reason: reason.trim(), factor: Number(factor.trim()) };
         const found: Problems = {
-          ...(typed.value === '' ? { value: 'valueRequired' as const } : {}),
+          ...(typed.value === ''
+            ? { value: 'valueRequired' as const }
+            : diluted && !/^-?\d+(\.\d+)?$/.test(typed.value)
+              ? { value: 'readingNumber' as const }
+              : {}),
           ...(replaces && typed.reason === '' ? { reason: 'reasonRequired' as const } : {}),
+          ...(diluted &&
+          !(Number.isInteger(typed.factor) && typed.factor >= MIN_DILUTION && typed.factor <= MAX_DILUTION)
+            ? { dilutionFactor: 'factorRange' as const }
+            : {}),
         };
         setProblems(found);
         if (Object.keys(found).length > 0) {
           if (found.value !== undefined) focusValue();
           return;
         }
+        const data: EnteredValue = {
+          value: typed.value,
+          ...(replaces ? { reason: typed.reason } : {}),
+          ...(kind === 'entry' ? {} : { repeat: kind }),
+          ...(diluted ? { dilutionFactor: typed.factor } : {}),
+        };
         enter.mutate({
           testResultId: test.id,
           parameterCode: parameter.code,
-          data: { value: typed.value, ...(replaces ? { reason: typed.reason } : {}) },
+          data,
           headers: { 'If-Match': `"${String(test.version)}"` },
         });
       }}
@@ -96,6 +138,37 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
           {t('entry.current', { value: parameter.value.reportedValue, unit: parameter.unit ?? '' })}
         </p>
       ) : null}
+      {kinds.length > 1 ? (
+        <ChoiceGroup<Kind>
+          name={`${id}-kind`}
+          legend={t('entry.kind')}
+          choices={kinds.map((each) => ({ value: each, label: t(`entry.kinds.${each}`) }))}
+          value={kind}
+          onChange={setKind}
+        />
+      ) : null}
+      {diluted ? (
+        <Field
+          id={`${id}-factor`}
+          label={t('entry.factor')}
+          hint={t('entry.factorHint')}
+          error={problems.dilutionFactor === undefined ? undefined : t(`entry.problems.${problems.dilutionFactor}`)}
+          required
+        >
+          {(control) => (
+            <Input
+              {...control}
+              value={factor}
+              inputMode="numeric"
+              autoComplete="off"
+              className="max-w-32 tabular-nums"
+              onChange={(event) => {
+                setFactor(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+      ) : null}
       <Field
         id={`${id}-value`}
         label={
@@ -103,9 +176,19 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
             ? t('entry.answer')
             : parameter.unit === undefined
               ? t('entry.value')
-              : t('entry.valueIn', { unit: parameter.unit })
+              : diluted
+                ? t('entry.readingIn', { unit: parameter.unit })
+                : t('entry.valueIn', { unit: parameter.unit })
         }
-        hint={answers.length > 0 ? undefined : narrative ? t('entry.narrativeHint') : t('entry.valueHint')}
+        hint={
+          answers.length > 0
+            ? undefined
+            : narrative
+              ? t('entry.narrativeHint')
+              : diluted
+                ? t('entry.readingHint')
+                : t('entry.valueHint')
+        }
         error={problems.value === undefined ? undefined : t(`entry.problems.${problems.value}`)}
         required
       >

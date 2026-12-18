@@ -61,7 +61,7 @@ internal class AnalyzerValuesTest
         private lateinit var events: ApplicationEvents
 
         @Test
-        @Verifies("REQ-RSLT-002", "REQ-RSLT-003", "REQ-RSLT-004")
+        @Verifies("REQ-RSLT-002", "REQ-RSLT-003", "REQ-RSLT-004", "REQ-RSLT-011")
         fun `an analyzer's values are revisions, a value in another unit blocks validation, and one after validation is kept out`() {
             val lab = setUp()
             val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
@@ -87,6 +87,8 @@ internal class AnalyzerValuesTest
             receive(lab, result(1, tube.sampleId, "HGB", "10.1", "g/dL", "L"))
             body = results.awaitDetails(lab.bench, cbc) { JsonPath.read<List<Any>>(it, "$.results[0].revisions").size == 2 }
             JsonPath.read<String>(body, "$.results[0].revisions[1].reason") shouldBe TestResultIntake.REPEATED
+            JsonPath.read<String>(body, "$.results[0].revisions[0].kind") shouldBe "entry"
+            JsonPath.read<String>(body, "$.results[0].revisions[1].kind") shouldBe "rerun"
             val announced = events.stream(InstrumentResultReceived::class.java).toList().last()
             lab.tenant.asSystem { intake.received(announced) }
             JsonPath.read<List<Any>>(details(lab, cbc), "$.results[0].revisions") shouldHaveSize 2

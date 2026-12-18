@@ -111,10 +111,24 @@ data class Evaluation(
     val range: RangeUsed?,
 )
 
+/** How a value came about (ADR-069): entered or received, a rerun of the same sample, or a reading on a diluted one. */
+enum class RevisionKind(
+    val code: String,
+) {
+    ENTRY("entry"),
+    RERUN("rerun"),
+    DILUTION("dilution"),
+    ;
+
+    companion object {
+        fun fromCode(code: String): RevisionKind? = entries.firstOrNull { it.code == code }
+    }
+}
+
 /** One value a result had (REQ-RSLT-002). Never changed. */
 data class Revision(
     val number: Int,
-    /** The value as received or entered. */
+    /** The value as received or entered: for a dilution, the reading on the diluted sample. */
     val value: String,
     val evaluation: Evaluation,
     val source: ValueSource,
@@ -123,6 +137,9 @@ data class Revision(
     val reason: String?,
     val recordedAt: Instant,
     val recordedBy: UserId?,
+    val kind: RevisionKind = RevisionKind.ENTRY,
+    /** A dilution's factor: the reported value is the reading times it (ADR-069). */
+    val dilutionFactor: Int? = null,
 ) {
     /** Whether a technologist must look at it on its own: anything but a normal value no analyzer flagged (REQ-RSLT-006). */
     val needsReview: Boolean get() = evaluation.flag != Flag.NORMAL || analyzer?.flagged == true

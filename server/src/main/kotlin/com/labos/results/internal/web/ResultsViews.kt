@@ -19,6 +19,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import com.labos.results.internal.web.api.model.RangeUsed as RangeUsedView
 import com.labos.results.internal.web.api.model.Revision as RevisionView
+import com.labos.results.internal.web.api.model.RevisionKind as RevisionKindView
 
 internal fun TestResultRecord.toSummary(): TestResultSummary =
     TestResultSummary(
@@ -97,6 +98,8 @@ private fun Revision.toView(definition: TestVersionDetails.Parameter?): Revision
         analyzerFlags = analyzer?.flags,
         reason = reason,
         recordedBy = recordedBy?.value,
+        kind = RevisionKindView.forValue(kind.code),
+        dilutionFactor = dilutionFactor,
     )
 
 /** The limits to the parameter's decimals, as they are printed. */

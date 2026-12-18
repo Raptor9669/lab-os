@@ -163,6 +163,74 @@ describe('a test result', () => {
     expect(api.sentTo(`PUT ${CBC}/parameters/HB`)[1]?.body).toEqual({ value: '11.4', reason: 'Rerun after mixing' });
   });
 
+  it('enters a dilution as its reading and factor, checked first, and marks it and a rerun in the history (ADR-069)', async () => {
+    const hb = enteredValue('13.0', 'normal', HB_RANGE);
+    const rerun = { ...enteredValue('13.2', 'normal', HB_RANGE, 2, 'Clot suspected'), kind: 'rerun' as const };
+    const diluted = {
+      ...enteredValue('2.21', 'high', HB_RANGE, 3, 'Above linearity'),
+      reportedValue: '22.1',
+      kind: 'dilution' as const,
+      dilutionFactor: 10,
+    };
+    const before = {
+      ...cbcResult,
+      version: 3,
+      values: 1,
+      results: [withValues(haemoglobinResult, hb, rerun), leucocyteResult],
+    };
+    const after = {
+      ...before,
+      version: 4,
+      results: [withValues(haemoglobinResult, hb, rerun, diluted), leucocyteResult],
+    };
+    const api = fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${CBC}`]: json(before),
+      [`PUT ${CBC}/parameters/HB`]: json(after),
+    });
+    const { user } = renderApp(`/results/${cbcResult.id}`);
+
+    const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
+    expect(card.getByText('A rerun of the same sample.')).toBeInTheDocument();
+    await user.click(card.getByRole('button', { name: 'Change Haemoglobin' }));
+    const change = within(card.getByRole('form', { name: 'Change Haemoglobin' }));
+    expect(change.getByRole('radio', { name: 'As measured' })).toBeChecked();
+    expect(change.getByRole('radio', { name: 'Rerun' })).toBeInTheDocument();
+    await user.click(change.getByRole('radio', { name: 'Diluted' }));
+    await user.type(change.getByRole('textbox', { name: /^Dilution factor/ }), '1');
+    await user.type(change.getByRole('textbox', { name: /^Reading on the diluted sample in g\/dL/ }), '>2');
+    await user.type(change.getByRole('textbox', { name: /^Reason for the change/ }), 'Above linearity');
+    await user.click(change.getByRole('button', { name: 'Save the value' }));
+    expect(change.getByText('Enter the reading as a number.')).toBeInTheDocument();
+    expect(change.getByText('Give a whole number from 2 to 10,000.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${CBC}/parameters/HB`)).toHaveLength(0);
+
+    await user.type(change.getByRole('textbox', { name: /^Dilution factor/ }), '0');
+    const reading = change.getByRole('textbox', { name: /^Reading on the diluted sample/ });
+    await user.clear(reading);
+    await user.type(reading, '2.21');
+    await user.click(change.getByRole('button', { name: 'Save the value' }));
+
+    expect(await card.findByText('Diluted 1 in 10: the reading 2.21 g/dL, times 10.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${CBC}/parameters/HB`)[0]?.body).toEqual({
+      value: '2.21',
+      reason: 'Above linearity',
+      repeat: 'dilution',
+      dilutionFactor: 10,
+    });
+  });
+
+  it('offers a first value as measured or diluted, never as a rerun', async () => {
+    fakeApi({ ...signedIn(technologistSession), [`GET ${CBC}`]: json(cbcResult) });
+    const { user } = renderApp(`/results/${cbcResult.id}`);
+
+    const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
+    await user.click(card.getByRole('button', { name: 'Enter Haemoglobin' }));
+    const entry = within(card.getByRole('form', { name: 'Enter Haemoglobin' }));
+    expect(entry.queryByRole('radio', { name: 'Rerun' })).not.toBeInTheDocument();
+    expect(entry.getByRole('radio', { name: 'Diluted' })).toBeInTheDocument();
+  });
+
   it('validates the test at the version seen, and then takes no more values', async () => {
     const validated = { ...normal, version: 4, status: 'validated' as const, validatedAt: '2026-12-14T05:10:00Z' };
     const api = fakeApi({

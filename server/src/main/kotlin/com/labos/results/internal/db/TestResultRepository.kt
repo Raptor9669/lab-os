@@ -23,6 +23,7 @@ import com.labos.results.internal.domain.Flag
 import com.labos.results.internal.domain.ParameterResult
 import com.labos.results.internal.domain.RangeUsed
 import com.labos.results.internal.domain.Revision
+import com.labos.results.internal.domain.RevisionKind
 import com.labos.results.internal.domain.TestResult
 import com.labos.results.internal.domain.TestResultStatus
 import com.labos.results.internal.domain.ValueSource
@@ -195,6 +196,8 @@ internal class TestResultRepository(
             .set(RESULT_REVISION.REASON, revision.reason)
             .set(RESULT_REVISION.RECORDED_AT, revision.recordedAt.atUtc())
             .set(RESULT_REVISION.RECORDED_BY, revision.recordedBy?.value)
+            .set(RESULT_REVISION.KIND, revision.kind.code)
+            .set(RESULT_REVISION.DILUTION_FACTOR, revision.dilutionFactor)
             .execute()
         dsl.update(RESULT).set(RESULT.REVISION, revision.number).where(RESULT.ID.eq(result)).execute()
     }
@@ -312,5 +315,7 @@ internal class TestResultRepository(
             reason = record.reason,
             recordedAt = record.recordedAt.toInstant(),
             recordedBy = record.recordedBy?.let(::UserId),
+            kind = checkNotNull(RevisionKind.fromCode(record.kind)) { "A revision's kind is one we know" },
+            dilutionFactor = record.dilutionFactor,
         )
 }

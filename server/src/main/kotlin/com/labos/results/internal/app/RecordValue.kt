@@ -19,6 +19,7 @@ import com.labos.results.internal.ResultsPermissions
 import com.labos.results.internal.db.TestResultRepository
 import com.labos.results.internal.domain.ResultRules
 import com.labos.results.internal.domain.Revision
+import com.labos.results.internal.domain.RevisionKind
 import com.labos.results.internal.domain.TestResult
 import com.labos.results.internal.domain.TestResultStatus
 import com.labos.results.internal.domain.TestValidated
@@ -28,9 +29,18 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
+/** A value as staff enter it: its kind, and a dilution's factor (ADR-069). */
+internal data class ValueEntry(
+    val value: String,
+    val reason: String?,
+    val kind: RevisionKind = RevisionKind.ENTRY,
+    val dilutionFactor: Int? = null,
+)
+
 /**
  * A technologist enters a parameter's value by hand, in the parameter's unit (REQ-RSLT-002): a new
- * revision, with a reason when it replaces a value, reported and flagged as an analyzer's would be.
+ * revision, with a reason when it replaces a value, reported and flagged as an analyzer's would be;
+ * a rerun, or a dilution reported as its reading times its factor (REQ-RSLT-011).
  */
 @Service
 internal class RecordValue(
@@ -48,8 +58,7 @@ internal class RecordValue(
         id: TestResultId,
         parameterCode: String,
         expectedVersion: Int,
-        entered: String,
-        reason: String?,
+        entry: ValueEntry,
     ): TestResult {
         entitlements.require(ResultsFeatures.RESULTS)
         policy.require(ResultsPermissions.RECORD, Purpose.CARE)
@@ -61,17 +70,22 @@ internal class RecordValue(
         if (test.version != expectedVersion) throw StaleVersion()
         val version = checkNotNull(tests.versions(listOf(test.testVersionId))[test.testVersionId]) { "A test result's version exists" }
         val definition = version.parameters.first { it.code == parameter.code }
-        val (value, why) = ResultRules.checkEntry(entered, reason, replaces = parameter.current != null, definition)
+        val (value, why) =
+            ResultRules.checkEntry(entry.value, entry.reason, parameter.current != null, definition, entry.kind, entry.dilutionFactor)
+        val factor = entry.dilutionFactor.takeIf { entry.kind == RevisionKind.DILUTION }
+        val measured = factor?.let { ResultRules.diluted(value, it) } ?: value
         val revision =
             Revision(
                 number = parameter.revisions.size + 1,
                 value = value,
-                evaluation = ResultRules.evaluate(value, definition, test.patientSex, test.ageDays),
+                evaluation = ResultRules.evaluate(measured, definition, test.patientSex, test.ageDays),
                 source = ValueSource.MANUAL,
                 analyzer = null,
                 reason = why,
                 recordedAt = clock.nowMicros(),
                 recordedBy = checkNotNull(ActorContext.current().userId) { "Staff enter values" },
+                kind = entry.kind,
+                dilutionFactor = factor,
             )
         results.addRevision(parameter.id, revision)
         criticalAlerts.recorded(test, parameter, revision)
@@ -83,7 +97,13 @@ internal class RecordValue(
                 TestResultIntake.ENTITY,
                 test.id.value,
                 Purpose.CARE,
-                detail = mapOf("result" to parameter.id, "revision" to revision.number, "source" to revision.source),
+                detail =
+                    mapOf(
+                        "result" to parameter.id,
+                        "revision" to revision.number,
+                        "source" to revision.source,
+                        "kind" to revision.kind,
+                    ),
             ),
         )
         events.publishEvent(
