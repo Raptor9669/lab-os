@@ -25,7 +25,8 @@ paths:
       summary: List the worklist
       description: >
         The tests at the sites the staff member works at in the status asked for, or else those in
-        process and to validate, oldest accepted first, up to 200.
+        process and to validate, oldest accepted first, up to 200. With a sample ID, only that
+        sample's tests, however many others are older.
       x-permission: results.result.view
       parameters:
         - name: status
@@ -33,6 +34,14 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/TestResultStatus'
+        - name: sampleId
+          in: query
+          required: false
+          description: A sample ID as its label's barcode holds it.
+          schema:
+            type: string
+            pattern: '^[0-9]{10}$'
+            example: '0000012345'
       responses:
         '200':
           description: The tests.

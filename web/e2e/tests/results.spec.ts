@@ -6,7 +6,7 @@ import { inventedLabCode } from './support/demo-tenant';
 import { Agent, enrolPc } from './support/lab-connect';
 import { signIn } from './support/staff';
 import { addOrderableTest, priceWalkIn } from './support/tests';
-import { makeWalkInVisit } from './support/visits';
+import { findOnWorklist, makeWalkInVisit } from './support/visits';
 
 /*
  * Each run sets up an analyzer of its own: a synthetic one on the loopback, reached by a PC of its
@@ -14,7 +14,7 @@ import { makeWalkInVisit } from './support/visits';
  * end. Values and ranges are made up: the range is the placeholder support/tests.ts gives.
  */
 test.describe('Results', () => {
-  test("[REQ-INST-005] [REQ-INST-006] [REQ-INST-009] [REQ-INST-011] [REQ-RSLT-001] [REQ-RSLT-002] [REQ-RSLT-003] [REQ-RSLT-005] [REQ-RSLT-007] an analyzer's result for a mistyped sample is assigned to its sample, flagged against the range, and validated at the bench", async ({
+  test("[REQ-INST-005] [REQ-INST-006] [REQ-INST-009] [REQ-INST-011] [REQ-RSLT-001] [REQ-RSLT-014] [REQ-RSLT-002] [REQ-RSLT-003] [REQ-RSLT-005] [REQ-RSLT-007] an analyzer's result for a mistyped sample is assigned to its sample, flagged against the range, and validated at the bench", async ({
     browser,
     baseURL,
   }) => {
@@ -120,12 +120,9 @@ test.describe('Results', () => {
       await expectAccessible(bench);
 
       // On the worklist its value is low against the range, so the test is validated on its own.
-      await bench.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Results' }).click();
-      const row = bench.getByRole('row', { name: new RegExp(`^${sampleId} `) });
-      await expect(async () => {
-        await bench.reload();
-        await expect(row).toContainText('1 of 1', { timeout: 1_000 });
-      }).toPass({ timeout: 30_000 });
+      const row = await findOnWorklist(bench, sampleId, (found) =>
+        expect(found).toContainText('1 of 1', { timeout: 1_000 }),
+      );
       await expect(row).toContainText('1 flagged');
       await expect(row).toContainText('To validate');
       await expect(row.getByRole('checkbox')).toHaveCount(0);

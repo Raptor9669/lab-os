@@ -34,6 +34,7 @@ import com.labos.results.internal.domain.ValueSource
 import com.labos.specimen.SpecimenId
 import org.jooq.Condition
 import org.jooq.DSLContext
+import org.jooq.impl.DSL
 import org.springframework.stereotype.Repository
 import java.time.Instant
 import java.util.UUID
@@ -168,11 +169,16 @@ internal class TestResultRepository(
         statuses: Collection<TestResultStatus>,
         sites: Collection<SiteId>,
         limit: Int,
+        sampleId: String? = null,
     ): List<TestResult> =
         withParameters(
             dsl
                 .selectFrom(TEST_RESULT)
-                .where(TEST_RESULT.STATUS.`in`(statuses.map { it.code }), TEST_RESULT.SITE_ID.`in`(sites.map { it.value }))
+                .where(
+                    TEST_RESULT.STATUS.`in`(statuses.map { it.code }),
+                    TEST_RESULT.SITE_ID.`in`(sites.map { it.value }),
+                    sampleId?.let(TEST_RESULT.SAMPLE_ID::eq) ?: DSL.noCondition(),
+                )
                 .orderBy(TEST_RESULT.ACCEPTED_AT, TEST_RESULT.ID)
                 .limit(limit)
                 .fetch(),

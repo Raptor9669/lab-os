@@ -5,7 +5,7 @@ import { inventedLabCode } from './support/demo-tenant';
 import { choose } from './support/forms';
 import { signIn } from './support/staff';
 import { addOrderableTest, priceWalkIn } from './support/tests';
-import { makeWalkInVisit } from './support/visits';
+import { findOnWorklist, makeWalkInVisit } from './support/visits';
 
 /* Each run labels a visit of its own invented patient, for a test with a code of its own. */
 test.describe('Samples', () => {
@@ -247,13 +247,11 @@ test.describe('Samples', () => {
       ).toBeVisible();
 
       // The test is on the worklist under the aliquot's sample ID, not the first sample's.
-      await bench.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Results' }).click();
-      const row = bench.getByRole('row', { name: new RegExp(`^${aliquotId} `) });
-      await expect(async () => {
-        await bench.reload();
-        await expect(row).toBeVisible({ timeout: 1_000 });
-      }).toPass({ timeout: 30_000 });
-      await expect(bench.getByRole('row', { name: new RegExp(`^${sampleId} `) })).toHaveCount(0);
+      await findOnWorklist(bench, aliquotId);
+      const search = bench.getByRole('search', { name: 'Find a sample' });
+      await search.getByLabel('Sample ID').fill(sampleId);
+      await search.getByLabel('Sample ID').press('Enter');
+      await expect(bench.getByText(`No tests of sample ${sampleId} here.`)).toBeVisible();
 
       await desk.goto(visit);
       await expect(

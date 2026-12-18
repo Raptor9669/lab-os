@@ -34,6 +34,15 @@
       "to-validate": "No tests waiting for validation.",
       "validated": "No validated tests yet."
     },
+    "search": {
+      "label": "Find a sample",
+      "sampleId": "Sample ID",
+      "hint": "Type or scan the ten digits on the sample's label.",
+      "invalid": "Enter the sample's ten-digit ID.",
+      "find": "Find",
+      "showAll": "Show all",
+      "none": "No tests of sample {{sampleId}} here."
+    },
     "columns": {
       "choose": "Validate with others",
       "sampleId": "Sample ID",

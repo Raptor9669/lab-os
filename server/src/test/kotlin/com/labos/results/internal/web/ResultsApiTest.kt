@@ -19,6 +19,9 @@ import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import org.hamcrest.Matchers.contains
+import org.hamcrest.Matchers.containsInAnyOrder
+import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.everyItem
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -85,6 +88,31 @@ internal class ResultsApiTest
             }.andExpect { jsonPath("$.items.length()") { value(0) } }
             mvc.get("$TEST_RESULTS/${tests.getValue("CBC")}") { with(labs.staff(stranger, StandardRole.TECHNOLOGIST)) }.andExpect {
                 status { isNotFound() }
+            }
+        }
+
+        @Test
+        @Verifies("REQ-RSLT-014")
+        fun `the worklist finds a sample's tests by its sample ID`() {
+            val lab = results.lab()
+            val first = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val second = instruments.acceptedSample(lab.tenant, lab.cbc, lab.abo)
+            results.await(lab.bench, first.sampleId, count = 1)
+            results.await(lab.bench, second.sampleId, count = 2)
+
+            mvc.get("$TEST_RESULTS?sampleId=${second.sampleId}") { with(lab.bench) }.andExpect {
+                status { isOk() }
+                jsonPath("$.items[*].sampleId") { value(everyItem(equalTo(second.sampleId))) }
+                jsonPath("$.items[*].testCode") { value(containsInAnyOrder("CBC", "ABO")) }
+            }
+            mvc.get("$TEST_RESULTS?sampleId=${second.sampleId}&status=validated") { with(lab.bench) }.andExpect {
+                jsonPath("$.items.length()") { value(0) }
+            }
+            mvc.get("$TEST_RESULTS?sampleId=12345") { with(lab.bench) }.andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("PLATFORM_INVALID_REQUEST") }
+                jsonPath("$.errors[0].field") { value("sampleId") }
+                jsonPath("$.errors[0].code") { value("Pattern") }
             }
         }
 

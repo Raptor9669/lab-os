@@ -35,8 +35,11 @@ internal class ResultsController(
     private val validateResults: ValidateResults,
 ) : TestResultsApi {
     @Requires(ResultsPermissions.VIEW, Purpose.CARE)
-    override fun listTestResults(status: TestResultStatus?): ResponseEntity<TestResultList> =
-        ResponseEntity.ok(TestResultList(findResults.worklist(status?.let { Status.fromCode(it.value) }).map { it.toSummary() }))
+    override fun listTestResults(
+        status: TestResultStatus?,
+        sampleId: String?,
+    ): ResponseEntity<TestResultList> =
+        ResponseEntity.ok(TestResultList(findResults.worklist(status?.let { Status.fromCode(it.value) }, sampleId).map { it.toSummary() }))
 
     @Requires(ResultsPermissions.VIEW, Purpose.CARE)
     override fun getTestResult(testResultId: UUID): ResponseEntity<TestResultDetails> =

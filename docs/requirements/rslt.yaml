@@ -141,3 +141,13 @@
   source: [plan §3.4, guide §20.2, guide §22.16, ADR-071]
   risk: high
   verify: automated
+
+- id: REQ-RSLT-014
+  title: The bench finds a sample's tests on the worklist by its sample ID, however long the worklist
+  statement: >
+    The worklist shows the tests at the staff member's sites oldest first, up to 200. Given a sample
+    ID, as scanned from the sample's label, it shows only that sample's tests in the view chosen,
+    however many older tests wait. Anything but a ten-digit sample ID is refused.
+  source: [plan §3.2, guide §22.16, ADR-044]
+  risk: low
+  verify: automated

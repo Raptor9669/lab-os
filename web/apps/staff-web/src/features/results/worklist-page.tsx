@@ -13,6 +13,8 @@ import {
   CardContent,
   CardHeader,
   ChoiceGroup,
+  Field,
+  Input,
   Table,
   TableBody,
   TableCell,
@@ -36,6 +38,8 @@ import { ageAtCollection, STATUS_TONES } from './result-format';
 const REFRESH_MS = 15_000;
 /** The most tests validated together (server: ValidateResults.MAX_BATCH). */
 const MAX_BATCH = 100;
+/** A sample ID as its label's barcode holds it (server: the worklist's sampleId). */
+const SAMPLE_ID = /^\d{10}$/;
 
 /** What the worklist shows: the tests still at the bench, those waiting for validation, or those done. */
 type View = 'open' | 'to-validate' | 'validated';
@@ -64,8 +68,12 @@ function Worklist() {
   const [view, setView] = useState<View>('open');
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [done, setDone] = useState<string>();
+  const [sampleId, setSampleId] = useState<string>();
   const status: TestResultStatus | undefined = view === 'open' ? undefined : view;
-  const params = status === undefined ? undefined : { status };
+  const params =
+    status === undefined && sampleId === undefined
+      ? undefined
+      : { ...(status === undefined ? {} : { status }), ...(sampleId === undefined ? {} : { sampleId }) };
   const worklist = useListTestResults(params, { query: { refetchInterval: REFRESH_MS } });
   const tests = worklist.data?.items ?? [];
   const batchable = canValidate ? tests.filter(validatedTogether) : [];
@@ -107,6 +115,14 @@ function Worklist() {
             setDone(undefined);
           }}
         />
+        <SampleSearch
+          applied={sampleId}
+          onApply={(next) => {
+            setSampleId(next);
+            setChosen(new Set());
+            setDone(undefined);
+          }}
+        />
         {done === undefined ? null : <Alert tone="success">{done}</Alert>}
         {validate.error === null ? null : <ProblemAlert problem={validate.error} />}
         {batchable.length === 0 ? null : (
@@ -141,12 +157,82 @@ function Worklist() {
             {t('common:status.loading')}
           </p>
         ) : tests.length === 0 ? (
-          <p className="text-muted-foreground">{t(`worklist.empty.${view}`)}</p>
+          <p className="text-muted-foreground">
+            {sampleId === undefined ? t(`worklist.empty.${view}`) : t('worklist.search.none', { sampleId })}
+          </p>
         ) : (
           <WorklistTable tests={tests} chosen={chosen} onChoose={batchable.length === 0 ? undefined : choose} />
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * Finds a sample's tests on the worklist by its sample ID, typed or scanned from its label, however
+ * many older tests wait (REQ-RSLT-014); [applied] is the sample shown, until the user shows all again.
+ */
+function SampleSearch({
+  applied,
+  onApply,
+}: {
+  applied: string | undefined;
+  onApply: (sampleId: string | undefined) => void;
+}) {
+  const { t } = useTranslation('results');
+  const id = useId();
+  const [typed, setTyped] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  return (
+    <form
+      role="search"
+      aria-label={t('worklist.search.label')}
+      noValidate
+      className="flex flex-wrap items-end gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const sampleId = typed.trim();
+        const valid = SAMPLE_ID.test(sampleId);
+        setInvalid(!valid);
+        if (valid) onApply(sampleId);
+      }}
+    >
+      <Field
+        id={`${id}-sample`}
+        label={t('worklist.search.sampleId')}
+        hint={t('worklist.search.hint')}
+        error={invalid ? t('worklist.search.invalid') : undefined}
+      >
+        {(control) => (
+          <Input
+            {...control}
+            className="w-48 font-mono"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={10}
+            value={typed}
+            onChange={(event) => {
+              setTyped(event.target.value);
+            }}
+          />
+        )}
+      </Field>
+      <Button type="submit" variant="secondary">
+        {t('worklist.search.find')}
+      </Button>
+      {applied === undefined ? null : (
+        <Button
+          variant="ghost"
+          onClick={() => {
+            setTyped('');
+            setInvalid(false);
+            onApply(undefined);
+          }}
+        >
+          {t('worklist.search.showAll')}
+        </Button>
+      )}
+    </form>
   );
 }
 

@@ -83,6 +83,44 @@ describe('the results worklist', () => {
     expect(screen.queryByRole('row', { name: /^0000000013 / })).not.toBeInTheDocument();
   });
 
+  it("finds a sample's tests by its sample ID, however long the worklist (REQ-RSLT-014)", async () => {
+    const api = fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${TEST_RESULTS_PATH}`]: (request) => {
+        const sampleId = request.query.get('sampleId');
+        const status = request.query.get('status');
+        const items = [resultSummaryOf(cbcResult), resultSummaryOf(low)].filter(
+          (each) => (sampleId === null || each.sampleId === sampleId) && (status === null || each.status === status),
+        );
+        return json({ items });
+      },
+    });
+    const { user } = renderApp('/results');
+    const search = await screen.findByRole('search', { name: 'Find a sample' });
+    expect(await screen.findByRole('row', { name: /^0000000013 / })).toBeInTheDocument();
+
+    await user.type(within(search).getByLabelText('Sample ID'), '12345');
+    await user.click(within(search).getByRole('button', { name: 'Find' }));
+    expect(within(search).getByLabelText('Sample ID')).toHaveAccessibleDescription(
+      "Type or scan the ten digits on the sample's label. Enter the sample's ten-digit ID.",
+    );
+    expect(api.sentTo(`GET ${TEST_RESULTS_PATH}`).every((each) => !each.query.has('sampleId'))).toBe(true);
+
+    await user.clear(within(search).getByLabelText('Sample ID'));
+    await user.type(within(search).getByLabelText('Sample ID'), '0000000021{Enter}');
+    expect(await screen.findByRole('row', { name: /^0000000021 / })).toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /^0000000013 / })).not.toBeInTheDocument();
+    expect(api.sentTo(`GET ${TEST_RESULTS_PATH}`).at(-1)?.query.get('sampleId')).toBe('0000000021');
+
+    await user.click(screen.getByRole('radio', { name: 'Validated' }));
+    expect(await screen.findByText('No tests of sample 0000000021 here.')).toBeInTheDocument();
+    expect(api.sentTo(`GET ${TEST_RESULTS_PATH}`).at(-1)?.query.get('status')).toBe('validated');
+
+    await user.click(within(search).getByRole('button', { name: 'Show all' }));
+    expect(api.sentTo(`GET ${TEST_RESULTS_PATH}`).at(-1)?.query.has('sampleId')).toBe(false);
+    expect(within(search).getByLabelText('Sample ID')).toHaveValue('');
+  });
+
   it("isn't open to the front desk", async () => {
     fakeApi(signedIn(deskSession));
     renderApp('/results');

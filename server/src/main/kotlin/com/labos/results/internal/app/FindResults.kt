@@ -39,14 +39,20 @@ internal class FindResults(
     private val results: TestResultRepository,
     private val auditLog: AuditLog,
 ) {
-    /** The tests in [status] at the staff member's sites, or those in process and to validate; oldest accepted first. */
+    /**
+     * The tests in [status] at the staff member's sites, or those in process and to validate; oldest
+     * accepted first. Only [sampleId]'s when given, so a sample is found however long the worklist.
+     */
     @Transactional(readOnly = true)
-    fun worklist(status: TestResultStatus?): List<TestResultRecord> {
+    fun worklist(
+        status: TestResultStatus?,
+        sampleId: String? = null,
+    ): List<TestResultRecord> {
         policy.require(ResultsPermissions.VIEW, Purpose.CARE)
         val seen = sites.all().map { it.id }.filter { policy.allows(ResultsPermissions.VIEW, it) }
         if (seen.isEmpty()) return emptyList()
         val statuses = status?.let(::listOf) ?: listOf(TestResultStatus.IN_PROCESS, TestResultStatus.TO_VALIDATE)
-        return records(results.withStatus(statuses, seen, WORKLIST_SIZE))
+        return records(results.withStatus(statuses, seen, WORKLIST_SIZE, sampleId))
     }
 
     /** [id] with its values; a sensitive test's only for staff allowed to see them, and its opening audited. */
