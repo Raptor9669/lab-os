@@ -60,6 +60,7 @@ export function ReportDelivery({ visitId }: { visitId: string }) {
     );
   const data = deliveries.data;
   if (data.reportStatus === undefined) return <p className="text-muted-foreground">{t('delivery.noReport')}</p>;
+  if (data.beingAmended === true) return <p className="text-muted-foreground">{t('delivery.beingAmended')}</p>;
   if (data.reportStatus !== 'authorised') return <p className="text-muted-foreground">{t('delivery.notSigned')}</p>;
   return (
     <div className="flex flex-col gap-4">

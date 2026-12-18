@@ -34,7 +34,8 @@
     "flagged_one": "{{count}} flagged",
     "flagged_other": "{{count}} flagged",
     "chooseLabel": "Choose the report for {{patient}}, visit {{visit}}",
-    "authoriseHint": "Choose the reports to authorise together. A report with flagged results is authorised on its own, from its page."
+    "authoriseHint": "Choose the reports to authorise together. A report with flagged results is authorised on its own, from its page.",
+    "amendment": "Amendment"
   },
   "report": {
     "title": "Report",
@@ -100,7 +101,8 @@
       },
       "download": "Open the signed PDF",
       "verify": "Open its verification page",
-      "hash": "SHA-256 of the signed PDF:"
+      "hash": "SHA-256 of the signed PDF:",
+      "amended": "Amended: {{reason}}"
     }
   },
   "authorise": {
@@ -133,11 +135,26 @@
       "expired": "The time to sign ran out."
     }
   },
+  "amend": {
+    "title": "Amend the report",
+    "intro": "Reopen the signed report to correct it. Its signed version stays until a signatory signs the next one, which replaces it and goes to everyone who had it.",
+    "start": "Amend the report",
+    "reason": "Why it is amended",
+    "reasonHint": "The amended report prints this. Up to 500 characters.",
+    "reasonRequired": "Enter why the report is amended.",
+    "tests": "Tests to send back to the bench",
+    "testsHint": "Choose the tests whose values were wrong. Choose none when only the visit's details were wrong.",
+    "warning": "Nothing can be sent to the patient until the amended report is signed.",
+    "submit": "Reopen to amend",
+    "submitting": "Reopening…",
+    "underway": "Being amended: it will replace version {{number}}. Reason: {{reason}}. Reopened on {{at}}."
+  },
   "delivery": {
     "title": "Sending to the patient",
     "visitTitle": "Report",
     "noReport": "The visit has no report yet. It starts once a test is validated.",
     "notSigned": "The report isn't signed yet. Its link can be sent to the patient once it is.",
+    "beingAmended": "A signatory is amending the report. Nothing can be sent until its new version is signed; that version then goes to everyone who had the old one.",
     "sensitive": "A test of this visit is sensitive, so the report doesn't go out on its own. Send it only if the patient asks for it this way.",
     "heldForDues": "The lab holds reports until the bill is paid: {{amount}} is due on this visit. The report goes to the patient once it is paid, and the desk can send it from then on.",
     "none": "The report's link hasn't been sent yet.",

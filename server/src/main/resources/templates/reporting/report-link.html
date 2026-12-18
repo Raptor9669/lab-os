@@ -113,6 +113,10 @@
         <h2 id="ready-title" th:text="#{reporting.link.report.title}">Your report is ready</h2>
         <p th:text="#{reporting.link.report.open-until(${page.report.openUntil})}">This page stays open until 09:27.</p>
       </section>
+      <section class="alert stack" th:if="${page.report.amendmentReason != null}" aria-labelledby="amended-title">
+        <h2 id="amended-title" th:text="#{reporting.link.report.amended.title}">This report was corrected</h2>
+        <p th:text="#{reporting.link.report.amended.text(${page.report.amendmentReason})}">The lab corrected it: reason.</p>
+      </section>
       <dl class="stack">
         <div><dt th:text="#{reporting.link.report.lab}">Lab</dt><dd th:text="|${page.labName}, ${page.report.siteName}|">Demo Diagnostics, Main</dd></div>
         <div><dt th:text="#{reporting.link.report.patient}">Patient</dt><dd th:text="${page.report.patient}">R. K., 41 years, Female</dd></div>

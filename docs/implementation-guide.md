@@ -548,7 +548,7 @@ validated results → render model (JSON) → Thymeleaf template → HTML
 - **Checking a file.** Visitors can drop the PDF onto the verification page. The browser hashes it and compares the result, so the file is never uploaded. The page explains that only the original file matches, and that a copy an app has re-saved won't.
 - **Patient links** (`<patient pages>/d/<token>`) use a random 256-bit token, not the report ID, and only the token's hash is stored. Each delivery has its own. Links expire at the end of the day a period each tenant sets has passed, 30 days by default, 1 to 90 (ADR-050).
 - **Opening a link** needs the date of birth, or an OTP sent by the delivery's channel for patients registered with an age only. Five failures lock the link for an hour. A passed check opens the report for 15 minutes, carried in the page's forms because patient pages set no cookie (ADR-031, ADR-050).
-- **Amendments.** The old version's page says "Superseded" and links to the new one, and everyone who received the old version is told (plan §3.5).
+- **Amendments.** A signatory reopens a signed report with a reason, sending back to the bench the tests whose values were wrong. The next version signed says which version it replaces and why. The old version's page says "Superseded" and links to the new one, everyone who received the old version is sent the new one, and an old link opens the current version (plan §3.5, ADR-073).
 
 ### 10.7 Labels
 
@@ -1265,7 +1265,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - `signing_certificate` (one in use per signatory, checked against the CCA's rules and their registered name), `sign_batch` and its items, which keep each PDF only until the batch completes or lapses (ADR-048)
   - a batch's helper, and its reason when declined or failed; each item's, and each version's, presence rule and evidence (ADR-049)
   - `delivery`: the version, channel, recipient and their relationship, language, hash of the link token, who sent it (none when automatic), status and times, failed checks and lock, the current opening's hash, and when it was first opened; `delivery_code`, each one-time code sent for a link; `delivery_settings`, whether reports go out on their own and how long links open (ADR-050)
-- **Version status:** Draft → Ready → Authorised (signed) → Released → Delivered. An amendment creates a new version and marks the old one Superseded.
+- **Version status:** Draft → Ready → Authorised (signed) → Released → Delivered. An amendment reopens the report as a draft or ready, and its next signing creates a new version and marks the old one Superseded (ADR-073).
 - **Must always hold:**
   - only an eligible signatory signs: their qualification matches the department, their council registration is valid, the presence rule is met, and they use their own DSC or eSign (plan §4.3, plan §11). The signatory engine (ADR-047) checks the qualification, the registration and the report's completeness; the presence rule and the certificate are checked at signing
   - normal reports can be authorised in batches, but a report with flagged results needs individual review (plan §3.5)
@@ -1276,7 +1276,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - fetal sex never appears in any report, export or API (§10.2, plan §4.4)
 - **Publishes:** `ReportAuthorised`, `ReportReleased`, `ReportDelivered`, `ReportAmended`
 - **Listens to:** `ResultValidated`, to assemble drafts; its own `ReportAuthorised`, to send the link on its own; `MessageSent` and `MessageFailed`, for each delivery's status (ADR-050); billing's `PaymentReceived`, to send a report held for dues once its bill is paid (ADR-072)
-- **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); whether the signatory may sign, in the report's details, for holders of `reporting.report.authorise` (ADR-047); each signed version and its PDF; registering a signatory's certificate, and preparing and completing a sign batch, which the signing helper drives (ADR-048); authorising reports through the signatory's helper, and the batch's progress (ADR-049); amend; a visit's deliveries, sending a signed report's link, and the delivery settings (ADR-050); the verification page (ADR-048); the patient link page (ADR-050)
+- **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); whether the signatory may sign, in the report's details, for holders of `reporting.report.authorise` (ADR-047); each signed version and its PDF; registering a signatory's certificate, and preparing and completing a sign batch, which the signing helper drives (ADR-048); authorising reports through the signatory's helper, and the batch's progress (ADR-049); reopening a signed report to amend it (ADR-073); a visit's deliveries, sending a signed report's link, and the delivery settings (ADR-050); the verification page (ADR-048); the patient link page (ADR-050)
 
 ### 22.18 `analytics` (ANLY)
 

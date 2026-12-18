@@ -21,10 +21,18 @@ data class ReportModel(
     val preview: Boolean,
     /** The signatory's block, on a version being signed; a preview has none. */
     val signature: Signature? = null,
+    /** What the report says of the amendment it is, while one is under way (ADR-073). */
+    val amendment: Amendment? = null,
 ) {
     init {
         require(!(preview && signature != null)) { "A preview is never signed" }
     }
+
+    /** An amended report's notice (plan §3.5): the version it replaces, and why. */
+    data class Amendment(
+        val replaces: Int,
+        val reason: String,
+    )
 
     /** Who signs the report, with what standing, when, and where anyone can check it (plan §3.5, guide §10.6). */
     data class Signature(
@@ -129,6 +137,7 @@ data class ReportModel(
                 pending = content.tests.filterNot { it.validated }.map { it.version.name },
                 preview = preview,
                 signature = signature,
+                amendment = content.report.amendment?.let { Amendment(it.replaces, it.reason) },
             )
         }
 
@@ -185,7 +194,8 @@ enum class ReportTemplate(
      * signatory's block, the time authorised and the verification QR code (ADR-048); version 3
      * names the reference lab that did a test sent out (ADR-066); version 4 marks an abnormal
      * answer A and prints a narrative with its line breaks (ADR-067); version 5 marks a critical
-     * value LL or HH (ADR-068).
+     * value LL or HH (ADR-068); version 6 says an amended report is one, which version it replaces
+     * and why (ADR-073).
      */
-    GENERAL("general", 5),
+    GENERAL("general", 6),
 }

@@ -18,6 +18,7 @@ import com.labos.reporting.internal.web.api.model.Department
 import com.labos.reporting.internal.web.api.model.Flag
 import com.labos.reporting.internal.web.api.model.MissingDetail
 import com.labos.reporting.internal.web.api.model.PatientSex
+import com.labos.reporting.internal.web.api.model.ReportAmendment
 import com.labos.reporting.internal.web.api.model.ReportDetails
 import com.labos.reporting.internal.web.api.model.ReportLab
 import com.labos.reporting.internal.web.api.model.ReportPatient
@@ -55,6 +56,7 @@ private fun Report.toSummary(visit: VisitSummary): ReportSummary =
         updatedAt = updatedAt.atUtc(),
         readyAt = readyAt?.atUtc(),
         authorisedAt = authorisedAt?.atUtc(),
+        amendment = amendment?.let { ReportAmendment(it.replaces, it.reason, it.startedAt.atUtc()) },
     )
 
 internal fun ReportView.toDetails(): ReportDetails = content.toDetails(signing?.toView(readiness), versions)
@@ -79,6 +81,7 @@ private fun ReportContent.toDetails(
         updatedAt = summary.updatedAt,
         readyAt = summary.readyAt,
         authorisedAt = summary.authorisedAt,
+        amendment = summary.amendment,
         patient =
             ReportPatient(
                 name = visit.patientName,
@@ -111,6 +114,7 @@ private fun SignedVersion.toView(): ReportVersionView =
         signedAt = version.signedAt.atUtc(),
         sha256 = HexFormat.of().formatHex(version.sha256),
         verificationUrl = verificationUrl,
+        amendmentReason = version.amendmentReason,
     )
 
 private fun SigningEligibility.toView(readiness: SigningReadiness?): ReportSigning =

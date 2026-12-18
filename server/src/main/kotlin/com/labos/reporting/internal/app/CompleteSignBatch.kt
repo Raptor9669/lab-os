@@ -295,10 +295,11 @@ internal class CompleteSignBatch(
         val name = "${item.versionId}-${HexFormat.of().formatHex(hash)}.pdf"
         val file = files.store(REPORTS, name, pdf, retainUntil)
         val model = ReportModel.of(content, preview = false)
+        val amendment = content.report.amendment
         return ReportVersion(
             id = item.versionId,
             reportId = item.reportId,
-            number = 1,
+            number = amendment?.let { it.replaces + 1 } ?: 1,
             status = ReportVersionStatus.AUTHORISED,
             contentHash = item.contentHash,
             templateId = ReportTemplate.GENERAL.id,
@@ -321,6 +322,7 @@ internal class CompleteSignBatch(
                     signatoryName = by.registeredName,
                 ),
             evidence = SigningEvidence(checkNotNull(batch.helperId) { "A batch goes to a helper" }, presenceRuleOf(content), item.presence),
+            amendmentReason = amendment?.reason,
         )
     }
 
@@ -338,6 +340,8 @@ internal class CompleteSignBatch(
                 val report = checkNotNull(reports.lock(version.reportId)) { "A batch's report is the lab's" }
                 val unmoved = report.status == ReportStatus.READY && report.version == items.getValue(version.reportId).reportVersion
                 if (unmoved) {
+                    // An amendment's version replaces the one signed before it (ADR-073).
+                    if (report.amendment != null) versions.ofReport(report.id).lastOrNull()?.let { versions.supersede(it.id) }
                     versions.insert(version, now)
                     reports.authorise(report.id, version.signedAt, report.version)
                     auditLog.record(

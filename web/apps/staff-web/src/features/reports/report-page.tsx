@@ -37,6 +37,7 @@ import { FLAG_TONES, formatRange } from '../results/result-format';
 import { SitePermissions } from '../sites/permissions';
 import { VisitPermissions } from '../visits/permissions';
 import { ageOn } from '../visits/visit-format';
+import { AmendReport } from './amend';
 import { Authorise } from './authorise';
 import { REPORTS_FEATURE, ReportPermissions } from './permissions';
 import { ReportDelivery } from './report-delivery';
@@ -83,6 +84,7 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
   const format = usePatientFormat();
   const canViewVisit = useCan(VisitPermissions.view);
   const canDeliver = useCan(ReportPermissions.deliver);
+  const canAmend = useCan(ReportPermissions.amend);
   const firstCollected = report.tests
     .flatMap((test) => (test.collectedAt === undefined ? [] : [test.collectedAt]))
     .sort()
@@ -126,13 +128,24 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
         </dl>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
+        {report.amendment === undefined ? null : (
+          <Alert tone="warning">
+            {t('amend.underway', {
+              number: report.amendment.replaces,
+              reason: report.amendment.reason,
+              at: formatDateTime(report.amendment.startedAt, clock),
+            })}
+          </Alert>
+        )}
         {report.status === 'authorised' ? (
           <>
             <SignedVersions report={report} />
             {canDeliver ? <DeliverySection visitId={report.visitId} /> : null}
+            {canAmend ? <AmendReport report={report} /> : null}
           </>
         ) : (
           <>
+            {(report.versions ?? []).length === 0 ? null : <SignedVersions report={report} />}
             <MissingDetails report={report} />
             <SigningCheck report={report} signing={report.signing} onSigned={onSigned} />
             <div className="flex flex-col gap-1">
@@ -199,6 +212,9 @@ function SignedVersionCard({ reportId, version }: { reportId: string; version: R
           {t(`report.versions.status.${version.status}`)}
         </Badge>
       </p>
+      {version.amendmentReason === undefined ? null : (
+        <p>{t('report.versions.amended', { reason: version.amendmentReason })}</p>
+      )}
       <div className="flex flex-wrap gap-3">
         <Button asChild variant="secondary" className="w-fit">
           <a href={getGetReportVersionPdfUrl(reportId, version.id)} target="_blank" rel="noopener noreferrer">

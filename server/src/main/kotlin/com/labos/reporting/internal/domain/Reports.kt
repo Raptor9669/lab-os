@@ -4,11 +4,15 @@ import com.labos.catalog.TestVersionDetails
 import com.labos.catalog.Tube
 import com.labos.orders.VisitId
 import com.labos.orders.VisitSummary
+import com.labos.platform.FieldError
+import com.labos.platform.InvalidInput
 import com.labos.platform.LabDetails
 import com.labos.platform.RegistrationDocument
 import com.labos.platform.RulePack
 import com.labos.platform.SiteDetails
 import com.labos.platform.SiteId
+import com.labos.platform.StateConflict
+import com.labos.platform.UserId
 import com.labos.reporting.ReportId
 import com.labos.results.VisitTestResult
 import java.time.Instant
@@ -23,7 +27,7 @@ enum class ReportStatus(
     /** Every test is validated: it waits for a signatory. */
     READY("ready"),
 
-    /** A signatory has signed it: its signed version is the report. */
+    /** A signatory has signed it: its signed version is the report, until an amendment (ADR-073). */
     AUTHORISED("authorised"),
     ;
 
@@ -45,7 +49,30 @@ data class Report(
     val createdAt: Instant,
     val updatedAt: Instant,
     val version: Int,
+    /** The amendment under way, while a signatory has reopened the signed report (ADR-073). */
+    val amendment: Amendment? = null,
 )
+
+/**
+ * A signed report reopened to be corrected (ADR-073): it follows its results again, and the version
+ * a signatory signs next replaces version [replaces], carrying [reason].
+ */
+data class Amendment(
+    val replaces: Int,
+    val reason: String,
+    val startedAt: Instant,
+    val startedBy: UserId,
+) {
+    init {
+        require(replaces > 0 && reason.isNotBlank() && reason.length <= MAX_REASON) { "An amendment replaces a version, for a reason" }
+    }
+
+    override fun toString(): String = "Amendment(replaces=$replaces)"
+
+    companion object {
+        const val MAX_REASON = 500
+    }
+}
 
 /** How many of a visit's tests are validated, and how many of their values lie outside their ranges. */
 data class ReportProgress(
@@ -124,3 +151,12 @@ data class ReportTest(
     /** Whether it goes on the report: validated. Any other test is still pending. */
     val validated: Boolean get() = result?.validated == true
 }
+
+/** Only a signed report, not already being amended, can be amended (ADR-073). */
+class ReportNotAmendable :
+    StateConflict("REPORTING_REPORT_NOT_AMENDABLE", "Only a signed report, not already being amended, can be amended")
+
+/** The amendment's reason is missing or too long, or a test named isn't one of the report's validated tests. */
+class InvalidAmendment(
+    errors: List<FieldError>,
+) : InvalidInput("REPORTING_AMENDMENT_INVALID", "The amendment isn't valid", errors)

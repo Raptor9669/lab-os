@@ -254,8 +254,20 @@ internal class ReportVersionRepository(
             .set(REPORT_VERSION.PRESENCE_RULE, version.evidence?.presenceRule?.code)
             .set(REPORT_VERSION.PRESENCE_AGENT_ID, version.evidence?.presence?.agentId?.value)
             .set(REPORT_VERSION.PRESENCE_ADDRESS, version.evidence?.presence?.address)
+            .set(REPORT_VERSION.AMENDMENT_REASON, version.amendmentReason)
             .set(REPORT_VERSION.CREATED_AT, at.atUtc())
             .execute()
+    }
+
+    /** Marks [id] superseded, as the amendment that replaces it is signed (ADR-073). */
+    fun supersede(id: ReportVersionId) {
+        val updated =
+            dsl
+                .update(REPORT_VERSION)
+                .set(REPORT_VERSION.STATUS, ReportVersionStatus.SUPERSEDED.code)
+                .where(REPORT_VERSION.ID.eq(id.value), REPORT_VERSION.STATUS.eq(ReportVersionStatus.AUTHORISED.code))
+                .execute()
+        check(updated == 1) { "Only the report's current version is superseded" }
     }
 
     fun find(id: ReportVersionId): ReportVersion? =
@@ -312,5 +324,6 @@ internal class ReportVersionRepository(
                         presence = record.presenceAgentId?.let { PresenceShown(DeviceId(it), checkNotNull(record.presenceAddress)) },
                     )
                 },
+            amendmentReason = record.amendmentReason,
         )
 }

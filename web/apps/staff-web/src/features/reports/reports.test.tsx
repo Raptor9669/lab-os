@@ -1,3 +1,4 @@
+import type { ReportDetails } from '@labos/api-client/reporting';
 import { screen, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
 import {
@@ -260,5 +261,101 @@ describe('a report', () => {
     const abo = await screen.findByRole('region', { name: 'ABO blood group ABO' });
     expect(within(abo).getByRole('row', { name: 'Blood group B' })).toBeInTheDocument();
     expect(screen.queryByText(/lacks details/)).toBeNull();
+  });
+});
+
+describe('amending a signed report', () => {
+  const signatory = {
+    ...pathologistSession,
+    permissions: [...pathologistSession.permissions, 'reporting.report.amend'],
+  };
+  const firstVersion = {
+    id: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+    number: 1,
+    status: 'authorised' as const,
+    signedBy: 'Dr Pathologist Tester',
+    signedAt: '2026-12-14T06:10:00Z',
+    sha256: 'ab'.repeat(32),
+    verificationUrl: 'https://verify.example.invalid/r/first',
+  };
+  const signed: ReportDetails = {
+    ...readyReport,
+    status: 'authorised',
+    authorisedAt: firstVersion.signedAt,
+    missing: [],
+    versions: [firstVersion],
+  };
+  const reason = 'Haemoglobin was entered for the wrong sample';
+  const amending: ReportDetails = {
+    ...signed,
+    status: 'draft',
+    validatedCount: 1,
+    readyAt: undefined,
+    amendment: { replaces: 1, reason, startedAt: '2026-12-15T04:00:00Z' },
+  };
+
+  it('lets a signatory reopen a signed report with a reason, sending the tests chosen back to the bench [REQ-REPT-015]', async () => {
+    const api = fakeApi({
+      ...signedIn(signatory),
+      [`GET ${READY}`]: json(signed),
+      [`POST ${READY}/amendment`]: json(amending),
+    });
+    const { user } = renderApp(`/reports/${readyReport.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Amend the report' }));
+    const form = screen.getByRole('form', { name: 'Amend the report' });
+    expect(within(form).getByRole('textbox', { name: /Why it is amended/ })).toHaveFocus();
+    await user.click(within(form).getByRole('button', { name: 'Reopen to amend' }));
+    expect(await within(form).findByText('Enter why the report is amended.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${READY}/amendment`)).toHaveLength(0);
+
+    await user.type(within(form).getByRole('textbox', { name: /Why it is amended/ }), reason);
+    await user.click(within(form).getByRole('checkbox', { name: 'Complete blood count' }));
+    await user.click(within(form).getByRole('button', { name: 'Reopen to amend' }));
+
+    expect(
+      await screen.findByText(/Being amended: it will replace version 1\. Reason: Haemoglobin/),
+    ).toBeInTheDocument();
+    const [sent] = api.sentTo(`POST ${READY}/amendment`);
+    expect(sent?.body).toEqual({ reason, testResultIds: [readyReport.tests[0]?.testResultId] });
+    expect(sent?.headers.get('Idempotency-Key')).toMatch(UUID);
+    expect(screen.getByText(/Version 1, signed by Dr Pathologist Tester/)).toBeInTheDocument();
+  });
+
+  it('shows the version an amendment replaced as superseded, and the amended one with its reason [REQ-REPT-015]', async () => {
+    const amended: ReportDetails = {
+      ...signed,
+      versions: [
+        { ...firstVersion, status: 'superseded' },
+        {
+          ...firstVersion,
+          id: '1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d',
+          number: 2,
+          signedAt: '2026-12-15T06:00:00Z',
+          verificationUrl: 'https://verify.example.invalid/r/second',
+          amendmentReason: reason,
+        },
+      ],
+    };
+    fakeApi({ ...signedIn(signatory), [`GET ${READY}`]: json(amended) });
+    renderApp(`/reports/${readyReport.id}`);
+
+    expect(await screen.findByText(`Amended: ${reason}`)).toBeInTheDocument();
+    expect(screen.getByText('Superseded')).toBeInTheDocument();
+    expect(screen.getByText('Current')).toBeInTheDocument();
+  });
+
+  it('marks a report being amended in the queue, and offers amending to signatories only', async () => {
+    fakeApi({
+      ...signedIn(adminSession),
+      [`GET ${REPORTS_PATH}`]: json({ items: [{ ...reportSummaryOf(amending), amendment: amending.amendment }] }),
+      [`GET ${READY}`]: json(signed),
+    });
+    const { user } = renderApp('/reports?status=draft');
+
+    expect(await screen.findByText('Amendment')).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: new RegExp(readyReport.patient.name) }));
+    expect(await screen.findByText(/Version 1, signed by/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Amend the report' })).toBeNull();
   });
 });

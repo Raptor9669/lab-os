@@ -83,6 +83,7 @@ internal class DeliveriesController(
             reportStatus = report?.let { ReportStatus.forValue(it.status.code) },
             sensitive = sensitive,
             heldForDuesPaise = heldForDues?.value,
+            beingAmended = beingAmended,
             mobiles = mobiles.mapIndexed { index, mobile -> DeliveryMobile(index, mobile.lastFour, mobile.relationship) },
             channels = channels.map { DeliveryChannel.forValue(it.code) },
             language = DeliveryLanguage.forValue(language),

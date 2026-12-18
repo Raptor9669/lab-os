@@ -190,3 +190,14 @@
   source: [plan §3.5, guide §20.2, guide §22.17, ADR-072]
   risk: high
   verify: automated
+
+- id: REQ-REPT-015
+  title: A signed report is amended as a new version, with its reason, and everyone who had it is told
+  statement: >
+    A signatory reopens a signed report with a reason, sending back to the bench the tests whose
+    values were wrong. The version signed next replaces the old one, which is kept and marked
+    superseded; the amended report says which version it replaces and why. It goes to everyone who
+    had an earlier version, and the patient's link opens it. Nothing is sent while it is amended.
+  source: [plan §3.5, guide §10.6, guide §22.17, ISO 15189:2022 7.4.1.6, ADR-073]
+  risk: high
+  verify: automated

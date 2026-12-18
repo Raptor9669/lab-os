@@ -151,6 +151,8 @@ data class ReportVersion(
     val summary: VerificationSummary,
     /** Null for a version signed before signing helpers (ADR-049). */
     val evidence: SigningEvidence? = null,
+    /** Why the version it replaces was amended; null for a first version (ADR-073). */
+    val amendmentReason: String? = null,
 )
 
 /**

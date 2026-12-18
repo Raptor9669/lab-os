@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!--/* The general report template, version 2 (ADR-046, ADR-048, implementation guide §10.2). It holds no logic:
+<!--/* The general report template, version 6 (ADR-046, ADR-048, ADR-073, implementation guide §10.2). It holds no logic:
      the render model has every value formatted, and the template only loops and branches over it.
      A change to what it prints is a new version, through the golden tests (ADR-029). */-->
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
@@ -45,11 +45,18 @@
     section.signed .qr { width: 26mm; height: 26mm; display: block; }
     section.signed .verify { font-size: 7.5pt; color: #444; margin-top: 1.5mm; white-space: nowrap; }
     .end { text-align: center; margin-top: 6mm; font-weight: 600; }
+    .amended { border: 0.4mm solid #111; padding: 2mm 3mm; margin: 0 0 4mm; }
+    .amended h2 { font-size: 10pt; margin: 0 0 1mm; text-transform: uppercase; }
+    .amended p { margin: 0; }
   </style>
 </head>
 <body>
   <div class="watermark" th:if="${report.preview}">PREVIEW<br>NOT SIGNED</div>
   <h1>Laboratory report</h1>
+  <section class="amended" th:if="${report.amendment != null}" th:with="amendment=${report.amendment}">
+    <h2>Amended report</h2>
+    <p th:text="${'This report replaces version ' + amendment.replaces + '. Reason: ' + amendment.reason}">This report replaces version 1.</p>
+  </section>
   <dl class="patient" th:with="patient=${report.patient}">
     <dt>Patient</dt><dd th:text="${patient.name}">Patient name</dd>
     <dt>Patient ID</dt><dd th:text="${patient.number}">P00000001</dd>

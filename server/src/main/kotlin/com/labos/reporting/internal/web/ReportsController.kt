@@ -1,15 +1,21 @@
 package com.labos.reporting.internal.web
 
+import com.labos.platform.Idempotency
+import com.labos.platform.IdempotentResponse
 import com.labos.platform.Purpose
 import com.labos.platform.Requires
+import com.labos.platform.execute
 import com.labos.reporting.ReportId
 import com.labos.reporting.ReportVersionId
 import com.labos.reporting.internal.ReportingPermissions
+import com.labos.reporting.internal.app.AmendReports
 import com.labos.reporting.internal.app.FindReports
 import com.labos.reporting.internal.domain.ReportStatus
 import com.labos.reporting.internal.web.api.ReportsApi
+import com.labos.reporting.internal.web.api.model.NewAmendment
 import com.labos.reporting.internal.web.api.model.ReportDetails
 import com.labos.reporting.internal.web.api.model.ReportList
+import com.labos.results.TestResultId
 import org.springframework.core.io.ByteArrayResource
 import org.springframework.core.io.Resource
 import org.springframework.http.CacheControl
@@ -25,6 +31,8 @@ import com.labos.reporting.internal.web.api.model.ReportStatus as ReportStatusVi
 @RestController
 internal class ReportsController(
     private val find: FindReports,
+    private val amend: AmendReports,
+    private val idempotency: Idempotency,
 ) : ReportsApi {
     @Requires(ReportingPermissions.VIEW, Purpose.CARE)
     override fun listReports(status: ReportStatusView?): ResponseEntity<ReportList> =
@@ -32,6 +40,18 @@ internal class ReportsController(
 
     @Requires(ReportingPermissions.VIEW, Purpose.CARE)
     override fun getReport(reportId: UUID): ResponseEntity<ReportDetails> = ResponseEntity.ok(find.details(ReportId(reportId)).toDetails())
+
+    @Requires(ReportingPermissions.AMEND, Purpose.CARE)
+    override fun amendReport(
+        reportId: UUID,
+        idempotencyKey: UUID,
+        newAmendment: NewAmendment,
+    ): ResponseEntity<ReportDetails> =
+        idempotency
+            .execute(idempotencyKey, AMEND, mapOf("report" to reportId, "amendment" to newAmendment)) {
+                amend.start(ReportId(reportId), newAmendment.reason, newAmendment.testResultIds.map(::TestResultId))
+                IdempotentResponse.ok(find.details(ReportId(reportId)).toDetails())
+            }.toResponseEntity()
 
     @Requires(ReportingPermissions.VIEW, Purpose.CARE)
     override fun getReportPreview(reportId: UUID): ResponseEntity<Resource> {
@@ -56,5 +76,9 @@ internal class ReportsController(
             .cacheControl(CacheControl.noStore().cachePrivate())
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename("report-$versionId.pdf").build().toString())
             .body(ByteArrayResource(pdf))
+    }
+
+    private companion object {
+        const val AMEND = "reporting.report.amend"
     }
 }

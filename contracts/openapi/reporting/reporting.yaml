@@ -76,6 +76,46 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/reporting/reports/{reportId}/amendment:
+    post:
+      tags: [reports]
+      operationId: amendReport
+      summary: Reopen a signed report to amend it
+      description: >
+        Reopens the signed report with a reason (ADR-073). The tests named go back to the bench to
+        be corrected and validated again; name none when only the visit's details were wrong. The
+        report is then a draft or ready, following its results, and its signed version stands until
+        a signatory signs the next, which replaces it and goes to everyone who had it.
+        REPORTING_REPORT_NOT_AMENDABLE unless it is signed and not already being amended;
+        REPORTING_AMENDMENT_INVALID naming `reason` (Required, Size) or `testResultIds` (Duplicate,
+        or NotOnReport for a test that isn't one of the report's validated tests).
+      x-permission: reporting.report.amend
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewAmendment'
+      responses:
+        '200':
+          description: The report, being amended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportDetails'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
   /api/v1/reporting/reports/{reportId}/preview:
     get:
       tags: [reports]
@@ -273,7 +313,8 @@ paths:
         patient's record. The link opens behind the patient's date of birth, or a code for a record
         with only an age. REPORTING_REPORT_NOT_AUTHORISED until the report is signed;
         REPORTING_REPORT_HELD_FOR_DUES while the lab holds reports for dues and the visit's bill is
-        still due, unless the report has a critical value (ADR-072);
+        still due, unless the report has a critical value (ADR-072); REPORTING_REPORT_BEING_AMENDED
+        while a signatory amends it, until its new version is signed (ADR-073);
         REPORTING_NO_CHANNEL_CONSENT when the patient hasn't agreed to reports that way;
         REPORTING_MOBILE_NOT_ON_RECORD when the number has left the record;
         REPORTING_DELIVERY_INVALID for an unknown language.
@@ -418,6 +459,11 @@ components:
           description: >
             What is due on the visit's bill while the lab holds reports for dues (ADR-072): the report
             isn't sent until it is paid. Absent when nothing holds it, as for a critical value.
+        beingAmended:
+          type: boolean
+          description: >
+            A signatory is amending the signed report: nothing is sent until its new version is
+            signed, which then goes to everyone who had the old one (ADR-073).
         mobiles:
           type: array
           description: The numbers on the patient's record, in its order.
@@ -542,7 +588,8 @@ components:
       enum: [draft, ready, authorised]
       description: >
         A draft until every test of the visit is validated; then ready for a signatory; authorised
-        once a signatory has signed it.
+        once a signatory has signed it. An amendment makes a signed report a draft or ready again
+        until its next version is signed (ADR-073).
     PatientSex:
       type: string
       enum: [female, male, other]
@@ -611,7 +658,39 @@ components:
         authorisedAt:
           type: string
           format: date-time
-          description: When a signatory signed it.
+          description: When a signatory last signed it.
+        amendment:
+          $ref: '#/components/schemas/ReportAmendment'
+    ReportAmendment:
+      type: object
+      description: The amendment under way, while a signatory has reopened the signed report (ADR-073).
+      required: [replaces, reason, startedAt]
+      properties:
+        replaces:
+          type: integer
+          format: int32
+          description: The number of the signed version the next one replaces.
+        reason:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+    NewAmendment:
+      type: object
+      required: [reason, testResultIds]
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          description: Why the report is amended; the amended report prints it.
+          example: Haemoglobin was entered for the wrong sample.
+        testResultIds:
+          type: array
+          maxItems: 100
+          description: The report's tests to send back to the bench; none when only the visit's details were wrong.
+          items:
+            type: string
+            format: uuid
     ReportDetails:
       allOf:
         - $ref: '#/components/schemas/ReportSummary'
@@ -663,6 +742,9 @@ components:
         verificationUrl:
           type: string
           description: The public verification page its QR code opens.
+        amendmentReason:
+          type: string
+          description: Why the version it replaces was amended; absent for the first version (ADR-073).
     ReportVersionStatus:
       type: string
       enum: [authorised, superseded]

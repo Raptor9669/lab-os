@@ -82,7 +82,7 @@ test.describe('Reports', () => {
     await signatoryBrowser.close();
   });
 
-  test("[REQ-CONN-008] [REQ-CONN-009] [REQ-REPT-007] [REQ-REPT-008] [REQ-REPT-010] [REQ-REPT-011] [REQ-REPT-012] [REQ-REPT-013] [REQ-INTG-002] the signatory pairs a signing helper on a PC at the site and authorises a report by entering their token's PIN in it, and the patient gets its link by WhatsApp and opens it with a code sent to their number", async ({
+  test("[REQ-CONN-008] [REQ-CONN-009] [REQ-REPT-007] [REQ-REPT-008] [REQ-REPT-010] [REQ-REPT-011] [REQ-REPT-012] [REQ-REPT-013] [REQ-REPT-015] [REQ-INTG-002] the signatory pairs a signing helper on a PC at the site and authorises a report by entering their token's PIN in it, the patient gets its link by WhatsApp and opens it with a code sent to their number, and the signatory amends the report, whose new version reaches the patient too", async ({
     browser,
     baseURL,
     request,
@@ -170,6 +170,31 @@ test.describe('Reports', () => {
       await expect(delivered).not.toContainText('Not opened');
       await expectAccessible(signatory);
 
+      // The signatory amends the report: only the visit's details were wrong, so no test goes back to
+      // the bench. The next version replaces the first, says why, and goes to the patient again.
+      await signatory.getByRole('button', { name: 'Amend the report' }).click();
+      const amendment = signatory.getByRole('form', { name: 'Amend the report' });
+      await amendment.getByRole('textbox', { name: /Why it is amended/ }).fill(AMENDMENT_REASON);
+      await amendment.getByRole('button', { name: 'Reopen to amend' }).click();
+      await expect(signatory.getByText(/^Being amended: it will replace version 1\./)).toBeVisible();
+      await expectAccessible(signatory);
+      await expect(async () => {
+        await signatory.reload();
+        await expect(
+          signing.getByText(
+            `Your signing helper on ${helperName} will ask for your token's PIN. It is at the site, on the network of ${pc}.`,
+          ),
+        ).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 30_000 });
+      await signing.getByRole('button', { name: 'Authorise' }).click();
+      await expect(signatory.getByText(new RegExp(`^Version 2, signed by ${REGISTERED_NAME} on `))).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(signatory.getByText(`Amended: ${AMENDMENT_REASON}`)).toBeVisible();
+      await expect(signatory.getByText('Superseded', { exact: true })).toBeVisible();
+      await expectAccessible(signatory);
+      expect(await messageTo(request, mobile, 'reporting.report-amended', 'whatsapp')).toContain('was corrected');
+
       await signatory.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Reports' }).click();
       await choose(signatory, 'Show', 'Authorised');
       await expect(signatory.getByRole('row', { name: new RegExp(` ${visitNumber} `) })).toContainText('Authorised');
@@ -207,6 +232,9 @@ test.describe('Reports', () => {
     await expectAccessible(page);
   });
 });
+
+/** Why the journey's report is amended: a detail of the visit, so no test goes back to the bench. */
+const AMENDMENT_REASON = 'The referring doctor was recorded wrongly';
 
 /** The name the signatory is registered under with the council, which their DSC certificate carries. */
 const REGISTERED_NAME = `Dr ${demoStaff.signatory}`;

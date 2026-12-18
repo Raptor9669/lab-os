@@ -31,6 +31,7 @@ import com.labos.reporting.internal.domain.Openings
 import com.labos.reporting.internal.domain.ReportLinkLocked
 import com.labos.reporting.internal.domain.ReportLinkNotOpened
 import com.labos.reporting.internal.domain.ReportVersion
+import com.labos.reporting.internal.domain.ReportVersionStatus
 import com.labos.reporting.internal.domain.TooManyLinkCodes
 import com.labos.reporting.internal.domain.WrongBirthDate
 import com.labos.reporting.internal.domain.WrongLinkCode
@@ -69,6 +70,7 @@ internal class ReportLinks(
 /** What the link's page shows before and after its check. */
 internal data class LinkPage(
     val delivery: Delivery,
+    /** The report's current version, which may be an amendment of the one the link was sent for (ADR-073). */
     val version: ReportVersion,
     /** How the patient proves the link is theirs. */
     val check: LinkCheck,
@@ -227,7 +229,7 @@ internal class OpenReportLink(
                     val delivery = deliveryFor(token)
                     if (!delivery.openedBy(opening, clock.nowMicros())) throw ReportLinkNotOpened()
                     audit("reporting.report-link.downloaded", delivery)
-                    checkNotNull(versions.find(delivery.versionId)) { "A delivery's version is kept" }
+                    currentVersion(delivery)
                 },
             )
         val pdf = files.read(version.file)
@@ -242,11 +244,19 @@ internal class OpenReportLink(
     ): LinkPage =
         LinkPage(
             delivery = delivery,
-            version = checkNotNull(versions.find(delivery.versionId)) { "A delivery's version is kept" },
+            version = currentVersion(delivery),
             check = checkFor(delivery.patientId),
             locked = delivery.lockedAt(now),
             code = code,
         )
+
+    /**
+     * The version [delivery]'s link opens: the report's current one, so a patient whose report was
+     * amended since never reads the version it replaced (ADR-073).
+     */
+    private fun currentVersion(delivery: Delivery): ReportVersion =
+        versions.ofReport(delivery.reportId).lastOrNull { it.status == ReportVersionStatus.AUTHORISED }
+            ?: checkNotNull(versions.find(delivery.versionId)) { "A delivery's version is kept" }
 
     /** Counts a wrong try against [delivery], and throws the lock once there have been five, else what [wrong] makes. */
     private fun failed(

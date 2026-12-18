@@ -191,6 +191,10 @@ enum class LinkCheck(
 class ReportNotAuthorised :
     StateConflict("REPORTING_REPORT_NOT_AUTHORISED", "Only a signed report can be sent to the patient")
 
+/** The signed report is being amended: its new version goes out once signed (ADR-073). */
+class ReportBeingAmended :
+    StateConflict("REPORTING_REPORT_BEING_AMENDED", "The report is being amended: its new version can be sent once signed")
+
 /** The patient hasn't agreed to reports by the channel chosen (plan §11). */
 class NoChannelConsent :
     BusinessRuleViolation(

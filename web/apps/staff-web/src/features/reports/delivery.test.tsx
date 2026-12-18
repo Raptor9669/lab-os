@@ -188,6 +188,19 @@ describe("the visit's report, for the desk", () => {
     expect(within(report).getByRole('button', { name: 'Send the link' })).toBeEnabled();
   });
 
+  it('says nothing is sent while a signatory amends the report [REQ-REPT-015]', async () => {
+    fakeApi({
+      ...signedIn(desk),
+      ...visitReplies,
+      [`GET ${deliveriesPath(cbcVisit.id)}`]: json({ ...deliveries, reportStatus: 'draft', beingAmended: true }),
+    });
+    renderApp(`/visits/${cbcVisit.id}`);
+
+    const report = await screen.findByRole('region', { name: 'Report' });
+    expect(await within(report).findByText(/A signatory is amending the report/)).toBeInTheDocument();
+    expect(within(report).queryByRole('button', { name: 'Send the link' })).toBeNull();
+  });
+
   it("says the visit has no report yet, or that it isn't signed", async () => {
     fakeApi({
       ...signedIn(desk),

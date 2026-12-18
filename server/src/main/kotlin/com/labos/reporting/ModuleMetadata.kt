@@ -12,10 +12,11 @@ import org.springframework.modulith.PackageInfo
  * under the presence rule (ADR-049); the public verification page; and delivery (ADR-050): a link to
  * each signed version, by WhatsApp or SMS with the patient's consent, opening the patient's report
  * page behind a check of their date of birth or a code. A lab may hold a signed report until its
- * visit's bill is paid, never one with a critical value (ADR-072).
+ * visit's bill is paid, never one with a critical value (ADR-072). A signatory amends a signed
+ * report: the next version replaces it, says why, and goes to everyone who had it (ADR-073).
  *
- * Still to come, in Phase 1: every department's template, letterhead mode, amendments, and
- * cumulative and interim reports.
+ * Still to come, in Phase 1: every department's template, letterhead mode, and cumulative and
+ * interim reports.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */

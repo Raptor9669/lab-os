@@ -51,6 +51,7 @@ import com.labos.reporting.internal.domain.InvalidDelivery
 import com.labos.reporting.internal.domain.InvalidDeliverySettings
 import com.labos.reporting.internal.domain.NoChannelConsent
 import com.labos.reporting.internal.domain.Report
+import com.labos.reporting.internal.domain.ReportBeingAmended
 import com.labos.reporting.internal.domain.ReportHeldForDues
 import com.labos.reporting.internal.domain.ReportNotAuthorised
 import com.labos.reporting.internal.domain.ReportStatus
@@ -91,6 +92,8 @@ internal data class DeliveryOptions(
     val language: String,
     /** What is due on the visit's bill while the lab holds reports for dues (ADR-072); null when nothing holds it. */
     val heldForDues: Paise?,
+    /** Whether a signatory is amending the signed report, so nothing is sent until its new version is signed (ADR-073). */
+    val beingAmended: Boolean,
     val deliveries: List<Delivery>,
     /** The number of each version [deliveries] sent. */
     val versionNumbers: Map<ReportVersionId, Int>,
@@ -144,6 +147,7 @@ internal class DeliverReports(
             channels = consentedChannels(patient),
             language = languageOf(patient),
             heldForDues = heldFor(report.visitId),
+            beingAmended = report.amendment != null,
             deliveries = found,
             versionNumbers = versions.ofReport(report.id).associate { it.id to it.number },
             senders = staffNames.of(found.mapNotNull { it.requestedBy }.toSet()),
@@ -173,6 +177,7 @@ internal class DeliverReports(
 
     /** [report]'s current signed version, which is the one a patient gets. */
     private fun signedVersion(report: Report): ReportVersion {
+        if (report.amendment != null) throw ReportBeingAmended()
         if (report.status != ReportStatus.AUTHORISED) throw ReportNotAuthorised()
         return versions.ofReport(report.id).lastOrNull() ?: throw ReportNotAuthorised()
     }
@@ -212,53 +217,80 @@ internal class DeliverReports(
         onItsOwn(report, version)
     }
 
-    /** Sends [version] of [report] on its own, unless the lab turned that off, it went already, or something withholds it. */
+    /**
+     * Sends [version] of [report] on its own, unless it went already or something withholds it: the
+     * lab turned that off, its bill is due (ADR-072) or a test is sensitive. An amended version also
+     * goes to everyone who had an earlier one (plan §3.5, ADR-073), whether or not the lab sends
+     * reports on their own, by the same channel and number while the patient's consent and record
+     * still allow it.
+     */
     private fun onItsOwn(
         report: Report,
         version: ReportVersion,
     ) {
-        if (!settings.current().automatic || deliveries.hasAutomatic(version.id)) return
+        val automatic = settings.current().automatic
+        val amended = version.number > 1
+        if ((!automatic && !amended) || deliveries.hasAutomatic(version.id)) return
         val visit = visits.find(report.visitId) ?: return log.warn("Report {}'s visit isn't the lab's", report.id)
-        val target =
-            if (heldFor(visit.id) !=
-                null
-            ) {
-                Withheld("dues")
-            } else {
-                automaticTarget(visit.patientId, visit.items.map { it.testVersionId })
-            }
-        when (target) {
-            is Recipient -> {
-                issue(report, version, visit.patientId, target, requester = null)
-            }
-
-            is Withheld -> {
-                auditLog.record(
-                    AuditEntry(
-                        "reporting.delivery.withheld",
-                        ENTITY,
-                        null,
-                        Purpose.CARE,
-                        mapOf("report" to report.id.value, "version" to version.id.value, "reason" to target.reason),
-                    ),
-                )
-            }
+        val patient = visit.patientId
+        when {
+            heldFor(visit.id) != null -> return withhold(report, version, "dues")
+            sensitive(visit.items.map { it.testVersionId }) -> return withhold(report, version, "sensitive")
         }
+        val own = if (automatic) automaticTarget(patient) else null
+        val recipients =
+            (if (amended) earlierRecipients(report, patient) else emptyList())
+                .plus(listOfNotNull(own as? Recipient))
+                .distinctBy { it.channel to it.mobile.digits }
+        if (recipients.isEmpty()) return withhold(report, version, (own as? Withheld)?.reason ?: "no-recipient")
+        recipients.forEach { issue(report, version, patient, it, requester = null) }
+    }
+
+    private fun withhold(
+        report: Report,
+        version: ReportVersion,
+        reason: String,
+    ) {
+        auditLog.record(
+            AuditEntry(
+                "reporting.delivery.withheld",
+                ENTITY,
+                null,
+                Purpose.CARE,
+                mapOf("report" to report.id.value, "version" to version.id.value, "reason" to reason),
+            ),
+        )
     }
 
     /**
-     * Who a report of [patient]'s tests at [testVersions] goes to on its own: by WhatsApp if they agreed
-     * to it, else SMS, to their own number if the record has one, else its first; or why it doesn't go.
+     * Who [patient]'s report goes to on its own: by WhatsApp if they agreed to it, else SMS, to their
+     * own number if the record has one, else its first; or why it doesn't go.
      */
-    private fun automaticTarget(
-        patient: PatientId,
-        testVersions: List<TestVersionId>,
-    ): AutomaticTarget {
-        if (sensitive(testVersions)) return Withheld("sensitive")
+    private fun automaticTarget(patient: PatientId): AutomaticTarget {
         val channel = consentedChannels(patient).firstOrNull() ?: return Withheld("no-consent")
         val mobiles = patients.mobiles(patient).orEmpty()
         val mobile = mobiles.firstOrNull { it.relationship == SELF } ?: mobiles.firstOrNull() ?: return Withheld("no-mobile")
         return Recipient(channel, mobile, languageOf(patient))
+    }
+
+    /**
+     * Everyone an earlier version of [report] reached or is reaching, each once, by the channel and
+     * in the language it went in, while the number is still on [patient]'s record and they still
+     * agree to reports by that channel (ADR-073).
+     */
+    private fun earlierRecipients(
+        report: Report,
+        patient: PatientId,
+    ): List<Recipient> {
+        val mobiles = patients.mobiles(patient).orEmpty()
+        val channels = consentedChannels(patient)
+        return deliveries
+            .ofReport(report.id)
+            .filter { it.status != DeliveryStatus.FAILED && it.channel in channels }
+            .distinctBy { it.channel to it.recipient }
+            .mapNotNull { earlier ->
+                mobiles.firstOrNull { it.digits == earlier.recipient }?.let { Recipient(earlier.channel, it, earlier.language) }
+            }
     }
 
     /** Hears from integration that a delivery's message was sent, or failed for good. */
@@ -326,7 +358,10 @@ internal class DeliverReports(
         val language: String,
     ) : AutomaticTarget
 
-    /** Why a report didn't go out on its own: sensitive, no-consent or no-mobile. */
+    /**
+     * Why a report didn't go out on its own: dues, sensitive, no-consent, no-mobile, or no-recipient
+     * for an amendment that no one can be sent.
+     */
     private data class Withheld(
         val reason: String,
     ) : AutomaticTarget
@@ -400,7 +435,7 @@ internal class DeliverReports(
             OutboundMessage(
                 channel = recipient.channel,
                 mobile = recipient.mobile.digits,
-                template = TEMPLATE,
+                template = if (version.number > 1) AMENDED_TEMPLATE else TEMPLATE,
                 language = recipient.language,
                 parameters =
                     mapOf(
@@ -443,6 +478,7 @@ internal class DeliverReports(
             channels = emptyList(),
             language = LANGUAGES.first(),
             heldForDues = null,
+            beingAmended = false,
             deliveries = emptyList(),
             versionNumbers = emptyMap(),
             senders = emptyMap(),
@@ -451,6 +487,9 @@ internal class DeliverReports(
     companion object {
         const val ENTITY = "reporting.delivery"
         const val TEMPLATE = "reporting.report-ready"
+
+        /** The message that carries an amended version's link (ADR-073). */
+        const val AMENDED_TEMPLATE = "reporting.report-amended"
         const val SELF = "self"
 
         /** The languages the report's messages and page are written in. */

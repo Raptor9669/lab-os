@@ -398,6 +398,8 @@ internal data class ReportLinkPageView(
         val tests: List<String>,
         val signatory: String,
         val versionNumber: Int,
+        /** Why the report was amended, when this version is an amendment (ADR-073). */
+        val amendmentReason: String?,
     )
 
     companion object {
@@ -450,6 +452,7 @@ internal data class ReportLinkPageView(
                             tests = summary.testNames,
                             signatory = summary.signatoryName,
                             versionNumber = page.version.number,
+                            amendmentReason = page.version.amendmentReason,
                         )
                     },
             )

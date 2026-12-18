@@ -16,7 +16,8 @@ internal class ReportingConfiguration {
     /**
      * Who sees reports (implementation guide §8.4, ADR-046): the signatories who will sign them, the
      * bench whose results they carry, and the lab admin, who gives the details reports print. Only
-     * signatories authorise them, and only those the signatory engine finds them eligible for (ADR-047).
+     * signatories authorise them, and only those the signatory engine finds them eligible for (ADR-047);
+     * only signatories reopen a signed report to amend it (ADR-073).
      * The desk, signatories and the lab admin send signed reports to patients, as links; the lab admin
      * sets how; and a patient opens their own report from its link (ADR-050).
      */
@@ -31,6 +32,7 @@ internal class ReportingConfiguration {
                     setOf(StandardRole.SIGNATORY, StandardRole.TECHNOLOGIST, StandardRole.LAB_ADMIN),
                 ),
                 PermissionDefinition(ReportingPermissions.AUTHORISE, setOf(Purpose.CARE), setOf(StandardRole.SIGNATORY)),
+                PermissionDefinition(ReportingPermissions.AMEND, setOf(Purpose.CARE), setOf(StandardRole.SIGNATORY)),
                 PermissionDefinition(
                     ReportingPermissions.DELIVER,
                     setOf(Purpose.CARE),
@@ -65,6 +67,7 @@ internal object ReportingFeatures {
 internal object ReportingPermissions {
     const val VIEW = "reporting.report.view"
     const val AUTHORISE = "reporting.report.authorise"
+    const val AMEND = "reporting.report.amend"
     const val DELIVER = "reporting.report.deliver"
     const val CONFIGURE_DELIVERY = "reporting.delivery.configure"
     const val OPEN_LINK = "reporting.report-link.open"

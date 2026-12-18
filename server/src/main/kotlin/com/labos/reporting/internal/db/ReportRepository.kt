@@ -3,10 +3,12 @@ package com.labos.reporting.internal.db
 import com.labos.orders.VisitId
 import com.labos.platform.SiteId
 import com.labos.platform.TenantContext
+import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.reporting.ReportId
 import com.labos.reporting.internal.db.jooq.Tables.REPORT
 import com.labos.reporting.internal.db.jooq.tables.records.ReportRecord
+import com.labos.reporting.internal.domain.Amendment
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportProgress
 import com.labos.reporting.internal.domain.ReportStatus
@@ -83,7 +85,37 @@ internal class ReportRepository(
     /** [id], locked until the transaction ends, as signing it moves it on. */
     fun lock(id: ReportId): Report? = dsl.selectFrom(REPORT).where(REPORT.ID.eq(id.value)).forUpdate().fetchOne()?.let(::toReport)
 
-    /** Marks [id] authorised at [at], if it is still at [expectedVersion]. */
+    /**
+     * Reopens signed [id] for [amendment] (ADR-073), at [progress] now that its reopened tests wait
+     * again, if it is still at [expectedVersion].
+     */
+    fun startAmendment(
+        id: ReportId,
+        amendment: Amendment,
+        progress: ReportProgress,
+        readyAt: Instant?,
+        expectedVersion: Int,
+    ) {
+        val updated =
+            dsl
+                .update(REPORT)
+                .set(REPORT.STATUS, progress.status.code)
+                .set(REPORT.TESTS, progress.tests)
+                .set(REPORT.VALIDATED, progress.validated)
+                .set(REPORT.FLAGGED, progress.flagged)
+                .set(REPORT.READY_AT, readyAt?.atUtc())
+                .set(REPORT.AMENDS, amendment.replaces)
+                .set(REPORT.AMENDMENT_REASON, amendment.reason)
+                .set(REPORT.AMENDMENT_STARTED_AT, amendment.startedAt.atUtc())
+                .set(REPORT.AMENDMENT_STARTED_BY, amendment.startedBy.value)
+                .set(REPORT.UPDATED_AT, amendment.startedAt.atUtc())
+                .set(REPORT.VERSION, expectedVersion + 1)
+                .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
+                .execute()
+        check(updated == 1) { "Report $id changed while it was locked" }
+    }
+
+    /** Marks [id] authorised at [at], its amendment, if any, done, if it is still at [expectedVersion]. */
     fun authorise(
         id: ReportId,
         at: Instant,
@@ -94,6 +126,10 @@ internal class ReportRepository(
                 .update(REPORT)
                 .set(REPORT.STATUS, ReportStatus.AUTHORISED.code)
                 .set(REPORT.AUTHORISED_AT, at.atUtc())
+                .setNull(REPORT.AMENDS)
+                .setNull(REPORT.AMENDMENT_REASON)
+                .setNull(REPORT.AMENDMENT_STARTED_AT)
+                .setNull(REPORT.AMENDMENT_STARTED_BY)
                 .set(REPORT.UPDATED_AT, at.atUtc())
                 .set(REPORT.VERSION, expectedVersion + 1)
                 .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
@@ -127,5 +163,14 @@ internal class ReportRepository(
             createdAt = record.createdAt.toInstant(),
             updatedAt = record.updatedAt.toInstant(),
             version = record.version,
+            amendment =
+                record.amends?.let { replaces ->
+                    Amendment(
+                        replaces = replaces,
+                        reason = checkNotNull(record.amendmentReason),
+                        startedAt = checkNotNull(record.amendmentStartedAt).toInstant(),
+                        startedBy = UserId(checkNotNull(record.amendmentStartedBy)),
+                    )
+                },
         )
 }

@@ -288,6 +288,22 @@ internal class TestResultRepository(
             .also { check(it == 1) { "A locked test result moves on from the version it was read at" } }
     }
 
+    /** Sends validated [test] back to waiting for validation, its values kept, from [expectedVersion] (ADR-073). */
+    fun reopen(
+        test: TestResultId,
+        expectedVersion: Int,
+    ) {
+        dsl
+            .update(TEST_RESULT)
+            .set(TEST_RESULT.STATUS, TestResultStatus.TO_VALIDATE.code)
+            .setNull(TEST_RESULT.VALIDATED_AT)
+            .setNull(TEST_RESULT.VALIDATED_BY)
+            .set(TEST_RESULT.VERSION, expectedVersion + 1)
+            .where(TEST_RESULT.ID.eq(test.value), TEST_RESULT.VERSION.eq(expectedVersion))
+            .execute()
+            .also { check(it == 1) { "A locked test result moves on from the version it was read at" } }
+    }
+
     private fun locked(condition: Condition): TestResult? =
         dsl.selectFrom(TEST_RESULT).where(condition).forUpdate().fetchOne()?.let { withParameters(listOf(it)).single() }
 

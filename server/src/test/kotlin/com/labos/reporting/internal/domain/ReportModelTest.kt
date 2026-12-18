@@ -4,6 +4,7 @@ import com.labos.catalog.TestVersionDetails
 import com.labos.identity.PractitionerId
 import com.labos.identity.ReferringPractitioner
 import com.labos.platform.RegistrationDocument
+import com.labos.platform.UserId
 import com.labos.results.ReportedValue
 import com.labos.results.ValueFlag
 import com.labos.testkit.Verifies
@@ -12,6 +13,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -78,6 +80,23 @@ class ReportModelTest {
         notGiven.missing shouldContainExactly listOf(MissingDetail.REGISTRATION_NUMBER)
         content.copy(site = content.site.copy(address = null)).missing shouldContainExactly listOf(MissingDetail.SITE_ADDRESS)
         ReportModel.of(content.copy(site = content.site.copy(address = null)), preview = true).lab.address.shouldBeEmpty()
+    }
+
+    @Test
+    @Verifies("REQ-REPT-015")
+    fun `an amended report says which version it replaces and why, and a first version says nothing`() {
+        val content = ReportContentFixture.content()
+        val amending =
+            content.copy(
+                report =
+                    content.report.copy(
+                        amendment = Amendment(1, "Haemoglobin was entered for the wrong sample", Instant.EPOCH, UserId(UUID.randomUUID())),
+                    ),
+            )
+
+        ReportModel.of(amending, preview = true).amendment shouldBe
+            ReportModel.Amendment(1, "Haemoglobin was entered for the wrong sample")
+        ReportModel.of(content, preview = true).amendment.shouldBeNull()
     }
 
     @Test

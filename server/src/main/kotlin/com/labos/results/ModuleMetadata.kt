@@ -8,10 +8,12 @@ import org.springframework.modulith.PackageInfo
  * test ordered, with a result for each parameter; every value, from an analyzer or entered by hand,
  * as a revision that is never changed; each value reported to its decimals and flagged against the
  * range for the patient's sex and age; and technical validation, one test at a time or, when every
- * value is normal, a batch.
+ * value is normal, a batch. Values may be answers from a list or narratives (ADR-067); critical
+ * values raise alerts whose calls are logged (ADR-068); reruns and dilutions are kinds of repeat
+ * (ADR-069); a value is checked against the patient's last (ADR-070); calculated parameters follow
+ * their formulas (ADR-071); and a validated test is reopened for a report's amendment (ADR-073).
  *
- * Still to come, in Phase 1: the QC gate, calculations, delta checks, critical values with their
- * call log, reruns and dilutions, reflex tests, and manual-entry screens for each department.
+ * Still to come, in Phase 1: the QC gate and reflex tests.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */
