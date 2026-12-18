@@ -2,6 +2,7 @@ package com.labos.catalog.internal.db
 
 import com.labos.catalog.RangeSex
 import com.labos.catalog.internal.domain.Answer
+import com.labos.catalog.internal.domain.DeltaRule
 import com.labos.catalog.internal.domain.ReferenceRange
 import com.labos.catalog.internal.domain.TestParameter
 import tools.jackson.databind.DeserializationFeature
@@ -38,6 +39,7 @@ internal object TestJson {
             },
             answers.map { StoredAnswer(it.label, it.abnormal) },
             narrative,
+            delta?.let { StoredDelta(it.maxChange?.toPlainString(), it.maxPercent, it.withinDays, it.source) },
         )
 
     private fun ReferenceRange.stored() =
@@ -61,6 +63,8 @@ internal object TestJson {
         /** Absent in a version saved before answer lists (ADR-067): none. */
         val answers: List<StoredAnswer> = emptyList(),
         val narrative: Boolean = false,
+        /** Absent in a version saved before delta checks (ADR-070): none. */
+        val delta: StoredDelta? = null,
     ) {
         fun parameter() =
             TestParameter(
@@ -73,8 +77,16 @@ internal object TestJson {
                 },
                 answers.map { Answer(it.label, it.abnormal) },
                 narrative,
+                delta?.let { DeltaRule(it.maxChange?.let(::BigDecimal), it.maxPercent, it.withinDays, it.source) },
             )
     }
+
+    internal data class StoredDelta(
+        val maxChange: String?,
+        val maxPercent: Int?,
+        val withinDays: Int,
+        val source: String,
+    )
 
     internal data class StoredAnswer(
         val label: String,

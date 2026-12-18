@@ -95,7 +95,10 @@
     "validating": "सत्यापित हो रहा है…",
     "validated": "टेस्ट सत्यापित।",
     "rerun": "उसी सैंपल की दोबारा जाँच।",
-    "dilution": "1 में {{factor}} डाइल्यूट: रीडिंग {{reading}} {{unit}}, गुणा {{factor}}।"
+    "dilution": "1 में {{factor}} डाइल्यूट: रीडिंग {{reading}} {{unit}}, गुणा {{factor}}।",
+    "delta": "डेल्टा जाँच",
+    "deltaLast": "पिछला {{value}} {{unit}}, {{at}} को लिया गया। सत्यापन से पहले देखें।",
+    "deltaFailed": "डेल्टा जाँच में विफल: पिछला मान {{value}} {{unit}} था, {{at}} को लिया गया।"
   },
   "entry": {
     "enterTitle": "{{parameter}} दर्ज करें",

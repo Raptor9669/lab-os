@@ -104,3 +104,13 @@
   source: [plan §3.5, guide §22.9, ADR-037, ADR-068]
   risk: high
   verify: automated
+
+- id: REQ-CATL-010
+  title: A parameter with a unit may carry a delta rule, approved with the version
+  statement: >
+    A parameter with a unit may carry a delta rule: a largest change in its unit, above 0 and to its
+    decimals, a largest change as a whole percent from 1 to 1,000, or both; a window from 1 to 365
+    days; and its source. It is approved with the version, and a parameter without a unit has none.
+  source: [guide §20.2, guide §22.9, ADR-070]
+  risk: high
+  verify: automated

@@ -50,6 +50,7 @@ internal class TestResultIntake(
     private val instrumentResults: InstrumentResults,
     private val results: TestResultRepository,
     private val criticalAlerts: CriticalAlertTracker,
+    private val deltaChecks: DeltaChecks,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -112,11 +113,12 @@ internal class TestResultIntake(
     ) {
         val version = checkNotNull(tests.versions(listOf(test.testVersionId))[test.testVersionId]) { "A test result's version exists" }
         val definition = version.parameters.first { it.code == parameter.code }
+        val evaluation = ResultRules.evaluate(value, definition, test.patientSex, test.ageDays, received.units)
         val revision =
             Revision(
                 number = parameter.revisions.size + 1,
                 value = value,
-                evaluation = ResultRules.evaluate(value, definition, test.patientSex, test.ageDays, received.units),
+                evaluation = evaluation,
                 source = ValueSource.ANALYZER,
                 analyzer = AnalyzerSource(received.id, received.analyzerId, received.units, received.flags),
                 reason = if (parameter.current == null) null else REPEATED,
@@ -124,6 +126,7 @@ internal class TestResultIntake(
                 recordedBy = null,
                 // The analyzer ran the sample again (ADR-069).
                 kind = if (parameter.current == null) RevisionKind.ENTRY else RevisionKind.RERUN,
+                delta = deltaChecks.check(test, definition, evaluation),
             )
         results.addRevision(parameter.id, revision)
         criticalAlerts.recorded(test, parameter, revision)
@@ -183,6 +186,8 @@ internal class TestResultIntake(
                     receivedAt = receivedAt,
                     acceptedAt = acceptedAt,
                     parameters = version.parameters.map { it.code },
+                    patientId = visit.patientId,
+                    testId = version.testId,
                 ),
                 now,
             )

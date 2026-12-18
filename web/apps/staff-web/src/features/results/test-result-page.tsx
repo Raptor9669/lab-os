@@ -193,6 +193,7 @@ interface ParameterTableProps {
 
 function ParameterTable({ results, entering, onEnter }: ParameterTableProps) {
   const { t } = useTranslation('results');
+  const clock = useLabClock();
   return (
     <Table>
       <TableHead>
@@ -234,6 +235,19 @@ function ParameterTable({ results, entering, onEnter }: ParameterTableProps) {
                 {value?.analyzerFlags === undefined || !analyzerFlagged(value) ? null : (
                   <Badge tone="warning">{t('test.analyzerFlags', { flags: value.analyzerFlags })}</Badge>
                 )}
+                {value?.delta?.failed === true ? (
+                  <>
+                    {' '}
+                    <Badge tone="warning">{t('test.delta')}</Badge>
+                    <span className="block text-sm text-muted-foreground">
+                      {t('test.deltaLast', {
+                        value: value.delta.previousValue,
+                        unit: parameter.unit ?? '',
+                        at: formatDateTime(value.delta.previousCollectedAt, clock),
+                      })}
+                    </span>
+                  </>
+                ) : null}
               </TableCell>
               <TableCell>{value === undefined ? null : <Source revision={value} />}</TableCell>
               {onEnter === undefined ? null : (
@@ -306,6 +320,15 @@ function History({ parameter }: { parameter: ParameterResult }) {
                 })}
               </span>
             </span>
+            {revision.delta?.failed === true ? (
+              <span className="text-sm">
+                {t('test.deltaFailed', {
+                  value: revision.delta.previousValue,
+                  unit: parameter.unit ?? '',
+                  at: formatDateTime(revision.delta.previousCollectedAt, clock),
+                })}
+              </span>
+            ) : null}
             {revision.kind === 'rerun' ? <span className="text-sm">{t('test.rerun')}</span> : null}
             {revision.kind === 'dilution' && revision.dilutionFactor !== undefined ? (
               <span className="text-sm">

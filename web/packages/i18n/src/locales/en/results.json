@@ -95,7 +95,10 @@
     "validating": "Validating…",
     "validated": "Test validated.",
     "rerun": "A rerun of the same sample.",
-    "dilution": "Diluted 1 in {{factor}}: the reading {{reading}} {{unit}}, times {{factor}}."
+    "dilution": "Diluted 1 in {{factor}}: the reading {{reading}} {{unit}}, times {{factor}}.",
+    "delta": "Delta check",
+    "deltaLast": "Last {{value}} {{unit}}, collected {{at}}. Look at it before validating.",
+    "deltaFailed": "Failed its delta check: the last value was {{value}} {{unit}}, collected {{at}}."
   },
   "entry": {
     "enterTitle": "Enter {{parameter}}",

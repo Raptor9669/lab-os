@@ -17,6 +17,7 @@ import com.labos.results.events.ResultRecorded
 import com.labos.results.internal.ResultsFeatures
 import com.labos.results.internal.ResultsPermissions
 import com.labos.results.internal.db.TestResultRepository
+import com.labos.results.internal.domain.ParameterResult
 import com.labos.results.internal.domain.ResultRules
 import com.labos.results.internal.domain.Revision
 import com.labos.results.internal.domain.RevisionKind
@@ -49,6 +50,7 @@ internal class RecordValue(
     private val tests: Tests,
     private val results: TestResultRepository,
     private val criticalAlerts: CriticalAlertTracker,
+    private val deltaChecks: DeltaChecks,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -68,25 +70,7 @@ internal class RecordValue(
         val parameter = test.parameters.firstOrNull { it.code == parameterCode } ?: throw ResourceNotFound("parameter")
         if (test.status == TestResultStatus.VALIDATED) throw TestValidated()
         if (test.version != expectedVersion) throw StaleVersion()
-        val version = checkNotNull(tests.versions(listOf(test.testVersionId))[test.testVersionId]) { "A test result's version exists" }
-        val definition = version.parameters.first { it.code == parameter.code }
-        val (value, why) =
-            ResultRules.checkEntry(entry.value, entry.reason, parameter.current != null, definition, entry.kind, entry.dilutionFactor)
-        val factor = entry.dilutionFactor.takeIf { entry.kind == RevisionKind.DILUTION }
-        val measured = factor?.let { ResultRules.diluted(value, it) } ?: value
-        val revision =
-            Revision(
-                number = parameter.revisions.size + 1,
-                value = value,
-                evaluation = ResultRules.evaluate(measured, definition, test.patientSex, test.ageDays),
-                source = ValueSource.MANUAL,
-                analyzer = null,
-                reason = why,
-                recordedAt = clock.nowMicros(),
-                recordedBy = checkNotNull(ActorContext.current().userId) { "Staff enter values" },
-                kind = entry.kind,
-                dilutionFactor = factor,
-            )
+        val revision = revisionOf(test, parameter, entry)
         results.addRevision(parameter.id, revision)
         criticalAlerts.recorded(test, parameter, revision)
         val values = test.parameters.count { it.current != null || it.id == parameter.id }
@@ -118,5 +102,36 @@ internal class RecordValue(
             ),
         )
         return checkNotNull(results.find(id))
+    }
+
+    /**
+     * [entry] checked as the next revision of [parameter]: a dilution reported as its reading times
+     * its factor, flagged against the range and checked against the patient's last value.
+     */
+    private fun revisionOf(
+        test: TestResult,
+        parameter: ParameterResult,
+        entry: ValueEntry,
+    ): Revision {
+        val version = checkNotNull(tests.versions(listOf(test.testVersionId))[test.testVersionId]) { "A test result's version exists" }
+        val definition = version.parameters.first { it.code == parameter.code }
+        val (value, why) =
+            ResultRules.checkEntry(entry.value, entry.reason, parameter.current != null, definition, entry.kind, entry.dilutionFactor)
+        val factor = entry.dilutionFactor.takeIf { entry.kind == RevisionKind.DILUTION }
+        val measured = factor?.let { ResultRules.diluted(value, it) } ?: value
+        val evaluation = ResultRules.evaluate(measured, definition, test.patientSex, test.ageDays)
+        return Revision(
+            number = parameter.revisions.size + 1,
+            value = value,
+            evaluation = evaluation,
+            source = ValueSource.MANUAL,
+            analyzer = null,
+            reason = why,
+            recordedAt = clock.nowMicros(),
+            recordedBy = checkNotNull(ActorContext.current().userId) { "Staff enter values" },
+            kind = entry.kind,
+            dilutionFactor = factor,
+            delta = deltaChecks.check(test, definition, evaluation),
+        )
     }
 }

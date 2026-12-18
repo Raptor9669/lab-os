@@ -1,4 +1,4 @@
-import type { Parameter, ReferenceRange, TestVersion, TestVersionStatus } from '@labos/api-client/catalog';
+import type { DeltaRule, Parameter, ReferenceRange, TestVersion, TestVersionStatus } from '@labos/api-client/catalog';
 import { formatDateTime } from '@labos/i18n';
 import { Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@labos/ui';
 import { useTranslation } from 'react-i18next';
@@ -75,6 +75,7 @@ function ParameterRow({ parameter }: { parameter: Parameter }) {
   const { t } = useTranslation('catalog');
   const rangeText = useRangeText();
   const criticalText = useCriticalText();
+  const deltaText = useDeltaText();
   const unit = parameter.baseTest.unit;
   return (
     <TableRow>
@@ -118,6 +119,14 @@ function ParameterRow({ parameter }: { parameter: Parameter }) {
               </li>
             ))}
           </ul>
+        )}
+        {parameter.delta === undefined ? null : (
+          <p className="mt-2 text-sm">
+            {deltaText(parameter.delta, parameter.decimals ?? 0, unit ?? '')}
+            <span className="block text-xs text-muted-foreground">
+              {t('tests.version.source', { source: parameter.delta.source })}
+            </span>
+          </p>
         )}
       </TableCell>
     </TableRow>
@@ -185,6 +194,20 @@ function useRangeText(): (range: ReferenceRange, decimals: number, unit: string)
       age: ageBand(range.ageFromDays, range.ageToDays),
       limits: limits(range, decimals, unit),
     });
+}
+
+/** A delta rule (ADR-070): the largest change in the unit, as a percent, or either, within some days. */
+function useDeltaText(): (delta: DeltaRule, decimals: number, unit: string) => string {
+  const { t } = useTranslation('catalog');
+  return (delta, decimals, unit) => {
+    const change = delta.maxChange?.toFixed(decimals);
+    const days = delta.withinDays;
+    if (change !== undefined && delta.maxPercent !== undefined) {
+      return t('tests.version.deltaBoth', { change, unit, percent: delta.maxPercent, count: days });
+    }
+    if (change !== undefined) return t('tests.version.deltaChange', { change, unit, count: days });
+    return t('tests.version.deltaPercent', { percent: delta.maxPercent ?? 0, count: days });
+  };
 }
 
 /** A range's critical limits (ADR-068), to the parameter's decimals: below 7.0 or above 20.0, or one of them. */

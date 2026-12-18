@@ -140,6 +140,16 @@ class TestCatalog(
         val CRITICAL_HAEMOGLOBIN: List<Map<String, Any>> =
             listOf(parameter("HB", "HB", 1, range("any", 12, 15.5, criticalLow = 7, criticalHigh = 20)))
 
+        /**
+         * Haemoglobin with a placeholder delta rule (ADR-070): at most 2.0 g/dL or 20% from the
+         * patient's last value within 30 days. Test data, not clinical content.
+         */
+        val DELTA_HAEMOGLOBIN: List<Map<String, Any>> =
+            listOf(
+                parameter("HB", "HB", 1, range("any", 12, 15.5)) +
+                    mapOf("delta" to mapOf("maxChange" to 2, "maxPercent" to 20, "withinDays" to 30, "source" to "Placeholder")),
+            )
+
         /** A blood group, reported as text. */
         val BLOOD_GROUP: List<Map<String, Any>> = listOf(parameter("ABO", "ABO", null))
 

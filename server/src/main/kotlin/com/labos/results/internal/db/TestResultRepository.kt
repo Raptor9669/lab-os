@@ -1,6 +1,8 @@
 package com.labos.results.internal.db
 
+import com.labos.catalog.TestId
 import com.labos.catalog.TestVersionId
+import com.labos.identity.PatientId
 import com.labos.identity.Sex
 import com.labos.instruments.AnalyzerId
 import com.labos.instruments.InstrumentResultId
@@ -18,9 +20,11 @@ import com.labos.results.internal.db.jooq.Tables.TEST_RESULT
 import com.labos.results.internal.db.jooq.tables.records.ResultRevisionRecord
 import com.labos.results.internal.db.jooq.tables.records.TestResultRecord
 import com.labos.results.internal.domain.AnalyzerSource
+import com.labos.results.internal.domain.DeltaCheck
 import com.labos.results.internal.domain.Evaluation
 import com.labos.results.internal.domain.Flag
 import com.labos.results.internal.domain.ParameterResult
+import com.labos.results.internal.domain.PreviousValue
 import com.labos.results.internal.domain.RangeUsed
 import com.labos.results.internal.domain.Revision
 import com.labos.results.internal.domain.RevisionKind
@@ -49,6 +53,8 @@ internal data class NewTestResult(
     val receivedAt: Instant,
     val acceptedAt: Instant,
     val parameters: List<String>,
+    val patientId: PatientId,
+    val testId: TestId,
 )
 
 /** The lab's test results, their parameters' results and every revision (ADR-044). */
@@ -78,6 +84,8 @@ internal class TestResultRepository(
                 .set(TEST_RESULT.COLLECTED_AT, test.collectedAt.atUtc())
                 .set(TEST_RESULT.RECEIVED_AT, test.receivedAt.atUtc())
                 .set(TEST_RESULT.ACCEPTED_AT, test.acceptedAt.atUtc())
+                .set(TEST_RESULT.PATIENT_ID, test.patientId.value)
+                .set(TEST_RESULT.TEST_ID, test.testId.value)
                 .set(TEST_RESULT.STATUS, TestResultStatus.IN_PROCESS.code)
                 .set(TEST_RESULT.CREATED_AT, at.atUtc())
                 .set(TEST_RESULT.VERSION, 1)
@@ -198,9 +206,53 @@ internal class TestResultRepository(
             .set(RESULT_REVISION.RECORDED_BY, revision.recordedBy?.value)
             .set(RESULT_REVISION.KIND, revision.kind.code)
             .set(RESULT_REVISION.DILUTION_FACTOR, revision.dilutionFactor)
+            .set(RESULT_REVISION.DELTA_PREVIOUS_VALUE, revision.delta?.previousValue)
+            .set(RESULT_REVISION.DELTA_PREVIOUS_RESULT_ID, revision.delta?.previousTestResultId?.value)
+            .set(RESULT_REVISION.DELTA_PREVIOUS_COLLECTED_AT, revision.delta?.previousCollectedAt?.atUtc())
+            .set(RESULT_REVISION.DELTA_MAX_CHANGE, revision.delta?.maxChange)
+            .set(RESULT_REVISION.DELTA_MAX_PERCENT, revision.delta?.maxPercent)
+            .set(RESULT_REVISION.DELTA_WITHIN_DAYS, revision.delta?.withinDays)
+            .set(RESULT_REVISION.DELTA_FAILED, revision.delta?.failed)
             .execute()
         dsl.update(RESULT).set(RESULT.REVISION, revision.number).where(RESULT.ID.eq(result)).execute()
     }
+
+    /**
+     * [patient]'s last validated value of [parameterCode] of [test], in any version (ADR-070): the
+     * current value of the latest of their other validated test results collected from [from] to
+     * [to], in [unit], when it is a plain number.
+     */
+    fun lastValidated(
+        patient: PatientId,
+        test: TestId,
+        parameterCode: String,
+        unit: String,
+        from: Instant,
+        to: Instant,
+        excluding: TestResultId,
+    ): PreviousValue? =
+        dsl
+            .select(TEST_RESULT.ID, TEST_RESULT.COLLECTED_AT, RESULT_REVISION.REPORTED_VALUE)
+            .from(TEST_RESULT)
+            .join(RESULT)
+            .on(RESULT.TENANT_ID.eq(TEST_RESULT.TENANT_ID), RESULT.TEST_RESULT_ID.eq(TEST_RESULT.ID))
+            .join(RESULT_REVISION)
+            .on(RESULT_REVISION.RESULT_ID.eq(RESULT.ID), RESULT_REVISION.NUMBER.eq(RESULT.REVISION))
+            .where(
+                TEST_RESULT.PATIENT_ID.eq(patient.value),
+                TEST_RESULT.TEST_ID.eq(test.value),
+                TEST_RESULT.STATUS.eq(TestResultStatus.VALIDATED.code),
+                TEST_RESULT.ID.ne(excluding.value),
+                TEST_RESULT.COLLECTED_AT.between(from.atUtc(), to.atUtc()),
+                RESULT.PARAMETER_CODE.eq(parameterCode),
+                RESULT_REVISION.UNIT.eq(unit),
+                RESULT_REVISION.FLAG.notIn(Flag.NOT_NUMERIC.code, Flag.UNIT_MISMATCH.code),
+            ).orderBy(TEST_RESULT.COLLECTED_AT.desc(), TEST_RESULT.ID)
+            .limit(1)
+            .fetchOne()
+            ?.let { (id, collectedAt, reported) ->
+                reported.toBigDecimalOrNull()?.let { PreviousValue(it, TestResultId(id), collectedAt.toInstant()) }
+            }
 
     /** Moves [test] to [status], from [expectedVersion]. */
     fun updateStatus(
@@ -285,7 +337,22 @@ internal class TestResultRepository(
             validatedBy = record.validatedBy?.let(::UserId),
             version = record.version,
             parameters = parameters,
+            patientId = record.patientId?.let(::PatientId),
+            testId = record.testId?.let(::TestId),
         )
+
+    private fun deltaOf(record: ResultRevisionRecord): DeltaCheck? {
+        val failed = record.deltaFailed ?: return null
+        return DeltaCheck(
+            previousValue = checkNotNull(record.deltaPreviousValue),
+            previousTestResultId = TestResultId(checkNotNull(record.deltaPreviousResultId)),
+            previousCollectedAt = checkNotNull(record.deltaPreviousCollectedAt).toInstant(),
+            maxChange = record.deltaMaxChange,
+            maxPercent = record.deltaMaxPercent,
+            withinDays = checkNotNull(record.deltaWithinDays),
+            failed = failed,
+        )
+    }
 
     private fun rangeOf(record: ResultRevisionRecord): RangeUsed? =
         RangeUsed(record.rangeLow, record.rangeHigh, record.rangeCriticalLow, record.rangeCriticalHigh)
@@ -317,5 +384,6 @@ internal class TestResultRepository(
             recordedBy = record.recordedBy?.let(::UserId),
             kind = checkNotNull(RevisionKind.fromCode(record.kind)) { "A revision's kind is one we know" },
             dilutionFactor = record.dilutionFactor,
+            delta = deltaOf(record),
         )
 }

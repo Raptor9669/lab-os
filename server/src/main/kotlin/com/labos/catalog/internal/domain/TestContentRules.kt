@@ -28,6 +28,14 @@ internal data class ParameterForm(
     val ranges: List<RangeForm>,
     val answers: List<AnswerForm> = emptyList(),
     val narrative: Boolean = false,
+    val delta: DeltaForm? = null,
+)
+
+internal data class DeltaForm(
+    val maxChange: BigDecimal?,
+    val maxPercent: Int?,
+    val withinDays: Int,
+    val source: String,
 )
 
 internal data class AnswerForm(
@@ -59,6 +67,8 @@ internal object TestContentRules {
     const val MAX_RANGES = 20
     const val MAX_DECIMALS = 4
     const val MAX_SOURCE = 200
+    const val MAX_DELTA_PERCENT = 1000
+    const val MAX_DELTA_DAYS = 365
     const val MIN_ANSWERS = 2
     const val MAX_ANSWERS = 20
     const val MAX_ANSWER = 40
@@ -134,8 +144,36 @@ internal object TestContentRules {
         val ranges = measurement(form, at, unit, errors)
         val answers = answers(form, at, unit, errors)
         if (form.narrative && (unit != null || form.answers.isNotEmpty())) errors += FieldError("$at.narrative", "NotAllowed")
+        val delta = form.delta?.let { delta(it, "$at.delta", unit, form.decimals, errors) }
         if (errors.size > before) return null
-        return TestParameter(code, checkNotNull(name), baseTest, form.decimals, ranges, answers, form.narrative)
+        return TestParameter(code, checkNotNull(name), baseTest, form.decimals, ranges, answers, form.narrative, delta)
+    }
+
+    /**
+     * [form]'s delta rule, checked (ADR-070): only for a parameter in a [unit], with a largest change
+     * above 0, a percent from 1 to 1,000 or both, a window from 1 to 365 days, and a source.
+     */
+    private fun delta(
+        form: DeltaForm,
+        at: String,
+        unit: String?,
+        decimals: Int?,
+        errors: MutableList<FieldError>,
+    ): DeltaRule? {
+        if (unit == null) {
+            errors += FieldError(at, "NotAllowed")
+            return null
+        }
+        val before = errors.size
+        if (form.maxChange == null && form.maxPercent == null) errors += FieldError(at, "NoLimit")
+        form.maxChange?.let { change ->
+            if (change.signum() <= 0) errors += FieldError("$at.maxChange", "Range") else limit(change, "$at.maxChange", decimals, errors)
+        }
+        if (form.maxPercent != null && form.maxPercent !in 1..MAX_DELTA_PERCENT) errors += FieldError("$at.maxPercent", "Range")
+        if (form.withinDays !in 1..MAX_DELTA_DAYS) errors += FieldError("$at.withinDays", "Range")
+        val source = text(form.source, "$at.source", MAX_SOURCE, errors)
+        if (errors.size > before) return null
+        return DeltaRule(form.maxChange?.stripTrailingZeros(), form.maxPercent, form.withinDays, checkNotNull(source))
     }
 
     /** [form]'s decimals and ranges, checked: a parameter in a [unit] has decimals, and one without has neither. */

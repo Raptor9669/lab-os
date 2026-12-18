@@ -65,6 +65,10 @@ internal class TestDirectory(
                                     },
                                 answers = parameter.answers.map { TestVersionDetails.Answer(it.label, it.abnormal) },
                                 narrative = parameter.narrative,
+                                delta =
+                                    parameter.delta?.let {
+                                        TestVersionDetails.Delta(it.maxChange, it.maxPercent, it.withinDays, it.source)
+                                    },
                             )
                         },
                 )

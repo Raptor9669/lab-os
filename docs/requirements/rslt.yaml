@@ -117,3 +117,15 @@
   source: [plan §3.4, guide §20.2, guide §22.16, ADR-044, ADR-069]
   risk: high
   verify: automated
+
+- id: REQ-RSLT-012
+  title: A value is checked against the patient's last validated value, and a failed check needs review
+  statement: >
+    A value of a parameter with a delta rule, entered or from an analyzer, is compared with the
+    current value of the patient's latest other validated test result of the same test, collected
+    within the rule's days before it, in the same unit. A change above the largest change, or above
+    the percent of a last value that isn't 0, fails the check. The revision keeps the check, and a
+    failed one makes the test need review. Test results made before delta checks are not compared.
+  source: [guide §20.2, guide §22.16, ADR-070]
+  risk: high
+  verify: automated

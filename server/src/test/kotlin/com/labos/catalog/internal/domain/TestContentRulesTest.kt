@@ -175,6 +175,34 @@ internal class TestContentRulesTest {
     }
 
     @Test
+    @Verifies("REQ-CATL-010")
+    fun `a delta rule is only for a parameter with a unit, with a change, a percent or both, within 1 to 365 days, and a source`() {
+        val rule = DeltaForm(BigDecimal("2.0"), 25, 30, " The lab's own review ")
+
+        TestContentRules.check(form(parameter("HB", "HB", 1).copy(delta = rule)), units).parameters.single().delta shouldBe
+            DeltaRule(BigDecimal("2"), 25, 30, "The lab's own review")
+        errors(
+            form(
+                parameter("HB", "HB", 1).copy(delta = DeltaForm(null, null, 0, "")),
+                parameter("TLC", "TLC", 1).copy(delta = DeltaForm(BigDecimal("0.05"), 0, 366, "Placeholder")),
+                parameter("X", "TLC", 1).copy(delta = DeltaForm(BigDecimal("-1"), 1001, 30, "Placeholder")),
+                parameter("ABO", "ABO", null).copy(delta = rule),
+            ),
+        ) shouldContainExactly
+            listOf(
+                "parameters[0].delta" to "NoLimit",
+                "parameters[0].delta.withinDays" to "Range",
+                "parameters[0].delta.source" to "Required",
+                "parameters[1].delta.maxChange" to "Decimals",
+                "parameters[1].delta.maxPercent" to "Range",
+                "parameters[1].delta.withinDays" to "Range",
+                "parameters[2].delta.maxChange" to "Range",
+                "parameters[2].delta.maxPercent" to "Range",
+                "parameters[3].delta" to "NotAllowed",
+            )
+    }
+
+    @Test
     @Verifies("REQ-CATL-004")
     fun `a test code is in capitals, and nothing else is one`() {
         LabTest.code(" cbc-2 ") shouldBe "CBC-2"

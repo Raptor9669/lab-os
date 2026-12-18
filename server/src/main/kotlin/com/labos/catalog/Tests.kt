@@ -61,6 +61,19 @@ data class TestVersionDetails(
         val answers: List<Answer> = emptyList(),
         /** Whether the value is a narrative of several lines, such as a smear's findings. */
         val narrative: Boolean = false,
+        /** How much a value may change from the patient's last before it is looked at (ADR-070); null for no check. */
+        val delta: Delta? = null,
+    )
+
+    /**
+     * A delta rule: the largest change from the patient's last value in [withinDays], in the
+     * parameter's unit or as a percent of the last value, either or both, with its [source].
+     */
+    data class Delta(
+        val maxChange: BigDecimal?,
+        val maxPercent: Int?,
+        val withinDays: Int,
+        val source: String,
     )
 
     /** An answer of an answer list, and whether the pathologist marked it abnormal. */

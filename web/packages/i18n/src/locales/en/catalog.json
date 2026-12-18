@@ -147,7 +147,13 @@
       "narrative": "Narrative, over several lines",
       "criticalBoth": "Critical below {{low}} or above {{high}} {{unit}}",
       "criticalBelow": "Critical below {{low}} {{unit}}",
-      "criticalAbove": "Critical above {{high}} {{unit}}"
+      "criticalAbove": "Critical above {{high}} {{unit}}",
+      "deltaBoth_one": "Delta check: a change above {{change}} {{unit}} or {{percent}}% from the last value within {{count}} day",
+      "deltaBoth_other": "Delta check: a change above {{change}} {{unit}} or {{percent}}% from the last value within {{count}} days",
+      "deltaChange_one": "Delta check: a change above {{change}} {{unit}} from the last value within {{count}} day",
+      "deltaChange_other": "Delta check: a change above {{change}} {{unit}} from the last value within {{count}} days",
+      "deltaPercent_one": "Delta check: a change above {{percent}}% from the last value within {{count}} day",
+      "deltaPercent_other": "Delta check: a change above {{percent}}% from the last value within {{count}} days"
     },
     "tubes": {
       "edta": "EDTA (lavender top)",
@@ -257,7 +263,14 @@
       "abnormalLabel": "Abnormal: answer {{number}}",
       "criticalLow": "Critical low",
       "criticalHigh": "Critical high",
-      "criticalHint": "Optional. A value below the critical low or above the critical high opens a critical alert: staff must tell the doctor or patient within the lab's call time."
+      "criticalHint": "Optional. A value below the critical low or above the critical high opens a critical alert: staff must tell the doctor or patient within the lab's call time.",
+      "delta": "Check each value against the patient's last",
+      "deltaHint": "A value that changes more than this from the patient's last validated value is looked at before it is released. It is approved with the version.",
+      "deltaRule": "Delta check",
+      "deltaChange": "Largest change in {{unit}}",
+      "deltaPercent": "Largest change in %",
+      "deltaDays": "Within days",
+      "deltaSourceHint": "Where the rule comes from, such as the lab's own review."
     },
     "review": {
       "approve": "Approve",
@@ -298,7 +311,11 @@
       "answersSize": "An answer list has 2 to 20 answers.",
       "duplicateAnswer": "Another answer has this label.",
       "criticalAboveLow": "Make this at most the low limit.",
-      "criticalBelowHigh": "Make this at least the high limit."
+      "criticalBelowHigh": "Make this at least the high limit.",
+      "deltaChange": "Give a change above 0, as a number.",
+      "deltaPercent": "Give a whole percent from 1 to 1,000.",
+      "deltaNoLimit": "Give a largest change, a percent or both.",
+      "deltaDays": "Give a whole number of days from 1 to 365."
     },
     "serverErrors": {
       "Required": "Fill this in.",

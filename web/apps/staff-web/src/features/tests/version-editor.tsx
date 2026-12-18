@@ -16,6 +16,7 @@ import {
   isServerErrorCode,
   isValidationKey,
   limits,
+  noDelta,
   type VersionValues,
 } from './version-form';
 
@@ -239,6 +240,7 @@ function ParameterFields<Output>({ form, index, message, disabled, onRemove }: P
                   // A result without a unit is text: it has no decimals and no ranges.
                   if (picked.unit === undefined) {
                     form.setValue(`parameters.${index}.decimals`, '');
+                    form.setValue(`parameters.${index}.delta`, noDelta());
                     ranges.replace([]);
                   } else {
                     // A result in a unit is a number: it has no answer list and is no narrative.
@@ -327,6 +329,7 @@ function ParameterFields<Output>({ form, index, message, disabled, onRemove }: P
               </Button>
             ) : null}
           </fieldset>
+          <DeltaFields form={form} index={index} unit={baseTest.unit ?? ''} message={message} />
         </>
       ) : (
         <EntryFields form={form} index={index} message={message} disabled={disabled} />
@@ -336,6 +339,99 @@ function ParameterFields<Output>({ form, index, message, disabled, onRemove }: P
         {t('tests.editor.removeParameter', { number })}
       </Button>
     </fieldset>
+  );
+}
+
+interface DeltaFieldsProps<Output> {
+  form: UseFormReturn<VersionValues, unknown, Output>;
+  index: number;
+  unit: string;
+  message: Message;
+}
+
+/** A parameter's delta rule (ADR-070): how much a value may change from the patient's last before it is looked at. */
+function DeltaFields<Output>({ form, index, unit, message }: DeltaFieldsProps<Output>) {
+  const { t } = useTranslation('catalog');
+  const id = useId();
+  const { register } = form;
+  const on = useWatch({ control: form.control, name: `parameters.${index}.delta.on` });
+  const errors = form.formState.errors.parameters?.[index]?.delta;
+  const at = `parameters[${String(index)}].delta`;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <label className="flex w-fit cursor-pointer items-center gap-3 text-sm font-medium">
+          <input
+            type="checkbox"
+            className="size-5 shrink-0 accent-primary"
+            {...register(`parameters.${index}.delta.on`)}
+          />
+          {t('tests.editor.delta')}
+        </label>
+        <p className="text-xs text-muted-foreground">{t('tests.editor.deltaHint')}</p>
+      </div>
+      {on ? (
+        <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
+          <legend className="px-1 text-sm font-medium">{t('tests.editor.deltaRule')}</legend>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field
+              id={`${id}-change`}
+              label={t('tests.editor.deltaChange', { unit })}
+              error={message(errors?.maxChange, `${at}.maxChange`) ?? message(undefined, at)}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  {...register(`parameters.${index}.delta.maxChange`)}
+                  inputMode="decimal"
+                  maxLength={15}
+                />
+              )}
+            </Field>
+            <Field
+              id={`${id}-percent`}
+              label={t('tests.editor.deltaPercent')}
+              error={message(errors?.maxPercent, `${at}.maxPercent`)}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  {...register(`parameters.${index}.delta.maxPercent`)}
+                  inputMode="numeric"
+                  maxLength={4}
+                />
+              )}
+            </Field>
+            <Field
+              id={`${id}-days`}
+              label={t('tests.editor.deltaDays')}
+              error={message(errors?.withinDays, `${at}.withinDays`)}
+              required
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  {...register(`parameters.${index}.delta.withinDays`)}
+                  inputMode="numeric"
+                  maxLength={3}
+                />
+              )}
+            </Field>
+          </div>
+          <Field
+            id={`${id}-source`}
+            label={t('tests.editor.source')}
+            hint={t('tests.editor.deltaSourceHint')}
+            error={message(errors?.source, `${at}.source`)}
+            required
+          >
+            {(control) => (
+              <Input {...control} {...register(`parameters.${index}.delta.source`)} maxLength={limits.source} />
+            )}
+          </Field>
+        </fieldset>
+      ) : null}
+    </div>
   );
 }
 

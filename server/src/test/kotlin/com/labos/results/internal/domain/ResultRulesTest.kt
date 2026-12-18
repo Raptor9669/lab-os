@@ -5,6 +5,7 @@ import com.labos.catalog.TestVersionDetails
 import com.labos.identity.Sex
 import com.labos.instruments.AnalyzerId
 import com.labos.instruments.InstrumentResultId
+import com.labos.results.TestResultId
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
@@ -121,6 +122,31 @@ internal class ResultRulesTest {
         errors("1.3", HAEMOGLOBIN, RevisionKind.DILUTION, ResultRules.MAX_DILUTION + 1) shouldContainExactly listOf("dilutionFactor Range")
         errors(">20", HAEMOGLOBIN, RevisionKind.DILUTION, 10) shouldContainExactly listOf("value Format")
         errors("B Positive", BLOOD_GROUP, RevisionKind.DILUTION, 10) shouldContainExactly listOf("dilutionFactor NotAllowed")
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-012")
+    fun `a delta check fails on a change above the largest change or the percent, and checks no percent of a last value of 0`() {
+        val previous = PreviousValue(BigDecimal("10.0"), TestResultId(UUID.randomUUID()), Instant.parse("2026-12-01T05:00:00Z"))
+        val both = TestVersionDetails.Delta(BigDecimal("2"), 15, 30, "Placeholder")
+
+        DeltaCheck.of(BigDecimal("11.5"), previous, both).failed shouldBe false
+        DeltaCheck.of(BigDecimal("12.0"), previous, both).failed shouldBe true
+        DeltaCheck.of(BigDecimal("8.4"), previous, TestVersionDetails.Delta(null, 15, 30, "Placeholder")).failed shouldBe true
+        DeltaCheck.of(BigDecimal("8.5"), previous, TestVersionDetails.Delta(null, 15, 30, "Placeholder")).failed shouldBe false
+        DeltaCheck.of(
+            BigDecimal("9"),
+            previous.copy(value = BigDecimal.ZERO),
+            TestVersionDetails.Delta(null, 15, 30, "Placeholder"),
+        ).failed shouldBe
+            false
+        DeltaCheck.of(BigDecimal("12.0"), previous, both).let {
+            it.previousValue shouldBe BigDecimal("10.0")
+            it.previousTestResultId shouldBe previous.testResultId
+            it.maxChange shouldBe BigDecimal("2")
+            it.maxPercent shouldBe 15
+            it.withinDays shouldBe 30
+        }
     }
 
     @Test

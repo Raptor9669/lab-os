@@ -83,3 +83,4 @@ Number new records from the next free number.
 | [ADR-067](ADR-067-answer-lists-and-narrative-results.md) | Answer lists and narrative results, for manual tests | Proposed |
 | [ADR-068](ADR-068-critical-values-and-the-call-log.md) | Critical values and the call log | Proposed |
 | [ADR-069](ADR-069-reruns-and-dilutions.md) | Reruns and dilutions | Proposed |
+| [ADR-070](ADR-070-delta-checks.md) | Delta checks | Proposed |

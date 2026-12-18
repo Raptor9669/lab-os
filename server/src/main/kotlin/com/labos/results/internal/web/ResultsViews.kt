@@ -3,6 +3,7 @@ package com.labos.results.internal.web
 import com.labos.catalog.TestVersionDetails
 import com.labos.platform.atUtc
 import com.labos.results.internal.app.TestResultRecord
+import com.labos.results.internal.domain.DeltaCheck
 import com.labos.results.internal.domain.RangeUsed
 import com.labos.results.internal.domain.Revision
 import com.labos.results.internal.web.api.model.Answer
@@ -17,6 +18,7 @@ import org.springframework.core.convert.converter.Converter
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.math.RoundingMode
+import com.labos.results.internal.web.api.model.DeltaCheck as DeltaCheckView
 import com.labos.results.internal.web.api.model.RangeUsed as RangeUsedView
 import com.labos.results.internal.web.api.model.Revision as RevisionView
 import com.labos.results.internal.web.api.model.RevisionKind as RevisionKindView
@@ -100,6 +102,18 @@ private fun Revision.toView(definition: TestVersionDetails.Parameter?): Revision
         recordedBy = recordedBy?.value,
         kind = RevisionKindView.forValue(kind.code),
         dilutionFactor = dilutionFactor,
+        delta = delta?.toView(definition?.decimals),
+    )
+
+/** The delta check, its values to the parameter's decimals (ADR-070). */
+private fun DeltaCheck.toView(decimals: Int?): DeltaCheckView =
+    DeltaCheckView(
+        previousValue = previousValue.shown(decimals),
+        previousCollectedAt = previousCollectedAt.atUtc(),
+        withinDays = withinDays,
+        failed = failed,
+        maxChange = maxChange?.shown(decimals),
+        maxPercent = maxPercent,
     )
 
 /** The limits to the parameter's decimals, as they are printed. */

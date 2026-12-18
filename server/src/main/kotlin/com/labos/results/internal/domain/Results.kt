@@ -1,6 +1,9 @@
 package com.labos.results.internal.domain
 
+import com.labos.catalog.TestId
+import com.labos.catalog.TestVersionDetails
 import com.labos.catalog.TestVersionId
+import com.labos.identity.PatientId
 import com.labos.identity.Sex
 import com.labos.instruments.AnalyzerId
 import com.labos.instruments.InstrumentResultId
@@ -140,10 +143,66 @@ data class Revision(
     val kind: RevisionKind = RevisionKind.ENTRY,
     /** A dilution's factor: the reported value is the reading times it (ADR-069). */
     val dilutionFactor: Int? = null,
+    /** The delta check made, when the parameter has a rule and the patient a last value to compare (ADR-070). */
+    val delta: DeltaCheck? = null,
 ) {
-    /** Whether a technologist must look at it on its own: anything but a normal value no analyzer flagged (REQ-RSLT-006). */
-    val needsReview: Boolean get() = evaluation.flag != Flag.NORMAL || analyzer?.flagged == true
+    /**
+     * Whether a technologist must look at it on its own (REQ-RSLT-006): anything but a normal value
+     * no analyzer flagged and no delta check failed.
+     */
+    val needsReview: Boolean get() = evaluation.flag != Flag.NORMAL || analyzer?.flagged == true || delta?.failed == true
 }
+
+/**
+ * The delta check made of a value (ADR-070): the patient's last validated value it was compared
+ * with, its test result and when that was collected, the rule used, and whether the change broke it.
+ */
+data class DeltaCheck(
+    val previousValue: BigDecimal,
+    val previousTestResultId: TestResultId,
+    val previousCollectedAt: Instant,
+    val maxChange: BigDecimal?,
+    val maxPercent: Int?,
+    val withinDays: Int,
+    val failed: Boolean,
+) {
+    companion object {
+        /**
+         * The check of [value] against [previous] by [rule]: failed when the change is above the
+         * largest change, or above the percent of a last value that isn't 0.
+         */
+        fun of(
+            value: BigDecimal,
+            previous: PreviousValue,
+            rule: TestVersionDetails.Delta,
+        ): DeltaCheck {
+            val change = value.subtract(previous.value).abs()
+            val beyondChange = rule.maxChange?.let { change > it } ?: false
+            val beyondPercent =
+                rule.maxPercent?.let { percent ->
+                    previous.value.signum() != 0 && change.multiply(HUNDRED) > previous.value.abs().multiply(BigDecimal(percent))
+                } ?: false
+            return DeltaCheck(
+                previousValue = previous.value,
+                previousTestResultId = previous.testResultId,
+                previousCollectedAt = previous.collectedAt,
+                maxChange = rule.maxChange,
+                maxPercent = rule.maxPercent,
+                withinDays = rule.withinDays,
+                failed = beyondChange || beyondPercent,
+            )
+        }
+
+        private val HUNDRED = BigDecimal(100)
+    }
+}
+
+/** A patient's last validated value of a parameter, which a new one is compared with (ADR-070). */
+data class PreviousValue(
+    val value: BigDecimal,
+    val testResultId: TestResultId,
+    val collectedAt: Instant,
+)
 
 /** A parameter of a test's result, with its revisions, oldest first. */
 data class ParameterResult(
@@ -169,6 +228,9 @@ data class TestResult(
     val receivedAt: Instant,
     val acceptedAt: Instant,
     val status: TestResultStatus,
+    /** The patient and the test across its versions, which delta checks compare by (ADR-070); null in one made before. */
+    val patientId: PatientId? = null,
+    val testId: TestId? = null,
     val validatedAt: Instant?,
     val validatedBy: UserId?,
     val version: Int,

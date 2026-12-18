@@ -539,6 +539,32 @@ components:
           minimum: 2
           maximum: 10000
           description: A dilution's factor; the reported value is the reading times it (ADR-069).
+        delta:
+          $ref: '#/components/schemas/DeltaCheck'
+    DeltaCheck:
+      type: object
+      description: >
+        The delta check made of the value (ADR-070): the patient's last validated value of the
+        parameter, when it was collected, the rule used, and whether the change broke it. A failed
+        check makes the test need review. Absent when there was nothing to compare.
+      required: [previousValue, previousCollectedAt, withinDays, failed]
+      properties:
+        previousValue:
+          type: string
+          description: To the parameter's decimals, as it was reported.
+        previousCollectedAt:
+          type: string
+          format: date-time
+        maxChange:
+          type: string
+          description: The largest change in the parameter's unit, to its decimals.
+        maxPercent:
+          type: integer
+          description: The largest change as a percent of the last value.
+        withinDays:
+          type: integer
+        failed:
+          type: boolean
     RevisionKind:
       type: string
       description: How a value came about (ADR-069).

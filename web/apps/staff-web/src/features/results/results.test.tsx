@@ -220,6 +220,37 @@ describe('a test result', () => {
     });
   });
 
+  it("marks a value that failed its delta check with the patient's last value, in the table and the history (ADR-070)", async () => {
+    const delta = {
+      previousValue: '13.0',
+      previousCollectedAt: '2026-12-01T04:30:00Z',
+      maxChange: '2.0',
+      withinDays: 30,
+      failed: true,
+    };
+    const first = { ...enteredValue('9.1', 'low', HB_RANGE), delta };
+    const failed = { ...enteredValue('9.0', 'low', HB_RANGE, 2, 'Rerun to confirm'), kind: 'rerun' as const, delta };
+    const test = {
+      ...cbcResult,
+      version: 3,
+      values: 1,
+      reviewNeeded: true,
+      results: [withValues(haemoglobinResult, first, failed), leucocyteResult],
+    };
+    fakeApi({ ...signedIn(technologistSession), [`GET ${CBC}`]: json(test) });
+    const { user } = renderApp(`/results/${cbcResult.id}`);
+
+    const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
+    const row = card.getByRole('row', { name: /^Haemoglobin HB 9\.0 g\/dL 12\.0–15\.5 Low Delta check/ });
+    expect(
+      within(row).getByText('Last 13.0 g/dL, collected 01-12-2026 10:00 AM. Look at it before validating.'),
+    ).toBeInTheDocument();
+    await user.click(card.getByText('Haemoglobin: 2 values'));
+    expect(
+      card.getAllByText('Failed its delta check: the last value was 13.0 g/dL, collected 01-12-2026 10:00 AM.'),
+    ).toHaveLength(2);
+  });
+
   it('offers a first value as measured or diluted, never as a rerun', async () => {
     fakeApi({ ...signedIn(technologistSession), [`GET ${CBC}`]: json(cbcResult) });
     const { user } = renderApp(`/results/${cbcResult.id}`);

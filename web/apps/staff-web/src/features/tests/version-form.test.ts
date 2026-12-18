@@ -3,6 +3,7 @@ import {
   emptyRange,
   emptyVersion,
   fromDays,
+  noDelta,
   type ParameterValues,
   type RangeValues,
   toDays,
@@ -31,6 +32,7 @@ function hb(...ranges: Partial<RangeValues>[]): ParameterValues {
     ranges: ranges.map((range) => ({ ...emptyRange(), source: 'Placeholder source', low: '1', ...range })),
     entry: 'text',
     answers: [],
+    delta: noDelta(),
   };
 }
 
@@ -44,6 +46,7 @@ function card(entry: ParameterValues['entry'], ...answers: { label: string; abno
     ranges: [],
     entry,
     answers: answers.map((answer) => ({ abnormal: false, ...answer })),
+    delta: noDelta(),
   };
 }
 
@@ -73,6 +76,43 @@ describe('ages', () => {
 });
 
 describe('the form rules', () => {
+  it('sends a delta rule only when it is on, with a change, a percent or both, within 1 to 365 days (ADR-070)', () => {
+    const rule = { on: true, maxChange: '2.0', maxPercent: '', withinDays: '30', source: ' Placeholder ' };
+    expect(versionSchema.parse(version({ ...hb({ high: '15.5' }), delta: rule })).parameters[0]?.delta).toEqual({
+      maxChange: 2,
+      withinDays: 30,
+      source: 'Placeholder',
+    });
+    expect(
+      versionSchema.parse(version({ ...hb({ high: '15.5' }), delta: { ...rule, on: false } })).parameters[0]?.delta,
+    ).toBeUndefined();
+
+    expect(
+      problems(
+        version({
+          ...hb({ high: '15.5' }),
+          delta: { on: true, maxChange: '', maxPercent: '', withinDays: '0', source: '' },
+        }),
+      ),
+    ).toEqual([
+      'parameters.0.delta.maxChange deltaNoLimit',
+      'parameters.0.delta.withinDays deltaDays',
+      'parameters.0.delta.source required',
+    ]);
+    expect(
+      problems(
+        version({
+          ...hb({ high: '15.5' }),
+          delta: { ...rule, maxChange: '-1', maxPercent: '1001', withinDays: '366' },
+        }),
+      ),
+    ).toEqual([
+      'parameters.0.delta.maxChange deltaChange',
+      'parameters.0.delta.maxPercent deltaPercent',
+      'parameters.0.delta.withinDays deltaDays',
+    ]);
+  });
+
   it('sends a range with its critical limits, the critical low at most the low limit and the critical high at least the high (ADR-068)', () => {
     const parsed = versionSchema.parse(version(hb({ low: '12', high: '15.5', criticalLow: '7', criticalHigh: '20' })));
     expect(parsed.parameters[0]?.ranges[0]).toMatchObject({ low: 12, high: 15.5, criticalLow: 7, criticalHigh: 20 });
@@ -127,6 +167,7 @@ describe('the form rules', () => {
         ranges: [emptyRange()],
         entry: 'text',
         answers: [],
+        delta: { on: true, maxChange: '2', maxPercent: '', withinDays: '30', source: 'Placeholder' },
       }),
     );
 

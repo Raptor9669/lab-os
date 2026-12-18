@@ -35,6 +35,8 @@ export const limits = {
   minAnswers: 2,
   maxAnswers: 20,
   answer: 40,
+  deltaPercent: 1000,
+  deltaDays: 365,
 } as const;
 
 /** How the bench enters a parameter without a unit (ADR-067): as free text, from its answer list, or as a narrative. */
@@ -80,6 +82,18 @@ export interface RangeValues {
   source: string;
 }
 
+/**
+ * A parameter's delta rule (ADR-070): checked when [on], with the largest change in its unit, as a
+ * percent of the last value, or both, within some days, and its source.
+ */
+export interface DeltaValues {
+  on: boolean;
+  maxChange: string;
+  maxPercent: string;
+  withinDays: string;
+  source: string;
+}
+
 export interface ParameterValues {
   code: string;
   name: string;
@@ -90,6 +104,8 @@ export interface ParameterValues {
   /** For a parameter without a unit: how the bench enters it, and its answers when from a list. */
   entry: Entry;
   answers: AnswerValues[];
+  /** For a parameter with a unit: how much a value may change from the patient's last. */
+  delta: DeltaValues;
 }
 
 export interface VersionValues {
@@ -122,6 +138,8 @@ export const emptyRange = (): RangeValues => ({
 
 export const emptyAnswer = (): AnswerValues => ({ label: '', abnormal: false });
 
+export const noDelta = (): DeltaValues => ({ on: false, maxChange: '', maxPercent: '', withinDays: '', source: '' });
+
 export const emptyParameter = (): ParameterValues => ({
   code: '',
   name: '',
@@ -130,6 +148,7 @@ export const emptyParameter = (): ParameterValues => ({
   ranges: [],
   entry: 'text',
   answers: [],
+  delta: noDelta(),
 });
 
 /** How a saved parameter is entered: from its answers, as a narrative, or as text. */
@@ -172,6 +191,16 @@ export function valuesOf(code: string, version: TestVersion): VersionValues {
       ranges: parameter.ranges.map(rangeValuesOf),
       entry: entryOf(parameter.answers, parameter.narrative),
       answers: (parameter.answers ?? []).map((answer) => ({ label: answer.label, abnormal: answer.abnormal })),
+      delta:
+        parameter.delta === undefined
+          ? noDelta()
+          : {
+              on: true,
+              maxChange: parameter.delta.maxChange === undefined ? '' : String(parameter.delta.maxChange),
+              maxPercent: parameter.delta.maxPercent === undefined ? '' : String(parameter.delta.maxPercent),
+              withinDays: String(parameter.delta.withinDays),
+              source: parameter.delta.source,
+            },
     })),
   };
 }
@@ -281,6 +310,7 @@ const parameterShape = z
     ranges: z.array(z.custom<RangeValues>()).max(limits.ranges, 'tooManyRanges'),
     entry: z.enum(['text', 'answers', 'narrative']),
     answers: z.array(z.object({ label: z.string(), abnormal: z.boolean() })),
+    delta: z.custom<DeltaValues>(),
   })
   .superRefine((parameter, context) => {
     if (parameter.baseTest === null) {
@@ -300,7 +330,32 @@ const parameterShape = z
         context.addIssue({ code: 'custom', path: ['ranges', index, ...issue.path], message: issue.message });
       }
     });
+    if (parameter.delta.on) checkDelta(parameter.delta, context);
   });
+
+/** A delta rule (ADR-070): a change above 0, a percent from 1 to 1,000 or both, within 1 to 365 days, and a source. */
+function checkDelta(delta: DeltaValues, context: z.RefinementCtx) {
+  const change = limitOf(delta.maxChange.trim());
+  const percentText = delta.maxPercent.trim();
+  const percent = whole(percentText);
+  if (change === null || (typeof change === 'number' && change <= 0)) {
+    context.addIssue({ code: 'custom', path: ['delta', 'maxChange'], message: 'deltaChange' });
+  }
+  if (percentText !== '' && (percent === undefined || percent < 1 || percent > limits.deltaPercent)) {
+    context.addIssue({ code: 'custom', path: ['delta', 'maxPercent'], message: 'deltaPercent' });
+  }
+  if (change === undefined && percentText === '') {
+    context.addIssue({ code: 'custom', path: ['delta', 'maxChange'], message: 'deltaNoLimit' });
+  }
+  const days = whole(delta.withinDays);
+  if (days === undefined || days < 1 || days > limits.deltaDays) {
+    context.addIssue({ code: 'custom', path: ['delta', 'withinDays'], message: 'deltaDays' });
+  }
+  const source = delta.source.trim();
+  if (source === '' || source.length > limits.source) {
+    context.addIssue({ code: 'custom', path: ['delta', 'source'], message: source === '' ? 'required' : 'tooLong' });
+  }
+}
 
 /** An answer list (ADR-067): 2 to 20 answers, each labelled once whatever its case. */
 function checkAnswers(answers: AnswerValues[], context: z.RefinementCtx) {
@@ -389,6 +444,7 @@ function toParameterForm(parameter: ParsedVersion['parameters'][number]): Parame
       ? { answers: parameter.answers.map((answer) => ({ label: answer.label.trim(), abnormal: answer.abnormal })) }
       : {}),
     ...(!measured && parameter.entry === 'narrative' ? { narrative: true } : {}),
+    ...(measured && parameter.delta.on ? { delta: deltaForm(parameter.delta) } : {}),
     ranges: measured
       ? parameter.ranges.map((typed) => {
           const range = rangeShape.parse(typed);
@@ -405,6 +461,18 @@ function toParameterForm(parameter: ParsedVersion['parameters'][number]): Parame
           };
         })
       : [],
+  };
+}
+
+/** A checked delta rule as the server takes it. */
+function deltaForm(delta: DeltaValues): NonNullable<ParameterForm['delta']> {
+  const change = delta.maxChange.trim();
+  const percent = delta.maxPercent.trim();
+  return {
+    ...(change === '' ? {} : { maxChange: Number(change) }),
+    ...(percent === '' ? {} : { maxPercent: Number(percent) }),
+    withinDays: Number(delta.withinDays.trim()),
+    source: delta.source.trim(),
   };
 }
 
@@ -441,6 +509,10 @@ const validationKeys = new Set<string>([
   'criticalBelowHigh',
   'answersSize',
   'duplicateAnswer',
+  'deltaChange',
+  'deltaPercent',
+  'deltaNoLimit',
+  'deltaDays',
 ] satisfies ValidationKey[]);
 
 export function isValidationKey(value: string): value is ValidationKey {

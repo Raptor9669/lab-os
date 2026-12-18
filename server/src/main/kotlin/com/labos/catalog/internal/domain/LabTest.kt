@@ -62,6 +62,16 @@ internal data class TestParameter(
     val ranges: List<ReferenceRange>,
     val answers: List<Answer> = emptyList(),
     val narrative: Boolean = false,
+    /** How much a value may change from the patient's last before it is looked at (ADR-070). */
+    val delta: DeltaRule? = null,
+)
+
+/** A parameter's delta rule: the largest change in its unit, as a percent of the last value, or both, within some days. */
+internal data class DeltaRule(
+    val maxChange: BigDecimal?,
+    val maxPercent: Int?,
+    val withinDays: Int,
+    val source: String,
 )
 
 /** One answer of a parameter's answer list, in the order the bench reads them, and whether it is abnormal. */

@@ -667,6 +667,42 @@ components:
         narrative:
           type: boolean
           description: Whether the value is a narrative of several lines, up to 2,000 characters, such as a smear's findings.
+        delta:
+          $ref: '#/components/schemas/DeltaRule'
+    DeltaRule:
+      type: object
+      description: >
+        How much a value may change from the patient's last value of the parameter before it is
+        looked at (ADR-070): a largest change in the parameter's unit, a largest change as a percent
+        of the last value, or both, within some days. Clinical content, approved with the version.
+        Errors name the rule itself with NotAllowed for a parameter without a unit and NoLimit for
+        neither limit.
+      required: [withinDays, source]
+      properties:
+        maxChange:
+          type: number
+          description: Above 0, in the parameter's unit, with no more decimals than it is reported to (Range, Decimals).
+          example: 2
+        maxPercent:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1000
+          description: A whole percent of the last value (Range).
+          example: 25
+        withinDays:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 365
+          description: How far back the last value may be (Range).
+          example: 30
+        source:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Where the rule comes from (Required, Size).
+          example: The lab's own review of repeat patients
     Answer:
       type: object
       required: [label, abnormal]
@@ -725,6 +761,8 @@ components:
           description: >
             Only for a base test without a unit and without answers (NotAllowed otherwise): the value
             is a narrative of several lines.
+        delta:
+          $ref: '#/components/schemas/DeltaRule'
     TurnaroundTime:
       type: object
       required: [routine]
