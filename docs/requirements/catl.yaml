@@ -114,3 +114,14 @@
   source: [guide §20.2, guide §22.9, ADR-070]
   risk: high
   verify: automated
+
+- id: REQ-CATL-011
+  title: A parameter with a unit may be calculated by a formula on others of its version, approved with it
+  statement: >
+    A parameter with a unit may carry a formula and its source: arithmetic with numbers, + - * / and
+    brackets on the codes, in braces, of other parameters of the same version that have units and
+    aren't calculated. Anything else is refused. The formula is approved with the version, so a new
+    formula is a new version.
+  source: [plan §3.4, guide §20.2, guide §22.9, ADR-071]
+  risk: high
+  verify: automated

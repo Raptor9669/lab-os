@@ -63,6 +63,14 @@ data class TestVersionDetails(
         val narrative: Boolean = false,
         /** How much a value may change from the patient's last before it is looked at (ADR-070); null for no check. */
         val delta: Delta? = null,
+        /** How the value is worked out from other parameters (ADR-071); null for one measured or entered. */
+        val calculation: Calculation? = null,
+    )
+
+    /** A calculated parameter's [formula] and its [source], approved with the version (ADR-071). */
+    data class Calculation(
+        val formula: Formula,
+        val source: String,
     )
 
     /**

@@ -669,6 +669,30 @@ components:
           description: Whether the value is a narrative of several lines, up to 2,000 characters, such as a smear's findings.
         delta:
           $ref: '#/components/schemas/DeltaRule'
+        calculation:
+          $ref: '#/components/schemas/Calculation'
+    Calculation:
+      type: object
+      description: >
+        How a parameter's value is worked out from others of its version (ADR-071): arithmetic on
+        their codes in braces, with numbers, `+ - * /` and brackets, as in `{TC} - {HDL} - {TG} / 5`.
+        Only for a parameter with a unit (the calculation itself is named with NotAllowed), and only
+        on other parameters of the version with units that aren't calculated (Inputs). Clinical
+        content, approved with the version.
+      required: [formula, source]
+      properties:
+        formula:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Required, or Format when it is anything but arithmetic on codes in braces.
+          example: '{TC} - {HDL} - {TG} / 5'
+        source:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Where the formula comes from (Required, Size).
+          example: Friedewald 1972, placeholder
     DeltaRule:
       type: object
       description: >
@@ -763,6 +787,8 @@ components:
             is a narrative of several lines.
         delta:
           $ref: '#/components/schemas/DeltaRule'
+        calculation:
+          $ref: '#/components/schemas/Calculation'
     TurnaroundTime:
       type: object
       required: [routine]

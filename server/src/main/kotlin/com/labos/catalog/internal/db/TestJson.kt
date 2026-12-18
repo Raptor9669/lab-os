@@ -1,7 +1,9 @@
 package com.labos.catalog.internal.db
 
+import com.labos.catalog.Formula
 import com.labos.catalog.RangeSex
 import com.labos.catalog.internal.domain.Answer
+import com.labos.catalog.internal.domain.CalculationRule
 import com.labos.catalog.internal.domain.DeltaRule
 import com.labos.catalog.internal.domain.ReferenceRange
 import com.labos.catalog.internal.domain.TestParameter
@@ -40,6 +42,7 @@ internal object TestJson {
             answers.map { StoredAnswer(it.label, it.abnormal) },
             narrative,
             delta?.let { StoredDelta(it.maxChange?.toPlainString(), it.maxPercent, it.withinDays, it.source) },
+            calculation?.let { StoredCalculation(it.formula.text, it.source) },
         )
 
     private fun ReferenceRange.stored() =
@@ -65,6 +68,8 @@ internal object TestJson {
         val narrative: Boolean = false,
         /** Absent in a version saved before delta checks (ADR-070): none. */
         val delta: StoredDelta? = null,
+        /** Absent in a version saved before calculated parameters (ADR-071): measured or entered. */
+        val calculation: StoredCalculation? = null,
     ) {
         fun parameter() =
             TestParameter(
@@ -78,8 +83,14 @@ internal object TestJson {
                 answers.map { Answer(it.label, it.abnormal) },
                 narrative,
                 delta?.let { DeltaRule(it.maxChange?.let(::BigDecimal), it.maxPercent, it.withinDays, it.source) },
+                calculation?.let { CalculationRule(Formula.parse(it.formula), it.source) },
             )
     }
+
+    internal data class StoredCalculation(
+        val formula: String,
+        val source: String,
+    )
 
     internal data class StoredDelta(
         val maxChange: String?,

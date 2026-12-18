@@ -1,5 +1,6 @@
 package com.labos.catalog.internal.domain
 
+import com.labos.catalog.Formula
 import com.labos.catalog.RangeSex
 import com.labos.catalog.Tube
 import com.labos.platform.Department
@@ -64,6 +65,14 @@ internal data class TestParameter(
     val narrative: Boolean = false,
     /** How much a value may change from the patient's last before it is looked at (ADR-070). */
     val delta: DeltaRule? = null,
+    /** How the value is worked out from other parameters of the version (ADR-071). */
+    val calculation: CalculationRule? = null,
+)
+
+/** A calculated parameter's formula on other parameters of its version, and its source. */
+internal data class CalculationRule(
+    val formula: Formula,
+    val source: String,
 )
 
 /** A parameter's delta rule: the largest change in its unit, as a percent of the last value, or both, within some days. */

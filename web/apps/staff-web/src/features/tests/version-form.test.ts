@@ -3,6 +3,7 @@ import {
   emptyRange,
   emptyVersion,
   fromDays,
+  noCalculation,
   noDelta,
   type ParameterValues,
   type RangeValues,
@@ -33,6 +34,7 @@ function hb(...ranges: Partial<RangeValues>[]): ParameterValues {
     entry: 'text',
     answers: [],
     delta: noDelta(),
+    calculation: noCalculation(),
   };
 }
 
@@ -47,6 +49,7 @@ function card(entry: ParameterValues['entry'], ...answers: { label: string; abno
     entry,
     answers: answers.map((answer) => ({ abnormal: false, ...answer })),
     delta: noDelta(),
+    calculation: noCalculation(),
   };
 }
 
@@ -76,6 +79,21 @@ describe('ages', () => {
 });
 
 describe('the form rules', () => {
+  it('sends a formula and its source for a calculated parameter with a unit, and checks its characters (ADR-071)', () => {
+    const calculation = { on: true, formula: ' {HB} * 2 ', source: ' Placeholder ' };
+    expect(versionSchema.parse(version({ ...hb({ high: '15.5' }), calculation })).parameters[0]?.calculation).toEqual({
+      formula: '{HB} * 2',
+      source: 'Placeholder',
+    });
+    expect(problems(version({ ...hb({ high: '15.5' }), calculation: { on: true, formula: '', source: '' } }))).toEqual([
+      'parameters.0.calculation.formula required',
+      'parameters.0.calculation.source required',
+    ]);
+    expect(problems(version({ ...hb({ high: '15.5' }), calculation: { ...calculation, formula: 'HB ^ 2' } }))).toEqual([
+      'parameters.0.calculation.formula formula',
+    ]);
+  });
+
   it('sends a delta rule only when it is on, with a change, a percent or both, within 1 to 365 days (ADR-070)', () => {
     const rule = { on: true, maxChange: '2.0', maxPercent: '', withinDays: '30', source: ' Placeholder ' };
     expect(versionSchema.parse(version({ ...hb({ high: '15.5' }), delta: rule })).parameters[0]?.delta).toEqual({
@@ -168,6 +186,7 @@ describe('the form rules', () => {
         entry: 'text',
         answers: [],
         delta: { on: true, maxChange: '2', maxPercent: '', withinDays: '30', source: 'Placeholder' },
+        calculation: { on: true, formula: '{A} * 2', source: 'Placeholder' },
       }),
     );
 

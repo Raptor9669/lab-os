@@ -84,6 +84,8 @@ object ResultRules {
     ): Pair<String, String?> {
         val value = (if (parameter.narrative) entered.replace("\r\n", "\n") else entered).trim()
         val why = reason?.trim()?.takeIf { it.isNotEmpty() }
+        // A calculated value is worked out by the server alone (ADR-071).
+        if (parameter.calculation != null) throw InvalidValue(listOf(FieldError("value", "Calculated")))
         val errors =
             buildList {
                 valueError(value, parameter)?.let(::add)

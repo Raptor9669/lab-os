@@ -150,6 +150,18 @@ class TestCatalog(
                     mapOf("delta" to mapOf("maxChange" to 2, "maxPercent" to 20, "withinDays" to 30, "source" to "Placeholder")),
             )
 
+        /**
+         * Two measured parameters and a third worked out from them (ADR-071): `{A} / {B} * 10`. An
+         * invented formula on placeholder ranges: test data, not clinical content.
+         */
+        val CALCULATED_RATIO: List<Map<String, Any>> =
+            listOf(
+                parameter("A", "HB", 1, range("any", 12, 15.5)),
+                parameter("B", "TLC", 2, range("any", 4, 11)),
+                parameter("R", "HB", 1, range("any", 20, 40)) +
+                    mapOf("calculation" to mapOf("formula" to "{A} / {B} * 10", "source" to "Placeholder")),
+            )
+
         /** A blood group, reported as text. */
         val BLOOD_GROUP: List<Map<String, Any>> = listOf(parameter("ABO", "ABO", null))
 

@@ -83,7 +83,8 @@ paths:
         analyzer's would be. A value that replaces another needs a reason. RESULTS_VALUE_INVALID when
         the value or reason breaks a rule, naming `value` with Answer when it isn't one of the
         parameter's answers (ADR-067), `repeat` with NothingToRepeat for a rerun of no value, and
-        `dilutionFactor` with Required, Range or NotAllowed (ADR-069); RESULTS_TEST_VALIDATED when
+        `dilutionFactor` with Required, Range or NotAllowed (ADR-069), and `value` with Calculated for
+        a calculated parameter (ADR-071); RESULTS_TEST_VALIDATED when
         the test is validated. A narrative keeps its line breaks, up to 2,000 characters; any other
         value is one line of up to 60.
       x-permission: results.result.record
@@ -351,7 +352,8 @@ components:
         not-in-list when an analyzer sent another value (ADR-067).
     ValueSource:
       type: string
-      enum: [analyzer, manual]
+      description: Where a value came from; calculated for one worked out by its version's formula (ADR-071).
+      enum: [analyzer, manual, calculated]
     PatientSex:
       type: string
       enum: [female, male, other]
@@ -467,6 +469,11 @@ components:
         narrative:
           type: boolean
           description: Whether the value is a narrative of several lines, up to 2,000 characters.
+        formula:
+          type: string
+          description: >
+            For a calculated parameter, the formula its version works it out by (ADR-071); it takes
+            no value by hand.
         value:
           $ref: '#/components/schemas/Revision'
         revisions:
@@ -541,6 +548,9 @@ components:
           description: A dilution's factor; the reported value is the reading times it (ADR-069).
         delta:
           $ref: '#/components/schemas/DeltaCheck'
+        formula:
+          type: string
+          description: For a calculated value, the formula that gave it (ADR-071).
     DeltaCheck:
       type: object
       description: >

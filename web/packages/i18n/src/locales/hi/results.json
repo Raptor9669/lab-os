@@ -80,7 +80,8 @@
     "analyzerUnits": "{{units}} में भेजा गया",
     "source": {
       "analyzer": "एनालाइज़र",
-      "manual": "दर्ज किया गया"
+      "manual": "दर्ज किया गया",
+      "calculated": "गणना से"
     },
     "enter": "दर्ज करें",
     "enterLabel": "{{parameter}} दर्ज करें",
@@ -98,7 +99,8 @@
     "dilution": "1 में {{factor}} डाइल्यूट: रीडिंग {{reading}} {{unit}}, गुणा {{factor}}।",
     "delta": "डेल्टा जाँच",
     "deltaLast": "पिछला {{value}} {{unit}}, {{at}} को लिया गया। सत्यापन से पहले देखें।",
-    "deltaFailed": "डेल्टा जाँच में विफल: पिछला मान {{value}} {{unit}} था, {{at}} को लिया गया।"
+    "deltaFailed": "डेल्टा जाँच में विफल: पिछला मान {{value}} {{unit}} था, {{at}} को लिया गया।",
+    "formula": "सूत्र: {{formula}}"
   },
   "entry": {
     "enterTitle": "{{parameter}} दर्ज करें",

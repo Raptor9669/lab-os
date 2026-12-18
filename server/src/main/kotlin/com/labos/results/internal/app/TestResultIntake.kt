@@ -1,5 +1,6 @@
 package com.labos.results.internal.app
 
+import com.labos.catalog.TestVersionDetails
 import com.labos.catalog.Tests
 import com.labos.instruments.InstrumentResult
 import com.labos.instruments.InstrumentResults
@@ -51,6 +52,7 @@ internal class TestResultIntake(
     private val results: TestResultRepository,
     private val criticalAlerts: CriticalAlertTracker,
     private val deltaChecks: DeltaChecks,
+    private val calculations: Calculations,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -80,6 +82,7 @@ internal class TestResultIntake(
             results.lockAndFindByOrderItem(received.orderItemId)
                 ?: return log.warn("Instrument result {} is for an order item with no test result", received.id)
         val parameter = test.parameters.firstOrNull { it.code == received.parameterCode }
+        val version = checkNotNull(tests.versions(listOf(test.testVersionId))[test.testVersionId]) { "A test result's version exists" }
         val value = received.value.trim()
         when {
             test.status == TestResultStatus.VALIDATED -> {
@@ -94,12 +97,16 @@ internal class TestResultIntake(
                 log.warn("Instrument result {} is for a parameter its test doesn't measure", received.id)
             }
 
+            version.parameters.any { it.code == parameter.code && it.calculation != null } -> {
+                log.warn("Instrument result {} is for a parameter its test calculates", received.id)
+            }
+
             value.isEmpty() || value.length > ResultRules.MAX_VALUE -> {
                 log.warn("Instrument result {} has no value to record", received.id)
             }
 
             else -> {
-                record(test, parameter, received, value)
+                record(test, version, parameter, received, value)
             }
         }
     }
@@ -107,11 +114,11 @@ internal class TestResultIntake(
     /** Records [value] of [received] as the next revision of [parameter], and moves [test] on. */
     private fun record(
         test: TestResult,
+        version: TestVersionDetails,
         parameter: ParameterResult,
         received: InstrumentResult,
         value: String,
     ) {
-        val version = checkNotNull(tests.versions(listOf(test.testVersionId))[test.testVersionId]) { "A test result's version exists" }
         val definition = version.parameters.first { it.code == parameter.code }
         val evaluation = ResultRules.evaluate(value, definition, test.patientSex, test.ageDays, received.units)
         val revision =
@@ -130,8 +137,6 @@ internal class TestResultIntake(
             )
         results.addRevision(parameter.id, revision)
         criticalAlerts.recorded(test, parameter, revision)
-        val values = test.parameters.count { it.current != null || it.id == parameter.id }
-        results.updateStatus(test.id, test.statusWith(values), test.version)
         auditLog.record(
             AuditEntry(
                 "results.result.recorded",
@@ -152,6 +157,9 @@ internal class TestResultIntake(
                 revision.number,
             ),
         )
+        val calculated = calculations.recalculate(test, version, parameter, revision)
+        val values = test.parameters.count { it.current != null || it.id == parameter.id || it.id in calculated }
+        results.updateStatus(test.id, test.statusWith(values), test.version)
     }
 
     /** Makes [specimenId]'s test results that aren't made yet: [always], or unless it has some, which is usual. */

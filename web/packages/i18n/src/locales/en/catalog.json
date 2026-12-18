@@ -153,7 +153,8 @@
       "deltaChange_one": "Delta check: a change above {{change}} {{unit}} from the last value within {{count}} day",
       "deltaChange_other": "Delta check: a change above {{change}} {{unit}} from the last value within {{count}} days",
       "deltaPercent_one": "Delta check: a change above {{percent}}% from the last value within {{count}} day",
-      "deltaPercent_other": "Delta check: a change above {{percent}}% from the last value within {{count}} days"
+      "deltaPercent_other": "Delta check: a change above {{percent}}% from the last value within {{count}} days",
+      "calculated": "Calculated: {{formula}}"
     },
     "tubes": {
       "edta": "EDTA (lavender top)",
@@ -270,7 +271,13 @@
       "deltaChange": "Largest change in {{unit}}",
       "deltaPercent": "Largest change in %",
       "deltaDays": "Within days",
-      "deltaSourceHint": "Where the rule comes from, such as the lab's own review."
+      "deltaSourceHint": "Where the rule comes from, such as the lab's own review.",
+      "calculated": "Calculated from other parameters",
+      "calculatedHint": "Worked out by the server when the values it uses are in; it takes no value by hand. It is approved with the version.",
+      "formula": "Formula",
+      "formulaHint": "Codes of this test's measured parameters in braces, with numbers, + − * / and brackets, as in {TC} - {HDL} - {TG} / 5.",
+      "calculation": "Calculation",
+      "calculationSourceHint": "Where the formula comes from, such as a published paper or a kit insert."
     },
     "review": {
       "approve": "Approve",
@@ -315,7 +322,8 @@
       "deltaChange": "Give a change above 0, as a number.",
       "deltaPercent": "Give a whole percent from 1 to 1,000.",
       "deltaNoLimit": "Give a largest change, a percent or both.",
-      "deltaDays": "Give a whole number of days from 1 to 365."
+      "deltaDays": "Give a whole number of days from 1 to 365.",
+      "formula": "Write the formula: codes in braces, numbers, + − * / and brackets."
     },
     "serverErrors": {
       "Required": "Fill this in.",
@@ -332,7 +340,8 @@
       "Decimals": "This has more decimals than the parameter is reported to.",
       "Overlap": "This range overlaps another for the same patients. Make the ages or sexes distinct.",
       "AboveLow": "Make this at most the low limit.",
-      "BelowHigh": "Make this at least the high limit."
+      "BelowHigh": "Make this at least the high limit.",
+      "Inputs": "Use only codes of this test's other parameters that have units and aren't calculated."
     }
   },
   "packages": {

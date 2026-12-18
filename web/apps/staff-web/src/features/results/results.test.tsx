@@ -251,6 +251,30 @@ describe('a test result', () => {
     ).toHaveLength(2);
   });
 
+  it('shows a calculated value with its formula, and offers no way to enter it by hand (ADR-071)', async () => {
+    const calculated = {
+      ...enteredValue('30', 'normal', { low: '20.0', high: '40.0' }),
+      reportedValue: '30.0',
+      source: 'calculated' as const,
+      formula: '{HB} / {TLC} * 10',
+    };
+    const ratio = {
+      ...withValues(haemoglobinResult, calculated),
+      code: 'R',
+      name: 'Invented ratio',
+      formula: '{HB} / {TLC} * 10',
+    };
+    const test = { ...cbcResult, version: 3, values: 1, results: [haemoglobinResult, leucocyteResult, ratio] };
+    fakeApi({ ...signedIn(technologistSession), [`GET ${CBC}`]: json(test) });
+    renderApp(`/results/${cbcResult.id}`);
+
+    const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
+    const row = card.getByRole('row', { name: /^Invented ratio R 30\.0 g\/dL 20\.0–40\.0 Normal Calculated/ });
+    expect(within(row).getByText('Formula: {HB} / {TLC} * 10')).toBeInTheDocument();
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+    expect(card.getByRole('button', { name: 'Enter Haemoglobin' })).toBeInTheDocument();
+  });
+
   it('offers a first value as measured or diluted, never as a rerun', async () => {
     fakeApi({ ...signedIn(technologistSession), [`GET ${CBC}`]: json(cbcResult) });
     const { user } = renderApp(`/results/${cbcResult.id}`);

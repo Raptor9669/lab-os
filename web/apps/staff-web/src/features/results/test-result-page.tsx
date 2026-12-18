@@ -249,22 +249,32 @@ function ParameterTable({ results, entering, onEnter }: ParameterTableProps) {
                   </>
                 ) : null}
               </TableCell>
-              <TableCell>{value === undefined ? null : <Source revision={value} />}</TableCell>
+              <TableCell>
+                {value === undefined ? null : <Source revision={value} />}
+                {parameter.formula === undefined ? null : (
+                  <span className="block font-mono text-xs text-muted-foreground">
+                    {t('test.formula', { formula: parameter.formula })}
+                  </span>
+                )}
+              </TableCell>
               {onEnter === undefined ? null : (
                 <TableCell className="text-right">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={entering !== undefined}
-                    aria-label={t(value === undefined ? 'test.enterLabel' : 'test.changeLabel', {
-                      parameter: parameter.name,
-                    })}
-                    onClick={() => {
-                      onEnter(parameter.code);
-                    }}
-                  >
-                    {value === undefined ? t('test.enter') : t('test.change')}
-                  </Button>
+                  {/* A calculated parameter takes no value by hand (ADR-071). */}
+                  {parameter.formula === undefined ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={entering !== undefined}
+                      aria-label={t(value === undefined ? 'test.enterLabel' : 'test.changeLabel', {
+                        parameter: parameter.name,
+                      })}
+                      onClick={() => {
+                        onEnter(parameter.code);
+                      }}
+                    >
+                      {value === undefined ? t('test.enter') : t('test.change')}
+                    </Button>
+                  ) : null}
                 </TableCell>
               )}
             </TableRow>
@@ -283,7 +293,7 @@ function analyzerFlagged(revision: Revision): boolean {
 
 function Source({ revision }: { revision: Revision }) {
   const { t } = useTranslation('results');
-  if (revision.source === 'manual') return <>{t('test.source.manual')}</>;
+  if (revision.source !== 'analyzer') return <>{t(`test.source.${revision.source}`)}</>;
   return (
     <>
       {t('test.source.analyzer')}
@@ -329,6 +339,9 @@ function History({ parameter }: { parameter: ParameterResult }) {
                 })}
               </span>
             ) : null}
+            {revision.formula === undefined ? null : (
+              <span className="font-mono text-xs">{t('test.formula', { formula: revision.formula })}</span>
+            )}
             {revision.kind === 'rerun' ? <span className="text-sm">{t('test.rerun')}</span> : null}
             {revision.kind === 'dilution' && revision.dilutionFactor !== undefined ? (
               <span className="text-sm">

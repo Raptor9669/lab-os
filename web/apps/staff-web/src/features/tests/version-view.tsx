@@ -120,6 +120,16 @@ function ParameterRow({ parameter }: { parameter: Parameter }) {
             ))}
           </ul>
         )}
+        {parameter.calculation === undefined ? null : (
+          <p className="mt-2 text-sm">
+            <span className="font-mono">
+              {t('tests.version.calculated', { formula: parameter.calculation.formula })}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {t('tests.version.source', { source: parameter.calculation.source })}
+            </span>
+          </p>
+        )}
         {parameter.delta === undefined ? null : (
           <p className="mt-2 text-sm">
             {deltaText(parameter.delta, parameter.decimals ?? 0, unit ?? '')}

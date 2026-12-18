@@ -129,3 +129,15 @@
   source: [guide §20.2, guide §22.16, ADR-070]
   risk: high
   verify: automated
+
+- id: REQ-RSLT-013
+  title: A calculated value is worked out by its version's formula, and records it
+  statement: >
+    When a value a formula uses is recorded, by hand or from an analyzer, the calculated parameter
+    is worked out again once all its inputs have values: rounded, flagged and checked as any value,
+    as a new revision from the source calculated that keeps the formula. Inputs that don't give a
+    number record that it can't be calculated. A calculated parameter takes no value by hand, and an
+    analyzer's value for it is not recorded.
+  source: [plan §3.4, guide §20.2, guide §22.16, ADR-071]
+  risk: high
+  verify: automated

@@ -1,5 +1,6 @@
 package com.labos.results.internal.domain
 
+import com.labos.catalog.Formula
 import com.labos.catalog.RangeSex
 import com.labos.catalog.TestVersionDetails
 import com.labos.identity.Sex
@@ -122,6 +123,15 @@ internal class ResultRulesTest {
         errors("1.3", HAEMOGLOBIN, RevisionKind.DILUTION, ResultRules.MAX_DILUTION + 1) shouldContainExactly listOf("dilutionFactor Range")
         errors(">20", HAEMOGLOBIN, RevisionKind.DILUTION, 10) shouldContainExactly listOf("value Format")
         errors("B Positive", BLOOD_GROUP, RevisionKind.DILUTION, 10) shouldContainExactly listOf("dilutionFactor NotAllowed")
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-013")
+    fun `a calculated parameter takes no value by hand`() {
+        val calculated = HAEMOGLOBIN.copy(calculation = TestVersionDetails.Calculation(Formula.parse("{TC} - {HDL}"), "Placeholder"))
+        shouldThrow<InvalidValue> { ResultRules.checkEntry("13.2", null, replaces = false, calculated) }
+            .fieldErrors
+            .map { "${it.field} ${it.code}" } shouldContainExactly listOf("value Calculated")
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.labos.results.internal.app
 
+import com.labos.catalog.TestVersionDetails
 import com.labos.catalog.Tests
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
@@ -51,6 +52,7 @@ internal class RecordValue(
     private val results: TestResultRepository,
     private val criticalAlerts: CriticalAlertTracker,
     private val deltaChecks: DeltaChecks,
+    private val calculations: Calculations,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -70,11 +72,10 @@ internal class RecordValue(
         val parameter = test.parameters.firstOrNull { it.code == parameterCode } ?: throw ResourceNotFound("parameter")
         if (test.status == TestResultStatus.VALIDATED) throw TestValidated()
         if (test.version != expectedVersion) throw StaleVersion()
-        val revision = revisionOf(test, parameter, entry)
+        val version = checkNotNull(tests.versions(listOf(test.testVersionId))[test.testVersionId]) { "A test result's version exists" }
+        val revision = revisionOf(test, version, parameter, entry)
         results.addRevision(parameter.id, revision)
         criticalAlerts.recorded(test, parameter, revision)
-        val values = test.parameters.count { it.current != null || it.id == parameter.id }
-        results.updateStatus(test.id, test.statusWith(values), test.version)
         auditLog.record(
             AuditEntry(
                 "results.result.entered",
@@ -101,6 +102,9 @@ internal class RecordValue(
                 revision.number,
             ),
         )
+        val calculated = calculations.recalculate(test, version, parameter, revision)
+        val values = test.parameters.count { it.current != null || it.id == parameter.id || it.id in calculated }
+        results.updateStatus(test.id, test.statusWith(values), test.version)
         return checkNotNull(results.find(id))
     }
 
@@ -110,10 +114,10 @@ internal class RecordValue(
      */
     private fun revisionOf(
         test: TestResult,
+        version: TestVersionDetails,
         parameter: ParameterResult,
         entry: ValueEntry,
     ): Revision {
-        val version = checkNotNull(tests.versions(listOf(test.testVersionId))[test.testVersionId]) { "A test result's version exists" }
         val definition = version.parameters.first { it.code == parameter.code }
         val (value, why) =
             ResultRules.checkEntry(entry.value, entry.reason, parameter.current != null, definition, entry.kind, entry.dilutionFactor)

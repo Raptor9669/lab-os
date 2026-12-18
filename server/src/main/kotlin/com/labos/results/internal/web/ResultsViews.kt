@@ -79,6 +79,7 @@ internal fun TestResultRecord.toDetails(): TestResultDetails {
                     unit = definition?.unit,
                     answers = definition?.answers?.takeIf { it.isNotEmpty() }?.map { Answer(it.label, it.abnormal) },
                     narrative = definition?.narrative?.takeIf { it },
+                    formula = definition?.calculation?.formula?.text,
                     value = parameter.current?.toView(definition),
                     revisions = parameter.revisions.map { it.toView(definition) },
                 )
@@ -103,6 +104,7 @@ private fun Revision.toView(definition: TestVersionDetails.Parameter?): Revision
         kind = RevisionKindView.forValue(kind.code),
         dilutionFactor = dilutionFactor,
         delta = delta?.toView(definition?.decimals),
+        formula = formula,
     )
 
 /** The delta check, its values to the parameter's decimals (ADR-070). */

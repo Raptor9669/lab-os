@@ -3,6 +3,7 @@ package com.labos.catalog.internal.web
 import com.labos.catalog.internal.app.TestDetails
 import com.labos.catalog.internal.app.TestReferences
 import com.labos.catalog.internal.domain.AnswerForm
+import com.labos.catalog.internal.domain.CalculationForm
 import com.labos.catalog.internal.domain.DeltaForm
 import com.labos.catalog.internal.domain.ParameterForm
 import com.labos.catalog.internal.domain.RangeForm
@@ -22,6 +23,7 @@ import com.labos.catalog.internal.web.api.model.Tube
 import com.labos.catalog.internal.web.api.model.TurnaroundTime
 import com.labos.platform.atUtc
 import com.labos.catalog.internal.web.api.model.Answer as AnswerView
+import com.labos.catalog.internal.web.api.model.Calculation as CalculationView
 import com.labos.catalog.internal.web.api.model.DeltaRule as DeltaRuleView
 import com.labos.catalog.internal.web.api.model.Department as DepartmentView
 import com.labos.catalog.internal.web.api.model.ParameterForm as ParameterFormView
@@ -53,6 +55,7 @@ private fun ParameterFormView.toForm(): ParameterForm =
         answers.orEmpty().map { AnswerForm(it.label, it.abnormal) },
         narrative ?: false,
         delta?.let { DeltaForm(it.maxChange, it.maxPercent, it.withinDays, it.source) },
+        calculation?.let { CalculationForm(it.formula, it.source) },
     )
 
 private fun ReferenceRangeView.toForm(): RangeForm =
@@ -111,6 +114,7 @@ private fun TestParameter.toView(references: TestReferences): Parameter =
         answers = answers.takeIf { it.isNotEmpty() }?.map { AnswerView(it.label, it.abnormal) },
         narrative = narrative.takeIf { it },
         delta = delta?.let { DeltaRuleView(it.withinDays, it.source, it.maxChange, it.maxPercent) },
+        calculation = calculation?.let { CalculationView(it.formula.text, it.source) },
     )
 
 private fun ReferenceRange.toView(): ReferenceRangeView =

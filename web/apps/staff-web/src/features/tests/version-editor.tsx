@@ -16,6 +16,7 @@ import {
   isServerErrorCode,
   isValidationKey,
   limits,
+  noCalculation,
   noDelta,
   type VersionValues,
 } from './version-form';
@@ -241,6 +242,7 @@ function ParameterFields<Output>({ form, index, message, disabled, onRemove }: P
                   if (picked.unit === undefined) {
                     form.setValue(`parameters.${index}.decimals`, '');
                     form.setValue(`parameters.${index}.delta`, noDelta());
+                    form.setValue(`parameters.${index}.calculation`, noCalculation());
                     ranges.replace([]);
                   } else {
                     // A result in a unit is a number: it has no answer list and is no narrative.
@@ -329,6 +331,7 @@ function ParameterFields<Output>({ form, index, message, disabled, onRemove }: P
               </Button>
             ) : null}
           </fieldset>
+          <CalculationFields form={form} index={index} message={message} />
           <DeltaFields form={form} index={index} unit={baseTest.unit ?? ''} message={message} />
         </>
       ) : (
@@ -339,6 +342,71 @@ function ParameterFields<Output>({ form, index, message, disabled, onRemove }: P
         {t('tests.editor.removeParameter', { number })}
       </Button>
     </fieldset>
+  );
+}
+
+interface CalculationFieldsProps<Output> {
+  form: UseFormReturn<VersionValues, unknown, Output>;
+  index: number;
+  message: Message;
+}
+
+/** A parameter's formula on others of the version (ADR-071), when it is calculated. */
+function CalculationFields<Output>({ form, index, message }: CalculationFieldsProps<Output>) {
+  const { t } = useTranslation('catalog');
+  const id = useId();
+  const { register } = form;
+  const on = useWatch({ control: form.control, name: `parameters.${index}.calculation.on` });
+  const errors = form.formState.errors.parameters?.[index]?.calculation;
+  const at = `parameters[${String(index)}].calculation`;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <label className="flex w-fit cursor-pointer items-center gap-3 text-sm font-medium">
+          <input
+            type="checkbox"
+            className="size-5 shrink-0 accent-primary"
+            {...register(`parameters.${index}.calculation.on`)}
+          />
+          {t('tests.editor.calculated')}
+        </label>
+        <p className="text-xs text-muted-foreground">{t('tests.editor.calculatedHint')}</p>
+      </div>
+      {on ? (
+        <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
+          <legend className="px-1 text-sm font-medium">{t('tests.editor.calculation')}</legend>
+          <Field
+            id={`${id}-formula`}
+            label={t('tests.editor.formula')}
+            hint={t('tests.editor.formulaHint')}
+            error={message(errors?.formula, `${at}.formula`) ?? message(undefined, at)}
+            required
+          >
+            {(control) => (
+              <Input
+                {...control}
+                {...register(`parameters.${index}.calculation.formula`)}
+                maxLength={limits.formula}
+                autoComplete="off"
+                spellCheck={false}
+                className="font-mono"
+              />
+            )}
+          </Field>
+          <Field
+            id={`${id}-source`}
+            label={t('tests.editor.source')}
+            hint={t('tests.editor.calculationSourceHint')}
+            error={message(errors?.source, `${at}.source`)}
+            required
+          >
+            {(control) => (
+              <Input {...control} {...register(`parameters.${index}.calculation.source`)} maxLength={limits.source} />
+            )}
+          </Field>
+        </fieldset>
+      ) : null}
+    </div>
   );
 }
 

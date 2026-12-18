@@ -213,6 +213,7 @@ internal class TestResultRepository(
             .set(RESULT_REVISION.DELTA_MAX_PERCENT, revision.delta?.maxPercent)
             .set(RESULT_REVISION.DELTA_WITHIN_DAYS, revision.delta?.withinDays)
             .set(RESULT_REVISION.DELTA_FAILED, revision.delta?.failed)
+            .set(RESULT_REVISION.FORMULA, revision.formula)
             .execute()
         dsl.update(RESULT).set(RESULT.REVISION, revision.number).where(RESULT.ID.eq(result)).execute()
     }
@@ -385,5 +386,6 @@ internal class TestResultRepository(
             kind = checkNotNull(RevisionKind.fromCode(record.kind)) { "A revision's kind is one we know" },
             dilutionFactor = record.dilutionFactor,
             delta = deltaOf(record),
+            formula = record.formula,
         )
 }

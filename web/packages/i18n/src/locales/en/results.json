@@ -80,7 +80,8 @@
     "analyzerUnits": "Sent in {{units}}",
     "source": {
       "analyzer": "Analyzer",
-      "manual": "Entered"
+      "manual": "Entered",
+      "calculated": "Calculated"
     },
     "enter": "Enter",
     "enterLabel": "Enter {{parameter}}",
@@ -98,7 +99,8 @@
     "dilution": "Diluted 1 in {{factor}}: the reading {{reading}} {{unit}}, times {{factor}}.",
     "delta": "Delta check",
     "deltaLast": "Last {{value}} {{unit}}, collected {{at}}. Look at it before validating.",
-    "deltaFailed": "Failed its delta check: the last value was {{value}} {{unit}}, collected {{at}}."
+    "deltaFailed": "Failed its delta check: the last value was {{value}} {{unit}}, collected {{at}}.",
+    "formula": "Formula: {{formula}}"
   },
   "entry": {
     "enterTitle": "Enter {{parameter}}",

@@ -1,5 +1,6 @@
 package com.labos.catalog.internal.domain
 
+import com.labos.catalog.Formula
 import com.labos.catalog.Tube
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
@@ -199,6 +200,46 @@ internal class TestContentRulesTest {
                 "parameters[2].delta.maxChange" to "Range",
                 "parameters[2].delta.maxPercent" to "Range",
                 "parameters[3].delta" to "NotAllowed",
+            )
+    }
+
+    @Test
+    @Verifies("REQ-CATL-011")
+    fun `a calculated parameter has a unit, a formula on other measured parameters of its version, and a source`() {
+        val ratio = CalculationForm("{HB} / {TLC}", "Placeholder")
+
+        TestContentRules
+            .check(form(parameter("HB", "HB", 1), parameter("TLC", "TLC", 1), parameter("R", "HB", 2).copy(calculation = ratio)), units)
+            .parameters
+            .last()
+            .calculation shouldBe CalculationRule(Formula.parse("{HB} / {TLC}"), "Placeholder")
+        errors(
+            form(
+                parameter("HB", "HB", 1).copy(calculation = CalculationForm(" ", "")),
+                parameter("TLC", "TLC", 1).copy(calculation = CalculationForm("{HB} ^ 2", "Placeholder")),
+                parameter("ABO", "ABO", null).copy(calculation = ratio),
+            ),
+        ) shouldContainExactly
+            listOf(
+                "parameters[0].calculation.formula" to "Required",
+                "parameters[0].calculation.source" to "Required",
+                "parameters[1].calculation.formula" to "Format",
+                "parameters[2].calculation" to "NotAllowed",
+            )
+        errors(
+            form(
+                parameter("HB", "HB", 1),
+                parameter("ABO", "ABO", null),
+                parameter("A", "HB", 1).copy(calculation = CalculationForm("{HB} * 2", "Placeholder")),
+                parameter("B", "HB", 1).copy(calculation = CalculationForm("{A} + {HB}", "Placeholder")),
+                parameter("C", "HB", 1).copy(calculation = CalculationForm("{C} + 1", "Placeholder")),
+                parameter("D", "HB", 1).copy(calculation = CalculationForm("{ABO} + {NOPE}", "Placeholder")),
+            ),
+        ) shouldContainExactly
+            listOf(
+                "parameters[3].calculation.formula" to "Inputs",
+                "parameters[4].calculation.formula" to "Inputs",
+                "parameters[5].calculation.formula" to "Inputs",
             )
     }
 

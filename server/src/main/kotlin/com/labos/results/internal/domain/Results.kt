@@ -75,6 +75,9 @@ enum class ValueSource(
 ) {
     ANALYZER("analyzer"),
     MANUAL("manual"),
+
+    /** Worked out from other values of the test by its version's formula (ADR-071). */
+    CALCULATED("calculated"),
     ;
 
     companion object {
@@ -145,6 +148,8 @@ data class Revision(
     val dilutionFactor: Int? = null,
     /** The delta check made, when the parameter has a rule and the patient a last value to compare (ADR-070). */
     val delta: DeltaCheck? = null,
+    /** The formula a calculated value came from, as the test result's version has it (ADR-071). */
+    val formula: String? = null,
 ) {
     /**
      * Whether a technologist must look at it on its own (REQ-RSLT-006): anything but a normal value

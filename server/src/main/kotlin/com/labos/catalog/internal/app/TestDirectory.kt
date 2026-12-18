@@ -69,6 +69,7 @@ internal class TestDirectory(
                                     parameter.delta?.let {
                                         TestVersionDetails.Delta(it.maxChange, it.maxPercent, it.withinDays, it.source)
                                     },
+                                calculation = parameter.calculation?.let { TestVersionDetails.Calculation(it.formula, it.source) },
                             )
                         },
                 )

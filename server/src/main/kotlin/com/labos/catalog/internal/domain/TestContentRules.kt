@@ -1,5 +1,7 @@
 package com.labos.catalog.internal.domain
 
+import com.labos.catalog.Formula
+import com.labos.catalog.InvalidFormula
 import com.labos.catalog.RangeSex
 import com.labos.catalog.Tube
 import com.labos.platform.Department
@@ -29,6 +31,12 @@ internal data class ParameterForm(
     val answers: List<AnswerForm> = emptyList(),
     val narrative: Boolean = false,
     val delta: DeltaForm? = null,
+    val calculation: CalculationForm? = null,
+)
+
+internal data class CalculationForm(
+    val formula: String,
+    val source: String,
 )
 
 internal data class DeltaForm(
@@ -102,15 +110,7 @@ internal object TestContentRules {
                 errors += FieldError("turnaroundHours.urgent", "AboveRoutine")
             }
         }
-        if (form.parameters.isEmpty() || form.parameters.size > MAX_PARAMETERS) errors += FieldError("parameters", "Size")
-        val parameters = form.parameters.mapIndexedNotNull { index, parameter -> parameter(parameter, "parameters[$index]", units, errors) }
-        form.parameters
-            .map { it.code.trim().uppercase(Locale.ROOT) }
-            .withIndex()
-            .groupBy({ it.value }, { it.index })
-            .values
-            .filter { it.size > 1 }
-            .forEach { repeats -> repeats.drop(1).forEach { errors += FieldError("parameters[$it].code", "Duplicate") } }
+        val parameters = parameters(form.parameters, units, errors)
         if (errors.isNotEmpty()) throw InvalidTest(errors)
         return TestContent(
             name = checkNotNull(name),
@@ -123,6 +123,25 @@ internal object TestContentRules {
             parameters = parameters,
             sensitive = form.sensitive,
         )
+    }
+
+    /** The version's parameters, checked one by one, then together: codes once each, and formulas on the others. */
+    private fun parameters(
+        forms: List<ParameterForm>,
+        units: Map<String, String?>,
+        errors: MutableList<FieldError>,
+    ): List<TestParameter> {
+        if (forms.isEmpty() || forms.size > MAX_PARAMETERS) errors += FieldError("parameters", "Size")
+        val parameters = forms.mapIndexedNotNull { index, parameter -> parameter(parameter, "parameters[$index]", units, errors) }
+        forms
+            .map { it.code.trim().uppercase(Locale.ROOT) }
+            .withIndex()
+            .groupBy({ it.value }, { it.index })
+            .values
+            .filter { it.size > 1 }
+            .forEach { repeats -> repeats.drop(1).forEach { errors += FieldError("parameters[$it].code", "Duplicate") } }
+        if (errors.isEmpty()) checkInputs(parameters, units, errors)
+        return parameters
     }
 
     private fun parameter(
@@ -145,8 +164,54 @@ internal object TestContentRules {
         val answers = answers(form, at, unit, errors)
         if (form.narrative && (unit != null || form.answers.isNotEmpty())) errors += FieldError("$at.narrative", "NotAllowed")
         val delta = form.delta?.let { delta(it, "$at.delta", unit, form.decimals, errors) }
+        val calculation = form.calculation?.let { calculation(it, "$at.calculation", unit, errors) }
         if (errors.size > before) return null
-        return TestParameter(code, checkNotNull(name), baseTest, form.decimals, ranges, answers, form.narrative, delta)
+        return TestParameter(code, checkNotNull(name), baseTest, form.decimals, ranges, answers, form.narrative, delta, calculation)
+    }
+
+    /**
+     * [form]'s formula, read, and its source (ADR-071): only for a parameter in a [unit]. Its inputs
+     * are checked with the version's parameters.
+     */
+    private fun calculation(
+        form: CalculationForm,
+        at: String,
+        unit: String?,
+        errors: MutableList<FieldError>,
+    ): CalculationRule? {
+        if (unit == null) {
+            errors += FieldError(at, "NotAllowed")
+            return null
+        }
+        val formula =
+            try {
+                Formula.parse(form.formula)
+            } catch (_: InvalidFormula) {
+                errors += FieldError("$at.formula", if (form.formula.isBlank()) "Required" else "Format")
+                null
+            }
+        val source = text(form.source, "$at.source", MAX_SOURCE, errors)
+        return if (formula == null || source == null) null else CalculationRule(formula, source)
+    }
+
+    /**
+     * Each formula uses only other parameters of the version with units that aren't calculated
+     * themselves, so none depends on another or on itself (ADR-071).
+     */
+    private fun checkInputs(
+        parameters: List<TestParameter>,
+        units: Map<String, String?>,
+        errors: MutableList<FieldError>,
+    ) {
+        val measured =
+            parameters
+                .filter { it.calculation == null && units[it.baseTest] != null }
+                .map { it.code }
+                .toSet()
+        parameters.forEachIndexed { index, parameter ->
+            val inputs = parameter.calculation?.formula?.inputs ?: return@forEachIndexed
+            if (!measured.containsAll(inputs)) errors += FieldError("parameters[$index].calculation.formula", "Inputs")
+        }
     }
 
     /**

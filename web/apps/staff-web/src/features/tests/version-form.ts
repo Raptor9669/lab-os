@@ -37,6 +37,7 @@ export const limits = {
   answer: 40,
   deltaPercent: 1000,
   deltaDays: 365,
+  formula: 200,
 } as const;
 
 /** How the bench enters a parameter without a unit (ADR-067): as free text, from its answer list, or as a narrative. */
@@ -94,6 +95,13 @@ export interface DeltaValues {
   source: string;
 }
 
+/** A calculated parameter's formula on others of its version, and its source (ADR-071); calculated when [on]. */
+export interface CalculationValues {
+  on: boolean;
+  formula: string;
+  source: string;
+}
+
 export interface ParameterValues {
   code: string;
   name: string;
@@ -106,6 +114,8 @@ export interface ParameterValues {
   answers: AnswerValues[];
   /** For a parameter with a unit: how much a value may change from the patient's last. */
   delta: DeltaValues;
+  /** For a parameter with a unit: how it is worked out from others, when it is. */
+  calculation: CalculationValues;
 }
 
 export interface VersionValues {
@@ -140,6 +150,8 @@ export const emptyAnswer = (): AnswerValues => ({ label: '', abnormal: false });
 
 export const noDelta = (): DeltaValues => ({ on: false, maxChange: '', maxPercent: '', withinDays: '', source: '' });
 
+export const noCalculation = (): CalculationValues => ({ on: false, formula: '', source: '' });
+
 export const emptyParameter = (): ParameterValues => ({
   code: '',
   name: '',
@@ -149,6 +161,7 @@ export const emptyParameter = (): ParameterValues => ({
   entry: 'text',
   answers: [],
   delta: noDelta(),
+  calculation: noCalculation(),
 });
 
 /** How a saved parameter is entered: from its answers, as a narrative, or as text. */
@@ -201,6 +214,10 @@ export function valuesOf(code: string, version: TestVersion): VersionValues {
               withinDays: String(parameter.delta.withinDays),
               source: parameter.delta.source,
             },
+      calculation:
+        parameter.calculation === undefined
+          ? noCalculation()
+          : { on: true, formula: parameter.calculation.formula, source: parameter.calculation.source },
     })),
   };
 }
@@ -311,6 +328,7 @@ const parameterShape = z
     entry: z.enum(['text', 'answers', 'narrative']),
     answers: z.array(z.object({ label: z.string(), abnormal: z.boolean() })),
     delta: z.custom<DeltaValues>(),
+    calculation: z.custom<CalculationValues>(),
   })
   .superRefine((parameter, context) => {
     if (parameter.baseTest === null) {
@@ -331,7 +349,31 @@ const parameterShape = z
       }
     });
     if (parameter.delta.on) checkDelta(parameter.delta, context);
+    if (parameter.calculation.on) checkCalculation(parameter.calculation, context);
   });
+
+/** The characters a formula may have (ADR-071); the server alone reads it whole and checks its codes. */
+const FORMULA = /^[\sA-Za-z0-9{}()+\-*/.]+$/;
+
+/** A calculated parameter's formula and source, as far as the form can check them. */
+function checkCalculation(calculation: CalculationValues, context: z.RefinementCtx) {
+  const formula = calculation.formula.trim();
+  if (formula === '' || formula.length > limits.formula || !FORMULA.test(formula) || !formula.includes('{')) {
+    context.addIssue({
+      code: 'custom',
+      path: ['calculation', 'formula'],
+      message: formula === '' ? 'required' : 'formula',
+    });
+  }
+  const source = calculation.source.trim();
+  if (source === '' || source.length > limits.source) {
+    context.addIssue({
+      code: 'custom',
+      path: ['calculation', 'source'],
+      message: source === '' ? 'required' : 'tooLong',
+    });
+  }
+}
 
 /** A delta rule (ADR-070): a change above 0, a percent from 1 to 1,000 or both, within 1 to 365 days, and a source. */
 function checkDelta(delta: DeltaValues, context: z.RefinementCtx) {
@@ -445,6 +487,9 @@ function toParameterForm(parameter: ParsedVersion['parameters'][number]): Parame
       : {}),
     ...(!measured && parameter.entry === 'narrative' ? { narrative: true } : {}),
     ...(measured && parameter.delta.on ? { delta: deltaForm(parameter.delta) } : {}),
+    ...(measured && parameter.calculation.on
+      ? { calculation: { formula: parameter.calculation.formula.trim(), source: parameter.calculation.source.trim() } }
+      : {}),
     ranges: measured
       ? parameter.ranges.map((typed) => {
           const range = rangeShape.parse(typed);
@@ -513,6 +558,7 @@ const validationKeys = new Set<string>([
   'deltaPercent',
   'deltaNoLimit',
   'deltaDays',
+  'formula',
 ] satisfies ValidationKey[]);
 
 export function isValidationKey(value: string): value is ValidationKey {
@@ -538,6 +584,7 @@ const serverErrorCodes = new Set<string>([
   'BelowHigh',
   'Decimals',
   'Overlap',
+  'Inputs',
 ] satisfies ServerErrorCode[]);
 
 export function isServerErrorCode(value: string): value is ServerErrorCode {
