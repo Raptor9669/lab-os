@@ -73,6 +73,19 @@ describe('ages', () => {
 });
 
 describe('the form rules', () => {
+  it('sends a range with its critical limits, the critical low at most the low limit and the critical high at least the high (ADR-068)', () => {
+    const parsed = versionSchema.parse(version(hb({ low: '12', high: '15.5', criticalLow: '7', criticalHigh: '20' })));
+    expect(parsed.parameters[0]?.ranges[0]).toMatchObject({ low: 12, high: 15.5, criticalLow: 7, criticalHigh: 20 });
+
+    expect(problems(version(hb({ low: '12', high: '15.5', criticalLow: '12.5', criticalHigh: '15' })))).toEqual([
+      'parameters.0.ranges.0.criticalLow criticalAboveLow',
+      'parameters.0.ranges.0.criticalHigh criticalBelowHigh',
+    ]);
+    expect(problems(version(hb({ low: '12', criticalLow: 'seven' })))).toEqual([
+      'parameters.0.ranges.0.criticalLow limit',
+    ]);
+  });
+
   it('sends an answer list in order with each answer marked, and a narrative as such (ADR-067)', () => {
     const parsed = versionSchema.parse(
       version(card('answers', { label: ' Positive ', abnormal: true }, { label: 'Negative' }), {

@@ -519,7 +519,22 @@ function RangeFields<Output>({ form, parameter, index, message, disabled, onRemo
         <Field id={`${id}-high`} label={t('tests.editor.high')} error={message(errors?.high, `${at}.high`)}>
           {(control) => <Input {...control} {...register(`${name}.high`)} inputMode="decimal" maxLength={15} />}
         </Field>
+        <Field
+          id={`${id}-critical-low`}
+          label={t('tests.editor.criticalLow')}
+          error={message(errors?.criticalLow, `${at}.criticalLow`)}
+        >
+          {(control) => <Input {...control} {...register(`${name}.criticalLow`)} inputMode="decimal" maxLength={15} />}
+        </Field>
+        <Field
+          id={`${id}-critical-high`}
+          label={t('tests.editor.criticalHigh')}
+          error={message(errors?.criticalHigh, `${at}.criticalHigh`)}
+        >
+          {(control) => <Input {...control} {...register(`${name}.criticalHigh`)} inputMode="decimal" maxLength={15} />}
+        </Field>
       </div>
+      <p className="text-sm text-muted-foreground">{t('tests.editor.criticalHint')}</p>
       <Field
         id={`${id}-source`}
         label={t('tests.editor.source')}

@@ -81,3 +81,4 @@ Number new records from the next free number.
 | [ADR-065](ADR-065-aliquots.md) | Aliquots | Proposed |
 | [ADR-066](ADR-066-send-outs.md) | Send-outs to reference labs | Proposed |
 | [ADR-067](ADR-067-answer-lists-and-narrative-results.md) | Answer lists and narrative results, for manual tests | Proposed |
+| [ADR-068](ADR-068-critical-values-and-the-call-log.md) | Critical values and the call log | Proposed |

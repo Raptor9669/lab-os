@@ -151,6 +151,30 @@ internal class TestContentRulesTest {
     }
 
     @Test
+    @Verifies("REQ-CATL-009")
+    fun `a range's critical low is at most its low limit and its critical high at least its high, to the parameter's decimals`() {
+        val critical = range("any", 0, null, "12", "15.5").copy(criticalLow = BigDecimal("7.0"), criticalHigh = BigDecimal("20"))
+
+        TestContentRules.check(form(parameter("HB", "HB", 1, critical)), units).parameters.single().ranges.single().let {
+            it.criticalLow shouldBe BigDecimal("7.0").stripTrailingZeros()
+            it.criticalHigh shouldBe BigDecimal("20").stripTrailingZeros()
+        }
+        errors(
+            form(
+                parameter("HB", "HB", 1, range("any", 0, null, "12", "15.5").copy(criticalLow = BigDecimal("12.5"))),
+                parameter("TLC", "TLC", 1, range("any", 0, null, "4", "11").copy(criticalHigh = BigDecimal("10.95"))),
+                parameter("X", "TLC", 1, range("any", 0, null, null, "11").copy(criticalLow = BigDecimal("12"))),
+            ),
+        ) shouldContainExactly
+            listOf(
+                "parameters[0].ranges[0].criticalLow" to "AboveLow",
+                "parameters[1].ranges[0].criticalHigh" to "Decimals",
+                "parameters[1].ranges[0].criticalHigh" to "BelowHigh",
+                "parameters[2].ranges[0].criticalLow" to "AboveLow",
+            )
+    }
+
+    @Test
     @Verifies("REQ-CATL-004")
     fun `a test code is in capitals, and nothing else is one`() {
         LabTest.code(" cbc-2 ") shouldBe "CBC-2"

@@ -157,7 +157,12 @@ internal class ResultsApiTest
                 jsonPath("$.results[0].value.reportedValue") { value("Negative") }
                 jsonPath("$.results[0].value.flag") { value("normal") }
             }
-            results.enter(lab.bench, id, "NOTES", version = 2, value = "Line one\r\nLine two").andExpect {
+            val long = "Invented finding. ".repeat(LONG_NARRATIVE_REPEATS).trim()
+            results.enter(lab.bench, id, "NOTES", version = 2, value = long).andExpect {
+                status { isOk() }
+                jsonPath("$.results[1].value.reportedValue") { value(long) }
+            }
+            results.enter(lab.bench, id, "NOTES", version = 3, value = "Line one\r\nLine two", reason = "Rewritten").andExpect {
                 status { isOk() }
                 jsonPath("$.results[1].value.reportedValue") { value("Line one\nLine two") }
                 jsonPath("$.results[1].value.flag") { doesNotExist() }
@@ -260,5 +265,8 @@ internal class ResultsApiTest
 
         private companion object {
             const val CARD_PAISE = 30_000L
+
+            /** A narrative of about 1,000 characters, well past one line's 60. */
+            const val LONG_NARRATIVE_REPEATS = 55
         }
     }

@@ -94,3 +94,13 @@
   source: [plan §3.4, guide §20.2, guide §22.9, ADR-037, ADR-067]
   risk: high
   verify: automated
+
+- id: REQ-CATL-009
+  title: A reference range may carry critical limits, approved with the version
+  statement: >
+    Each reference range of a test version may carry a critical low at most its low limit and a
+    critical high at least its high limit, to the parameter's decimals, approved with the version
+    by the pathologist.
+  source: [plan §3.5, guide §22.9, ADR-037, ADR-068]
+  risk: high
+  verify: automated

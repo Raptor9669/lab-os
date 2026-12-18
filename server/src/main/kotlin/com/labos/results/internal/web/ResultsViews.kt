@@ -100,7 +100,13 @@ private fun Revision.toView(definition: TestVersionDetails.Parameter?): Revision
     )
 
 /** The limits to the parameter's decimals, as they are printed. */
-private fun RangeUsed.toView(decimals: Int?): RangeUsedView = RangeUsedView(low = low?.shown(decimals), high = high?.shown(decimals))
+internal fun RangeUsed.toView(decimals: Int?): RangeUsedView =
+    RangeUsedView(
+        low = low?.shown(decimals),
+        high = high?.shown(decimals),
+        criticalLow = criticalLow?.shown(decimals),
+        criticalHigh = criticalHigh?.shown(decimals),
+    )
 
 private fun BigDecimal.shown(decimals: Int?): String =
     (

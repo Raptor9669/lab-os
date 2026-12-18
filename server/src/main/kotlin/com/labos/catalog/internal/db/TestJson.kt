@@ -41,7 +41,16 @@ internal object TestJson {
         )
 
     private fun ReferenceRange.stored() =
-        StoredRange(sex.code, ageFromDays, ageToDays, low?.toPlainString(), high?.toPlainString(), source)
+        StoredRange(
+            sex.code,
+            ageFromDays,
+            ageToDays,
+            low?.toPlainString(),
+            high?.toPlainString(),
+            source,
+            criticalLow?.toPlainString(),
+            criticalHigh?.toPlainString(),
+        )
 
     internal data class StoredParameter(
         val code: String,
@@ -79,6 +88,9 @@ internal object TestJson {
         val low: String?,
         val high: String?,
         val source: String,
+        /** Absent in a version saved before critical limits (ADR-068): none. */
+        val criticalLow: String? = null,
+        val criticalHigh: String? = null,
     ) {
         fun range() =
             ReferenceRange(
@@ -88,6 +100,8 @@ internal object TestJson {
                 low?.let(::BigDecimal),
                 high?.let(::BigDecimal),
                 source,
+                criticalLow?.let(::BigDecimal),
+                criticalHigh?.let(::BigDecimal),
             )
     }
 }

@@ -11,6 +11,8 @@ export const FLAG_TONES: Record<Flag, Tone> = {
   normal: 'neutral',
   low: 'danger',
   high: 'danger',
+  'critical-low': 'danger',
+  'critical-high': 'danger',
   'no-range': 'warning',
   'not-numeric': 'warning',
   'unit-mismatch': 'danger',

@@ -48,6 +48,7 @@ internal class TestResultIntake(
     private val tests: Tests,
     private val instrumentResults: InstrumentResults,
     private val results: TestResultRepository,
+    private val criticalAlerts: CriticalAlertTracker,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -122,6 +123,7 @@ internal class TestResultIntake(
                 recordedBy = null,
             )
         results.addRevision(parameter.id, revision)
+        criticalAlerts.recorded(test, parameter, revision)
         val values = test.parameters.count { it.current != null || it.id == parameter.id }
         results.updateStatus(test.id, test.statusWith(values), test.version)
         auditLog.record(

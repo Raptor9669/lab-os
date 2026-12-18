@@ -144,7 +144,10 @@
       "sensitiveNo": "No",
       "answers": "Answers",
       "abnormalAnswer": "{{label}} (abnormal)",
-      "narrative": "Narrative, over several lines"
+      "narrative": "Narrative, over several lines",
+      "criticalBoth": "Critical below {{low}} or above {{high}} {{unit}}",
+      "criticalBelow": "Critical below {{low}} {{unit}}",
+      "criticalAbove": "Critical above {{high}} {{unit}}"
     },
     "tubes": {
       "edta": "EDTA (lavender top)",
@@ -251,7 +254,10 @@
       "removeAnswer": "Remove",
       "removeAnswerLabel": "Remove answer {{number}} of parameter {{parameter}}",
       "addAnswer": "Add answer",
-      "abnormalLabel": "Abnormal: answer {{number}}"
+      "abnormalLabel": "Abnormal: answer {{number}}",
+      "criticalLow": "Critical low",
+      "criticalHigh": "Critical high",
+      "criticalHint": "Optional. A value below the critical low or above the critical high opens a critical alert: staff must tell the doctor or patient within the lab's call time."
     },
     "review": {
       "approve": "Approve",
@@ -290,7 +296,9 @@
       "noLimit": "Give a low limit, a high one or both.",
       "belowLow": "Make this at least the low limit.",
       "answersSize": "An answer list has 2 to 20 answers.",
-      "duplicateAnswer": "Another answer has this label."
+      "duplicateAnswer": "Another answer has this label.",
+      "criticalAboveLow": "Make this at most the low limit.",
+      "criticalBelowHigh": "Make this at least the high limit."
     },
     "serverErrors": {
       "Required": "Fill this in.",
@@ -305,7 +313,9 @@
       "NotAfterFrom": "Make this later than the age it starts from.",
       "BelowLow": "Make this at least the low limit.",
       "Decimals": "This has more decimals than the parameter is reported to.",
-      "Overlap": "This range overlaps another for the same patients. Make the ages or sexes distinct."
+      "Overlap": "This range overlaps another for the same patients. Make the ages or sexes distinct.",
+      "AboveLow": "Make this at most the low limit.",
+      "BelowHigh": "Make this at least the high limit."
     }
   },
   "packages": {

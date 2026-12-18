@@ -15,6 +15,10 @@ enum class ValueFlag(
     LOW("low"),
     HIGH("high"),
 
+    /** Beyond a critical limit of the range (ADR-068). */
+    CRITICAL_LOW("critical-low"),
+    CRITICAL_HIGH("critical-high"),
+
     /** No range of the test's version applies to the patient. */
     NO_RANGE("no-range"),
 
@@ -32,7 +36,10 @@ enum class ValueFlag(
     ;
 
     /** Whether the report marks the value: outside its range, or an answer the pathologist marked abnormal (ADR-067). */
-    val marked: Boolean get() = this == LOW || this == HIGH || this == ABNORMAL
+    val marked: Boolean get() = this == LOW || this == HIGH || critical || this == ABNORMAL
+
+    /** Whether the value is beyond a critical limit (ADR-068): it is never held back from a report. */
+    val critical: Boolean get() = this == CRITICAL_LOW || this == CRITICAL_HIGH
 }
 
 /** A parameter's current value, as reported (ADR-044). */

@@ -136,6 +136,10 @@ class TestCatalog(
                 parameter("TLC", "TLC", 2, range("any", 4, 11)),
             )
 
+        /** Haemoglobin with placeholder critical limits below 7 and above 20 (ADR-068): test data, not clinical content. */
+        val CRITICAL_HAEMOGLOBIN: List<Map<String, Any>> =
+            listOf(parameter("HB", "HB", 1, range("any", 12, 15.5, criticalLow = 7, criticalHigh = 20)))
+
         /** A blood group, reported as text. */
         val BLOOD_GROUP: List<Map<String, Any>> = listOf(parameter("ABO", "ABO", null))
 
@@ -175,6 +179,8 @@ class TestCatalog(
             high: Number?,
             ageFromDays: Int = 0,
             ageToDays: Int? = null,
+            criticalLow: Number? = null,
+            criticalHigh: Number? = null,
         ): Map<String, Any> =
             buildMap {
                 put("sex", sex)
@@ -182,6 +188,8 @@ class TestCatalog(
                 ageToDays?.let { put("ageToDays", it) }
                 low?.let { put("low", it) }
                 high?.let { put("high", it) }
+                criticalLow?.let { put("criticalLow", it) }
+                criticalHigh?.let { put("criticalHigh", it) }
                 put("source", "Placeholder")
             }
     }

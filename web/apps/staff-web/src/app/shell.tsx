@@ -146,6 +146,7 @@ export function Shell() {
               {canSendOut ? <NavItem to="/send-outs">{t('orders:nav.sendOuts')}</NavItem> : null}
               {canManageReferenceLabs ? <NavItem to="/reference-labs">{t('orders:nav.referenceLabs')}</NavItem> : null}
               {canViewResults ? <NavItem to="/results">{t('results:nav.worklist')}</NavItem> : null}
+              {canViewResults ? <NavItem to="/critical-calls">{t('results:nav.criticalCalls')}</NavItem> : null}
               {canViewReports ? <NavItem to="/reports">{t('reporting:nav.reports')}</NavItem> : null}
               {canConfigureDelivery ? <NavItem to="/report-delivery">{t('reporting:nav.delivery')}</NavItem> : null}
               {canViewAnalyzers ? <NavItem to="/analyzers">{t('instruments:nav.analyzers')}</NavItem> : null}
@@ -221,6 +222,7 @@ interface NavItemProps {
     | '/send-outs'
     | '/reference-labs'
     | '/results'
+    | '/critical-calls'
     | '/reports'
     | '/analyzers'
     | '/privacy-notice'

@@ -51,6 +51,8 @@ internal class VisitResults(
             Flag.NORMAL -> ValueFlag.NORMAL
             Flag.LOW -> ValueFlag.LOW
             Flag.HIGH -> ValueFlag.HIGH
+            Flag.CRITICAL_LOW -> ValueFlag.CRITICAL_LOW
+            Flag.CRITICAL_HIGH -> ValueFlag.CRITICAL_HIGH
             Flag.NO_RANGE -> ValueFlag.NO_RANGE
             Flag.NOT_NUMERIC -> ValueFlag.NOT_NUMERIC
             Flag.UNIT_MISMATCH -> ValueFlag.UNIT_MISMATCH

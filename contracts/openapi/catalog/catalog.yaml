@@ -623,6 +623,16 @@ components:
         high:
           type: number
           description: The high limit, in the parameter's unit.
+        criticalLow:
+          type: number
+          description: >
+            The critical low, at most the low limit: a value below it is flagged critical-low and
+            opens a critical alert (ADR-068). Absent for none.
+        criticalHigh:
+          type: number
+          description: >
+            The critical high, at least the high limit: a value above it is flagged critical-high and
+            opens a critical alert (ADR-068). Absent for none.
         source:
           type: string
           minLength: 1

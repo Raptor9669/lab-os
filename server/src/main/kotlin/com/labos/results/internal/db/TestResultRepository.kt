@@ -185,6 +185,8 @@ internal class TestResultRepository(
             .set(RESULT_REVISION.FLAG, revision.evaluation.flag?.code)
             .set(RESULT_REVISION.RANGE_LOW, revision.evaluation.range?.low)
             .set(RESULT_REVISION.RANGE_HIGH, revision.evaluation.range?.high)
+            .set(RESULT_REVISION.RANGE_CRITICAL_LOW, revision.evaluation.range?.criticalLow)
+            .set(RESULT_REVISION.RANGE_CRITICAL_HIGH, revision.evaluation.range?.criticalHigh)
             .set(RESULT_REVISION.SOURCE, revision.source.code)
             .set(RESULT_REVISION.INSTRUMENT_RESULT_ID, revision.analyzer?.instrumentResultId?.value)
             .set(RESULT_REVISION.ANALYZER_ID, revision.analyzer?.analyzerId?.value)
@@ -282,6 +284,10 @@ internal class TestResultRepository(
             parameters = parameters,
         )
 
+    private fun rangeOf(record: ResultRevisionRecord): RangeUsed? =
+        RangeUsed(record.rangeLow, record.rangeHigh, record.rangeCriticalLow, record.rangeCriticalHigh)
+            .takeUnless { it.low == null && it.high == null }
+
     private fun toRevision(record: ResultRevisionRecord): Revision =
         Revision(
             number = record.number,
@@ -291,7 +297,7 @@ internal class TestResultRepository(
                     reported = record.reportedValue,
                     unit = record.unit,
                     flag = record.flag?.let(Flag::fromCode),
-                    range = if (record.rangeLow == null && record.rangeHigh == null) null else RangeUsed(record.rangeLow, record.rangeHigh),
+                    range = rangeOf(record),
                 ),
             source = ValueSource.fromCode(record.source),
             analyzer =

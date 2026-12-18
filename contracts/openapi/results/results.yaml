@@ -15,6 +15,8 @@ security:
 tags:
   - name: test-results
     description: Each accepted test's result, its values and its validation.
+  - name: critical-alerts
+    description: Critical values, the calls about them and the lab's call time (ADR-068).
 paths:
   /api/v1/results/test-results:
     get:
@@ -192,6 +194,122 @@ paths:
           $ref: '../common/responses.yaml#/PreconditionFailed'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/results/critical-alerts:
+    get:
+      tags: [critical-alerts]
+      operationId: listCriticalAlerts
+      summary: List the critical-calls board
+      description: >
+        The critical alerts of tests at the sites the staff member works at: those open, soonest
+        due first, or those closed in the last 7 days, latest first, up to 200.
+      x-permission: results.result.view
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AlertList'
+      responses:
+        '200':
+          description: The alerts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CriticalAlertList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/results/critical-alerts/{alertId}/calls:
+    post:
+      tags: [critical-alerts]
+      operationId: logCriticalCall
+      summary: Log a call about a critical value
+      description: >
+        Logs a call about the alert; a call that reached someone closes it as called. Calls are
+        never changed. RESULTS_CRITICAL_CALL_INVALID names each field it can't accept: `person`
+        blank (Required) or longer than 100 characters (Format), `relation` (Unknown), `phone` not a
+        phone number (Format), `readBack` missing for a call that reached someone (Required) or
+        longer than 500 characters (Format), `note` longer than 500 characters (Format).
+        RESULTS_ALERT_CLOSED when the alert is closed.
+      x-permission: results.critical-call.log
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+        - name: alertId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewCriticalCall'
+      responses:
+        '201':
+          description: The alert, with the call.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CriticalAlert'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/results/critical-policy:
+    get:
+      tags: [critical-alerts]
+      operationId: getCriticalPolicy
+      summary: Read the lab's call time
+      x-permission: results.result.view
+      responses:
+        '200':
+          description: The call time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CriticalPolicy'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    put:
+      tags: [critical-alerts]
+      operationId: setCriticalPolicy
+      summary: Set the lab's call time
+      description: >
+        Sets the minutes staff have to tell someone of a critical value, for alerts opened from now
+        on. RESULTS_CRITICAL_POLICY_INVALID names `callWithinMinutes` (Range) outside 5 to 240.
+      x-permission: results.critical-policy.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CriticalPolicy'
+      responses:
+        '200':
+          description: The call time, set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CriticalPolicy'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
 components:
   securitySchemes:
     session:
@@ -220,9 +338,11 @@ components:
       description: In process until every parameter has a value; then to validate, until validated.
     Flag:
       type: string
-      enum: [normal, low, high, no-range, not-numeric, unit-mismatch, abnormal, not-in-list]
+      enum: [normal, low, high, critical-low, critical-high, no-range, not-numeric, unit-mismatch, abnormal, not-in-list]
       description: >
         How a value with a unit compares with the range used: low, high or normal, limits included;
+        critical-low below the range's critical low and critical-high above its critical high, which
+        open a critical alert (ADR-068);
         no-range when no range applies to the patient; not-numeric when it isn't a plain number;
         unit-mismatch when an analyzer sent it in another unit, which is never compared. A value of
         an answer list is normal, or abnormal for an answer the pathologist marked so, or
@@ -363,11 +483,15 @@ components:
           type: boolean
     RangeUsed:
       type: object
-      description: The limits a value was flagged against, to the parameter's decimals; either may be open.
+      description: The limits a value was flagged against, to the parameter's decimals; any may be open.
       properties:
         low:
           type: string
         high:
+          type: string
+        criticalLow:
+          type: string
+        criticalHigh:
           type: string
     Revision:
       type: object
@@ -413,7 +537,8 @@ components:
         value:
           type: string
           minLength: 1
-          maxLength: 60
+          maxLength: 2000
+          description: Up to 60 characters on one line, or 2,000 over several for a narrative (ADR-067).
         reason:
           type: string
           maxLength: 500
@@ -438,3 +563,130 @@ components:
         version:
           type: integer
           description: The version of the test the technologist looked at.
+    AlertList:
+      type: string
+      enum: [open, closed]
+      description: Open alerts, or those closed in the last 7 days.
+    AlertStatus:
+      type: string
+      enum: [open, overdue, called, replaced]
+      description: >
+        Open until someone is told, overdue once open past its due time; called when a call reached
+        someone, replaced when its critical value was replaced by one that isn't critical.
+    CallRelation:
+      type: string
+      enum: [doctor, patient, relative, other]
+    NewCriticalCall:
+      type: object
+      required: [person, relation, phone, reached]
+      properties:
+        person:
+          type: string
+          maxLength: 100
+          description: Whom the call was to, by name.
+        relation:
+          $ref: '#/components/schemas/CallRelation'
+        phone:
+          type: string
+          maxLength: 20
+          description: The number called.
+        reached:
+          type: boolean
+          description: Whether the call reached them.
+        readBack:
+          type: string
+          maxLength: 500
+          description: What they read back, in their words; needed when the call reached them.
+        note:
+          type: string
+          maxLength: 500
+    CriticalCall:
+      type: object
+      required: [id, calledAt, calledBy, person, relation, phone, reached]
+      properties:
+        id:
+          type: string
+          format: uuid
+        calledAt:
+          type: string
+          format: date-time
+        calledBy:
+          type: string
+          format: uuid
+        person:
+          type: string
+        relation:
+          $ref: '#/components/schemas/CallRelation'
+        phone:
+          type: string
+        reached:
+          type: boolean
+        readBack:
+          type: string
+        note:
+          type: string
+    CriticalValue:
+      type: object
+      required: [parameterCode, parameterName, reportedValue, flag]
+      description: A current value of the test that is beyond a critical limit.
+      properties:
+        parameterCode:
+          type: string
+        parameterName:
+          type: string
+        reportedValue:
+          type: string
+        unit:
+          type: string
+        flag:
+          $ref: '#/components/schemas/Flag'
+        range:
+          $ref: '#/components/schemas/RangeUsed'
+    CriticalAlert:
+      type: object
+      required: [id, status, openedAt, dueAt, test, criticalValues, calls]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/AlertStatus'
+        openedAt:
+          type: string
+          format: date-time
+        dueAt:
+          type: string
+          format: date-time
+        closedAt:
+          type: string
+          format: date-time
+        test:
+          $ref: '#/components/schemas/TestResultSummary'
+        criticalValues:
+          type: array
+          description: The test's current values beyond a critical limit; none once they are all replaced.
+          items:
+            $ref: '#/components/schemas/CriticalValue'
+        calls:
+          type: array
+          description: The calls about it, in the order made.
+          items:
+            $ref: '#/components/schemas/CriticalCall'
+    CriticalAlertList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CriticalAlert'
+    CriticalPolicy:
+      type: object
+      required: [callWithinMinutes]
+      properties:
+        callWithinMinutes:
+          type: integer
+          format: int32
+          minimum: 5
+          maximum: 240
+          description: The minutes staff have to tell someone of a critical value.

@@ -97,6 +97,38 @@ internal class ResultRulesTest {
     }
 
     @Test
+    @Verifies("REQ-RSLT-009")
+    fun `a value beyond a critical limit is flagged critical, and the limit itself is not, and the limits used are kept`() {
+        val critical =
+            HAEMOGLOBIN.copy(
+                ranges =
+                    listOf(
+                        TestVersionDetails.Range(
+                            RangeSex.ANY,
+                            0,
+                            null,
+                            BigDecimal("12.0"),
+                            BigDecimal("15.5"),
+                            "Placeholder",
+                            BigDecimal("7.0"),
+                            BigDecimal("20.0"),
+                        ),
+                    ),
+            )
+
+        fun flag(value: String) = ResultRules.evaluate(value, critical, Sex.FEMALE, ADULT).flag
+
+        flag("6.9") shouldBe Flag.CRITICAL_LOW
+        flag("7.0") shouldBe Flag.LOW
+        flag("20.0") shouldBe Flag.HIGH
+        flag("20.04") shouldBe Flag.HIGH
+        flag("20.05") shouldBe Flag.CRITICAL_HIGH
+        ResultRules.evaluate("6.9", critical, Sex.FEMALE, ADULT).range shouldBe
+            RangeUsed(BigDecimal("12.0"), BigDecimal("15.5"), BigDecimal("7.0"), BigDecimal("20.0"))
+        Flag.entries.filter { it.critical } shouldContainExactly listOf(Flag.CRITICAL_LOW, Flag.CRITICAL_HIGH)
+    }
+
+    @Test
     @Verifies("REQ-RSLT-008")
     fun `a value of an answer list is kept as its answer and flagged by it, and an analyzer's other value is not in the list`() {
         ResultRules.evaluate(" positive ", RAPID_CARD, Sex.FEMALE, ADULT) shouldBe Evaluation("Positive", null, Flag.ABNORMAL, null)

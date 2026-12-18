@@ -31,3 +31,16 @@ class NotInList :
 /** A test in a batch has a value that needs looking at on its own (REQ-RSLT-006). */
 class ReviewNeeded :
     BusinessRuleViolation("RESULTS_REVIEW_NEEDED", "A test has a value that isn't normal: validate it on its own after looking at it")
+
+/** A call about a critical value breaks a rule: whom, the number, or the read-back (ADR-068). */
+class InvalidCriticalCall(
+    errors: List<FieldError>,
+) : InvalidInput("RESULTS_CRITICAL_CALL_INVALID", "The call isn't valid", errors)
+
+/** The lab's call time is outside what it may set (ADR-068). */
+class InvalidCriticalPolicy(
+    errors: List<FieldError>,
+) : InvalidInput("RESULTS_CRITICAL_POLICY_INVALID", "The call time isn't valid", errors)
+
+/** The alert is closed, so it takes no more calls (ADR-068). */
+class AlertClosed : BusinessRuleViolation("RESULTS_ALERT_CLOSED", "The alert is closed: someone was told, or its value was replaced")

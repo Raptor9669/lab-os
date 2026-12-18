@@ -41,6 +41,9 @@ internal data class ReferenceRange(
     val low: BigDecimal?,
     val high: BigDecimal?,
     val source: String,
+    /** Below it a value is critical-low, and above [criticalHigh] critical-high (ADR-068); null for none. */
+    val criticalLow: BigDecimal? = null,
+    val criticalHigh: BigDecimal? = null,
 ) {
     /** Whether one patient could fall under both ranges. */
     fun overlaps(other: ReferenceRange): Boolean =

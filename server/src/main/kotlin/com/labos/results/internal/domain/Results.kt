@@ -36,6 +36,12 @@ enum class Flag(
     LOW("low"),
     HIGH("high"),
 
+    /** Below the range's critical low: it opens a critical alert (ADR-068). */
+    CRITICAL_LOW("critical-low"),
+
+    /** Above the range's critical high: it opens a critical alert (ADR-068). */
+    CRITICAL_HIGH("critical-high"),
+
     /** No range of the version applies to the patient. */
     NO_RANGE("no-range"),
 
@@ -51,6 +57,9 @@ enum class Flag(
     /** An analyzer's value that isn't one of the parameter's answers, so the test isn't validated until one is entered. */
     NOT_IN_LIST("not-in-list"),
     ;
+
+    /** Whether the value is beyond a critical limit, so it opens a critical alert (ADR-068). */
+    val critical: Boolean get() = this == CRITICAL_LOW || this == CRITICAL_HIGH
 
     companion object {
         fun fromCode(code: String): Flag = entries.first { it.code == code }
@@ -74,6 +83,9 @@ enum class ValueSource(
 data class RangeUsed(
     val low: BigDecimal?,
     val high: BigDecimal?,
+    /** The range's critical limits (ADR-068); null for none. */
+    val criticalLow: BigDecimal? = null,
+    val criticalHigh: BigDecimal? = null,
 )
 
 /** The analyzer result a value came from, with the unit and flags the analyzer sent, as their exact text. */

@@ -1,6 +1,7 @@
 {
   "nav": {
-    "worklist": "Results"
+    "worklist": "Results",
+    "criticalCalls": "Critical calls"
   },
   "status": {
     "in-process": "In process",
@@ -15,7 +16,9 @@
     "not-numeric": "Not a number",
     "unit-mismatch": "Other unit",
     "abnormal": "Abnormal",
-    "not-in-list": "Not in the list"
+    "not-in-list": "Not in the list",
+    "critical-low": "Critical low",
+    "critical-high": "Critical high"
   },
   "worklist": {
     "title": "Results",
@@ -111,5 +114,86 @@
     "answer": "Answer",
     "chooseAnswer": "Choose an answer",
     "narrativeHint": "The findings, over as many lines as they take, up to 2,000 characters."
+  },
+  "critical": {
+    "title": "Critical calls",
+    "intro": "A value beyond a critical limit opens an alert here. Phone the doctor or the patient, log each call with what they read back, and the alert closes once someone is told.",
+    "callTime_one": "Staff have {{count}} minute to tell someone.",
+    "callTime_other": "Staff have {{count}} minutes to tell someone.",
+    "policy": {
+      "title": "Call time",
+      "change": "Change",
+      "minutes": "Minutes to call",
+      "hint": "From 5 to 240. It applies to alerts opened from now on.",
+      "invalid": "Give a whole number of minutes from 5 to 240.",
+      "save": "Save",
+      "cancel": "Cancel"
+    },
+    "open": {
+      "empty": "No open alerts. Critical values appear here as soon as they are recorded."
+    },
+    "status": {
+      "open": "Open",
+      "overdue": "Overdue",
+      "called": "Called",
+      "replaced": "Value replaced"
+    },
+    "alert": {
+      "title": "{{patient}}, {{test}}",
+      "details": "Visit {{visit}} · {{patientNumber}} · sample {{sampleId}}.",
+      "open": "Open the test",
+      "values": "Critical values",
+      "noValues": "Its critical value was replaced.",
+      "due": "Call by {{due}} (opened {{opened}}).",
+      "overdueSince": "Overdue since {{due}} (opened {{opened}}). Call now.",
+      "calls": "Calls so far"
+    },
+    "relations": {
+      "doctor": "doctor",
+      "patient": "patient",
+      "relative": "relative",
+      "other": "other"
+    },
+    "call": {
+      "start": "Log a call",
+      "startLabel": "Log a call about {{test}} for {{patient}}",
+      "title": "Log a call about {{test}} for {{patient}}",
+      "person": "Whom you called",
+      "relation": "They are the",
+      "phone": "Number called",
+      "reached": "Did the call reach them?",
+      "reachedYes": "Reached",
+      "reachedNo": "Not reached",
+      "readBack": "What they read back",
+      "readBackHint": "In their words: the test, the value and anything they will do.",
+      "note": "Note (optional)",
+      "save": "Log the call",
+      "saving": "Logging…",
+      "cancel": "Cancel",
+      "logged": "Call logged. The alert for {{test}} ({{patient}}) stays open until someone is told.",
+      "closed": "Call logged. The alert for {{test}} ({{patient}}) is closed.",
+      "reachedLine": "{{when}}: reached {{person}} ({{relation}}) on {{phone}}.",
+      "notReachedLine": "{{when}}: couldn't reach {{person}} ({{relation}}) on {{phone}}.",
+      "readBackLine": "Read back: {{readBack}}",
+      "problems": {
+        "personRequired": "Say whom you called.",
+        "personFormat": "Use up to 100 characters.",
+        "phoneRequired": "Give the number called.",
+        "phoneFormat": "Give the number called: digits, spaces or hyphens, perhaps after a +.",
+        "readBackRequired": "Write what they read back.",
+        "readBackFormat": "Use up to 500 characters.",
+        "noteRequired": "Write the note or leave it out.",
+        "noteFormat": "Use up to 500 characters."
+      }
+    },
+    "closed": {
+      "title": "Closed this week",
+      "empty": "No alerts closed in the last 7 days.",
+      "patient": "Patient",
+      "test": "Test",
+      "closedAt": "Closed",
+      "outcome": "Outcome",
+      "told": "Told {{person}} ({{relation}})"
+    }
   }
 }

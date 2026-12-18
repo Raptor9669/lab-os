@@ -52,7 +52,17 @@ private fun ParameterFormView.toForm(): ParameterForm =
         narrative ?: false,
     )
 
-private fun ReferenceRangeView.toForm(): RangeForm = RangeForm(sex.value, ageFromDays, ageToDays, low, high, source)
+private fun ReferenceRangeView.toForm(): RangeForm =
+    RangeForm(
+        sex.value,
+        ageFromDays,
+        ageToDays,
+        low,
+        high,
+        source,
+        criticalLow,
+        criticalHigh,
+    )
 
 internal fun TestDetails.toView(): Test =
     Test(
@@ -107,6 +117,8 @@ private fun ReferenceRange.toView(): ReferenceRangeView =
         ageToDays,
         low,
         high,
+        criticalLow,
+        criticalHigh,
     )
 
 private fun TestVersionSummary.toView(): TestVersionSummaryView = TestVersionSummaryView(number, status.toView(), approvedAt?.atUtc())

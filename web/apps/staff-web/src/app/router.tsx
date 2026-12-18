@@ -54,6 +54,7 @@ import { RefundsPage } from '../features/refunds/refunds-page';
 import { BillPrefixesPage } from '../features/bills/bill-prefixes-page';
 import { DiscountLimitsPage } from '../features/discounts/discount-limits-page';
 import { DiscountsPage } from '../features/discounts/discounts-page';
+import { CriticalCallsPage } from '../features/results/critical-calls-page';
 import { TestResultPage } from '../features/results/test-result-page';
 import { WorklistPage } from '../features/results/worklist-page';
 import { DisposalPage } from '../features/samples/disposal-page';
@@ -310,6 +311,12 @@ const worklistRoute = createRoute({
   component: WorklistPage,
 });
 
+const criticalCallsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/critical-calls',
+  component: CriticalCallsPage,
+});
+
 export const testResultRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/results/$testResultId',
@@ -532,6 +539,7 @@ const routeTree = rootRoute.addChildren([
   disposalRoute,
   worklistRoute,
   testResultRoute,
+  criticalCallsRoute,
   reportQueueRoute,
   reportRoute,
   analyzersRoute,

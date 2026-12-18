@@ -14,7 +14,8 @@ internal class ResultsConfiguration {
     /**
      * Who works with results (implementation guide §8.4, ADR-044). The bench sees them, and the lab
      * admin with it; values are entered and validated technically by technologists and signatories,
-     * who are qualified to judge them.
+     * who are qualified to judge them. Whoever is on the bench logs calls about critical values, and
+     * the lab admin sets the time they must be made in (ADR-068).
      */
     @Bean
     fun resultsPermissions(): PermissionSet {
@@ -27,6 +28,8 @@ internal class ResultsConfiguration {
                 PermissionDefinition(ResultsPermissions.VIEW, care, bench),
                 PermissionDefinition(ResultsPermissions.RECORD, care, qualified),
                 PermissionDefinition(ResultsPermissions.VALIDATE, care, qualified),
+                PermissionDefinition(ResultsPermissions.LOG_CRITICAL_CALL, care, bench),
+                PermissionDefinition(ResultsPermissions.MANAGE_CRITICAL_POLICY, care, setOf(StandardRole.LAB_ADMIN)),
             ),
         )
     }
@@ -49,4 +52,6 @@ internal object ResultsPermissions {
     const val VIEW = "results.result.view"
     const val RECORD = "results.result.record"
     const val VALIDATE = "results.result.validate"
+    const val LOG_CRITICAL_CALL = "results.critical-call.log"
+    const val MANAGE_CRITICAL_POLICY = "results.critical-policy.manage"
 }

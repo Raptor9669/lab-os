@@ -120,11 +120,16 @@ object ReportFormat {
         decimals: Int?,
     ): String = (if (decimals == null) value else value.setScale(decimals, RoundingMode.UNNECESSARY)).toPlainString()
 
-    /** The mark a value outside its range carries, L below it and H above it, and an abnormal answer A (ADR-067). */
+    /**
+     * The mark a value outside its range carries, L below it and H above it, LL and HH beyond its
+     * critical limits (ADR-068), and an abnormal answer A (ADR-067).
+     */
     fun flag(flag: ValueFlag?): String =
         when (flag) {
             ValueFlag.LOW -> "L"
             ValueFlag.HIGH -> "H"
+            ValueFlag.CRITICAL_LOW -> "LL"
+            ValueFlag.CRITICAL_HIGH -> "HH"
             ValueFlag.ABNORMAL -> "A"
             else -> ""
         }

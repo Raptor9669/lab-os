@@ -52,7 +52,16 @@ internal class TestDirectory(
                                 decimals = parameter.decimals,
                                 ranges =
                                     parameter.ranges.map {
-                                        TestVersionDetails.Range(it.sex, it.ageFromDays, it.ageToDays, it.low, it.high, it.source)
+                                        TestVersionDetails.Range(
+                                            it.sex,
+                                            it.ageFromDays,
+                                            it.ageToDays,
+                                            it.low,
+                                            it.high,
+                                            it.source,
+                                            it.criticalLow,
+                                            it.criticalHigh,
+                                        )
                                     },
                                 answers = parameter.answers.map { TestVersionDetails.Answer(it.label, it.abnormal) },
                                 narrative = parameter.narrative,

@@ -42,6 +42,8 @@ internal data class RangeForm(
     val low: BigDecimal?,
     val high: BigDecimal?,
     val source: String,
+    val criticalLow: BigDecimal? = null,
+    val criticalHigh: BigDecimal? = null,
 )
 
 /**
@@ -205,6 +207,7 @@ internal object TestContentRules {
         limit(form.low, "$at.low", decimals, errors)
         limit(form.high, "$at.high", decimals, errors)
         if (form.low != null && form.high != null && form.low > form.high) errors += FieldError("$at.high", "BelowLow")
+        critical(form, at, decimals, errors)
         val source = text(form.source, "$at.source", MAX_SOURCE, errors)
         if (errors.size > before) return null
         return ReferenceRange(
@@ -214,7 +217,28 @@ internal object TestContentRules {
             low = form.low?.stripTrailingZeros(),
             high = form.high?.stripTrailingZeros(),
             source = checkNotNull(source),
+            criticalLow = form.criticalLow?.stripTrailingZeros(),
+            criticalHigh = form.criticalHigh?.stripTrailingZeros(),
         )
+    }
+
+    /** [form]'s critical limits, checked (ADR-068): the critical low at most the low limit, the critical high at least the high. */
+    private fun critical(
+        form: RangeForm,
+        at: String,
+        decimals: Int?,
+        errors: MutableList<FieldError>,
+    ) {
+        limit(form.criticalLow, "$at.criticalLow", decimals, errors)
+        limit(form.criticalHigh, "$at.criticalHigh", decimals, errors)
+        val lowest = form.low ?: form.high
+        val highest = form.high ?: form.low
+        if (form.criticalLow != null && lowest != null && form.criticalLow > lowest) errors += FieldError("$at.criticalLow", "AboveLow")
+        if (form.criticalHigh != null && highest != null &&
+            form.criticalHigh < highest
+        ) {
+            errors += FieldError("$at.criticalHigh", "BelowHigh")
+        }
     }
 
     /** A limit is within reach of any unit, and has no more decimals than the parameter is reported to. */

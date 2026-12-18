@@ -83,3 +83,26 @@
   source: [plan §3.4, plan §3.5, guide §20.2, guide §22.16, ADR-044, ADR-067]
   risk: high
   verify: automated
+
+- id: REQ-RSLT-009
+  title: A value beyond a critical limit is flagged critical and opens an alert, due within the lab's call time
+  statement: >
+    A value below its range's critical low or above its critical high is flagged critical-low or
+    critical-high, and printed LL or HH on the report. Recording it opens a critical alert for its
+    test unless one is open already, due within the lab's call time (30 minutes unless the lab
+    admin sets 5 to 240); an open alert past its time is shown as overdue to the lab. An alert
+    whose critical value is replaced by one that isn't critical closes as replaced.
+  source: [plan §3.5, plan §4.3 (NABL 112A), guide §20.2, guide §22.16, ADR-068]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-010
+  title: Each call about a critical value is logged with whom, the number, and the read-back
+  statement: >
+    Staff who see results log each call about a critical alert: the person called and whether a
+    doctor, patient, relative or other, the number called, whether they were reached and, when
+    they were, the read-back. A call that reaches someone closes the alert; calls are never
+    changed or deleted.
+  source: [plan §3.5, plan §4.3 (NABL 112A), guide §22.16, ADR-068]
+  risk: high
+  verify: automated

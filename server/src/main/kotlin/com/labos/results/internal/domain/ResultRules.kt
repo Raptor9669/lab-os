@@ -43,7 +43,7 @@ object ResultRules {
         if (parameter.answers.isNotEmpty()) return answer(text, parameter.answers)
         val unit = parameter.unit ?: return Evaluation(text, null, null, null)
         if (!analyzerUnits.isNullOrBlank() && analyzerUnits.trim() != unit) return Evaluation(text, unit, Flag.UNIT_MISMATCH, null)
-        val range = range(parameter, sex, ageDays)?.let { RangeUsed(it.low, it.high) }
+        val range = range(parameter, sex, ageDays)?.let { RangeUsed(it.low, it.high, it.criticalLow, it.criticalHigh) }
         if (!NUMBER.matches(text)) return Evaluation(text, unit, Flag.NOT_NUMERIC, range)
         val reported =
             BigDecimal(text).setScale(
@@ -125,6 +125,8 @@ object ResultRules {
     ): Flag =
         when {
             range == null -> Flag.NO_RANGE
+            range.criticalLow != null && reported < range.criticalLow -> Flag.CRITICAL_LOW
+            range.criticalHigh != null && reported > range.criticalHigh -> Flag.CRITICAL_HIGH
             range.low != null && reported < range.low -> Flag.LOW
             range.high != null && reported > range.high -> Flag.HIGH
             else -> Flag.NORMAL

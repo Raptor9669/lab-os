@@ -504,7 +504,7 @@ validated results → render model (JSON) → Thymeleaf template → HTML
 ### 10.2 Templates
 
 - **Configured, not edited.** We ship a template for each report type (general, haematology, microbiology and so on). Labs configure them without touching HTML: logo, letterhead mode (no header or footer, with set margins for pre-printed stationery, plan §3.8), fonts, signature-block layout, NABL symbol position, footer text, and which optional fields show.
-- **Traceable.** Each report version records the template ID, the template version and a hash of the lab's configuration, so any report can be reproduced and explained later. A template's version goes up whenever what it prints changes: the general template is at version 4, which names the reference lab that did a test sent out (ADR-066), marks an abnormal answer A and prints a narrative across the row with its line breaks (ADR-067).
+- **Traceable.** Each report version records the template ID, the template version and a hash of the lab's configuration, so any report can be reproduced and explained later. A template's version goes up whenever what it prints changes: the general template is at version 5, which names the reference lab that did a test sent out (ADR-066), marks an abnormal answer A and prints a narrative across the row with its line breaks (ADR-067), and marks a critical value LL or HH (ADR-068).
 - **No logic in templates.** The render model is built once, with every value already formatted. Templates only loop and branch over it.
 - **Content checks.** Tests check the render model against the content rules in plan §3.5 (ISO 15189:2022 §7.4):
   - the lab's registration and accreditation numbers
@@ -1129,7 +1129,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 - **Owns:**
   - global: `base_test` (LOINC code, UCUM unit, specimen type in SNOMED CT, typical methods)
-  - for each tenant: `test` and `test_version` (effective-dated: name, department (ADR-047), method, units, decimals, the answer list or narrative of a parameter without a unit (ADR-067), TAT by priority, stability limits, tube type, patient preparation), `panel`, `package` (a code, a name and 2 to 30 tests in order, kept by the lab admin without pathologist approval, retired never deleted; ADR-052), `reference_range` (by sex, age band in days, pregnancy trimester and method; versioned), `critical_limit`, `formula`, `delta_rule`, `reflex_rule`
+  - for each tenant: `test` and `test_version` (effective-dated: name, department (ADR-047), method, units, decimals, the answer list or narrative of a parameter without a unit (ADR-067), TAT by priority, stability limits, tube type, patient preparation), `panel`, `package` (a code, a name and 2 to 30 tests in order, kept by the lab admin without pathologist approval, retired never deleted; ADR-052), `reference_range` (by sex, age band in days, pregnancy trimester and method; versioned; each with an optional critical low and critical high, approved with the version, ADR-068), `formula`, `delta_rule`, `reflex_rule`
   - the test flags (plan §4.8): `pcpndt`, `hiv`, `notifiable` with its disease code, `nablScope` for each site with validity dates, `consentForm` and `releasePolicy`. The first, `sensitive`, is on the test version: its reports never go out by WhatsApp or SMS on their own (ADR-050)
   - display units and their conversions, such as lakhs/cumm (plan §3.8)
 - **Must always hold:**
@@ -1239,14 +1239,16 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 - **Owns:**
   - `test_result`: each test an accepted sample carries, at the version ordered, with the patient's sex and age at collection that chose its ranges, and its technical validation (ADR-044)
   - `result`: each parameter of a test result, and its current revision
-  - `result_revision`: every value a result had, never changed: the value as received or entered and as reported, unit, flag and the range used (a value of an answer list is flagged abnormal or normal as its answer is marked, and an analyzer's value outside the list not-in-list, which blocks validation; ADR-067); the source, an analyzer's result or a technologist's entry; and the reason it replaced the one before. Reruns and dilutions with their factor, and the formula versions of calculations, follow in September
+  - `result_revision`: every value a result had, never changed: the value as received or entered and as reported, unit, flag and the range used with its critical limits (a value beyond one is flagged critical-low or critical-high, ADR-068; a value of an answer list is flagged abnormal or normal as its answer is marked, and an analyzer's value outside the list not-in-list, which blocks validation; ADR-067); the source, an analyzer's result or a technologist's entry; and the reason it replaced the one before. Reruns and dilutions with their factor, and the formula versions of calculations, follow in September
   - `delta_check_outcome`
-  - `critical_call`: who called whom, when, the read-back, and any escalation
+  - `critical_alert`: one a test result's critical value opens, due within the lab's call time, and closed as called or replaced; overdue once past its time (ADR-068)
+  - `critical_call`: each call about an alert: whom, as what, the number, whether they were reached and their read-back; never changed
+  - `critical_policy`: the lab's call time, 30 minutes unless the lab admin sets 5 to 240
   - `reflex_order`: proposed, then approved
 - **Must always hold:**
   - no value is overwritten; each change is a new revision with a reason (plan §3.4)
   - calculations use versioned formulas, and record the version
-  - a critical value creates a call task at once, and escalates if the call isn't logged within the lab's time limit (plan §3.5)
+  - a critical value creates a call task at once, and escalates if the call isn't logged within the lab's time limit (plan §3.5): the alert opens in the transaction that records the value, and shows as overdue on the board past its time; messages to an escalation contact come with October's SMS delivery (ADR-068)
   - validation is blocked while the QC gate is closed
   - reflex tests run only within sample stability, with approval and billing (plan §3.4)
 - **Publishes:** `ResultRecorded`, `ResultValidated`, `CriticalValueDetected`, `CriticalCallLogged`

@@ -74,6 +74,9 @@ export interface RangeValues {
   toUnit: AgeUnit;
   low: string;
   high: string;
+  /** Beyond these a value is critical and opens a critical alert (ADR-068); blank for none. */
+  criticalLow: string;
+  criticalHigh: string;
   source: string;
 }
 
@@ -112,6 +115,8 @@ export const emptyRange = (): RangeValues => ({
   toUnit: 'years',
   low: '',
   high: '',
+  criticalLow: '',
+  criticalHigh: '',
   source: '',
 });
 
@@ -182,6 +187,8 @@ function rangeValuesOf(range: ReferenceRange): RangeValues {
     toUnit: to?.unit ?? 'years',
     low: range.low === undefined ? '' : String(range.low),
     high: range.high === undefined ? '' : String(range.high),
+    criticalLow: range.criticalLow === undefined ? '' : String(range.criticalLow),
+    criticalHigh: range.criticalHigh === undefined ? '' : String(range.criticalHigh),
     source: range.source,
   };
 }
@@ -205,6 +212,8 @@ const rangeShape = z
     toUnit: z.enum(['years', 'months', 'days']),
     low: z.string().trim(),
     high: z.string().trim(),
+    criticalLow: z.string().trim(),
+    criticalHigh: z.string().trim(),
     source: required(limits.source),
   })
   .superRefine((range, context) => {
@@ -232,7 +241,29 @@ const rangeShape = z
     if (typeof low === 'number' && typeof high === 'number' && high < low) {
       context.addIssue({ code: 'custom', path: ['high'], message: 'belowLow' });
     }
+    checkCritical(range, low, high, context);
   });
+
+/** A range's critical limits (ADR-068): the critical low at most its low limit, the critical high at least its high. */
+function checkCritical(
+  range: { criticalLow: string; criticalHigh: string },
+  low: number | null | undefined,
+  high: number | null | undefined,
+  context: z.RefinementCtx,
+) {
+  const criticalLow = limitOf(range.criticalLow);
+  const criticalHigh = limitOf(range.criticalHigh);
+  if (criticalLow === null) context.addIssue({ code: 'custom', path: ['criticalLow'], message: 'limit' });
+  if (criticalHigh === null) context.addIssue({ code: 'custom', path: ['criticalHigh'], message: 'limit' });
+  const lowest = typeof low === 'number' ? low : high;
+  const highest = typeof high === 'number' ? high : low;
+  if (typeof criticalLow === 'number' && typeof lowest === 'number' && criticalLow > lowest) {
+    context.addIssue({ code: 'custom', path: ['criticalLow'], message: 'criticalAboveLow' });
+  }
+  if (typeof criticalHigh === 'number' && typeof highest === 'number' && criticalHigh < highest) {
+    context.addIssue({ code: 'custom', path: ['criticalHigh'], message: 'criticalBelowHigh' });
+  }
+}
 
 /** A typed limit: undefined when blank, null when it isn't one. */
 function limitOf(text: string): number | null | undefined {
@@ -368,6 +399,8 @@ function toParameterForm(parameter: ParsedVersion['parameters'][number]): Parame
             ...(to === '' ? {} : { ageToDays: toDays(Number(to), range.toUnit) }),
             ...(range.low === '' ? {} : { low: Number(range.low) }),
             ...(range.high === '' ? {} : { high: Number(range.high) }),
+            ...(range.criticalLow === '' ? {} : { criticalLow: Number(range.criticalLow) }),
+            ...(range.criticalHigh === '' ? {} : { criticalHigh: Number(range.criticalHigh) }),
             source: range.source,
           };
         })
@@ -404,6 +437,8 @@ const validationKeys = new Set<string>([
   'limit',
   'noLimit',
   'belowLow',
+  'criticalAboveLow',
+  'criticalBelowHigh',
   'answersSize',
   'duplicateAnswer',
 ] satisfies ValidationKey[]);
@@ -427,6 +462,8 @@ const serverErrorCodes = new Set<string>([
   'NoLimit',
   'NotAfterFrom',
   'BelowLow',
+  'AboveLow',
+  'BelowHigh',
   'Decimals',
   'Overlap',
 ] satisfies ServerErrorCode[]);

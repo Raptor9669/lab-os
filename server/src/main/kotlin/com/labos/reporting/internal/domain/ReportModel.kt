@@ -184,7 +184,8 @@ enum class ReportTemplate(
      * For every department, until each has its own (Phase 1, September). Version 2 adds the
      * signatory's block, the time authorised and the verification QR code (ADR-048); version 3
      * names the reference lab that did a test sent out (ADR-066); version 4 marks an abnormal
-     * answer A and prints a narrative with its line breaks (ADR-067).
+     * answer A and prints a narrative with its line breaks (ADR-067); version 5 marks a critical
+     * value LL or HH (ADR-068).
      */
-    GENERAL("general", 4),
+    GENERAL("general", 5),
 }

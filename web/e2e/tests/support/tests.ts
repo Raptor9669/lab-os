@@ -29,8 +29,8 @@ export async function fillNewTest(page: Page, code: string, name: string): Promi
   const range = page.getByRole('group', { name: 'Range 1' });
   await range.getByRole('combobox', { name: 'Sex' }).selectOption({ label: 'Female' });
   await range.getByRole('textbox', { name: 'Age from' }).fill('18');
-  await range.getByRole('textbox', { name: 'Low' }).fill('12');
-  await range.getByRole('textbox', { name: 'High' }).fill('15.5');
+  await range.getByRole('textbox', { name: 'Low', exact: true }).fill('12');
+  await range.getByRole('textbox', { name: 'High', exact: true }).fill('15.5');
   await range.getByRole('textbox', { name: 'Source' }).fill('Placeholder source, not reviewed');
 }
 

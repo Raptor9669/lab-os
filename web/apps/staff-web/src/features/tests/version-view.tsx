@@ -74,6 +74,7 @@ export function VersionView({ version }: { version: TestVersion }) {
 function ParameterRow({ parameter }: { parameter: Parameter }) {
   const { t } = useTranslation('catalog');
   const rangeText = useRangeText();
+  const criticalText = useCriticalText();
   const unit = parameter.baseTest.unit;
   return (
     <TableRow>
@@ -106,6 +107,11 @@ function ParameterRow({ parameter }: { parameter: Parameter }) {
             {parameter.ranges.map((range) => (
               <li key={`${range.sex}-${String(range.ageFromDays)}`}>
                 {rangeText(range, parameter.decimals ?? 0, unit ?? '')}
+                {range.criticalLow === undefined && range.criticalHigh === undefined ? null : (
+                  <span className="block text-sm font-medium text-danger">
+                    {criticalText(range, parameter.decimals ?? 0, unit ?? '')}
+                  </span>
+                )}
                 <span className="block text-xs text-muted-foreground">
                   {t('tests.version.source', { source: range.source })}
                 </span>
@@ -179,4 +185,16 @@ function useRangeText(): (range: ReferenceRange, decimals: number, unit: string)
       age: ageBand(range.ageFromDays, range.ageToDays),
       limits: limits(range, decimals, unit),
     });
+}
+
+/** A range's critical limits (ADR-068), to the parameter's decimals: below 7.0 or above 20.0, or one of them. */
+function useCriticalText(): (range: ReferenceRange, decimals: number, unit: string) => string {
+  const { t } = useTranslation('catalog');
+  return (range, decimals, unit) => {
+    const low = range.criticalLow?.toFixed(decimals);
+    const high = range.criticalHigh?.toFixed(decimals);
+    if (low !== undefined && high !== undefined) return t('tests.version.criticalBoth', { low, high, unit });
+    if (low !== undefined) return t('tests.version.criticalBelow', { low, unit });
+    return t('tests.version.criticalAbove', { high: high ?? '', unit });
+  };
 }

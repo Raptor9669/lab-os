@@ -34,6 +34,9 @@ import type {
   UnmatchedResult,
 } from '@labos/api-client/instruments';
 import type {
+  CriticalAlert,
+  CriticalCall,
+  CriticalValue,
   Flag,
   ParameterResult,
   RangeUsed,
@@ -221,6 +224,8 @@ export const adminSession: StaffSession = {
     'pricing.rate.manage',
     'pricing.rate.view',
     'reporting.report.view',
+    'results.critical-call.log',
+    'results.critical-policy.manage',
     'results.result.view',
     'specimen.label.create',
     'specimen.rack.manage',
@@ -257,6 +262,7 @@ export const pathologistSession: StaffSession = {
     'pricing.rate.view',
     'reporting.report.authorise',
     'reporting.report.view',
+    'results.critical-call.log',
     'results.result.record',
     'results.result.validate',
     'results.result.view',
@@ -1136,6 +1142,7 @@ export const technologistSession: StaffSession = {
     'orders.visit.view',
     'platform.site.view',
     'reporting.report.view',
+    'results.critical-call.log',
     'results.result.record',
     'results.result.validate',
     'results.result.view',
@@ -1383,6 +1390,47 @@ export function cbcWithValues(hb: string, flag: 'normal' | 'low'): TestResultDet
       withValues(haemoglobinResult, enteredValue(hb, flag, HB_RANGE)),
       withValues(leucocyteResult, enteredValue('7.50', 'normal', TLC_RANGE)),
     ],
+  };
+}
+
+export const CRITICAL_ALERTS_PATH = '/api/v1/results/critical-alerts';
+export const CRITICAL_POLICY_PATH = '/api/v1/results/critical-policy';
+
+/** The CBC's haemoglobin at 6.1 g/dL, below its placeholder critical low of 7.0, recorded at 10:30 AM on 14 December 2026. */
+export const criticalHaemoglobin: CriticalValue = {
+  parameterCode: 'HB',
+  parameterName: 'Haemoglobin',
+  reportedValue: '6.1',
+  unit: 'g/dL',
+  flag: 'critical-low',
+  range: { low: '12.0', high: '15.5', criticalLow: '7.0', criticalHigh: '20.0' },
+};
+
+/** The alert the critical haemoglobin opened, due 30 minutes later, with no calls yet. */
+export function criticalAlertOf(status: CriticalAlert['status'] = 'open', calls: CriticalCall[] = []): CriticalAlert {
+  return {
+    id: '4ab1c2d3-e4f5-4a6b-8c7d-8e9fa0b1c2d3',
+    status,
+    openedAt: '2026-12-14T05:00:00Z',
+    dueAt: '2026-12-14T05:30:00Z',
+    ...(status === 'called' || status === 'replaced' ? { closedAt: '2026-12-14T05:12:00Z' } : {}),
+    test: resultSummaryOf(cbcResult),
+    criticalValues: status === 'replaced' ? [] : [criticalHaemoglobin],
+    calls,
+  };
+}
+
+/** A call the bench logged at 10:42 AM to an invented doctor, reached or not. */
+export function criticalCall(reached: boolean): CriticalCall {
+  return {
+    id: reached ? '5bc2d3e4-f5a6-4b7c-9d8e-9fa0b1c2d3e4' : '6cd3e4f5-a6b7-4c8d-8e9f-a0b1c2d3e4f5',
+    calledAt: '2026-12-14T05:12:00Z',
+    calledBy: technologistSession.current?.userId ?? '',
+    person: 'Dr Invented',
+    relation: 'doctor',
+    phone: '+91 99999 00001',
+    reached,
+    ...(reached ? { readBack: 'Haemoglobin 6.1, critical low' } : {}),
   };
 }
 

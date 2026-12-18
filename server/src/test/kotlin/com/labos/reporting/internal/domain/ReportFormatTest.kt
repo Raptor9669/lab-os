@@ -60,6 +60,8 @@ class ReportFormatTest {
         ReportFormat.flag(ValueFlag.LOW) shouldBe "L"
         ReportFormat.flag(ValueFlag.HIGH) shouldBe "H"
         ReportFormat.flag(ValueFlag.ABNORMAL) shouldBe "A"
+        ReportFormat.flag(ValueFlag.CRITICAL_LOW) shouldBe "LL"
+        ReportFormat.flag(ValueFlag.CRITICAL_HIGH) shouldBe "HH"
         ValueFlag.entries.filterNot { it.marked }.forEach { ReportFormat.flag(it) shouldBe "" }
         ReportFormat.flag(null) shouldBe ""
     }
