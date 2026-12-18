@@ -1,0 +1,64 @@
+# Quality: internal quality control and the QC gate (implementation guide §22.15, ADR-083).
+
+- id: REQ-QUAL-001
+  title: A control material has a lot, a level and an expiry, and takes no results once retired or expired
+  statement: >
+    A signatory or the quality manager adds a control material with the lab's name for it, its lot,
+    its level from 1 to 6 and its expiry date, and retires it when the lot is finished. No QC value
+    is recorded against a retired material, or one past its expiry on the day of the run.
+  source: [plan §3.2, guide §22.15, ISO 15189:2022 §7.3.7.2, ADR-083]
+  risk: medium
+  verify: automated
+
+- id: REQ-QUAL-002
+  title: QC targets are the lab's own mean and SD, for an analyzer, a measured parameter and a material's lot
+  statement: >
+    A target is the lab's own mean and positive standard deviation, with how it was worked out, for
+    one numeric parameter of one test that the analyzer measures by an approved mapping, with one
+    control material, in the parameter's unit. Setting a target replaces the one before, and each
+    QC value keeps the target it was compared with.
+  source: [plan §3.2, guide §22.15, ADR-083]
+  risk: high
+  verify: automated
+
+- id: REQ-QUAL-003
+  title: Each QC run is checked against the Westgard rules chosen for its test
+  statement: >
+    Each value of a QC run is compared with its target as a number of SDs from the mean, and the run
+    is checked on every run against 1-2s as a warning and against the rejection rules the test uses:
+    1-3s, 2-2s, R-4s, 4-1s and 10x, as Westgard, Barry, Hunt and Groth define them, within the run,
+    within a material across runs, and across materials, with a value exactly on a limit passing.
+    Each value records the rules it failed, and the run is accepted, accepted with a warning, or
+    rejected.
+  source: [plan §3.2, guide §22.15, Westgard JO et al. Clin Chem 1981;27:493–501, ADR-083]
+  risk: high
+  verify: automated
+
+- id: REQ-QUAL-004
+  title: A test uses every rejection rule until a signatory or the quality manager chooses fewer
+  statement: >
+    A test without a choice uses 1-3s, 2-2s, R-4s, 4-1s and 10x. A signatory or the quality manager
+    may choose the rejection rules a test uses, at least one, and each choice is audited.
+  source: [guide §22.15, ADR-083]
+  risk: medium
+  verify: automated
+
+- id: REQ-QUAL-005
+  title: A rejected QC run holds the test on the analyzer until the corrective action is recorded
+  statement: >
+    A run that fails a rejection rule raises a violation for its test on its analyzer, naming the
+    rules. It stays open until a signatory or the quality manager records the corrective action,
+    which they can do only once a later run of the test on the analyzer failed no rejection rule.
+  source: [plan §3.2, plan §3.4, guide §22.15, ADR-083]
+  risk: high
+  verify: automated
+
+- id: REQ-QUAL-006
+  title: The Levey-Jennings chart shows a material's QC values against their target
+  statement: >
+    For a parameter of a test, an analyzer and a material, the lab sees each QC value over a period
+    of up to 93 days, with the mean and SD of the target it was compared with and the rules it
+    failed, plotted against the mean and 1, 2 and 3 SD.
+  source: [plan §3.7, guide §9.2, guide §22.15, ADR-083]
+  risk: medium
+  verify: automated

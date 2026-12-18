@@ -62,7 +62,8 @@
     "validating": "Validating…",
     "validated_one": "{{count}} test validated.",
     "validated_other": "{{count}} tests validated.",
-    "sensitive": "Sensitive"
+    "sensitive": "Sensitive",
+    "qcHeld": "QC hold"
   },
   "test": {
     "title": "Test result",
@@ -110,7 +111,9 @@
     "delta": "Delta check",
     "deltaLast": "Last {{value}} {{unit}}, collected {{at}}. Look at it before validating.",
     "deltaFailed": "Failed its delta check: the last value was {{value}} {{unit}}, collected {{at}}.",
-    "formula": "Formula: {{formula}}"
+    "formula": "Formula: {{formula}}",
+    "qcHeld": "QC of this test failed on the analyzer that measured it, so it can't be validated until the QC violation is resolved.",
+    "openQc": "Open quality control"
   },
   "entry": {
     "enterTitle": "Enter {{parameter}}",

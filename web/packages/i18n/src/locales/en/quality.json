@@ -1,0 +1,145 @@
+{
+  "nav": {
+    "qc": "QC",
+    "setup": "QC set-up"
+  },
+  "status": {
+    "accepted": "Accepted",
+    "warning": "Warning",
+    "rejected": "Rejected"
+  },
+  "material": "{{name}}, lot {{lot}}, level {{level}}",
+  "target": "{{mean}} ± {{sd}} {{unit}}",
+  "qc": {
+    "title": "Quality control",
+    "intro": "Record each day's control runs before patient samples. Every run is checked against the lab's own targets with the Westgard rules; a rejected run holds the test's results from the analyzer until its corrective action is recorded.",
+    "violations": {
+      "title": "Open violations",
+      "none": "No open violations.",
+      "heading": "{{test}} on {{analyzer}}",
+      "raised": "Raised {{at}}, failing {{rules}}.",
+      "holds": "Results of this test from this analyzer aren't validated until the violation is resolved. Fix the fault and run QC again; once a run passes, record what was done.",
+      "action": "Corrective action",
+      "actionHint": "What was found and done before the run that passed.",
+      "actionRequired": "Describe the corrective action.",
+      "resolve": "Resolve",
+      "resolving": "Resolving…",
+      "resolved": "Violation resolved: results of {{test}} from {{analyzer}} can be validated again."
+    },
+    "run": {
+      "title": "Record a run",
+      "noTargets": "No targets yet: QC set-up sets the lab's mean and SD for each test on each analyzer.",
+      "subject": "Analyzer and test",
+      "subjectOption": "{{analyzer}}: {{test}}",
+      "runAt": "Run at",
+      "runAtHint": "DD-MM-YYYY HH:MM",
+      "runAtInvalid": "Enter the date and time as DD-MM-YYYY HH:MM.",
+      "valueLabel": "{{parameter}}, {{material}}",
+      "valueInvalid": "Enter a number.",
+      "noValues": "Enter at least one value.",
+      "record": "Record the run",
+      "recording": "Recording…",
+      "outcome": {
+        "accepted": "Run accepted.",
+        "warning": "Run accepted with a warning: {{rules}}.",
+        "rejected": "Run rejected: {{rules}}. Results of the test from the analyzer are held until the violation is resolved."
+      }
+    },
+    "columns": {
+      "material": "Material",
+      "parameter": "Parameter",
+      "target": "Target",
+      "value": "Value",
+      "sds": "SD from the mean",
+      "rules": "Rules failed",
+      "runAt": "Run at"
+    },
+    "chart": {
+      "title": "Levey-Jennings chart",
+      "subject": "Parameter and material",
+      "subjectOption": "{{analyzer}}: {{test}} {{parameter}}, {{material}}",
+      "empty": "No QC values in this period.",
+      "axis": "SD from the target's mean",
+      "caption": "{{parameter}} of {{test}} on {{analyzer}}, {{material}}, from {{from}} to {{to}}",
+      "values": "The values plotted"
+    }
+  },
+  "setup": {
+    "title": "QC set-up",
+    "intro": "The control materials the lab runs, its own mean and SD for each test on each analyzer, and the Westgard rules each test uses.",
+    "materials": {
+      "title": "Control materials",
+      "empty": "No control materials yet.",
+      "name": "Name",
+      "lot": "Lot",
+      "level": "Level",
+      "expiresOn": "Expires on",
+      "status": "Status",
+      "inUse": "In use",
+      "retired": "Retired",
+      "add": "Add material",
+      "adding": "Adding…",
+      "added": "{{material}} added.",
+      "retire": "Retire {{material}}",
+      "showRetired": "Show retired materials",
+      "problems": {
+        "name": "Enter the material's name.",
+        "lot": "Enter the lot.",
+        "expiresOn": "Enter a date from today, as DD-MM-YYYY."
+      },
+      "retireShort": "Retire",
+      "retiredDone": "{{material}} retired: it takes no new targets or runs.",
+      "actions": "Actions"
+    },
+    "targets": {
+      "title": "Targets",
+      "intro": "The lab's own mean and SD for each parameter an analyzer measures, worked out from its runs of each lot. Setting a target replaces the one before.",
+      "empty": "No targets yet.",
+      "analyzer": "Analyzer",
+      "parameter": "Parameter",
+      "parameterOption": "{{test}}: {{parameter}}",
+      "noParameters": "The analyzer has no approved mappings to set targets for.",
+      "material": "Material",
+      "mean": "Mean",
+      "sd": "SD",
+      "source": "How it was worked out",
+      "sourceHint": "For example, 20 runs from 1 to 20 December.",
+      "set": "Set target",
+      "setting": "Setting…",
+      "saved": "Target set.",
+      "columns": {
+        "analyzer": "Analyzer",
+        "test": "Test",
+        "parameter": "Parameter",
+        "material": "Material",
+        "target": "Mean ± SD",
+        "source": "How it was worked out",
+        "setAt": "Set"
+      },
+      "problems": {
+        "mean": "Enter a number.",
+        "sd": "Enter a number above 0.",
+        "source": "Say how the mean and SD were worked out.",
+        "material": "Add a control material first."
+      }
+    },
+    "rules": {
+      "title": "Rules each test uses",
+      "intro": "1-2s always warns. A test uses every rejection rule until you choose fewer.",
+      "test": "Test",
+      "legend": "Rejection rules",
+      "byDefault": "Uses every rejection rule: none chosen yet.",
+      "save": "Save rules",
+      "saving": "Saving…",
+      "saved": "Rules saved for {{test}}.",
+      "noneChosen": "Choose at least one rule.",
+      "describe": {
+        "1-3s": "1-3s: a value more than 3 SD from the mean",
+        "2-2s": "2-2s: two values more than 2 SD on the same side",
+        "R-4s": "R-4s: in one run, one value more than 2 SD above and another more than 2 SD below",
+        "4-1s": "4-1s: four values in a row more than 1 SD on the same side",
+        "10x": "10x: ten values in a row on the same side of the mean"
+      }
+    }
+  }
+}

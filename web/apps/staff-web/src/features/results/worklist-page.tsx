@@ -236,9 +236,12 @@ function SampleSearch({
   );
 }
 
-/** Whether a test may be validated with others: all its values are in, normal, and unflagged by the analyzer. */
+/**
+ * Whether a test may be validated with others: all its values are in, normal, unflagged by the
+ * analyzer, and not held by a failed QC run (ADR-083).
+ */
 function validatedTogether(test: TestResultSummary): boolean {
-  return test.status === 'to-validate' && !test.reviewNeeded;
+  return test.status === 'to-validate' && !test.reviewNeeded && !test.qcHeld;
 }
 
 interface WorklistTableProps {
@@ -306,6 +309,7 @@ function WorklistTable({ tests, chosen, onChoose }: WorklistTableProps) {
             <TableCell className="tabular-nums">
               {t('worklist.valuesIn', { values: test.values, parameters: test.parameters })}{' '}
               {test.sensitive ? <Badge tone="warning">{t('worklist.sensitive')}</Badge> : null}
+              {test.qcHeld ? <Badge tone="danger">{t('worklist.qcHeld')}</Badge> : null}
               {test.flagged === 0 ? null : (
                 <Badge tone="danger">{t('worklist.flagged', { count: test.flagged })}</Badge>
               )}

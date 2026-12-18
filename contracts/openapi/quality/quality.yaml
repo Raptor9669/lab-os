@@ -1,0 +1,838 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, quality module
+  version: v1
+  description: >
+    Internal quality control (implementation guide §22.15, ADR-083). The lab's control materials,
+    its own mean and SD for each analyzer, test parameter and material, and the Westgard rules each
+    test uses. Each QC run is checked against them; a rejected run raises a violation, which holds
+    the test's results from the analyzer until a signatory or the quality manager records the
+    corrective action after a run that passes. Levey-Jennings charts plot each material's values.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: qc-setup
+    description: Control materials, targets and the rules each test uses.
+  - name: qc-runs
+    description: QC runs, their violations and the Levey-Jennings charts.
+paths:
+  /api/v1/quality/qc-materials:
+    get:
+      tags: [qc-setup]
+      operationId: listQcMaterials
+      summary: List the control materials
+      description: The lab's control materials in use, by name, lot and level; with retired ones last when asked.
+      x-permission: quality.qc.view
+      parameters:
+        - name: includeRetired
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: The materials.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcMaterialList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [qc-setup]
+      operationId: addQcMaterial
+      summary: Add a control material
+      description: >
+        Adds a lot of a control material at one level (REQ-QUAL-001). QUALITY_MATERIAL_INVALID names
+        each field it can't accept: `name` blank or longer than 100 characters (Size), `lot` blank or
+        longer than 40 (Size), `level` outside 1 to 6 (Range), `expiresOn` before today (Past).
+        QUALITY_MATERIAL_EXISTS when the lab has a material of that name, lot and level.
+      x-permission: quality.qc.configure
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewQcMaterial'
+      responses:
+        '201':
+          description: The material.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcMaterial'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+  /api/v1/quality/qc-materials/{materialId}/retirement:
+    post:
+      tags: [qc-setup]
+      operationId: retireQcMaterial
+      summary: Retire a control material
+      description: Retires the material once its lot is finished; it takes no more values. Retiring a retired one changes nothing.
+      x-permission: quality.qc.configure
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      responses:
+        '200':
+          description: The material, retired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcMaterial'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/quality/qc-targets:
+    get:
+      tags: [qc-setup]
+      operationId: listQcTargets
+      summary: List the current targets
+      description: The current targets on the analyzers at the staff member's sites, of an analyzer and a test when given.
+      x-permission: quality.qc.view
+      parameters:
+        - name: analyzerId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: testId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The targets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcTargetList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [qc-setup]
+      operationId: setQcTarget
+      summary: Set a target
+      description: >
+        Sets the lab's own mean and SD for a parameter of a test on an analyzer with a material, in
+        the parameter's unit, replacing the current one (REQ-QUAL-002). QUALITY_TARGET_INVALID names
+        each field it can't accept: `mean` or `sd` with more than 12 digits or 6 decimals (Digits),
+        `sd` not above 0 (Positive), `source` blank or longer than 500 characters (Size).
+        QUALITY_NOT_MEASURED when the parameter isn't a numeric one of the test's active version
+        that the analyzer measures by an approved mapping; QUALITY_ANALYZER_RETIRED; and
+        QUALITY_MATERIAL_UNUSABLE when the material is retired or expired.
+      x-permission: quality.qc.configure
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewQcTarget'
+      responses:
+        '201':
+          description: The target.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcTarget'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/quality/qc-rule-sets/{testId}:
+    get:
+      tags: [qc-setup]
+      operationId: getQcRuleSet
+      summary: Get the rules a test uses
+      description: The rejection rules the test uses; every one of them until someone chooses fewer (REQ-QUAL-004).
+      x-permission: quality.qc.view
+      parameters:
+        - $ref: '#/components/parameters/TestId'
+      responses:
+        '200':
+          description: The rules.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcRuleSet'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+    put:
+      tags: [qc-setup]
+      operationId: setQcRuleSet
+      summary: Choose the rules a test uses
+      description: >
+        Chooses the rejection rules the test uses, at least one; 1-2s always warns.
+        QUALITY_RULES_INVALID when none is chosen, or 1-2s is.
+      x-permission: quality.qc.configure
+      parameters:
+        - $ref: '#/components/parameters/TestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChosenQcRules'
+      responses:
+        '200':
+          description: The rules.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcRuleSet'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/quality/qc-runs:
+    get:
+      tags: [qc-runs]
+      operationId: listQcRuns
+      summary: List a test's latest runs on an analyzer
+      description: The latest 50 runs of the test on the analyzer, latest first.
+      x-permission: quality.qc.view
+      parameters:
+        - name: analyzerId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: testId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The runs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcRunList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+    post:
+      tags: [qc-runs]
+      operationId: recordQcRun
+      summary: Record a QC run
+      description: >
+        Records a run's readings, each compared with its target and checked against the Westgard
+        rules the test uses (REQ-QUAL-003); a rejected run raises a violation (REQ-QUAL-005).
+        QUALITY_RUN_INVALID names each field it can't accept: `runAt` more than 5 minutes ahead
+        (Future) or more than 31 days ago (Past), `readings` empty or more than 60 (Size) or naming
+        a material and parameter twice (Duplicate), a reading with more than 12 digits or 6
+        decimals (Digits). QUALITY_TARGET_MISSING when a reading has no target; QUALITY_MATERIAL_UNUSABLE when
+        a material is retired or past its expiry on the day of the run; QUALITY_ANALYZER_RETIRED.
+      x-permission: quality.qc.record
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewQcRun'
+      responses:
+        '201':
+          description: The run, what the rules made of it, and the violation it raised.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcRun'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/quality/qc-violations:
+    get:
+      tags: [qc-runs]
+      operationId: listQcViolations
+      summary: List the QC violations
+      description: The open violations on the analyzers at the staff member's sites, oldest first, or the latest 200 resolved.
+      x-permission: quality.qc.view
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/QcViolationFilter'
+      responses:
+        '200':
+          description: The violations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcViolationList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/quality/qc-violations/{violationId}/resolution:
+    post:
+      tags: [qc-runs]
+      operationId: resolveQcViolation
+      summary: Resolve a QC violation
+      description: >
+        Records the corrective action, which releases the test on the analyzer from this violation
+        (REQ-QUAL-005). QUALITY_RESOLUTION_INVALID when `correctiveAction` is blank or longer than
+        2000 characters (Size); QUALITY_VIOLATION_RESOLVED when it is resolved;
+        QUALITY_PASSING_RUN_MISSING until a later run of the test on the analyzer failed no
+        rejection rule.
+      x-permission: quality.violation.resolve
+      parameters:
+        - $ref: '#/components/parameters/ViolationId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QcResolution'
+      responses:
+        '200':
+          description: The violation, resolved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcViolation'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/quality/levey-jennings:
+    get:
+      tags: [qc-runs]
+      operationId: getLeveyJennings
+      summary: Get a Levey-Jennings chart
+      description: >
+        Each value of a parameter of a test on an analyzer with a material, from one day to another
+        in India, the last 30 days by default, with the mean and SD of the target it was compared
+        with and the rules it failed (REQ-QUAL-006). QUALITY_PERIOD_INVALID when `from` is after `to`
+        or the period is longer than 93 days.
+      x-permission: quality.qc.view
+      parameters:
+        - name: analyzerId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: testId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: parameterCode
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 20
+        - name: materialId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The chart's values.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeveyJennings'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  parameters:
+    MaterialId:
+      name: materialId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TestId:
+      name: testId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ViolationId:
+      name: violationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    QcRuleCode:
+      type: string
+      description: >
+        A Westgard rule: 1-2s warns; 1-3s, 2-2s, R-4s, 4-1s and 10x reject (Westgard JO et al.,
+        Clin Chem 1981;27:493–501).
+      enum: ['1-2s', '1-3s', '2-2s', 'R-4s', '4-1s', '10x']
+    QcRunStatus:
+      type: string
+      description: What the rules made of the run.
+      enum: [accepted, warning, rejected]
+    QcViolationFilter:
+      type: string
+      description: Open violations, or resolved ones.
+      enum: [open, resolved]
+    NewQcMaterial:
+      type: object
+      required: [name, lot, level, expiresOn]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          description: The lab's name for the material, such as the manufacturer's product name.
+          example: Haematology control
+        lot:
+          type: string
+          maxLength: 40
+          example: HC-2412
+        level:
+          type: integer
+          minimum: 1
+          maximum: 6
+          description: The level, as the manufacturer numbers them.
+        expiresOn:
+          type: string
+          format: date
+    QcMaterial:
+      type: object
+      required: [id, name, lot, level, expiresOn, retired, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        lot:
+          type: string
+        level:
+          type: integer
+        expiresOn:
+          type: string
+          format: date
+        retired:
+          type: boolean
+        version:
+          type: integer
+    QcMaterialList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QcMaterial'
+    QcAnalyzer:
+      type: object
+      description: The analyzer a target or run is of.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    QcTest:
+      type: object
+      description: The test a target or run is of; its code and name while it has an active version.
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+    NewQcTarget:
+      type: object
+      required: [analyzerId, testId, parameterCode, materialId, mean, sd, source]
+      properties:
+        analyzerId:
+          type: string
+          format: uuid
+        testId:
+          type: string
+          format: uuid
+        parameterCode:
+          type: string
+          minLength: 1
+          maxLength: 20
+        materialId:
+          type: string
+          format: uuid
+        mean:
+          type: number
+          description: The lab's own mean, in the parameter's unit.
+          example: 13.4
+        sd:
+          type: number
+          description: The lab's own standard deviation, above 0.
+          example: 0.2
+        source:
+          type: string
+          maxLength: 500
+          description: How the lab worked out the mean and SD.
+          example: 20 runs, 1 to 20 December
+    QcTarget:
+      type: object
+      required: [id, analyzer, test, parameterCode, material, mean, sd, unit, source, setAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        analyzer:
+          $ref: '#/components/schemas/QcAnalyzer'
+        test:
+          $ref: '#/components/schemas/QcTest'
+        parameterCode:
+          type: string
+        parameterName:
+          type: string
+          description: The parameter's name in the test's active version.
+        material:
+          $ref: '#/components/schemas/QcMaterial'
+        mean:
+          type: number
+        sd:
+          type: number
+        unit:
+          type: string
+        source:
+          type: string
+        setAt:
+          type: string
+          format: date-time
+    QcTargetList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QcTarget'
+    ChosenQcRules:
+      type: object
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/QcRuleCode'
+    QcRuleSet:
+      type: object
+      required: [testId, rules, chosen]
+      properties:
+        testId:
+          type: string
+          format: uuid
+        rules:
+          type: array
+          description: The rejection rules the test uses.
+          items:
+            $ref: '#/components/schemas/QcRuleCode'
+        chosen:
+          type: boolean
+          description: Whether someone chose them; false while the test uses every rejection rule by default.
+        updatedAt:
+          type: string
+          format: date-time
+    NewQcRun:
+      type: object
+      required: [analyzerId, testId, runAt, readings]
+      properties:
+        analyzerId:
+          type: string
+          format: uuid
+        testId:
+          type: string
+          format: uuid
+        runAt:
+          type: string
+          format: date-time
+          description: When the controls were run.
+        readings:
+          type: array
+          minItems: 1
+          maxItems: 60
+          items:
+            $ref: '#/components/schemas/NewQcReading'
+    NewQcReading:
+      type: object
+      required: [materialId, parameterCode, value]
+      properties:
+        materialId:
+          type: string
+          format: uuid
+        parameterCode:
+          type: string
+          minLength: 1
+          maxLength: 20
+        value:
+          type: number
+          description: In the parameter's unit.
+    QcReading:
+      type: object
+      required: [material, parameterCode, value, mean, sd, unit, z, rules]
+      properties:
+        material:
+          $ref: '#/components/schemas/QcMaterial'
+        parameterCode:
+          type: string
+        parameterName:
+          type: string
+        value:
+          type: number
+        mean:
+          type: number
+          description: The mean of the target the value was compared with.
+        sd:
+          type: number
+        unit:
+          type: string
+        z:
+          type: number
+          description: How many SD from the mean, to 3 decimals.
+        rules:
+          type: array
+          description: The rules the value failed.
+          items:
+            $ref: '#/components/schemas/QcRuleCode'
+    QcRun:
+      type: object
+      required: [id, analyzer, test, runAt, status, recordedAt, readings]
+      properties:
+        id:
+          type: string
+          format: uuid
+        analyzer:
+          $ref: '#/components/schemas/QcAnalyzer'
+        test:
+          $ref: '#/components/schemas/QcTest'
+        runAt:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/QcRunStatus'
+        recordedAt:
+          type: string
+          format: date-time
+        readings:
+          type: array
+          items:
+            $ref: '#/components/schemas/QcReading'
+        violationId:
+          type: string
+          format: uuid
+          description: The violation the run raised, when it was rejected.
+    QcRunList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QcRun'
+    QcResolution:
+      type: object
+      required: [correctiveAction]
+      properties:
+        correctiveAction:
+          type: string
+          maxLength: 2000
+          description: What was found and done, such as recalibrating, before the run that passed.
+    QcViolation:
+      type: object
+      required: [id, analyzer, test, rules, raisedAt, run, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        analyzer:
+          $ref: '#/components/schemas/QcAnalyzer'
+        test:
+          $ref: '#/components/schemas/QcTest'
+        rules:
+          type: array
+          description: The rejection rules the run failed.
+          items:
+            $ref: '#/components/schemas/QcRuleCode'
+        raisedAt:
+          type: string
+          format: date-time
+        run:
+          $ref: '#/components/schemas/QcRun'
+        resolvedAt:
+          type: string
+          format: date-time
+        correctiveAction:
+          type: string
+        resolvingRunId:
+          type: string
+          format: uuid
+          description: The later run that passed, before the violation was resolved.
+        version:
+          type: integer
+    QcViolationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QcViolation'
+    LeveyJenningsPoint:
+      type: object
+      required: [runId, runAt, value, mean, sd, z, rules]
+      properties:
+        runId:
+          type: string
+          format: uuid
+        runAt:
+          type: string
+          format: date-time
+        value:
+          type: number
+        mean:
+          type: number
+        sd:
+          type: number
+        z:
+          type: number
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/QcRuleCode'
+    LeveyJennings:
+      type: object
+      required: [analyzer, test, parameterCode, material, from, to, points]
+      properties:
+        analyzer:
+          $ref: '#/components/schemas/QcAnalyzer'
+        test:
+          $ref: '#/components/schemas/QcTest'
+        parameterCode:
+          type: string
+        parameterName:
+          type: string
+        material:
+          $ref: '#/components/schemas/QcMaterial'
+        unit:
+          type: string
+          description: The unit of the latest target; absent when the period has no values.
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        points:
+          type: array
+          description: Oldest first, at most 1000.
+          items:
+            $ref: '#/components/schemas/LeveyJenningsPoint'

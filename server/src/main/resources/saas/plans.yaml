@@ -109,6 +109,14 @@ plans:
           platform.users: 3
           orders.monthly-visits: 3000
           instruments.analyzer-interfaces: 1
+      # Adds internal QC: Levey-Jennings charts, Westgard rules and the QC gate (ADR-083).
+      - version: 11
+        published: 2026-12-21
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results, reporting.reports, quality.qc]
+        limits:
+          platform.users: 3
+          orders.monthly-visits: 3000
+          instruments.analyzer-interfaces: 1
 
   - code: lab
     tier: 3
@@ -178,6 +186,14 @@ plans:
       - version: 10
         published: 2026-12-16
         features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results, reporting.reports]
+        limits:
+          platform.users: 10
+          orders.monthly-visits: 15000
+          instruments.analyzer-interfaces: 5
+      # Adds internal QC: Levey-Jennings charts, Westgard rules and the QC gate (ADR-083).
+      - version: 11
+        published: 2026-12-21
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results, reporting.reports, quality.qc]
         limits:
           platform.users: 10
           orders.monthly-visits: 15000
@@ -257,6 +273,16 @@ plans:
           instruments.analyzer-interfaces: 15
 
   # Limits are set by contract, as overrides on each lab's subscription.
+      # Adds internal QC: Levey-Jennings charts, Westgard rules and the QC gate (ADR-083).
+      - version: 11
+        published: 2026-12-21
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results, reporting.reports, quality.qc]
+        limits:
+          platform.users: 30
+          orders.monthly-visits: 60000
+          instruments.analyzer-interfaces: 15
+
+  # Limits are set by contract, as overrides on each lab's subscription.
   - code: enterprise
     tier: 5
     versions:
@@ -325,6 +351,14 @@ plans:
       - version: 10
         published: 2026-12-16
         features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results, reporting.reports]
+        limits:
+          platform.users: unlimited
+          orders.monthly-visits: unlimited
+          instruments.analyzer-interfaces: unlimited
+      # Adds internal QC: Levey-Jennings charts, Westgard rules and the QC gate (ADR-083).
+      - version: 11
+        published: 2026-12-21
+        features: [identity.patients, catalog.tests, pricing.rates, orders.visits, billing.bills, specimen.samples, connect.devices, instruments.analyzers, results.results, reporting.reports, quality.qc]
         limits:
           platform.users: unlimited
           orders.monthly-visits: unlimited

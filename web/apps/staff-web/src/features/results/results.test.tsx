@@ -342,6 +342,30 @@ describe('a test result', () => {
     expect(api.sentTo(`PUT ${CBC}/validation`)[0]?.headers.get('If-Match')).toBe('"3"');
   });
 
+  it('marks a test held by a failed QC run, leaves it out of validating together, and offers no validation (ADR-083)', async () => {
+    const held = { ...normal, qcHeld: true };
+    fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${TEST_RESULTS_PATH}`]: json({ items: [resultSummaryOf(held)] }),
+      [`GET ${CBC}`]: json(held),
+    });
+    const { user } = renderApp('/results');
+
+    const row = within(await screen.findByRole('row', { name: /^0000000013 / }));
+    expect(row.getByText('QC hold')).toBeInTheDocument();
+    expect(row.queryByRole('checkbox')).not.toBeInTheDocument();
+
+    await user.click(row.getByRole('link', { name: 'Complete blood count' }));
+    const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
+    expect(
+      card.getByText(
+        "QC of this test failed on the analyzer that measured it, so it can't be validated until the QC violation is resolved.",
+      ),
+    ).toBeInTheDocument();
+    expect(card.getByRole('link', { name: 'Open quality control' })).toHaveAttribute('href', '/qc');
+    expect(card.getByRole('button', { name: 'Validate' })).toBeDisabled();
+  });
+
   it("says why a value in another unit can't be validated", async () => {
     const sent = {
       ...enteredValue('7.50', 'unit-mismatch'),

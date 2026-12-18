@@ -18,11 +18,15 @@ import com.labos.results.internal.domain.TestResultStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/** A test result as the bench sees it: with the visit it is for, and the version of the test it is at. */
+/**
+ * A test result as the bench sees it: with the visit it is for, the version of the test it is at,
+ * and whether the QC gate holds it (REQ-RSLT-015).
+ */
 internal data class TestResultRecord(
     val test: TestResult,
     val visit: VisitSummary,
     val version: TestVersionDetails,
+    val qcHeld: Boolean = false,
 )
 
 /**
@@ -36,6 +40,7 @@ internal class FindResults(
     private val sites: Sites,
     private val visits: Visits,
     private val tests: Tests,
+    private val qcHolds: QcHolds,
     private val results: TestResultRepository,
     private val auditLog: AuditLog,
 ) {
@@ -73,11 +78,13 @@ internal class FindResults(
         if (found.isEmpty()) return emptyList()
         val visitsById = visits.find(found.map { it.visitId }.toSet())
         val versions = tests.versions(found.map { it.testVersionId }.toSet())
+        val held = qcHolds.of(found.filter { it.status != TestResultStatus.VALIDATED }, versions)
         return found.map { test ->
             TestResultRecord(
                 test,
                 checkNotNull(visitsById[test.visitId]) { "A test result's visit is the lab's" },
                 checkNotNull(versions[test.testVersionId]) { "A test result's version is the lab's" },
+                qcHeld = test.id in held,
             )
         }
     }

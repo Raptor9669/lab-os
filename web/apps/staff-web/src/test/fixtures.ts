@@ -25,6 +25,7 @@ import type { Prescription, ReferenceLab, SendOut, Visit } from '@labos/api-clie
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
 import type { PackageRateItem, RateCardDetails, RateCardSummary, RateItem } from '@labos/api-client/pricing';
+import type { LeveyJennings, QcMaterial, QcRuleCode, QcRun, QcTarget, QcViolation } from '@labos/api-client/quality';
 import type { PlanEntitlements } from '@labos/api-client/saas';
 import type { LabelPrint, Rack, Specimen, SpecimenStatus } from '@labos/api-client/specimen';
 import type {
@@ -98,6 +99,7 @@ export const lisEntitlements: PlanEntitlements = {
     'instruments.analyzers',
     'orders.visits',
     'pricing.rates',
+    'quality.qc',
     'reporting.reports',
     'results.results',
     'specimen.samples',
@@ -260,6 +262,10 @@ export const pathologistSession: StaffSession = {
     'instruments.result.resolve',
     'orders.visit.view',
     'pricing.rate.view',
+    'quality.qc.configure',
+    'quality.qc.record',
+    'quality.qc.view',
+    'quality.violation.resolve',
     'reporting.report.authorise',
     'reporting.report.view',
     'results.critical-call.log',
@@ -1141,6 +1147,8 @@ export const technologistSession: StaffSession = {
     'orders.send-out.manage',
     'orders.visit.view',
     'platform.site.view',
+    'quality.qc.record',
+    'quality.qc.view',
     'reporting.report.view',
     'results.critical-call.log',
     'results.result.record',
@@ -1367,6 +1375,7 @@ export const cbcResult: TestResultDetails = {
   flagged: 0,
   reviewNeeded: false,
   sensitive: false,
+  qcHeld: false,
   results: [haemoglobinResult, leucocyteResult],
 };
 
@@ -1470,6 +1479,7 @@ export function resultSummaryOf(details: TestResultDetails): TestResultSummary {
     flagged: details.flagged,
     reviewNeeded: details.reviewNeeded,
     sensitive: details.sensitive,
+    qcHeld: details.qcHeld,
   };
 }
 
@@ -1728,3 +1738,95 @@ export const cbcSendOut: SendOut = {
   dispatchedAt: '2026-12-14T05:30:00Z',
   dispatchedBy: 'Bench Tester',
 };
+
+// Internal QC (ADR-083): invented control material, targets and runs on the haematology analyzer.
+
+export const QC_MATERIALS_PATH = '/api/v1/quality/qc-materials';
+export const QC_TARGETS_PATH = '/api/v1/quality/qc-targets';
+export const QC_RULE_SETS_PATH = '/api/v1/quality/qc-rule-sets';
+export const QC_RUNS_PATH = '/api/v1/quality/qc-runs';
+export const QC_VIOLATIONS_PATH = '/api/v1/quality/qc-violations';
+export const LEVEY_JENNINGS_PATH = '/api/v1/quality/levey-jennings';
+
+/** Level 1 of an invented haematology control, expiring at the end of March 2027. */
+export const qcLevel1: QcMaterial = {
+  id: '1f2a3b4c-5d6e-4f7a-8b9c-0d1e2f3a4b5c',
+  name: 'Haematology control',
+  lot: 'LOT-1',
+  level: 1,
+  expiresOn: '2027-03-31',
+  retired: false,
+  version: 1,
+};
+
+/** The lab's own haemoglobin target for [qcLevel1] on the haematology analyzer: 13.0 ± 0.2 g/dL. */
+export const hbTarget: QcTarget = {
+  id: '2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d',
+  analyzer: { id: haematologyAnalyzer.id, name: haematologyAnalyzer.name },
+  test: { id: hgbMapping.testId, code: 'CBC', name: 'Complete blood count' },
+  parameterCode: 'HB',
+  parameterName: 'Haemoglobin',
+  material: qcLevel1,
+  mean: 13,
+  sd: 0.2,
+  unit: 'g/dL',
+  source: '20 runs from 1 to 20 December',
+  setAt: '2026-12-14T03:00:00Z',
+};
+
+const QC_VIOLATION_ID = '4c5d6e7f-8a9b-4c0d-9e1f-3a4b5c6d7e8f';
+
+/** A run of [hbTarget] at 9:00 AM on 15 December 2026 that read [value], [z] SD away, failing [rules]. */
+export function qcRunOf(value: number, z: number, rules: QcRuleCode[] = []): QcRun {
+  const rejected = rules.some((rule) => rule !== '1-2s');
+  return {
+    id: '3b4c5d6e-7f8a-4b9c-8d0e-2f3a4b5c6d7e',
+    analyzer: hbTarget.analyzer,
+    test: hbTarget.test,
+    runAt: '2026-12-15T03:30:00Z',
+    status: rejected ? 'rejected' : rules.length > 0 ? 'warning' : 'accepted',
+    recordedAt: '2026-12-15T03:31:00Z',
+    readings: [
+      {
+        material: qcLevel1,
+        parameterCode: 'HB',
+        parameterName: 'Haemoglobin',
+        value,
+        mean: hbTarget.mean,
+        sd: hbTarget.sd,
+        unit: 'g/dL',
+        z,
+        rules,
+      },
+    ],
+    ...(rejected ? { violationId: QC_VIOLATION_ID } : {}),
+  };
+}
+
+/** The violation a 1-3s rejection of haemoglobin raised. */
+export function qcViolation(): QcViolation {
+  return {
+    id: QC_VIOLATION_ID,
+    analyzer: hbTarget.analyzer,
+    test: hbTarget.test,
+    rules: ['1-3s'],
+    raisedAt: '2026-12-15T03:31:00Z',
+    run: qcRunOf(14, 5, ['1-2s', '1-3s']),
+    version: 1,
+  };
+}
+
+/** The Levey-Jennings chart of [hbTarget] over [points]' days. */
+export function leveyJenningsOf(points: LeveyJennings['points']): LeveyJennings {
+  return {
+    analyzer: hbTarget.analyzer,
+    test: hbTarget.test,
+    parameterCode: 'HB',
+    parameterName: 'Haemoglobin',
+    material: qcLevel1,
+    unit: 'g/dL',
+    from: '2026-11-16',
+    to: '2026-12-15',
+    points,
+  };
+}

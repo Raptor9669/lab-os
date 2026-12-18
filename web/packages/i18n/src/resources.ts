@@ -10,6 +10,7 @@ import enOps from './locales/en/ops.json';
 import enOrders from './locales/en/orders.json';
 import enPlatform from './locales/en/platform.json';
 import enPricing from './locales/en/pricing.json';
+import enQuality from './locales/en/quality.json';
 import enReporting from './locales/en/reporting.json';
 import enResults from './locales/en/results.json';
 import enSpecimen from './locales/en/specimen.json';
@@ -25,6 +26,7 @@ import hiOps from './locales/hi/ops.json';
 import hiOrders from './locales/hi/orders.json';
 import hiPlatform from './locales/hi/platform.json';
 import hiPricing from './locales/hi/pricing.json';
+import hiQuality from './locales/hi/quality.json';
 import hiReporting from './locales/hi/reporting.json';
 import hiResults from './locales/hi/results.json';
 import hiSpecimen from './locales/hi/specimen.json';
@@ -55,6 +57,7 @@ const en = {
   orders: enOrders,
   platform: enPlatform,
   pricing: enPricing,
+  quality: enQuality,
   reporting: enReporting,
   results: enResults,
   specimen: enSpecimen,
@@ -72,6 +75,7 @@ const hi: typeof en = {
   orders: hiOrders,
   platform: hiPlatform,
   pricing: hiPricing,
+  quality: hiQuality,
   reporting: hiReporting,
   results: hiResults,
   specimen: hiSpecimen,

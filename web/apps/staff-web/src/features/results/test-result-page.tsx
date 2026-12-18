@@ -29,8 +29,9 @@ import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
-import { useCan } from '../../app/session';
+import { useCan, useIncludes } from '../../app/session';
 import { usePatientFormat } from '../patients/format';
+import { QUALITY_FEATURE, QualityPermissions } from '../quality/permissions';
 import { VisitPermissions } from '../visits/permissions';
 import { RESULTS_FEATURE, ResultPermissions } from './permissions';
 import { ageAtCollection, FLAG_TONES, formatRange, STATUS_TONES } from './result-format';
@@ -77,6 +78,8 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
   const queryClient = useQueryClient();
   const canRecord = useCan(ResultPermissions.record);
   const canValidate = useCan(ResultPermissions.validate);
+  const qcIncluded = useIncludes(QUALITY_FEATURE);
+  const canViewQc = useCan(QualityPermissions.view) && qcIncluded;
   const canViewVisit = useCan(VisitPermissions.view);
   const [entering, setEntering] = useState<string>();
   const [done, setDone] = useState<string>();
@@ -134,6 +137,16 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
       <CardContent className="flex flex-col gap-4">
         {done === undefined ? null : <Alert tone="success">{done}</Alert>}
         {open && test.reviewNeeded ? <Alert tone="warning">{t('test.reviewNeeded')}</Alert> : null}
+        {open && test.qcHeld ? (
+          <Alert tone="danger" urgent={false}>
+            {t('test.qcHeld')}{' '}
+            {canViewQc ? (
+              <Link to="/qc" className="font-medium underline">
+                {t('test.openQc')}
+              </Link>
+            ) : null}
+          </Alert>
+        ) : null}
         {validate.error === null ? null : <ProblemAlert problem={validate.error} />}
         <ParameterTable
           results={test.results}
@@ -170,7 +183,7 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
         {canValidate && test.status === 'to-validate' ? (
           <Button
             className="w-fit"
-            disabled={validate.isPending || entering !== undefined}
+            disabled={validate.isPending || entering !== undefined || test.qcHeld}
             onClick={() => {
               setDone(undefined);
               validate.mutate({ testResultId: test.id, headers: { 'If-Match': `"${String(test.version)}"` } });

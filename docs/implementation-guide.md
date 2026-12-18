@@ -1218,20 +1218,20 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - an analyzer's results reach patients only after its interface validation is approved (plan §4.3)
 - **Publishes:** `InstrumentResultReceived`, `QcResultReceived`, `UnmatchedResultQueued`
 - **Listens to:** `SpecimenAccepted`, to push orders into the cache
-- **API:** analyzer and mapping admin; the unmatched queue, each result assigned to its sample, which matches it again, or dismissed with a reason (ADR-044); interface validation
+- **API:** analyzer and mapping admin; the unmatched queue, each result assigned to its sample, which matches it again, or dismissed with a reason (ADR-044); interface validation; `Analyzers`, each analyzer's name and site and what it measures by its approved mappings, for `quality` (ADR-083)
 
 ### 22.15 `quality` (QUAL)
 
 **Purpose in Phase 1.** Internal QC, the QC gate, the data behind NABL symbol control, and LIS verification. The full quality system follows in Phase 2.
 
-- **Owns:** `qc_material` (lot, level, expiry), `qc_target` (the lab's own mean and SD for each analyzer, test, lot and level), `qc_result`, `qc_rule_set` (the Westgard rules chosen for each test), `qc_violation` (with its resolution and corrective action), `lis_verification_run`
+- **Owns:** `qc_material` (lot, level, expiry), `qc_target` (the lab's own mean and SD for each analyzer, test parameter and material, so lot and level), `qc_run` (a test's QC on an analyzer, and what the rules made of it), `qc_result` (each value, the target it was compared with and the rules it failed), `qc_rule_set` (the Westgard rules chosen for each test), `qc_violation` (with its resolution, corrective action and the later run that passed; ADR-083), `lis_verification_run`
 - **Must always hold:**
   - a rejection-rule violation blocks validation of that test on that analyzer until someone resolves and documents it (plan §3.4)
   - QC targets are the lab's own, with the lot recorded
   - LIS verification covers at least 10 test types every six months, comparing the raw analyzer value with the stored and printed values (plan §3.7)
 - **Publishes:** `QcViolationRaised`, `QcViolationResolved`
 - **Listens to:** `QcResultReceived`
-- **API:** QC entry and import; Levey-Jennings data; `Quality.isReleasable(analyzer, test, at)`; the LIS verification report
+- **API:** QC entry, and import from analyzers' QC messages later; Levey-Jennings data; `Quality.held(subjects)`, the tests on analyzers whose violations are open (ADR-083); the LIS verification report
 
 ### 22.16 `results` (RSLT)
 

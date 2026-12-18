@@ -28,6 +28,13 @@ class UnitMismatch :
 class NotInList :
     BusinessRuleViolation("RESULTS_NOT_IN_LIST", "A value isn't one of its answers: enter one of them before validating")
 
+/** A value came from an analyzer whose QC of the test failed, and the violation is open (REQ-RSLT-015, ADR-083). */
+class QcGateClosed :
+    BusinessRuleViolation(
+        "RESULTS_QC_GATE_CLOSED",
+        "QC of the test failed on the analyzer: validate once the violation is resolved",
+    )
+
 /** A test in a batch has a value that needs looking at on its own (REQ-RSLT-006). */
 class ReviewNeeded :
     BusinessRuleViolation("RESULTS_REVIEW_NEEDED", "A test has a value that isn't normal: validate it on its own after looking at it")

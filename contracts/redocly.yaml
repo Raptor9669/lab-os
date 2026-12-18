@@ -25,6 +25,8 @@ apis:
     root: openapi/pricing/pricing.yaml
   reporting:
     root: openapi/reporting/reporting.yaml
+  quality:
+    root: openapi/quality/quality.yaml
   results:
     root: openapi/results/results.yaml
   saas:

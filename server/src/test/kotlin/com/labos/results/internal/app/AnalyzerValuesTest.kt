@@ -14,25 +14,30 @@ import com.labos.platform.StandardRole
 import com.labos.platform.TenantContext
 import com.labos.specimen.SpecimenId
 import com.labos.test.IntegrationTest
+import com.labos.test.QcReading
 import com.labos.test.TestAgent
 import com.labos.test.TestCatalog
 import com.labos.test.TestDevices
 import com.labos.test.TestInstruments
 import com.labos.test.TestLabs
+import com.labos.test.TestQuality
 import com.labos.test.TestResults
 import com.labos.test.TestResults.Companion.TEST_RESULTS
 import com.labos.test.TestTenant
 import com.labos.test.asSystem
+import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.MediaType
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
@@ -53,6 +58,7 @@ internal class AnalyzerValuesTest
         private val devices: TestDevices,
         private val instruments: TestInstruments,
         private val results: TestResults,
+        private val quality: TestQuality,
         private val receiver: AnalyzerMessageReceiver,
         private val intake: TestResultIntake,
         private val transactions: TransactionTemplate,
@@ -157,6 +163,46 @@ internal class AnalyzerValuesTest
                 listOf("CBC", "ABO")
         }
 
+        @Test
+        @Verifies("REQ-RSLT-015", "REQ-QUAL-005")
+        fun `the QC gate holds a test whose value came from the analyzer while its QC violation is open`() {
+            val lab = setUp()
+            val signatory = labs.staff(lab.tenant, StandardRole.SIGNATORY)
+            val level = quality.material(signatory, 1)
+            quality.target(signatory, lab.analyzer, lab.cbc, level, mean = "13.0", sd = "0.2").andExpect { status { isCreated() } }
+            val rejected = quality.run(lab.bench, lab.analyzer, lab.cbc, QcReading(level, "HB", "14.0")).andReturn().response
+            val violation = UUID.fromString(JsonPath.read(rejected.contentAsString, "$.violationId"))
+            val tube = instruments.acceptedSample(lab.tenant, lab.cbc, lab.abo)
+            val tests = results.await(lab.bench, tube.sampleId, count = 2)
+            instruments.awaitAccepted(tube)
+
+            receive(lab, result(1, tube.sampleId, "HGB", "13.1", "g/dL", "N"), result(2, tube.sampleId, "WBC", "7.5", "10*3/uL", "N"))
+            val cbc = tests.getValue("CBC")
+            val body = results.awaitDetails(lab.bench, cbc) { JsonPath.read<Int>(it, "$.values") == 2 }
+            JsonPath.read<Boolean>(body, "$.qcHeld") shouldBe true
+            results.validate(lab.bench, cbc, version = 3).andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("RESULTS_QC_GATE_CLOSED") }
+            }
+            mvc.post(VALIDATIONS) {
+                with(lab.bench)
+                with(csrfToken())
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"items":[{"testResultId":"$cbc","version":3}]}"""
+            }.andExpect { jsonPath("$.code") { value("RESULTS_QC_GATE_CLOSED") } }
+            // A value entered by hand records no analyzer, so the gate doesn't hold its test.
+            val abo = tests.getValue("ABO")
+            results.enter(lab.bench, abo, "ABO", version = 1, value = "O Positive").andExpect { jsonPath("$.qcHeld") { value(false) } }
+            results.validate(lab.bench, abo, version = 2).andExpect { jsonPath("$.status") { value("validated") } }
+
+            quality.run(lab.bench, lab.analyzer, lab.cbc, QcReading(level, "HB", "13.1")).andExpect {
+                jsonPath("$.status") { value("accepted") }
+            }
+            quality.resolve(signatory, violation).andExpect { status { isOk() } }
+            JsonPath.read<Boolean>(details(lab, cbc), "$.qcHeld") shouldBe false
+            results.validate(lab.bench, cbc, version = 3).andExpect { jsonPath("$.status") { value("validated") } }
+        }
+
         private fun setUp(): AnalyzerLab {
             val lab = results.lab()
             val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
@@ -214,6 +260,7 @@ internal class AnalyzerValuesTest
 
         private companion object {
             const val CARD_PAISE = 30_000L
+            const val VALIDATIONS = "/api/v1/results/validations"
             const val FRAMES = "<ENQ><STX>1H|\\^&|||Synthetic<CR><ETX>3C<CR><LF><EOT>"
         }
     }

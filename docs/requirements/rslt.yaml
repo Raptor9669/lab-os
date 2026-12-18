@@ -151,3 +151,13 @@
   source: [plan §3.2, guide §22.16, ADR-044]
   risk: low
   verify: automated
+
+- id: REQ-RSLT-015
+  title: No result is validated from an analyzer while its QC holds the test
+  statement: >
+    While a QC violation of a test on an analyzer is open, no test result whose value came from that
+    analyzer is validated, alone or in a batch, and the worklist and the test show that QC holds it.
+    A value entered by hand, or from an analyzer without an open violation for the test, isn't held.
+  source: [plan §3.2, plan §3.4, guide §22.16, ADR-083]
+  risk: high
+  verify: automated

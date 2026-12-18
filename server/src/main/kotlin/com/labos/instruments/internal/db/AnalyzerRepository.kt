@@ -77,6 +77,10 @@ internal class AnalyzerRepository(
 
     fun find(id: AnalyzerId): Analyzer? = dsl.selectFrom(ANALYZER).where(ANALYZER.ID.eq(id.value)).fetchOne(::toAnalyzer)
 
+    /** Each of [ids] the lab has. */
+    fun findAll(ids: Collection<AnalyzerId>): List<Analyzer> =
+        dsl.selectFrom(ANALYZER).where(ANALYZER.ID.`in`(ids.map { it.value })).fetch(::toAnalyzer)
+
     fun lockAndFind(id: AnalyzerId): Analyzer? =
         dsl.selectFrom(ANALYZER).where(ANALYZER.ID.eq(id.value)).forUpdate().fetchOne(::toAnalyzer)
 

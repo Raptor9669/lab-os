@@ -144,7 +144,8 @@ paths:
         §3.5): it then waits for a signatory. Validating a validated test changes nothing.
         RESULTS_VALUES_MISSING when a parameter has no value; RESULTS_UNIT_MISMATCH when an analyzer
         sent a value in another unit; RESULTS_NOT_IN_LIST when an analyzer sent a value outside the
-        parameter's answers (ADR-067).
+        parameter's answers (ADR-067); RESULTS_QC_GATE_CLOSED while the QC gate holds the test
+        (ADR-083).
       x-permission: results.result.validate
       parameters:
         - $ref: '#/components/parameters/TestResultId'
@@ -391,6 +392,7 @@ components:
         - flagged
         - reviewNeeded
         - sensitive
+        - qcHeld
       properties:
         id:
           type: string
@@ -442,6 +444,11 @@ components:
           description: >
             The test is sensitive: its values are seen only by staff allowed to see sensitive results
             (results.result.view-sensitive), and each opening is audited (ADR-079).
+        qcHeld:
+          type: boolean
+          description: >
+            The QC gate holds the test: a value of it came from an analyzer whose QC of the test has
+            a violation open, so it isn't validated until the violation is resolved (ADR-083).
     TestResultList:
       type: object
       required: [items]

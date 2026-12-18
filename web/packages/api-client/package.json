@@ -16,6 +16,7 @@
     "./platform": "./src/generated/platform/platform.ts",
     "./pricing": "./src/generated/pricing/pricing.ts",
     "./reporting": "./src/generated/reporting/reporting.ts",
+    "./quality": "./src/generated/quality/quality.ts",
     "./results": "./src/generated/results/results.ts",
     "./saas": "./src/generated/saas/saas.ts",
     "./specimen": "./src/generated/specimen/specimen.ts"

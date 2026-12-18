@@ -55,6 +55,8 @@ import { RefundsPage } from '../features/refunds/refunds-page';
 import { BillPrefixesPage } from '../features/bills/bill-prefixes-page';
 import { DiscountLimitsPage } from '../features/discounts/discount-limits-page';
 import { DiscountsPage } from '../features/discounts/discounts-page';
+import { QcPage } from '../features/quality/qc-page';
+import { QcSetupPage } from '../features/quality/qc-setup-page';
 import { CriticalCallsPage } from '../features/results/critical-calls-page';
 import { TestResultPage } from '../features/results/test-result-page';
 import { WorklistPage } from '../features/results/worklist-page';
@@ -318,6 +320,18 @@ const criticalCallsRoute = createRoute({
   component: CriticalCallsPage,
 });
 
+const qcRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/qc',
+  component: QcPage,
+});
+
+const qcSetupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/qc-setup',
+  component: QcSetupPage,
+});
+
 export const testResultRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/results/$testResultId',
@@ -547,6 +561,8 @@ const routeTree = rootRoute.addChildren([
   worklistRoute,
   testResultRoute,
   criticalCallsRoute,
+  qcRoute,
+  qcSetupRoute,
   reportQueueRoute,
   reportRoute,
   analyzersRoute,

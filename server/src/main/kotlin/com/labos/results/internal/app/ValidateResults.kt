@@ -1,5 +1,6 @@
 package com.labos.results.internal.app
 
+import com.labos.catalog.Tests
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -18,6 +19,7 @@ import com.labos.results.internal.ResultsFeatures
 import com.labos.results.internal.ResultsPermissions
 import com.labos.results.internal.db.TestResultRepository
 import com.labos.results.internal.domain.InvalidBatch
+import com.labos.results.internal.domain.QcGateClosed
 import com.labos.results.internal.domain.ReviewNeeded
 import com.labos.results.internal.domain.TestResult
 import com.labos.results.internal.domain.TestResultStatus
@@ -35,13 +37,16 @@ internal data class SeenTestResult(
 /**
  * Technical validation (plan §3.5, REQ-RSLT-005, REQ-RSLT-006): one test, once every parameter has a
  * value in the test's unit, at the version the technologist saw; or a batch, all or none, of tests
- * whose every value is normal and unflagged. Validating a validated test changes nothing.
+ * whose every value is normal and unflagged. Validating a validated test changes nothing. No test
+ * is validated while the QC gate holds it (REQ-RSLT-015, ADR-083).
  */
 @Service
 internal class ValidateResults(
     private val entitlements: Entitlements,
     private val policy: Policy,
     private val results: TestResultRepository,
+    private val tests: Tests,
+    private val qcHolds: QcHolds,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -56,6 +61,7 @@ internal class ValidateResults(
         if (test.status == TestResultStatus.VALIDATED) return test
         if (test.version != seen.version) throw StaleVersion()
         test.checkValidatable()
+        checkReleasable(listOf(test))
         validated(test, batch = false)
         return checkNotNull(results.find(test.id))
     }
@@ -65,11 +71,11 @@ internal class ValidateResults(
         entitlements.require(ResultsFeatures.RESULTS)
         policy.require(ResultsPermissions.VALIDATE, Purpose.CARE)
         checkBatch(seen)
-        val found = results.lockAndFindAll(seen.map { it.id })
-        val tests =
+        val locked = results.lockAndFindAll(seen.map { it.id })
+        val batch =
             seen.map { item ->
                 val test =
-                    found[item.id]?.takeIf { policy.allows(ResultsPermissions.VALIDATE, it.siteId) }
+                    locked[item.id]?.takeIf { policy.allows(ResultsPermissions.VALIDATE, it.siteId) }
                         ?: throw ResourceNotFound("test-result")
                 if (test.status != TestResultStatus.VALIDATED) {
                     if (test.version != item.version) throw StaleVersion()
@@ -78,7 +84,9 @@ internal class ValidateResults(
                 }
                 test
             }
-        tests.filter { it.status != TestResultStatus.VALIDATED }.forEach { validated(it, batch = true) }
+        val validating = batch.filter { it.status != TestResultStatus.VALIDATED }
+        checkReleasable(validating)
+        validating.forEach { validated(it, batch = true) }
         val now = results.findAll(seen.map { it.id })
         return seen.map { now.getValue(it.id) }
     }
@@ -102,6 +110,13 @@ internal class ValidateResults(
         events.publishEvent(
             ResultValidated(Ids.new(), TenantContext.current(), at, test.id, test.orderItemId, test.specimenId, test.visitId),
         )
+    }
+
+    /** Refuses when the QC gate holds any of [validating]. */
+    private fun checkReleasable(validating: List<TestResult>) {
+        if (validating.isEmpty()) return
+        val versions = tests.versions(validating.map { it.testVersionId }.toSet())
+        if (qcHolds.of(validating, versions).isNotEmpty()) throw QcGateClosed()
     }
 
     private fun checkBatch(seen: List<SeenTestResult>) {

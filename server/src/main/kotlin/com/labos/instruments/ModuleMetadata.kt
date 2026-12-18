@@ -11,7 +11,8 @@ import org.springframework.modulith.PackageInfo
  * an analyzer live. Results of live analyzers that match an accepted sample's ordered test are
  * announced as [com.labos.instruments.events.InstrumentResultReceived]; those whose sample the lab
  * doesn't know wait in the unmatched queue, until a technologist assigns each to its sample, which
- * matches it again, or dismisses it with a reason (ADR-044).
+ * matches it again, or dismisses it with a reason (ADR-044). [Analyzers] tells the quality module
+ * each analyzer's name and site and what it measures (ADR-083).
  *
  * Still to come, in Phase 1: quality-control results for the quality module, serial links, and
  * the dialects of the pilot's analyzers.

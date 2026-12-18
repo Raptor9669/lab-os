@@ -44,6 +44,7 @@ internal fun TestResultRecord.toSummary(): TestResultSummary =
         flagged = test.parameters.count { it.current?.needsReview == true },
         reviewNeeded = test.needsReview,
         sensitive = version.sensitive,
+        qcHeld = qcHeld,
     )
 
 internal fun TestResultRecord.toDetails(): TestResultDetails {
@@ -69,6 +70,7 @@ internal fun TestResultRecord.toDetails(): TestResultDetails {
         flagged = summary.flagged,
         reviewNeeded = summary.reviewNeeded,
         sensitive = summary.sensitive,
+        qcHeld = summary.qcHeld,
         method = version.method,
         validatedAt = test.validatedAt?.atUtc(),
         validatedBy = test.validatedBy?.value,

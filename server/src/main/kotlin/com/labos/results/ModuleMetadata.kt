@@ -14,8 +14,10 @@ import org.springframework.modulith.PackageInfo
  * their formulas (ADR-071); a validated test is reopened for a report's amendment (ADR-073); and a
  * patient's earlier validated results of a test are read for cumulative reports (ADR-075). A
  * sensitive test's values are seen only by staff allowed to, and each opening is audited (ADR-079).
+ * No test is validated while the QC gate holds it: a value of it came from an analyzer whose QC of
+ * the test has a violation open (ADR-083).
  *
- * Still to come, in Phase 1: the QC gate and reflex tests.
+ * Still to come, in Phase 1: reflex tests.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */
@@ -24,6 +26,7 @@ import org.springframework.modulith.PackageInfo
     displayName = "Results",
     allowedDependencies = [
         "platform", "identity", "catalog", "orders", "specimen", "specimen :: events", "instruments", "instruments :: events",
+        "quality",
     ],
 )
 class ModuleMetadata

@@ -24,11 +24,18 @@ interface PeriodProblems {
   until?: string;
 }
 
+interface PeriodFormProps {
+  period: Period;
+  onChange: (period: Period) => void;
+  /** The most days the server takes, when fewer than a year. */
+  maxDays?: number;
+}
+
 /**
  * The days a report covers, typed as DD-MM-YYYY: checked as the server checks them, so a period
- * that ends before it starts, or is longer than a year, is caught at its field.
+ * that ends before it starts, or is longer than the server takes, is caught at its field.
  */
-export function PeriodForm({ period, onChange }: { period: Period; onChange: (period: Period) => void }) {
+export function PeriodForm({ period, onChange, maxDays = MAX_DAYS }: PeriodFormProps) {
   const { t } = useTranslation('common');
   const id = useId();
   const [from, setFrom] = useState(formatDate(period.from));
@@ -48,8 +55,8 @@ export function PeriodForm({ period, onChange }: { period: Period; onChange: (pe
           ? {}
           : untilDate < fromDate
             ? { until: t('period.untilBeforeFrom') }
-            : daysIn({ from: fromDate, until: untilDate }) > MAX_DAYS
-              ? { until: t('period.tooLong') }
+            : daysIn({ from: fromDate, until: untilDate }) > maxDays
+              ? { until: maxDays === MAX_DAYS ? t('period.tooLong') : t('period.tooManyDays', { days: maxDays }) }
               : {}),
     };
     setProblems(found);

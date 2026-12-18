@@ -103,6 +103,7 @@
     "dateInvalid": "Enter the date as DD-MM-YYYY.",
     "untilBeforeFrom": "This is before the first day.",
     "tooLong": "Choose a period of a year or less.",
+    "tooManyDays": "Choose a period of {{days}} days or fewer.",
     "show": "Show"
   }
 }
