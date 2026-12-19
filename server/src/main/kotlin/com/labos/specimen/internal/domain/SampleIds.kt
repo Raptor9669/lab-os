@@ -9,6 +9,9 @@ internal value class SampleId private constructor(
 ) {
     override fun toString(): String = value
 
+    /** The serial it holds: its first 9 digits. */
+    val serial: Int get() = value.substring(0, SERIAL_DIGITS).toInt()
+
     companion object {
         /** The highest serial a lab can draw: 9 digits. */
         const val MAX_SERIAL = 999_999_999

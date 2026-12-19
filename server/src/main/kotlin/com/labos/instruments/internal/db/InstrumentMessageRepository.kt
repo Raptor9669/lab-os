@@ -203,12 +203,34 @@ internal class InstrumentMessageRepository(
     /** Result [id] with its message, or null when the lab has none. */
     fun find(id: InstrumentResultId): ResultInMessage? = withMessage(id, lock = false)
 
-    /** Records [match] for the unmatched result [id], as [by] assigned it to its sample at [at] (REQ-INST-011). */
+    /** The unmatched results for [sampleId], locked until the transaction ends, the oldest first. */
+    fun lockUnmatched(sampleId: String): List<ResultInMessage> =
+        dsl
+            .select(INSTRUMENT_RESULT.asterisk(), INSTRUMENT_MESSAGE.ANALYZER_ID, INSTRUMENT_MESSAGE.RECEIVED_AT)
+            .from(INSTRUMENT_RESULT)
+            .join(INSTRUMENT_MESSAGE)
+            .on(INSTRUMENT_MESSAGE.TENANT_ID.eq(INSTRUMENT_RESULT.TENANT_ID), INSTRUMENT_MESSAGE.ID.eq(INSTRUMENT_RESULT.MESSAGE_ID))
+            .where(INSTRUMENT_RESULT.SAMPLE_ID.eq(sampleId), INSTRUMENT_RESULT.OUTCOME.eq(ResultOutcome.UNMATCHED.code))
+            .orderBy(INSTRUMENT_MESSAGE.RECEIVED_AT, INSTRUMENT_RESULT.RECORD, INSTRUMENT_RESULT.ID)
+            .forUpdate()
+            .of(INSTRUMENT_RESULT)
+            .fetch { row ->
+                ResultInMessage(
+                    result = toResult(row.into(INSTRUMENT_RESULT)),
+                    analyzerId = AnalyzerId(row[INSTRUMENT_MESSAGE.ANALYZER_ID]),
+                    receivedAt = row[INSTRUMENT_MESSAGE.RECEIVED_AT].toInstant(),
+                )
+            }
+
+    /**
+     * Records [match] for the unmatched result [id], as [by] assigned it to its sample at [at]
+     * (REQ-INST-011), or as the system attached it once its sample was accepted when [by] is null (ADR-092).
+     */
     fun resolve(
         id: InstrumentResultId,
         match: Match,
         at: Instant,
-        by: UserId,
+        by: UserId?,
     ) {
         val test = checkNotNull(match.test) { "An assigned result matched a test" }
         dsl
@@ -220,7 +242,7 @@ internal class InstrumentMessageRepository(
             .set(INSTRUMENT_RESULT.TEST_VERSION_ID, test.testVersionId.value)
             .set(INSTRUMENT_RESULT.PARAMETER_CODE, match.parameterCode)
             .set(INSTRUMENT_RESULT.RESOLVED_AT, at.atUtc())
-            .set(INSTRUMENT_RESULT.RESOLVED_BY, by.value)
+            .set(INSTRUMENT_RESULT.RESOLVED_BY, by?.value)
             .where(INSTRUMENT_RESULT.ID.eq(id.value), INSTRUMENT_RESULT.OUTCOME.eq(ResultOutcome.UNMATCHED.code))
             .execute()
             .also { check(it == 1) { "Only a locked unmatched result is assigned" } }

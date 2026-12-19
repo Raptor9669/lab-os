@@ -15,6 +15,7 @@ import com.labos.platform.SiteId
 import com.labos.platform.UserId
 import com.labos.platform.total
 import com.labos.pricing.RateCardId
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -116,6 +117,8 @@ internal data class Visit(
     val packages: List<VisitPackage> = emptyList(),
     /** Who referred the patient, as they were when the visit was made; null when the patient came on their own (ADR-057). */
     val referringDoctor: ReferringPractitioner? = null,
+    /** How it was registered on paper during an outage, if it was (ADR-092). */
+    val backEntry: VisitBackEntry? = null,
 ) {
     /** What the visit's tests and packages cost, as quoted when they were ordered. */
     val total: Paise get() = (items.mapNotNull { it.amount } + packages.map { it.amount }).total()
@@ -151,7 +154,45 @@ internal data class VisitForm(
     val packages: List<PackageId> = emptyList(),
     /** The practitioner who referred the patient; null when the patient came on their own (ADR-057). */
     val referringPractitioner: PractitionerId? = null,
+    /** When the visit really happened and the paper form's bill number, for a visit back-entered after an outage (ADR-092). */
+    val backEntry: BackEntryForm? = null,
 )
+
+/** What the desk gives for a visit registered on paper during an outage (ADR-092), before it is checked. */
+internal data class BackEntryForm(
+    val occurredAt: Instant,
+    val paperReference: String?,
+)
+
+/**
+ * A visit registered on paper during an outage and entered later (ADR-092): when it really happened,
+ * the paper form's bill number, who entered it and when, and the lab admin's review.
+ */
+internal data class VisitBackEntry(
+    val occurredAt: Instant,
+    val paperReference: String?,
+    val recordedAt: Instant,
+    val recordedBy: UserId,
+    val reviewedAt: Instant? = null,
+    val reviewedBy: UserId? = null,
+    val reviewNote: String? = null,
+) {
+    val reviewed: Boolean get() = reviewedAt != null
+}
+
+/** What back-entry accepts (ADR-092). */
+internal object BackEntryRules {
+    /** How long ago a back-entered visit may have happened. */
+    val WINDOW: Duration = Duration.ofDays(7)
+
+    /** The longest review note. */
+    const val MAX_NOTE = 500
+
+    private val PAPER_REFERENCE = Regex("^[A-Za-z0-9/-]{1,40}$")
+
+    /** [typed] trimmed, if it is a paper bill number: 1 to 40 letters, digits, slashes or hyphens; null otherwise. */
+    fun paperReference(typed: String): String? = typed.trim().takeIf { PAPER_REFERENCE.matches(it) }
+}
 
 /** The reference a rate card asks for (REQ-ORDR-004): 1 to 40 letters, digits, spaces, dots, slashes or hyphens. */
 internal object RateCardReferences {

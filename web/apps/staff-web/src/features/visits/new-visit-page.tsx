@@ -46,6 +46,7 @@ import { usePatientFormat } from '../patients/format';
 import { PractitionerPermissions } from '../practitioners/permissions';
 import { ReferringDoctorPicker } from '../practitioners/referring-doctor-picker';
 import { VISITS_FEATURE, VisitPermissions } from './permissions';
+import { BackEntryFields, type BackEntryProblem, checkBackEntry, emptyBackEntry } from './back-entry-fields';
 import { type CardPrice, RATE_CARD_REFERENCE, useCardPrices } from './card-prices';
 import { rememberedSite, rememberSite } from './visit-format';
 
@@ -134,6 +135,9 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
   const [referenceProblem, setReferenceProblem] = useState<'required' | 'format'>();
   const [referring, setReferring] = useState<Practitioner>();
   const canFindDoctors = useCan(PractitionerPermissions.view);
+  const canBackEnter = useCan(VisitPermissions.backEnter);
+  const [backEntry, setBackEntry] = useState(emptyBackEntry);
+  const [backEntryProblem, setBackEntryProblem] = useState<BackEntryProblem>();
   const prices = useCardPrices(cardId === '' ? undefined : cardId, walkIn);
   const tests = useMemo(() => walkIn.items.filter((test) => prices.of(test.testId) !== undefined), [walkIn, prices]);
   const packages = useMemo(
@@ -213,6 +217,9 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
             : 'format';
     setReferenceProblem(problem);
     if (problem !== undefined) return;
+    const checked = backEntry.on ? checkBackEntry(backEntry) : undefined;
+    setBackEntryProblem(checked?.ok === false ? checked.problem : undefined);
+    if (checked?.ok === false) return;
     create.mutate({
       data: {
         siteId,
@@ -224,6 +231,7 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
         ...(cardId === '' ? {} : { rateCardId: cardId }),
         ...(label === undefined ? {} : { rateCardReference: typed }),
         ...(referring === undefined ? {} : { referringPractitionerId: referring.id }),
+        ...(checked?.ok === true ? { backEntry: checked.value } : {}),
       },
       headers: { 'Idempotency-Key': idempotencyKey },
     });
@@ -320,6 +328,14 @@ function VisitForm({ patient, sites, walkIn, cards }: VisitFormProps) {
             </div>
           )}
           {canFindDoctors ? <ReferringDoctorPicker value={referring} onChange={setReferring} /> : null}
+          {canBackEnter ? (
+            <BackEntryFields
+              draft={backEntry}
+              onChange={setBackEntry}
+              problem={backEntryProblem}
+              error={create.error}
+            />
+          ) : null}
           {prices.error === null ? null : <ProblemAlert problem={prices.error} />}
           {prices.loading ? (
             <p aria-busy className="text-muted-foreground">

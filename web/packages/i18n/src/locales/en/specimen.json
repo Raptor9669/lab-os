@@ -4,7 +4,8 @@
     "recollections": "Recollections",
     "storage": "Store samples",
     "racks": "Racks",
-    "disposals": "Disposal"
+    "disposals": "Disposal",
+    "downtime": "Downtime kit"
   },
   "tubes": {
     "citrate": "Citrate (light blue top)",
@@ -306,5 +307,103 @@
     "cancel": "Cancel",
     "poured": "Aliquot {{sampleId}} poured for {{tests}}.",
     "printing": "Aliquot {{sampleId}} poured for {{tests}}. Its label is printing on {{printer}}."
+  },
+  "downtime": {
+    "title": "Downtime kit",
+    "intro": "Blocks of sample IDs kept for each site's pre-printed labels. Labelling never uses them: the desk sticks them on tubes while the system is down, and they are entered later from the paper forms.",
+    "empty": "No downtime block is reserved yet.",
+    "columns": {
+      "site": "Site",
+      "ids": "Sample IDs",
+      "used": "Used",
+      "reserved": "Reserved",
+      "actions": "Actions"
+    },
+    "range": "{{first}} to {{last}}",
+    "usedOf": "{{used}} of {{size}}",
+    "print": {
+      "open": "Print labels",
+      "openLabel": "Print labels of the block from {{first}}",
+      "title": "Print labels from {{first}} at {{site}}",
+      "printer": "Label printer",
+      "from": "From label",
+      "to": "To label",
+      "submit": "Print",
+      "sending": "Sending…",
+      "noPrinter": "This site has no label printer yet. Add one under Lab Connect.",
+      "problems": {
+        "range": "Choose labels within the block, at most {{max}} at a time."
+      },
+      "waiting": "Labels {{first}} to {{last}} are on their way to {{printer}}.",
+      "printed": "{{printer}} printed labels {{first}} to {{last}}."
+    },
+    "reserve": {
+      "title": "Reserve a downtime block",
+      "site": "Site",
+      "size": "Number of labels",
+      "sizeHint": "{{min}} to {{max}}",
+      "submit": "Reserve",
+      "submitting": "Reserving…",
+      "reserved": "Reserved sample IDs {{first}} to {{last}}.",
+      "problems": {
+        "size": "Enter a number from {{min}} to {{max}}.",
+        "site": "Choose an open site."
+      }
+    },
+    "paper": {
+      "title": "Paper form",
+      "intro": "Print copies to keep at each counter. The desk fills one in for each patient while the system is down, and sticks a downtime label on each tube and on the form.",
+      "print": "Print the paper form",
+      "heading": "Downtime registration form",
+      "fields": {
+        "visitAt": "Date and time",
+        "billNumber": "Paper bill number",
+        "patient": "Patient's name",
+        "sexAge": "Sex and age",
+        "mobile": "Mobile",
+        "referredBy": "Referred by",
+        "tests": "Tests"
+      },
+      "columns": {
+        "tube": "Tube",
+        "label": "Downtime label",
+        "collectedAt": "Collected at",
+        "receivedAt": "Received at"
+      },
+      "footer": "Enter this form in the system once it is back: register the visit as back-entry, then enter each tube's label and times."
+    }
+  },
+  "backEntry": {
+    "intro": "This visit was done on paper during an outage. For each tube, enter the sample ID on its downtime label and when it was collected and received, from the paper form.",
+    "none": "This visit was done on paper. Its samples are entered by the desk or the lab admin.",
+    "columns": {
+      "tube": "Tube",
+      "sampleId": "Downtime label",
+      "collectedAt": "Collected at",
+      "receivedAt": "Received at"
+    },
+    "labels": {
+      "sampleId": "Downtime label for the {{tube}} tube",
+      "collectedAt": "When the {{tube}} tube was collected",
+      "receivedAt": "When the {{tube}} tube was received"
+    },
+    "timeHint": "DD-MM-YYYY HH:MM",
+    "submit": "Enter samples",
+    "submitting": "Entering…",
+    "entered_one": "Entered {{count}} sample. The bench accepts it as usual.",
+    "entered_other": "Entered {{count}} samples. The bench accepts them as usual.",
+    "problems": {
+      "sampleId": "Enter the 10 digits on the label.",
+      "collectedAt": "Enter the date and time as DD-MM-YYYY HH:MM.",
+      "receivedAt": "Enter the date and time as DD-MM-YYYY HH:MM."
+    },
+    "errors": {
+      "Format": "Enter the 10 digits on the label.",
+      "CheckDigit": "This sample ID has a typing mistake. Check the digits.",
+      "NotDowntime": "This isn't a downtime label of this visit's site.",
+      "Used": "Another sample already has this label.",
+      "Duplicate": "This label is entered for another tube too.",
+      "Range": "Times must run from the visit, to collection, to receipt, to now."
+    }
   }
 }

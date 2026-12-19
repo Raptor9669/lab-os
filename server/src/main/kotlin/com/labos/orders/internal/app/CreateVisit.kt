@@ -11,6 +11,8 @@ import com.labos.orders.events.VisitCreated
 import com.labos.orders.internal.OrdersFeatures
 import com.labos.orders.internal.OrdersPermissions
 import com.labos.orders.internal.db.VisitRepository
+import com.labos.orders.internal.domain.BackEntryForm
+import com.labos.orders.internal.domain.BackEntryRules
 import com.labos.orders.internal.domain.InvalidVisit
 import com.labos.orders.internal.domain.OrderItem
 import com.labos.orders.internal.domain.OrderItemStatus
@@ -18,6 +20,7 @@ import com.labos.orders.internal.domain.PatientSnapshot
 import com.labos.orders.internal.domain.RateCardReferences
 import com.labos.orders.internal.domain.SiteClosed
 import com.labos.orders.internal.domain.Visit
+import com.labos.orders.internal.domain.VisitBackEntry
 import com.labos.orders.internal.domain.VisitForm
 import com.labos.orders.internal.domain.VisitNumbers
 import com.labos.orders.internal.domain.VisitPackage
@@ -44,6 +47,7 @@ import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Instant
 
 /**
  * Makes a patient's visit to a site with its tests and packages (REQ-ORDR-001, REQ-ORDR-002,
@@ -70,10 +74,11 @@ internal class CreateVisit(
     fun create(form: VisitForm): Visit {
         entitlements.require(OrdersFeatures.VISITS)
         policy.require(OrdersPermissions.CREATE_VISITS, Purpose.CARE, form.siteId)
-        val checked = checked(form)
+        if (form.backEntry != null) policy.require(OrdersPermissions.BACK_ENTER, Purpose.CARE, form.siteId)
+        val now = clock.nowMicros()
+        val checked = checked(form, now)
         val site = checked.site
         if (!site.open) throw SiteClosed()
-        val now = clock.nowMicros()
         val day = now.atZone(IST).toLocalDate()
         val visit =
             Visit(
@@ -95,6 +100,7 @@ internal class CreateVisit(
                         VisitPackage(index + 1, line.pkg.id, line.pkg.code, line.pkg.name, line.amount)
                     },
                 referringDoctor = checked.referring,
+                backEntry = checked.backEntry,
             )
         visits.insert(visit)
         usage.record(OrdersFeatures.MONTHLY_VISITS)
@@ -122,8 +128,12 @@ internal class CreateVisit(
     }
 
     /** The site, the patient, the quote and the rate card [form] asks for, or every reason it can't have them. */
-    private fun checked(form: VisitForm): Checked {
+    private fun checked(
+        form: VisitForm,
+        now: Instant,
+    ): Checked {
         val errors = mutableListOf<FieldError>()
+        val backEntry = form.backEntry?.let { backEntry(it, now, errors) }
         val site = sites.find(form.siteId)
         if (site == null) errors += FieldError("siteId", "Unknown")
         val patient = patients.demographics(form.patientId)
@@ -137,7 +147,29 @@ internal class CreateVisit(
         val quote = if (form.rateCard != null && card == null) null else quote(form, errors)
         // Each missing part has added its reason, so no reason means every part is here.
         if (errors.isNotEmpty()) throw InvalidVisit(errors)
-        return Checked(checkNotNull(site), checkNotNull(patient), checkNotNull(quote), card, referring)
+        return Checked(checkNotNull(site), checkNotNull(patient), checkNotNull(quote), card, referring, backEntry)
+    }
+
+    /**
+     * [form] as the visit keeps it (ADR-092): it happened at most [BackEntryRules.WINDOW] before
+     * [now], and not after; its paper reference, if any, is a bill number. Null, with the reasons in
+     * [errors], when it isn't.
+     */
+    private fun backEntry(
+        form: BackEntryForm,
+        now: Instant,
+        errors: MutableList<FieldError>,
+    ): VisitBackEntry? {
+        val before = errors.size
+        if (form.occurredAt.isAfter(now) || form.occurredAt.isBefore(now.minus(BackEntryRules.WINDOW))) {
+            errors += FieldError(OCCURRED_AT, "Range")
+        }
+        val reference = form.paperReference?.takeIf { it.isNotBlank() }
+        val paperReference = reference?.let(BackEntryRules::paperReference)
+        if (reference != null && paperReference == null) errors += FieldError(PAPER_REFERENCE, "Format")
+        if (errors.size > before) return null
+        val by = checkNotNull(ActorContext.current().userId) { "Staff back-enter visits" }
+        return VisitBackEntry(form.occurredAt, paperReference, now, by)
     }
 
     /** [form]'s tests and packages priced on its card, or at the walk-in rate; null, with the reasons in [errors], when they can't be. */
@@ -218,6 +250,7 @@ internal class CreateVisit(
                         "totalPaise" to visit.total.value,
                         "rateCard" to (visit.rateCard?.id?.value?.toString() ?: "walk-in"),
                         "referredBy" to visit.referringDoctor?.id?.value,
+                        "backEnteredOccurredAt" to visit.backEntry?.occurredAt?.toString(),
                     ),
             ),
         )
@@ -240,6 +273,7 @@ internal class CreateVisit(
         val quote: Quote,
         val card: VisitRateCard?,
         val referring: ReferringPractitioner?,
+        val backEntry: VisitBackEntry?,
     )
 
     private companion object {
@@ -250,6 +284,8 @@ internal class CreateVisit(
         const val RATE_CARD = "rateCardId"
         const val REFERENCE = "rateCardReference"
         const val REFERRING = "referringPractitionerId"
+        const val OCCURRED_AT = "backEntry.occurredAt"
+        const val PAPER_REFERENCE = "backEntry.paperReference"
     }
 }
 

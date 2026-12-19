@@ -16,6 +16,7 @@ import com.labos.specimen.internal.db.jooq.Tables.STORAGE_RACK
 import com.labos.specimen.internal.db.jooq.tables.records.RejectionRecord
 import com.labos.specimen.internal.db.jooq.tables.records.SpecimenRecord
 import com.labos.specimen.internal.domain.Disposal
+import com.labos.specimen.internal.domain.EntryMode
 import com.labos.specimen.internal.domain.Position
 import com.labos.specimen.internal.domain.RackId
 import com.labos.specimen.internal.domain.RackRef
@@ -118,6 +119,8 @@ internal class SpecimenRepository(
                         acceptedAt = it.accepted?.at?.atUtc()
                         acceptedBy = it.accepted?.by?.value
                         aliquotOf = it.aliquotOf?.id?.value
+                        entryMode = it.entryMode.code
+                        recordedAt = it.recordedAt?.atUtc()
                     }
                 },
             ).execute()
@@ -284,6 +287,8 @@ internal class SpecimenRepository(
             collected = step(record.collectedAt, record.collectedBy),
             received = step(record.receivedAt, record.receivedBy),
             accepted = step(record.acceptedAt, record.acceptedBy),
+            entryMode = EntryMode.fromCode(record.entryMode),
+            recordedAt = record.recordedAt?.toInstant(),
         )
 
     private fun step(

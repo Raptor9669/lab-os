@@ -14,9 +14,11 @@ import com.labos.orders.internal.db.jooq.Tables.ORDER_ITEM
 import com.labos.orders.internal.db.jooq.Tables.REFERENCE_LAB
 import com.labos.orders.internal.db.jooq.Tables.SEND_OUT
 import com.labos.orders.internal.db.jooq.Tables.VISIT
+import com.labos.orders.internal.db.jooq.Tables.VISIT_BACK_ENTRY
 import com.labos.orders.internal.db.jooq.Tables.VISIT_COUNTER
 import com.labos.orders.internal.db.jooq.Tables.VISIT_PACKAGE
 import com.labos.orders.internal.db.jooq.tables.records.OrderItemRecord
+import com.labos.orders.internal.db.jooq.tables.records.VisitBackEntryRecord
 import com.labos.orders.internal.db.jooq.tables.records.VisitPackageRecord
 import com.labos.orders.internal.db.jooq.tables.records.VisitRecord
 import com.labos.orders.internal.domain.OrderItem
@@ -24,6 +26,7 @@ import com.labos.orders.internal.domain.OrderItemStatus
 import com.labos.orders.internal.domain.PatientSnapshot
 import com.labos.orders.internal.domain.Priority
 import com.labos.orders.internal.domain.Visit
+import com.labos.orders.internal.domain.VisitBackEntry
 import com.labos.orders.internal.domain.VisitPackage
 import com.labos.platform.Ids
 import com.labos.platform.Paise
@@ -35,6 +38,7 @@ import com.labos.pricing.RateCardId
 import com.labos.pricing.RateCardKind
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -91,6 +95,17 @@ internal class VisitRepository(
             .set(VISIT.REFERRING_NAME, visit.referringDoctor?.fullName)
             .set(VISIT.REFERRING_QUALIFICATION, visit.referringDoctor?.qualification)
             .execute()
+        visit.backEntry?.let { backEntry ->
+            dsl
+                .insertInto(VISIT_BACK_ENTRY)
+                .set(VISIT_BACK_ENTRY.VISIT_ID, visit.id.value)
+                .set(VISIT_BACK_ENTRY.TENANT_ID, tenant)
+                .set(VISIT_BACK_ENTRY.OCCURRED_AT, backEntry.occurredAt.atUtc())
+                .set(VISIT_BACK_ENTRY.PAPER_REFERENCE, backEntry.paperReference)
+                .set(VISIT_BACK_ENTRY.RECORDED_AT, backEntry.recordedAt.atUtc())
+                .set(VISIT_BACK_ENTRY.RECORDED_BY, backEntry.recordedBy.value)
+                .execute()
+        }
         val packageIds = insertPackages(visit, tenant)
         dsl
             .batchInsert(
@@ -206,11 +221,57 @@ internal class VisitRepository(
                 .groupBy({ it.visitId }) { toItem(it, it.visitPackageId?.let(packageLines::getValue)) }
         val packagesByVisit = packages.groupBy({ it.visitId }, ::toPackage)
         val sentOutTo = sentOutTo(ids)
+        val backEntries = dsl.selectFrom(VISIT_BACK_ENTRY).where(VISIT_BACK_ENTRY.VISIT_ID.`in`(ids)).fetch().associateBy { it.visitId }
         return visits.map { visit ->
             val visitItems = items[visit.id].orEmpty().map { item -> sentOutTo[item.id.value]?.let { item.copy(sentOutTo = it) } ?: item }
-            toVisit(visit, visitItems, packagesByVisit[visit.id].orEmpty())
+            toVisit(visit, visitItems, packagesByVisit[visit.id].orEmpty()).copy(backEntry = backEntries[visit.id]?.let(::toBackEntry))
         }
     }
+
+    /** The back-entered visits at [sites] the lab admin hasn't reviewed, the earliest entered first, at most [limit] (ADR-092). */
+    fun awaitingReview(
+        sites: Collection<SiteId>,
+        limit: Int,
+    ): List<Visit> =
+        withItems(
+            dsl
+                .select(VISIT.asterisk())
+                .from(VISIT)
+                .join(VISIT_BACK_ENTRY)
+                .on(VISIT_BACK_ENTRY.TENANT_ID.eq(VISIT.TENANT_ID), VISIT_BACK_ENTRY.VISIT_ID.eq(VISIT.ID))
+                .where(VISIT.SITE_ID.`in`(sites.map { it.value }), VISIT_BACK_ENTRY.REVIEWED_AT.isNull)
+                .orderBy(VISIT_BACK_ENTRY.RECORDED_AT, VISIT.ID)
+                .limit(limit)
+                .fetchInto(VISIT),
+        )
+
+    /** Records the lab admin's review of back-entered visit [id]. */
+    fun reviewBackEntry(
+        id: VisitId,
+        at: Instant,
+        by: UserId,
+        note: String?,
+    ) {
+        dsl
+            .update(VISIT_BACK_ENTRY)
+            .set(VISIT_BACK_ENTRY.REVIEWED_AT, at.atUtc())
+            .set(VISIT_BACK_ENTRY.REVIEWED_BY, by.value)
+            .set(VISIT_BACK_ENTRY.REVIEW_NOTE, note)
+            .where(VISIT_BACK_ENTRY.VISIT_ID.eq(id.value), VISIT_BACK_ENTRY.REVIEWED_AT.isNull)
+            .execute()
+            .also { check(it == 1) { "Only an unreviewed back-entered visit is reviewed" } }
+    }
+
+    private fun toBackEntry(record: VisitBackEntryRecord): VisitBackEntry =
+        VisitBackEntry(
+            occurredAt = record.occurredAt.toInstant(),
+            paperReference = record.paperReference,
+            recordedAt = record.recordedAt.toInstant(),
+            recordedBy = UserId(record.recordedBy),
+            reviewedAt = record.reviewedAt?.toInstant(),
+            reviewedBy = record.reviewedBy?.let(::UserId),
+            reviewNote = record.reviewNote,
+        )
 
     /** The reference lab each of [visits]' tests sent out went to, as our report names it: its name, then its city. */
     private fun sentOutTo(visits: Collection<UUID>): Map<UUID, String> =

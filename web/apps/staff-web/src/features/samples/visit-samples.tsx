@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next';
 import { ProblemAlert } from '../../app/problem-alert';
 import { useCan } from '../../app/session';
 import { LabelPrinter, useCanPrintLabels, useLabelPrinting } from './label-printing';
+import { BackEnterSamples } from './back-enter-samples';
 import { SamplePermissions } from './permissions';
 import { SampleNote } from './sample-note';
 import { SampleStatus } from './sample-status';
@@ -35,13 +36,23 @@ import { SampleStatus } from './sample-status';
  * The visit's samples, one per tube, or the way to make their labels, and then to print them at the
  * visit's site. One idempotency key covers making them, so a retry never makes them twice. A
  * rejected sample is recollected here under a new sample ID, whose label then prints like any other.
+ * A visit back-entered after an outage takes its tubes' pre-printed downtime labels instead (ADR-092).
  */
-export function VisitSamples({ visitId, siteId }: { visitId: string; siteId: string }) {
+export function VisitSamples({
+  visitId,
+  siteId,
+  backEntered,
+}: {
+  visitId: string;
+  siteId: string;
+  backEntered: boolean;
+}) {
   const { t } = useTranslation(['specimen', 'common']);
   const titleId = useId();
   const queryClient = useQueryClient();
   const canMake = useCan(SamplePermissions.makeLabels);
   const canCollect = useCan(SamplePermissions.collect);
+  const canBackEnter = useCan(SamplePermissions.backEnter);
   const canPrint = useCanPrintLabels();
   const [idempotencyKey] = useState(newIdempotencyKey);
   const [done, setDone] = useState<string>();
@@ -132,6 +143,18 @@ export function VisitSamples({ visitId, siteId }: { visitId: string; siteId: str
               printing={printing.sending}
             />
           </>
+        ) : backEntered ? (
+          canBackEnter ? (
+            <BackEnterSamples
+              visitId={visitId}
+              onEntered={(entered) => {
+                queryClient.setQueryData(listKey, entered);
+                setDone(t('backEntry.entered', { count: entered.items.length }));
+              }}
+            />
+          ) : (
+            <p className="text-muted-foreground">{t('backEntry.none')}</p>
+          )
         ) : (
           <>
             {make.error === null ? null : <ProblemAlert problem={make.error} />}

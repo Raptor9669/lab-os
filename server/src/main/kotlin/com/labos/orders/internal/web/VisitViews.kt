@@ -7,12 +7,15 @@ import com.labos.identity.PractitionerId
 import com.labos.identity.ReferringPractitioner
 import com.labos.orders.VisitRateCard
 import com.labos.orders.internal.app.VisitDetails
+import com.labos.orders.internal.domain.BackEntryForm
 import com.labos.orders.internal.domain.OrderItem
 import com.labos.orders.internal.domain.Priority
+import com.labos.orders.internal.domain.VisitBackEntry
 import com.labos.orders.internal.domain.VisitForm
 import com.labos.orders.internal.web.api.model.NewVisit
 import com.labos.orders.internal.web.api.model.ReferringDoctor
 import com.labos.platform.SiteId
+import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.pricing.RateCardId
 import com.labos.orders.internal.web.api.model.OrderItem as OrderItemView
@@ -21,6 +24,7 @@ import com.labos.orders.internal.web.api.model.Priority as PriorityView
 import com.labos.orders.internal.web.api.model.ReferrerCorrection as ReferrerCorrectionView
 import com.labos.orders.internal.web.api.model.Sex as SexView
 import com.labos.orders.internal.web.api.model.Visit as VisitView
+import com.labos.orders.internal.web.api.model.VisitBackEntry as VisitBackEntryView
 import com.labos.orders.internal.web.api.model.VisitPackage as VisitPackageView
 import com.labos.orders.internal.web.api.model.VisitPatient as VisitPatientView
 import com.labos.orders.internal.web.api.model.VisitRateCard as VisitRateCardView
@@ -37,6 +41,7 @@ internal fun NewVisit.toForm(): VisitForm =
         rateCard = rateCardId?.let(::RateCardId),
         reference = rateCardReference,
         referringPractitioner = referringPractitionerId?.let(::PractitionerId),
+        backEntry = backEntry?.let { BackEntryForm(it.occurredAt.toInstant(), it.paperReference) },
     )
 
 internal fun VisitDetails.toView(): VisitView =
@@ -88,6 +93,19 @@ internal fun VisitDetails.toView(): VisitView =
                     correctedBy = by,
                 )
             },
+        backEntry = visit.backEntry?.toView(backEntryNames),
+    )
+
+private fun VisitBackEntry.toView(names: Map<UserId, String>): VisitBackEntryView =
+    VisitBackEntryView(
+        occurredAt = occurredAt.atUtc(),
+        paperReference = paperReference,
+        recordedAt = recordedAt.atUtc(),
+        recordedBy = names[recordedBy],
+        reviewed = reviewed,
+        reviewedAt = reviewedAt?.atUtc(),
+        reviewedBy = reviewedBy?.let(names::get),
+        reviewNote = reviewNote,
     )
 
 private fun ReferringPractitioner.toView(): ReferringDoctor =

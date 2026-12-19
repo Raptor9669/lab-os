@@ -132,7 +132,7 @@ class TestLabs(
 
     /**
      * A routine visit [desk] made for [patient] at [site], with [tests] and [packages], at the walk-in
-     * rate or on [rateCard] with its [reference].
+     * rate or on [rateCard] with its [reference], back-entered with [backEntry] if given (ADR-092).
      */
     fun visit(
         desk: RequestPostProcessor,
@@ -143,6 +143,7 @@ class TestLabs(
         reference: String? = null,
         packages: List<UUID> = emptyList(),
         priority: String = "routine",
+        backEntry: Map<String, Any>? = null,
     ): UUID =
         id(
             mvc.post("/api/v1/orders/visits") {
@@ -156,6 +157,7 @@ class TestLabs(
                         "packageIds" to packages.takeIf { it.isNotEmpty() },
                         "rateCardId" to rateCard,
                         "rateCardReference" to reference,
+                        "backEntry" to backEntry,
                     ).filterValues { it != null },
                 )
             },

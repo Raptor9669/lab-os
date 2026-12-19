@@ -120,3 +120,14 @@
   source: [guide §22.14, ADR-043, ADR-044]
   risk: high
   verify: automated
+
+- id: REQ-INST-012
+  title: Results for an unknown sample ID attach once back-entry registers it and it is accepted
+  statement: >
+    When a sample is accepted, results the analyzers sent for its sample ID while it was unknown,
+    such as during an outage, are matched again through the analyzer's approved mappings as the
+    import would, as the system, and audited. A result that still doesn't match stays in the
+    unmatched queue.
+  source: [guide §11.4, ADR-092]
+  risk: high
+  verify: automated

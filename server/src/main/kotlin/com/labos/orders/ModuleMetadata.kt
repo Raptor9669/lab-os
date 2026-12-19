@@ -12,7 +12,8 @@ import org.springframework.modulith.PackageInfo
  * (ADR-074). The desk attaches photos or PDFs of the prescription, each
  * kept unchanged as long as the report (ADR-058). The bench sends accepted tests to the reference
  * labs the lab admin keeps, and records the report each sends back (ADR-066). Each visit counts
- * against the lab's monthly visits.
+ * against the lab's monthly visits. A visit done on paper during an outage is back-entered with when it
+ * really happened and its paper bill number, and waits for the lab admin's review (ADR-092).
  * Other modules read visits through [Visits], as billing does to bill them (ADR-040), and move
  * their items on through [OrderItems], as accepting a sample does (ADR-041).
  *

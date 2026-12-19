@@ -50,6 +50,26 @@ internal object Labels {
             visit = "${visit.number} ${specimen.position}/$samples",
         )
 
+    /**
+     * A pre-printed downtime label for [sampleId] at the site with [siteCode] (ADR-092): its barcode,
+     * the site and the word DOWNTIME, with its top lines left blank to write the patient's name on.
+     */
+    fun downtime(
+        sampleId: SampleId,
+        siteCode: String,
+    ): Label =
+        Label(
+            name = "",
+            patient = "",
+            sampleId = sampleId.value,
+            tube = DOWNTIME,
+            tests = "",
+            visit = siteCode.uppercase(Locale.ROOT),
+        )
+
+    /** What a downtime label prints in place of the tube. */
+    const val DOWNTIME = "DOWNTIME"
+
     /** The age in its largest whole unit, as labs write it: `34Y`, `8M`, `12D`. */
     fun age(
         birthDate: LocalDate,

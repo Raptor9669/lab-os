@@ -24,6 +24,7 @@ internal class OrderCacheFeed(
     private val samples: AcceptedSampleRepository,
     private val tests: Tests,
     private val devices: AnalyzerDevices,
+    private val unmatched: ResolveUnmatchedResults,
 ) {
     /** Records [event]'s sample, once: a repeat of the event changes nothing. */
     @Transactional
@@ -64,7 +65,11 @@ internal class OrderCacheFeed(
             )
         if (!samples.insert(sample, visit.value)) return false
         // Sent as recorded: without the tests a later aliquot of it holds.
-        samples.find(specimen)?.let(devices::sendOrders)
+        samples.find(specimen)?.let { recorded ->
+            devices.sendOrders(recorded)
+            // Results the analyzers sent for it before it was known, as during an outage, attach now (ADR-092).
+            unmatched.attach(recorded)
+        }
         return true
     }
 }

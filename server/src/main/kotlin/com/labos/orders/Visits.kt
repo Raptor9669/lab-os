@@ -9,6 +9,7 @@ import com.labos.platform.Paise
 import com.labos.platform.SiteId
 import com.labos.pricing.RateCardId
 import com.labos.pricing.RateCardKind
+import java.time.Instant
 import java.time.LocalDate
 
 /**
@@ -46,6 +47,8 @@ data class VisitSummary(
     val packages: List<Package> = emptyList(),
     /** Who referred the patient, as the visit recorded them; null when the patient came on their own (ADR-057). */
     val referringDoctor: ReferringPractitioner? = null,
+    /** When a visit registered on paper during an outage really happened; null for one registered as it happened (ADR-092). */
+    val backEnteredOccurredAt: Instant? = null,
 ) {
     data class Item(
         val id: OrderItemId,

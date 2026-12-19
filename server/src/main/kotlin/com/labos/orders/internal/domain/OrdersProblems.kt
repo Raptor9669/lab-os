@@ -3,6 +3,7 @@ package com.labos.orders.internal.domain
 import com.labos.platform.BusinessRuleViolation
 import com.labos.platform.FieldError
 import com.labos.platform.InvalidInput
+import com.labos.platform.StateConflict
 
 /** A visit that can't be made as asked, each reason at the field it concerns. */
 internal class InvalidVisit(
@@ -41,3 +42,11 @@ internal class InvalidSendOutReport(
 
 /** A send-out keeps the report first received for it. */
 internal class SendOutReceived : BusinessRuleViolation("ORDERS_SEND_OUT_RECEIVED", "The reference lab's report was received already")
+
+/** A review of a back-entered visit with a note too long, or blank where one was given. */
+internal class InvalidBackEntryReview(
+    errors: List<FieldError>,
+) : InvalidInput("ORDERS_BACK_ENTRY_REVIEW_INVALID", "Check the note", errors)
+
+/** A back-entered visit is reviewed once (ADR-092). */
+internal class BackEntryReviewed : StateConflict("ORDERS_BACK_ENTRY_REVIEWED", "The back-entered visit is already reviewed")

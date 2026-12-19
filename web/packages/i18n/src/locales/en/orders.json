@@ -44,7 +44,21 @@
     },
     "notOnCard": "Not on this card",
     "atWalkInRate": "Walk-in rate",
-    "package": "Package"
+    "package": "Package",
+    "backEntry": {
+      "legend": "Downtime",
+      "on": "This visit was done on paper while the system was down",
+      "intro": "Enter when the patient really came, from the paper form. The visit gets today's number, today's prices and a bill as usual; the lab admin reviews it later.",
+      "occurredAt": "When the visit happened",
+      "occurredAtHint": "DD-MM-YYYY HH:MM, within the last 7 days",
+      "paperReference": "Paper bill number",
+      "paperReferenceHint": "As written on the paper form",
+      "problems": {
+        "occurredAt": "Enter the date and time as DD-MM-YYYY HH:MM.",
+        "range": "Enter a time within the last 7 days, and not in the future.",
+        "paperReference": "Use up to 40 letters, digits, slashes or hyphens."
+      }
+    }
   },
   "visit": {
     "title": "Visit {{number}}",
@@ -76,7 +90,13 @@
     "package": "Package",
     "inPackage": "In package",
     "referredBy": "Referred by",
-    "sentOutTo": "Sent to {{lab}}"
+    "sentOutTo": "Sent to {{lab}}",
+    "backEntry": {
+      "term": "Back-entered",
+      "occurred": "Done on paper at {{time}}",
+      "awaiting": "Awaiting review",
+      "reviewed": "Reviewed"
+    }
   },
   "referrer": {
     "title": "Referring doctor",
@@ -127,7 +147,8 @@
   },
   "nav": {
     "sendOuts": "Send-outs",
-    "referenceLabs": "Reference labs"
+    "referenceLabs": "Reference labs",
+    "backEntries": "Back-entry review"
   },
   "referenceLabs": {
     "title": "Reference labs",
@@ -238,5 +259,24 @@
       "reference": "Their report number",
       "actions": "Actions"
     }
+  },
+  "backEntryReview": {
+    "title": "Back-entry review",
+    "intro": "Visits entered after an outage from their paper forms. Check each against its form, then mark it reviewed.",
+    "empty": "No back-entered visit is waiting for review.",
+    "columns": {
+      "visit": "Visit",
+      "occurredAt": "Happened",
+      "paperReference": "Paper bill",
+      "entered": "Entered",
+      "review": "Review"
+    },
+    "enteredBy": "{{time}} by {{name}}",
+    "noteLabel": "Review note for {{number}}",
+    "notePlaceholder": "Note (optional)",
+    "noteTooLong": "Keep the note to {{max}} characters.",
+    "review": "Mark reviewed",
+    "reviewLabel": "Mark {{number}} reviewed",
+    "reviewed": "{{number}} is marked reviewed."
   }
 }

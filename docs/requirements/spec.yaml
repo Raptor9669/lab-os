@@ -134,3 +134,28 @@
   source: [plan §3.3, guide §12, ADR-063, ADR-087]
   risk: medium
   verify: automated
+
+- id: REQ-SPEC-014
+  title: The lab admin reserves downtime blocks of sample IDs and prints their labels
+  statement: >
+    The lab admin reserves a block of 50 to 1,000 sample IDs for a site's pre-printed downtime
+    labels. It never overlaps another block, and making labels never draws from it. They print its
+    labels, or a run of them, on a label printer at its site: each with the sample ID's barcode,
+    the site's code and the word DOWNTIME, with room to write the patient's name. Each block shows
+    how many of its IDs back-entry has used, and reserving and printing are audited.
+  source: [plan §3.9, ISO 15189:2022 §7.8, ADR-092]
+  risk: high
+  verify: automated
+
+- id: REQ-SPEC-015
+  title: Staff back-enter a back-entered visit's samples with their pre-printed IDs and real times
+  statement: >
+    For a visit back-entered after an outage, staff enter each tube it needs with the pre-printed
+    sample ID stuck on it and its real times of collection and receipt. Each ID must be valid,
+    from a downtime block of the visit's site and unused; the times must run from the visit's real
+    time to collection, to receipt, to now. The samples are recorded as received with entry mode
+    back_entry and when they were entered, the bench accepts them as any sample, and each is
+    audited.
+  source: [plan §3.9, plan §6.4, guide §6.2, ADR-092]
+  risk: high
+  verify: automated

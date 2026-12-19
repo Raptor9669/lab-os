@@ -10,8 +10,10 @@ import com.labos.instruments.internal.db.AnalyzerRepository
 import com.labos.instruments.internal.db.InstrumentMessageRepository
 import com.labos.instruments.internal.db.ResultInMessage
 import com.labos.instruments.internal.db.StoredResult
+import com.labos.instruments.internal.domain.AcceptedSample
 import com.labos.instruments.internal.domain.Analyzer
 import com.labos.instruments.internal.domain.InvalidDismissal
+import com.labos.instruments.internal.domain.Match
 import com.labos.instruments.internal.domain.ResultMatching
 import com.labos.instruments.internal.domain.ResultNotOrdered
 import com.labos.instruments.internal.domain.ResultOutcome
@@ -28,9 +30,11 @@ import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
 import com.labos.platform.TenantContext
+import com.labos.platform.UserId
 import com.labos.platform.nowMicros
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
@@ -67,34 +71,66 @@ internal class ResolveUnmatchedResults(
             ResultOutcome.RECEIVED, ResultOutcome.HELD -> Unit
             else -> error("An unmatched result for a known sample matches, or is unmapped or not ordered")
         }
+        resolved(id, analyzer, sample, match, staff(), "instruments.result.assigned")
+        return checkNotNull(messages.find(id)).result
+    }
+
+    /**
+     * Attaches the results waiting as unmatched for [sample]'s sample ID, now that it is accepted
+     * (ADR-092, guide §11.4): each is matched again exactly as the import would match it, as the
+     * system. A result that still doesn't match a test the sample carries stays in the queue.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun attach(sample: AcceptedSample) {
+        val waiting = messages.lockUnmatched(sample.sampleId)
+        if (waiting.isEmpty()) return
+        val byAnalyzer = analyzers.findAll(waiting.map { it.analyzerId }.toSet()).associateBy { it.id }
+        val mapped = mappings.approved(byAnalyzer.keys)
+        waiting.forEach { entry ->
+            val analyzer = byAnalyzer[entry.analyzerId] ?: return@forEach
+            val codes = mapped[analyzer.id].orEmpty().associateBy { it.code }
+            val match = ResultMatching.match(entry.result.line, analyzer.liveAt(entry.receivedAt), codes, sample)
+            if (match.outcome == ResultOutcome.RECEIVED || match.outcome == ResultOutcome.HELD) {
+                resolved(entry.result.id, analyzer, sample, match, by = null, "instruments.result.attached")
+            }
+        }
+    }
+
+    /** Records [match] for [id], by [by] or the system, audits it as [action], and announces a received result. */
+    private fun resolved(
+        id: InstrumentResultId,
+        analyzer: Analyzer,
+        sample: AcceptedSample,
+        match: Match,
+        by: UserId?,
+        action: String,
+    ) {
         val now = clock.nowMicros()
-        messages.resolve(id, match, now, staff())
+        messages.resolve(id, match, now, by)
         auditLog.record(
             AuditEntry(
-                "instruments.result.assigned",
+                action,
                 ENTITY,
                 id.value,
                 Purpose.CARE,
                 detail = mapOf("analyzer" to analyzer.id.value, "specimen" to sample.specimenId.value, "outcome" to match.outcome),
             ),
         )
-        if (match.outcome == ResultOutcome.RECEIVED) {
-            val test = checkNotNull(match.test) { "A received result matched a test" }
-            events.publishEvent(
-                InstrumentResultReceived(
-                    Ids.new(),
-                    TenantContext.current(),
-                    now,
-                    id,
-                    analyzer.id,
-                    sample.specimenId,
-                    test.orderItemId,
-                    test.testVersionId,
-                    checkNotNull(match.parameterCode) { "A received result matched a parameter" },
-                ),
-            )
-        }
-        return checkNotNull(messages.find(id)).result
+        if (match.outcome != ResultOutcome.RECEIVED) return
+        val test = checkNotNull(match.test) { "A received result matched a test" }
+        events.publishEvent(
+            InstrumentResultReceived(
+                Ids.new(),
+                TenantContext.current(),
+                now,
+                id,
+                analyzer.id,
+                sample.specimenId,
+                test.orderItemId,
+                test.testVersionId,
+                checkNotNull(match.parameterCode) { "A received result matched a parameter" },
+            ),
+        )
     }
 
     @Transactional

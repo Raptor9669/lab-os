@@ -26,6 +26,7 @@ import com.labos.specimen.internal.web.api.model.SpecimenStorage
 import com.labos.specimen.internal.web.api.model.SpecimenTest
 import com.labos.specimen.internal.web.api.model.SpecimenVisit
 import com.labos.specimen.internal.web.api.model.Tube
+import com.labos.specimen.internal.web.api.model.EntryMode as EntryModeView
 import com.labos.specimen.internal.web.api.model.Placement as PlacementView
 import com.labos.specimen.internal.web.api.model.Rack as RackView
 import com.labos.specimen.internal.web.api.model.RackContents as RackContentsView
@@ -63,6 +64,8 @@ internal fun SpecimenDetails.toView(): SpecimenView =
         recollectionOf = specimen.recollectionOf?.toView(),
         aliquotOf = specimen.aliquotOf?.toView(),
         aliquots = specimen.aliquots.map { it.toView() },
+        entryMode = EntryModeView.forValue(specimen.entryMode.code),
+        recordedAt = specimen.recordedAt?.atUtc(),
         storage =
             specimen.storage?.let {
                 SpecimenStorage(

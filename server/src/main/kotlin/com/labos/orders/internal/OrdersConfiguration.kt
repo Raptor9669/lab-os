@@ -28,6 +28,17 @@ internal class OrdersConfiguration {
                     setOf(Purpose.CARE),
                     setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
                 ),
+                // Work done on paper during an outage is entered by the desk, and reviewed by the lab admin (ADR-092).
+                PermissionDefinition(
+                    OrdersPermissions.BACK_ENTER,
+                    setOf(Purpose.CARE),
+                    setOf(StandardRole.FRONT_DESK, StandardRole.LAB_ADMIN),
+                ),
+                PermissionDefinition(
+                    OrdersPermissions.REVIEW_BACK_ENTRIES,
+                    setOf(Purpose.CARE, Purpose.QUALITY),
+                    setOf(StandardRole.LAB_ADMIN),
+                ),
                 PermissionDefinition(
                     OrdersPermissions.CORRECT_VISITS,
                     setOf(Purpose.CARE),
@@ -75,6 +86,8 @@ internal object OrdersFeatures {
 internal object OrdersPermissions {
     const val CREATE_VISITS = "orders.visit.create"
     const val CORRECT_VISITS = "orders.visit.correct"
+    const val BACK_ENTER = "orders.visit.back-enter"
+    const val REVIEW_BACK_ENTRIES = "orders.back-entry.review"
     const val VIEW_VISITS = "orders.visit.view"
     const val ATTACH_PRESCRIPTIONS = "orders.prescription.attach"
     const val SEND_OUT = "orders.send-out.manage"

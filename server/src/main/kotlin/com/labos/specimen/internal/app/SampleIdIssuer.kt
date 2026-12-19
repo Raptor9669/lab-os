@@ -2,6 +2,8 @@ package com.labos.specimen.internal.app
 
 import com.labos.platform.Ids
 import com.labos.platform.SiteId
+import com.labos.platform.UserId
+import com.labos.specimen.internal.db.BlockKind
 import com.labos.specimen.internal.db.SampleIdBlock
 import com.labos.specimen.internal.db.SampleIdBlockRepository
 import com.labos.specimen.internal.domain.SampleId
@@ -33,6 +35,25 @@ internal class SampleIdIssuer(
             drawn += serials.map(SampleId::of)
         }
         return drawn
+    }
+
+    /**
+     * A downtime block of [size] serials for [site], after the lab's last, reserved by [by] (ADR-092):
+     * labelling never draws from it, and the lab's next blocks start after it.
+     */
+    fun reserveDowntime(
+        site: SiteId,
+        size: Int,
+        now: Instant,
+        by: UserId,
+    ): SampleIdBlock {
+        blocks.lockLab()
+        val first = blocks.lastAllocated() + 1
+        // A downtime block is whole or not at all: a short one would leave labels without IDs.
+        if (first.toLong() + size - 1 > SampleId.MAX_SERIAL) throw SampleIdsUsedUp()
+        val block = SampleIdBlock(Ids.new(), first, first + size - 1, lastDrawn = null)
+        blocks.insert(site, block, now, BlockKind.DOWNTIME, by)
+        return block
     }
 
     /** A new block for [site], after the lab's last. */

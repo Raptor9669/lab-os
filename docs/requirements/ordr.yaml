@@ -117,3 +117,23 @@
   source: [ADR-057, ADR-073, ADR-074]
   risk: medium
   verify: automated
+
+- id: REQ-ORDR-012
+  title: A visit registered on paper during an outage is back-entered with its real time
+  statement: >
+    The desk or the lab admin registers a visit done on paper during an outage, marked as
+    back-entry, with when it really happened, at most 7 days ago and not in the future, and the
+    paper form's bill number. It takes today's number, prices and bill, and keeps who entered it
+    and when.
+  source: [plan §3.9, plan §6.4, ADR-092]
+  risk: high
+  verify: automated
+
+- id: REQ-ORDR-013
+  title: The lab admin reviews each back-entered visit once
+  statement: >
+    Every back-entered visit waits in the lab admin's review list until they mark it reviewed,
+    once, with a note if they like. The review is audited.
+  source: [plan §6.4, ADR-092]
+  risk: medium
+  verify: automated

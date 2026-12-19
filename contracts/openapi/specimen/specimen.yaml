@@ -26,6 +26,8 @@ tags:
     description: Each site's racks, where tested samples are stored.
   - name: storage
     description: Storing samples in racks, how long they are kept, and their disposal.
+  - name: downtime
+    description: Pre-printed downtime labels, and back-entering the samples of an outage (ADR-092).
 paths:
   /api/v1/specimen/specimens:
     get:
@@ -127,6 +129,176 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LabelPrint'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/downtime-blocks:
+    get:
+      tags: [downtime]
+      operationId: listDowntimeBlocks
+      summary: List the downtime blocks
+      description: >
+        The blocks of sample IDs kept for pre-printed downtime labels at the staff member's sites,
+        the newest first, each with how many of its IDs back-entry has used (ADR-092).
+      x-permission: specimen.downtime.manage
+      responses:
+        '200':
+          description: The downtime blocks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DowntimeBlockList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [downtime]
+      operationId: reserveDowntimeBlock
+      summary: Reserve a downtime block
+      description: >
+        Reserves 50 to 1,000 sample IDs for a site's pre-printed downtime labels, after the lab's
+        last block (ADR-092): making labels never draws from it. SPECIMEN_DOWNTIME_BLOCK_INVALID
+        naming `siteId` (Unavailable: no such open site the staff member manages) or `size` (Range);
+        SPECIMEN_IDS_USED_UP when the lab has too few sample IDs left.
+      x-permission: specimen.downtime.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewDowntimeBlock'
+      responses:
+        '201':
+          description: The block.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DowntimeBlock'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/downtime-blocks/{blockId}/label-prints:
+    post:
+      tags: [downtime]
+      operationId: printDowntimeLabels
+      summary: Print a downtime block's labels
+      description: >
+        Sends the block's labels, from its `from`th sample ID to its `to`th counted from 1, or all
+        of them, to a label printer at its site as one print job: each label has the sample ID's
+        barcode, the site's code and the word DOWNTIME, with room to write the patient's name
+        (ADR-092). At most 250 labels a print. SPECIMEN_LABEL_RUN_INVALID naming `from` or `to`
+        (Range, or TooMany); SPECIMEN_PRINTER_ELSEWHERE when the printer isn't at the block's site.
+      x-permission: specimen.downtime.manage
+      parameters:
+        - name: blockId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewDowntimeLabelPrint'
+      responses:
+        '201':
+          description: The print job.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DowntimeLabelPrint'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/back-entries/{visitId}:
+    get:
+      tags: [downtime]
+      operationId: getBackEntryTubes
+      summary: List the tubes a back-entered visit needs
+      description: >
+        The tubes a visit registered on paper during an outage needs, in the order of draw, for
+        staff to enter the pre-printed sample ID on each (ADR-092). 404 when the lab has no such
+        visit at a site the staff member back-enters at; SPECIMEN_VISIT_NOT_BACK_ENTERED when it
+        wasn't back-entered; SPECIMEN_VISIT_LABELLED when its samples are entered already.
+      x-permission: specimen.sample.back-enter
+      parameters:
+        - $ref: '#/components/parameters/VisitId'
+      responses:
+        '200':
+          description: The tubes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackEntryTubeList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+    post:
+      tags: [downtime]
+      operationId: backEnterSpecimens
+      summary: Back-enter a visit's samples
+      description: >
+        Records a sample for each tube the back-entered visit needs, with the pre-printed sample ID
+        on it and its real times, as received, with entry mode back_entry (ADR-092); the bench
+        accepts them as any sample. SPECIMEN_BACK_ENTRY_INVALID naming `samples` (Tubes: not one
+        entry for each tube's position), `samples[i].sampleId` (Format, CheckDigit, NotDowntime: not
+        from a downtime block of the visit's site, Used, Duplicate), `samples[i].collectedAt`
+        (Range: before the visit's time or in the future) or `samples[i].receivedAt` (Range: before
+        collection or in the future). SPECIMEN_VISIT_NOT_BACK_ENTERED and SPECIMEN_VISIT_LABELLED as
+        for the tubes.
+      x-permission: specimen.sample.back-enter
+      parameters:
+        - $ref: '#/components/parameters/VisitId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewBackEntry'
+      responses:
+        '201':
+          description: The visit's samples.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecimenList'
         '400':
           $ref: '../common/responses.yaml#/BadRequest'
         '401':
@@ -731,6 +903,13 @@ components:
       in: cookie
       name: LABOS_SESSION
   parameters:
+    VisitId:
+      name: visitId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     RackId:
       name: rackId
       in: path
@@ -822,7 +1001,7 @@ components:
           description: The staff member's name; absent for a step recorded by no one now on the staff list.
     Specimen:
       type: object
-      required: [id, siteId, sampleId, tube, status, visit, patient, tests, labelled, aliquots]
+      required: [id, siteId, sampleId, tube, status, visit, patient, tests, labelled, aliquots, entryMode]
       properties:
         id:
           type: string
@@ -870,6 +1049,145 @@ components:
           description: The aliquots poured from it, in the order poured.
           items:
             $ref: '#/components/schemas/SampleReference'
+        entryMode:
+          $ref: '#/components/schemas/EntryMode'
+        recordedAt:
+          type: string
+          format: date-time
+          description: When a back-entered sample was entered; absent for one recorded as it happened.
+    EntryMode:
+      type: string
+      enum: [live, back_entry]
+      description: Whether the sample's steps were recorded as they happened, or entered after an outage with their real times (ADR-092).
+    NewDowntimeBlock:
+      type: object
+      required: [siteId, size]
+      properties:
+        siteId:
+          type: string
+          format: uuid
+        size:
+          type: integer
+          format: int32
+          description: How many sample IDs, 50 to 1,000.
+          example: 200
+    DowntimeBlock:
+      type: object
+      required: [id, siteId, firstSampleId, lastSampleId, size, used, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        siteId:
+          type: string
+          format: uuid
+        firstSampleId:
+          type: string
+          example: '0000100018'
+        lastSampleId:
+          type: string
+        size:
+          type: integer
+          format: int32
+        used:
+          type: integer
+          format: int32
+          description: How many of its sample IDs back-entered samples have.
+        createdAt:
+          type: string
+          format: date-time
+    DowntimeBlockList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DowntimeBlock'
+    NewDowntimeLabelPrint:
+      type: object
+      required: [printerId]
+      properties:
+        printerId:
+          type: string
+          format: uuid
+        from:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The first label to print, counted from 1; the block's first when absent.
+        to:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The last label to print; the block's last when absent.
+    DowntimeLabelPrint:
+      type: object
+      required: [printJobId, printer, firstSampleId, lastSampleId]
+      properties:
+        printJobId:
+          type: string
+          format: uuid
+        printer:
+          $ref: '#/components/schemas/LabelPrinter'
+        firstSampleId:
+          type: string
+        lastSampleId:
+          type: string
+    BackEntryTube:
+      type: object
+      required: [position, tube, testNames]
+      properties:
+        position:
+          type: integer
+          format: int32
+          description: Its place among the visit's samples, from 1, in the order of draw.
+        tube:
+          $ref: '#/components/schemas/Tube'
+        testNames:
+          type: array
+          items:
+            type: string
+    BackEntryTubeList:
+      type: object
+      required: [occurredAt, items]
+      properties:
+        occurredAt:
+          type: string
+          format: date-time
+          description: When the visit really happened; no sample was collected before.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BackEntryTube'
+    NewBackEntry:
+      type: object
+      required: [samples]
+      properties:
+        samples:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/BackEnteredSample'
+    BackEnteredSample:
+      type: object
+      required: [position, sampleId, collectedAt, receivedAt]
+      properties:
+        position:
+          type: integer
+          format: int32
+          minimum: 1
+        sampleId:
+          type: string
+          maxLength: 20
+          description: The pre-printed downtime label's sample ID, as scanned or typed.
+        collectedAt:
+          type: string
+          format: date-time
+        receivedAt:
+          type: string
+          format: date-time
     NewAliquot:
       type: object
       required: [orderItemIds]

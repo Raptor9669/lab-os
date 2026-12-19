@@ -32,7 +32,7 @@ import { SitePermissions } from '../features/sites/permissions';
 import { StaffPermissions } from '../features/staff/permissions';
 import { SupportPermissions } from '../features/support/permissions';
 import { TestPermissions } from '../features/tests/permissions';
-import { VISITS_FEATURE } from '../features/visits/permissions';
+import { VISITS_FEATURE, VisitPermissions } from '../features/visits/permissions';
 import { useLabClock } from './clock';
 import { LanguageSelect } from './language-select';
 import { useCan, useIncludes, useSession } from './session';
@@ -85,9 +85,11 @@ export function Shell() {
   const canDisposeSamples = useCan(SamplePermissions.dispose) && samplesIncluded;
   const canManageRacks = useCan(SamplePermissions.manageRacks);
   const canSeeRacks = (canStoreSamples || canManageRacks) && samplesIncluded;
+  const canManageDowntime = useCan(SamplePermissions.manageDowntime) && samplesIncluded;
   const visitsIncluded = useIncludes(VISITS_FEATURE);
   const canSendOut = useCan(SendOutPermissions.manage) && visitsIncluded;
   const canManageReferenceLabs = useCan(SendOutPermissions.manageReferenceLabs) && visitsIncluded;
+  const canReviewBackEntries = useCan(VisitPermissions.reviewBackEntries) && visitsIncluded;
   const resultsIncluded = useIncludes(RESULTS_FEATURE);
   const canViewResults = useCan(ResultPermissions.view) && resultsIncluded;
   const reportsIncluded = useIncludes(REPORTS_FEATURE);
@@ -172,6 +174,8 @@ export function Shell() {
               {canStoreSamples ? <NavItem to="/storage">{t('specimen:nav.storage')}</NavItem> : null}
               {canSeeRacks ? <NavItem to="/racks">{t('specimen:nav.racks')}</NavItem> : null}
               {canDisposeSamples ? <NavItem to="/disposals">{t('specimen:nav.disposals')}</NavItem> : null}
+              {canManageDowntime ? <NavItem to="/downtime">{t('specimen:nav.downtime')}</NavItem> : null}
+              {canReviewBackEntries ? <NavItem to="/back-entries">{t('orders:nav.backEntries')}</NavItem> : null}
               {canSendOut ? <NavItem to="/send-outs">{t('orders:nav.sendOuts')}</NavItem> : null}
               {canManageReferenceLabs ? <NavItem to="/reference-labs">{t('orders:nav.referenceLabs')}</NavItem> : null}
               {canViewResults ? <NavItem to="/results">{t('results:nav.worklist')}</NavItem> : null}
@@ -268,6 +272,8 @@ interface NavItemProps {
     | '/storage'
     | '/racks'
     | '/disposals'
+    | '/downtime'
+    | '/back-entries'
     | '/send-outs'
     | '/reference-labs'
     | '/results'

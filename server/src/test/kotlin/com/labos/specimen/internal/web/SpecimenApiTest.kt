@@ -121,8 +121,9 @@ internal class SpecimenApiTest
             shouldThrow<SQLException> {
                 TestDatabase.executeAsOwner(
                     """
-                    insert into specimen.specimen (id, tenant_id, site_id, sample_id, visit_id, position, tube, status, labelled_at)
-                    select gen_random_uuid(), tenant_id, site_id, sample_id, gen_random_uuid(), 1, tube, status, labelled_at
+                    insert into specimen.specimen
+                      (id, tenant_id, site_id, sample_id, visit_id, position, tube, status, labelled_at, entry_mode)
+                    select gen_random_uuid(), tenant_id, site_id, sample_id, gen_random_uuid(), 1, tube, status, labelled_at, entry_mode
                     from specimen.specimen where tenant_id = '${lab.tenant.tenantId}' limit 1
                     """.trimIndent(),
                 )

@@ -229,9 +229,11 @@ export const adminSession: StaffSession = {
     'instruments.analyzer.view',
     'instruments.message.view',
     'integration.payment-gateway.manage',
+    'orders.back-entry.review',
     'orders.prescription.attach',
     'orders.reference-lab.manage',
     'orders.send-out.manage',
+    'orders.visit.back-enter',
     'orders.visit.create',
     'orders.visit.view',
     'platform.device.manage',
@@ -252,10 +254,12 @@ export const adminSession: StaffSession = {
     'results.result.view',
     'saas.export.manage',
     'saas.support-session.approve',
+    'specimen.downtime.manage',
     'specimen.label.create',
     'specimen.rack.manage',
     'specimen.sample.accept',
     'specimen.sample.aliquot',
+    'specimen.sample.back-enter',
     'specimen.sample.collect',
     'specimen.sample.dispose',
     'specimen.sample.receive',
@@ -1202,6 +1206,7 @@ export const cbcSample: Specimen = {
   tests: [{ orderItemId: cbcVisit.items[0]?.id ?? '', code: 'CBC', name: 'Complete blood count' }],
   labelled: { at: '2026-12-14T04:36:00Z', by: 'Desk Tester' },
   aliquots: [],
+  entryMode: 'live',
 };
 
 /** [sample] once it has reached [status], each step a minute after the one before, as the server answers. */

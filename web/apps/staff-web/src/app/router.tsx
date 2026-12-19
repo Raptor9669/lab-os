@@ -68,6 +68,8 @@ import { TestResultPage } from '../features/results/test-result-page';
 import { WorklistPage } from '../features/results/worklist-page';
 import { DisposalPage } from '../features/samples/disposal-page';
 import { RacksPage } from '../features/samples/racks-page';
+import { DowntimePage } from '../features/samples/downtime-page';
+import { BackEntryReviewPage } from '../features/visits/back-entry-review-page';
 import { ReferenceLabsPage } from '../features/send-outs/reference-labs-page';
 import { SendOutsPage } from '../features/send-outs/send-outs-page';
 import { RecollectionsPage } from '../features/samples/recollections-page';
@@ -288,6 +290,18 @@ const racksRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/racks',
   component: RacksPage,
+});
+
+const downtimeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/downtime',
+  component: DowntimePage,
+});
+
+const backEntriesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/back-entries',
+  component: BackEntryReviewPage,
 });
 
 const sendOutsRoute = createRoute({
@@ -603,6 +617,8 @@ const routeTree = rootRoute.addChildren([
   recollectionsRoute,
   storageRoute,
   racksRoute,
+  downtimeRoute,
+  backEntriesRoute,
   sendOutsRoute,
   referenceLabsRoute,
   disposalRoute,

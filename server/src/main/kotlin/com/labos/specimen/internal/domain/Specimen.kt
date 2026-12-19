@@ -29,6 +29,22 @@ internal enum class SpecimenStatus(
     }
 }
 
+/** How a sample's steps were recorded (guide §6.2). */
+internal enum class EntryMode(
+    val code: String,
+) {
+    /** As they happened. */
+    LIVE("live"),
+
+    /** After an outage, from the paper form, with their real times (ADR-092). */
+    BACK_ENTRY("back_entry"),
+    ;
+
+    companion object {
+        fun fromCode(code: String): EntryMode = entries.first { it.code == code }
+    }
+}
+
 /** When a step was recorded, and by whom. */
 internal data class Step(
     val at: Instant,
@@ -62,7 +78,15 @@ internal data class Specimen(
     val aliquotOf: SampleRef? = null,
     /** The aliquots poured from it, in the order poured. */
     val aliquots: List<SampleRef> = emptyList(),
+    /** Whether it was recorded as it happened, or entered after an outage with its real times (ADR-092). */
+    val entryMode: EntryMode = EntryMode.LIVE,
+    /** When a back-entered sample was entered; null for one recorded live. */
+    val recordedAt: Instant? = null,
 ) {
+    init {
+        require((entryMode == EntryMode.BACK_ENTRY) == (recordedAt != null)) { "A back-entered sample has when it was entered" }
+    }
+
     /** This sample once [step] is [recorded] for it. */
     fun after(
         step: SpecimenStep,

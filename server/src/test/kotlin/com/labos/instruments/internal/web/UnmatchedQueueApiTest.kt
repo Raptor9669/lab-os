@@ -28,11 +28,13 @@ import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /** Resolving the unmatched queue (REQ-INST-011, ADR-044). Invented sample IDs, placeholder ranges. */
@@ -109,6 +111,90 @@ internal class UnmatchedQueueApiTest
             ) shouldContainExactly listOf(queue.typo, queue.unmapped).map(UUID::toString)
             labs.audited(lab.tenant, "instruments.result") shouldContainExactly listOf("instruments.result.dismissed")
         }
+
+        @Test
+        @Verifies("REQ-INST-012")
+        fun `results sent during an outage attach by themselves once back-entry registers the sample and it is accepted`() {
+            val lab = results.lab()
+            val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val signatory = labs.staff(lab.tenant, StandardRole.SIGNATORY)
+            val agent = devices.agent(lab.tenant, admin)
+            val analyzer = instruments.analyzer(admin, agent.deviceId)
+            instruments.approvedMapping(admin, signatory, analyzer, "HGB", lab.cbc, parameter = "HB")
+            instruments.approveInterface(signatory, analyzer)
+            val block = send(admin, "/api/v1/specimen/downtime-blocks", mapOf("siteId" to lab.tenant.siteId.value, "size" to BLOCK))
+            val sampleId = JsonPath.read<String>(block, "$.firstSampleId")
+
+            // During the outage the analyzer sends a haemoglobin, and an unmapped code, for the pre-printed label.
+            val message =
+                AnalyzerMessage.of(
+                    analyzer,
+                    Instant.now(),
+                    ControlText.read(FRAMES),
+                    listOf(result(1, sampleId, "HGB", "13.1"), result(2, sampleId, "XYZ", "1.0")),
+                    emptyList(),
+                )
+            TenantContext.runAs(lab.tenant.tenantId) {
+                ActorContext.runAs(Actor.device(DeviceId(agent.deviceId), lab.tenant.siteId)) {
+                    transactions.executeWithoutResult { receiver.received(DeviceId(agent.deviceId), UUID.randomUUID(), message) }
+                }
+            }
+            unmatchedSampleIds(lab) shouldContainExactly listOf(sampleId, sampleId)
+
+            val occurredAt = Instant.now().minus(2, ChronoUnit.HOURS)
+            val visit =
+                labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc, backEntry = mapOf("occurredAt" to occurredAt.toString()))
+            val entered =
+                send(
+                    desk,
+                    "/api/v1/specimen/back-entries/$visit",
+                    mapOf(
+                        "samples" to
+                            listOf(
+                                mapOf(
+                                    "position" to 1,
+                                    "sampleId" to sampleId,
+                                    "collectedAt" to occurredAt.plusSeconds(MINUTE).toString(),
+                                    "receivedAt" to occurredAt.plusSeconds(2 * MINUTE).toString(),
+                                ),
+                            ),
+                    ),
+                )
+            val specimen = JsonPath.read<String>(entered, "$.items[0].id")
+            mvc
+                .put("/api/v1/specimen/specimens/$specimen/acceptance") {
+                    with(lab.bench)
+                    with(csrfToken())
+                }.andExpect { status { isOk() } }
+
+            val cbc = results.await(lab.bench, sampleId, count = 1).getValue("CBC")
+            results.awaitDetails(lab.bench, cbc) { JsonPath.read<Int>(it, "$.values") == 1 }.let {
+                JsonPath.read<String>(it, "$.results[0].value.value") shouldBe "13.1"
+            }
+            // The unmapped code still matches nothing, so it waits for a technologist.
+            unmatchedSampleIds(lab) shouldContainExactly listOf(sampleId)
+            labs.audited(lab.tenant, "instruments.result") shouldContainExactly listOf("instruments.result.attached")
+        }
+
+        private fun unmatchedSampleIds(lab: ResultsLab): List<String> =
+            JsonPath.read(mvc.get(UNMATCHED) { with(lab.bench) }.andReturn().response.contentAsString, "$.items[*].result.sampleId")
+
+        private fun send(
+            staff: RequestPostProcessor,
+            path: String,
+            body: Map<String, Any>,
+        ): String =
+            mvc
+                .post(path) {
+                    with(staff)
+                    with(csrfToken())
+                    header("Idempotency-Key", UUID.randomUUID())
+                    contentType = MediaType.APPLICATION_JSON
+                    content = json.writeValueAsString(body)
+                }.andExpect { status { isCreated() } }
+                .andReturn()
+                .response.contentAsString
 
         /**
          * A live analyzer that sent three results nothing matches: a haemoglobin under a mistyped
@@ -189,6 +275,8 @@ internal class UnmatchedQueueApiTest
 
         private companion object {
             const val UNMATCHED = "/api/v1/instruments/unmatched-results"
+            const val BLOCK = 50
+            const val MINUTE = 60L
             const val FRAMES = "<ENQ><STX>1H|\\^&|||Synthetic<CR><ETX>3C<CR><LF><EOT>"
         }
     }

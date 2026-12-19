@@ -27,6 +27,8 @@ internal data class VisitDetails(
     val site: SiteDetails?,
     val createdByName: String?,
     val corrections: List<CorrectionShown> = emptyList(),
+    /** The names of who entered and reviewed a back-entered visit (ADR-092). */
+    val backEntryNames: Map<UserId, String> = emptyMap(),
 )
 
 /** A correction of the visit's referring doctor, with the name of who made it (ADR-074). */
@@ -72,8 +74,21 @@ internal class FindVisits(
     @Transactional(readOnly = true)
     fun details(visits: List<Visit>): List<VisitDetails> {
         val siteDetails: Map<SiteId, SiteDetails?> = visits.map { it.siteId }.distinct().associateWith(sites::find)
-        val staff: Map<UserId, String> = names.of(visits.mapNotNull { it.createdBy }.toSet())
-        return visits.map { VisitDetails(it, siteDetails[it.siteId], it.createdBy?.let(staff::get)) }
+        val people = visits.flatMap { listOfNotNull(it.createdBy, it.backEntry?.recordedBy, it.backEntry?.reviewedBy) }
+        val staff: Map<UserId, String> = names.of(people.toSet())
+        return visits.map { visit ->
+            val backEntryStaff = listOfNotNull(visit.backEntry?.recordedBy, visit.backEntry?.reviewedBy)
+            VisitDetails(
+                visit,
+                siteDetails[visit.siteId],
+                visit.createdBy?.let(staff::get),
+                backEntryNames =
+                    staff.filterKeys {
+                        it in
+                            backEntryStaff
+                    },
+            )
+        }
     }
 
     private companion object {

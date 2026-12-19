@@ -38,5 +38,6 @@ internal class VisitDirectory(
             rateCard = visit.rateCard,
             referringDoctor = visit.referringDoctor,
             packages = visit.packages.map { VisitSummary.Package(it.line, it.packageId, it.code, it.name, it.amount) },
+            backEnteredOccurredAt = visit.backEntry?.occurredAt,
         )
 }

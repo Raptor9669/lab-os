@@ -67,7 +67,13 @@ function VisitRecord({ visitId }: { visitId: string }) {
       {made === true ? <Alert tone="success">{t('visit.made', { number: visit.data.number })}</Alert> : null}
       <VisitDetails visit={visit.data} />
       <VisitPrescriptions visitId={visit.data.id} />
-      {canViewSamples ? <VisitSamples visitId={visit.data.id} siteId={visit.data.site.id} /> : null}
+      {canViewSamples ? (
+        <VisitSamples
+          visitId={visit.data.id}
+          siteId={visit.data.site.id}
+          backEntered={visit.data.backEntry !== undefined}
+        />
+      ) : null}
       {canViewBills ? <VisitBill visitId={visit.data.id} subtotalPaise={visit.data.totalPaise} /> : null}
       {canDeliverReports ? <VisitReport visitId={visit.data.id} /> : null}
     </div>
@@ -128,6 +134,20 @@ function VisitDetails({ visit }: { visit: Visit }) {
           )}
           {visit.referringDoctor === undefined ? null : (
             <Detail term={t('visit.referredBy')}>{doctorName(visit.referringDoctor)}</Detail>
+          )}
+          {visit.backEntry === undefined ? null : (
+            <Detail term={t('visit.backEntry.term')}>
+              {t('visit.backEntry.occurred', { time: formatDateTime(visit.backEntry.occurredAt, clock) })}
+              {visit.backEntry.paperReference === undefined ? null : (
+                <>
+                  {' '}
+                  <span className="font-mono text-sm">{visit.backEntry.paperReference}</span>
+                </>
+              )}{' '}
+              <Badge tone={visit.backEntry.reviewed ? 'success' : 'warning'}>
+                {t(visit.backEntry.reviewed ? 'visit.backEntry.reviewed' : 'visit.backEntry.awaiting')}
+              </Badge>
+            </Detail>
           )}
           <Detail term={t('visit.priority')}>{t(`priority.${visit.priority}`)}</Detail>
           <Detail term={t('visit.madeAt')}>

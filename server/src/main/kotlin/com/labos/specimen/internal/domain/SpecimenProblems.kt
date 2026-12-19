@@ -93,3 +93,24 @@ internal class InvalidRetention(
 
 /** Only accepted, stored or rejected samples are disposed of. */
 internal class NotDisposable : BusinessRuleViolation("SPECIMEN_NOT_DISPOSABLE", "The sample isn't one to dispose of")
+
+/** A downtime block of a size out of range, or for a site the lab doesn't have. */
+internal class InvalidDowntimeBlock(
+    errors: List<FieldError>,
+) : InvalidInput("SPECIMEN_DOWNTIME_BLOCK_INVALID", "Check the site and the number of labels", errors)
+
+/** A run of a downtime block's labels that isn't within it. */
+internal class InvalidLabelRun(
+    errors: List<FieldError>,
+) : InvalidInput("SPECIMEN_LABEL_RUN_INVALID", "Check the labels to print", errors)
+
+/**
+ * Back-entered samples that don't fit the visit: a tube it doesn't need, or one missing; a sample ID
+ * that isn't valid, isn't from a downtime block of the visit's site, or is used; or times out of order.
+ */
+internal class InvalidBackEntry(
+    errors: List<FieldError>,
+) : InvalidInput("SPECIMEN_BACK_ENTRY_INVALID", "Check the tubes, their sample IDs and times", errors)
+
+/** Only a back-entered visit takes back-entered samples (ADR-092). */
+internal class VisitNotBackEntered : BusinessRuleViolation("SPECIMEN_VISIT_NOT_BACK_ENTERED", "The visit wasn't back-entered")

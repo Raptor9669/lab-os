@@ -595,7 +595,7 @@ Labels are rendered in the cloud as printer commands (ZPL or TSPL) from each ten
 
 - **The buffer** is SQLite on disk. Each payload is encrypted with a Tink key that the operating system protects (DPAPI on Windows). It holds at least 72 hours of results (plan §6.6), and each message is deleted once the cloud acknowledges it.
 - **The order cache.** The cloud pushes each analyzer's pending orders as samples are accepted. The agent answers every host query from this cache, which keeps answers inside the analyzer's timeouts and keeps working offline.
-- **Unknown samples.** Results for samples the cloud doesn't know yet, because they were registered on paper during downtime, wait in an "unmatched" queue in the cloud. They attach automatically when back-entry registers the pre-printed sample ID.
+- **Unknown samples.** Results for samples the cloud doesn't know yet, because they were registered on paper during downtime, wait in an "unmatched" queue in the cloud. They attach automatically when back-entry registers the pre-printed sample ID and the bench accepts the sample: `instruments` matches them again as the import would, as the system, and a result that still doesn't match stays in the queue (ADR-092).
 
 ### 11.5 Driver framework
 
@@ -1157,7 +1157,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** Visits and test orders.
 
-- **Owns:** `visit`, `visit_package` (each package ordered, at its price; ADR-052), `order_item` (tests, with panels and packages expanded: a package's tests carry no amount and point to their package), `prescription` (photos or PDFs of the slip, up to 5 a visit, each kept in write-once storage as long as the report; the record holds its type, size, SHA-256 and who attached it; ADR-058), `reference_lab` (the labs the lab sends tests to: a name used once among those in use, its city and NABL certificate number; retired, never deleted; ADR-066), `send_out` (one a test: the reference lab, the dispatch note, who sent it when, and once it comes back the reference lab's report in write-once storage as long as ours, with its type, size, SHA-256 and report number; ADR-066). Sending a test out moves its item from In process to Sent out, and recording the report to Result received. A visit holds the patient, site, visit number, priority, the referring practitioner with their name and qualification as they were (ADR-057), the rate card it was priced on (kind, name, reference label and the reference the desk noted; none at the walk-in rate, ADR-051), and a snapshot of the patient at the visit: name, age, sex and pregnancy.
+- **Owns:** `visit`, `visit_package` (each package ordered, at its price; ADR-052), `order_item` (tests, with panels and packages expanded: a package's tests carry no amount and point to their package), `prescription` (photos or PDFs of the slip, up to 5 a visit, each kept in write-once storage as long as the report; the record holds its type, size, SHA-256 and who attached it; ADR-058), `reference_lab` (the labs the lab sends tests to: a name used once among those in use, its city and NABL certificate number; retired, never deleted; ADR-066), `send_out` (one a test: the reference lab, the dispatch note, who sent it when, and once it comes back the reference lab's report in write-once storage as long as ours, with its type, size, SHA-256 and report number; ADR-066), `visit_back_entry` (for a visit registered on paper during an outage: when it really happened, at most 7 days before it was entered, the paper bill number, who entered it when, and the lab admin's review; ADR-092). Sending a test out moves its item from In process to Sent out, and recording the report to Result received. A visit holds the patient, site, visit number, priority, the referring practitioner with their name and qualification as they were (ADR-057), the rate card it was priced on (kind, name, reference label and the reference the desk noted; none at the walk-in rate, ADR-051), and a snapshot of the patient at the visit: name, age, sex and pregnancy.
 - **Order item status** (plan §3.2): Ordered → In process → Resulted → Technically validated → Authorised → Released → Delivered. The side paths are Cancelled, and Sent out → Result received.
 - **Status changes.** Downstream modules move an item's status through `OrdersApi`, inside their own transaction. `orders` doesn't listen to their events, because that would create a dependency cycle.
 - **Must always hold:**
@@ -1166,7 +1166,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - the referring doctor is recorded only for report copies and analytics, and there are no commissions (plan §4.3)
   - a prescription's type comes from its bytes, never from what the browser says, and it is never changed or removed
 - **Publishes:** `VisitCreated`, `OrderItemAdded`, `OrderItemCancelled`
-- **API:** create a visit with its items (idempotent); add or cancel items; move an item's status; view a visit; correct its referring doctor with a reason, each correction kept in `referrer_correction` with who was named before (ADR-074)
+- **API:** create a visit with its items (idempotent), or back-enter one done on paper during an outage, which takes today's number, prices and bill (`orders.visit.back-enter`); add or cancel items; move an item's status; view a visit; correct its referring doctor with a reason, each correction kept in `referrer_correction` with who was named before (ADR-074); list the back-entered visits awaiting review, and mark one reviewed once, with a note (`orders.back-entry.review`; ADR-092)
 - **Metering.** It calls `UsageMeter` for each visit, which feeds the plan limits (plan §5.2).
 
 ### 22.12 `billing` (BILL)
@@ -1197,7 +1197,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** Tubes, from label to disposal.
 
-- **Owns:** `sample_id_block` (site, range, and whether it is a normal or downtime block), `specimen` (sample ID, visit, tube type, the tests it carries, status and times), `rejection` (coded reason and the recollection task), `storage_rack` (a site's rack, its size and temperature), `storage` (a sample's rack and position), `retention` (days kept, per tube type), `disposal` (when, by whom, and the waste category); an aliquot is a `specimen` that names the sample it was poured from
+- **Owns:** `sample_id_block` (site, range, and whether it is a normal or downtime block), `specimen` (sample ID, visit, tube type, the tests it carries, status and times, and its entry mode: `live`, or `back_entry` with when it was entered), `rejection` (coded reason and the recollection task), `storage_rack` (a site's rack, its size and temperature), `storage` (a sample's rack and position), `retention` (days kept, per tube type), `disposal` (when, by whom, and the waste category); an aliquot is a `specimen` that names the sample it was poured from
 - **Status:** Labelled → Collected → In transit → Received → Accepted or Rejected → Stored → Disposed
 - **Must always hold:**
   - a sample ID is unique within the tenant and never reused
@@ -1205,7 +1205,8 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - at receipt, stability and transport limits are checked, and a breach raises a warning (plan §3.3)
   - every rejection has a coded reason and creates a recollection task, and rejections count as a quality indicator
 - **Publishes:** `SpecimenCollected`, `SpecimenReceived`, `SpecimenAccepted`, `SpecimenRejected`, `SpecimenAliquoted`
-- **API:** print labels through `connect`; collect; receive one sample or a batch; accept or reject; the message asking a patient back for a new sample (ADR-087); store and retrieve; back-entry for downtime IDs; `Specimens.find`, a sample's site, visit, tests and steps, for the modules that test it
+- **Downtime kit** (ADR-092): the lab admin reserves downtime blocks of 50 to 1,000 sample IDs for a site, cut from the lab's serials so they never collide, and never drawn by labelling, and prints their labels, or a run of them, with the word DOWNTIME and room for the patient's name. For a back-entered visit, staff enter each tube it needs with its pre-printed ID, from a downtime block of the visit's site and unused, and its real times of collection and receipt; the samples are recorded as received, and the bench accepts them as any sample.
+- **API:** print labels through `connect`; collect; receive one sample or a batch; accept or reject; the message asking a patient back for a new sample (ADR-087); store and retrieve; reserve, list and print downtime blocks (`specimen.downtime.manage`); back-enter a back-entered visit's samples (`specimen.sample.back-enter`); `Specimens.find`, a sample's site, visit, tests and steps, for the modules that test it
 
 ### 22.14 `instruments` (INST)
 

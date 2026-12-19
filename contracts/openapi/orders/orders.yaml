@@ -20,6 +20,8 @@ tags:
     description: The labs the lab sends tests to (ADR-066).
   - name: send-outs
     description: Tests sent to reference labs, and the reports they send back (ADR-066).
+  - name: back-entries
+    description: Visits registered on paper during an outage, entered later and reviewed (ADR-092).
 paths:
   /api/v1/orders/visits:
     get:
@@ -118,6 +120,66 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/orders/back-entries:
+    get:
+      tags: [back-entries]
+      operationId: listBackEntriesToReview
+      summary: List the back-entered visits awaiting review
+      description: >
+        The visits back-entered after an outage at the staff member's sites that the lab admin
+        hasn't reviewed, the earliest entered first, at most 200 (ADR-092).
+      x-permission: orders.back-entry.review
+      responses:
+        '200':
+          description: The visits awaiting review.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/orders/visits/{visitId}/back-entry/review:
+    put:
+      tags: [back-entries]
+      operationId: reviewBackEntry
+      summary: Mark a back-entered visit reviewed
+      description: >
+        The lab admin has checked the back-entered visit against the paper form (ADR-092). A visit
+        is reviewed once: ORDERS_BACK_ENTRY_REVIEWED when it is already. ORDERS_BACK_ENTRY_REVIEW_INVALID
+        naming `note` (Size). A visit that wasn't back-entered is not found.
+      x-permission: orders.back-entry.review
+      parameters:
+        - name: visitId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BackEntryReview'
+      responses:
+        '200':
+          description: The visit, as reviewed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Visit'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
   /api/v1/orders/visits/{visitId}/referrer-corrections:
     post:
       tags: [visits]
@@ -590,6 +652,62 @@ components:
             The practitioner who referred the patient, from the lab's index (ADR-057); absent when the
             patient came on their own. ORDERS_VISIT_INVALID naming `referringPractitionerId`
             (Unknown) when the lab has no such practitioner.
+        backEntry:
+          $ref: '#/components/schemas/NewBackEntry'
+    NewBackEntry:
+      type: object
+      description: >
+        For a visit registered on paper during an outage and entered now (ADR-092), which needs
+        orders.visit.back-enter as well. The visit takes today's number, prices and bill.
+      required: [occurredAt]
+      properties:
+        occurredAt:
+          type: string
+          format: date-time
+          description: >
+            When the visit really happened: at most 7 days ago, and not in the future.
+            ORDERS_VISIT_INVALID naming `backEntry.occurredAt` (Range) otherwise.
+        paperReference:
+          type: string
+          maxLength: 60
+          description: >
+            The paper form's bill number: 1 to 40 letters, digits, slashes or hyphens.
+            ORDERS_VISIT_INVALID naming `backEntry.paperReference` (Format) otherwise.
+          example: DT-0042
+    VisitBackEntry:
+      type: object
+      description: How a visit registered on paper during an outage was entered, and its review (ADR-092).
+      required: [occurredAt, recordedAt, reviewed]
+      properties:
+        occurredAt:
+          type: string
+          format: date-time
+        paperReference:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+          description: When it was entered.
+        recordedBy:
+          type: string
+          description: The name of the staff member who entered it.
+        reviewed:
+          type: boolean
+        reviewedAt:
+          type: string
+          format: date-time
+        reviewedBy:
+          type: string
+          description: The name of the lab admin who reviewed it.
+        reviewNote:
+          type: string
+    BackEntryReview:
+      type: object
+      properties:
+        note:
+          type: string
+          maxLength: 500
+          description: What the lab admin found, if anything.
     VisitSite:
       type: object
       required: [id, code, name]
@@ -727,6 +845,8 @@ components:
           description: The corrections of the referring doctor, the first first; given with a single visit (ADR-074).
           items:
             $ref: '#/components/schemas/ReferrerCorrection'
+        backEntry:
+          $ref: '#/components/schemas/VisitBackEntry'
     ReferrerCorrectionRequest:
       type: object
       required: [reason]
