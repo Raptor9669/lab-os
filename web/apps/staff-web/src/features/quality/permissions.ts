@@ -8,6 +8,8 @@ export const QualityPermissions = {
   manageAccreditations: 'quality.accreditation.manage',
   viewVerifications: 'quality.lis-verification.view',
   runVerifications: 'quality.lis-verification.run',
+  runParallelRuns: 'quality.parallel-run.run',
+  explainDifferences: 'quality.parallel-run.explain',
 } as const;
 
 /** The plan feature of internal QC (server: QualityFeatures). Every LIS plan includes it from version 11. */

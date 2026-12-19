@@ -16,7 +16,8 @@ internal class QualityConfiguration {
      * technologists, signatories and the quality manager record runs; setting up materials, targets
      * and rules, and resolving violations, is clinical judgement, so signatories' and the quality
      * manager's. The quality manager and the lab admin keep the lab's accreditations, and run and
-     * review LIS verifications; signatories see both (ADR-084, ADR-085).
+     * review LIS verifications; signatories see both (ADR-084, ADR-085). The quality manager and the
+     * lab admin run parallel-run comparisons, and they and signatories explain the differences (ADR-094).
      */
     @Bean
     fun qualityPermissions(): PermissionSet {
@@ -37,6 +38,8 @@ internal class QualityConfiguration {
                 PermissionDefinition(QualityPermissions.MANAGE_ACCREDITATIONS, quality, accreditationKeepers),
                 PermissionDefinition(QualityPermissions.VIEW_VERIFICATIONS, quality, accreditationViewers, support = true),
                 PermissionDefinition(QualityPermissions.RUN_VERIFICATIONS, quality, accreditationKeepers),
+                PermissionDefinition(QualityPermissions.RUN_PARALLEL_RUNS, quality, accreditationKeepers),
+                PermissionDefinition(QualityPermissions.EXPLAIN_DIFFERENCES, quality, accreditationViewers),
             ),
         )
     }
@@ -48,7 +51,10 @@ internal class QualityConfiguration {
             "quality",
             features =
                 listOf(
-                    FeatureDefinition(QualityFeatures.QC, "Internal QC: Levey-Jennings charts, Westgard rules and the QC gate"),
+                    FeatureDefinition(
+                        QualityFeatures.QC,
+                        "Internal QC: Levey-Jennings charts, Westgard rules and the QC gate; and the parallel-run comparison",
+                    ),
                     FeatureDefinition(
                         QualityFeatures.ACCREDITATION,
                         "NABL symbol control: accreditations, their scope and what reports claim",
@@ -77,4 +83,10 @@ internal object QualityPermissions {
     const val MANAGE_ACCREDITATIONS = "quality.accreditation.manage"
     const val VIEW_VERIFICATIONS = "quality.lis-verification.view"
     const val RUN_VERIFICATIONS = "quality.lis-verification.run"
+
+    /** Running a parallel-run comparison (ADR-094). */
+    const val RUN_PARALLEL_RUNS = "quality.parallel-run.run"
+
+    /** Seeing parallel-run comparisons and explaining their differences (ADR-094). */
+    const val EXPLAIN_DIFFERENCES = "quality.parallel-run.explain"
 }

@@ -60,6 +60,7 @@ import { DiscountsPage } from '../features/discounts/discounts-page';
 import { QcPage } from '../features/quality/qc-page';
 import { AccreditationsPage } from '../features/quality/accreditations-page';
 import { LisVerificationDetailsPage, LisVerificationPage } from '../features/quality/lis-verification-page';
+import { ParallelRunPage, ParallelRunsPage } from '../features/quality/parallel-runs-page';
 import { MisPage } from '../features/analytics/mis-page';
 import { TatBoardPage } from '../features/analytics/tat-board-page';
 import { QcSetupPage } from '../features/quality/qc-setup-page';
@@ -377,6 +378,18 @@ const lisVerificationDetailsRoute = createRoute({
   component: LisVerificationDetailsPage,
 });
 
+const parallelRunsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/parallel-runs',
+  component: ParallelRunsPage,
+});
+
+const parallelRunRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/parallel-runs/$runId',
+  component: ParallelRunPage,
+});
+
 const tatBoardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/tat',
@@ -638,6 +651,8 @@ const routeTree = rootRoute.addChildren([
   accreditationsRoute,
   lisVerificationRoute,
   lisVerificationDetailsRoute,
+  parallelRunsRoute,
+  parallelRunRoute,
   tatBoardRoute,
   misRoute,
   reportQueueRoute,

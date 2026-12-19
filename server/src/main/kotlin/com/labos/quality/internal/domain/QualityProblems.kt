@@ -73,3 +73,16 @@ class InvalidVerification(
 
 /** The LIS verification is already reviewed (REQ-QUAL-010). */
 class VerificationReviewed : StateConflict("QUALITY_VERIFICATION_REVIEWED", "The LIS verification is already reviewed")
+
+/** The old LIS's export for a parallel-run comparison has rows that can't be read; nothing is compared (ADR-094). */
+class InvalidParallelRun(
+    errors: List<FieldError>,
+) : InvalidInput("QUALITY_PARALLEL_RUN_INVALID", "Some rows of the export are invalid", errors)
+
+/** An explanation of a parallel-run difference that is empty or too long. */
+class InvalidExplanation(
+    errors: List<FieldError>,
+) : InvalidInput("QUALITY_EXPLANATION_INVALID", "The explanation isn't valid", errors)
+
+/** The difference is explained already; an explanation is never changed (REQ-QUAL-012). */
+class DifferenceExplained : StateConflict("QUALITY_DIFFERENCE_EXPLAINED", "The difference is explained already")

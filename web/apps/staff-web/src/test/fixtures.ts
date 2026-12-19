@@ -31,6 +31,8 @@ import type {
   LisVerification,
   LisVerificationValue,
   LeveyJennings,
+  ParallelRun,
+  ParallelRunDifference,
   QcMaterial,
   QcRuleCode,
   QcRun,
@@ -248,6 +250,8 @@ export const adminSession: StaffSession = {
     'quality.accreditation.view',
     'quality.lis-verification.run',
     'quality.lis-verification.view',
+    'quality.parallel-run.explain',
+    'quality.parallel-run.run',
     'reporting.report.view',
     'results.critical-call.log',
     'results.critical-policy.manage',
@@ -293,6 +297,7 @@ export const pathologistSession: StaffSession = {
     'pricing.rate.view',
     'quality.accreditation.view',
     'quality.lis-verification.view',
+    'quality.parallel-run.explain',
     'quality.qc.configure',
     'quality.qc.record',
     'quality.qc.view',
@@ -1911,6 +1916,37 @@ export function lisVerificationValueOf(changes: Partial<LisVerificationValue> = 
     printedValue: '9.8',
     printedUnit: 'g/dL',
     outcome: 'match',
+    ...changes,
+  };
+}
+
+export const PARALLEL_RUNS_PATH = '/api/v1/quality/parallel-runs';
+
+/** A parallel-run comparison of 3 rows from 2 samples, with 2 differences still to explain (ADR-094). */
+export function parallelRunOf(changes: Partial<ParallelRun> = {}): ParallelRun {
+  return {
+    id: '6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c',
+    rows: 3,
+    samples: 2,
+    matched: 1,
+    differences: 2,
+    unexplained: 2,
+    createdAt: '2026-12-16T05:00:00Z',
+    createdBy: 'Quality Tester',
+    ...changes,
+  };
+}
+
+/** A difference in haemoglobin between the old LIS and Lab OS, not yet explained. */
+export function parallelRunDifferenceOf(changes: Partial<ParallelRunDifference> = {}): ParallelRunDifference {
+  return {
+    id: '7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d',
+    sampleId: '2612160001',
+    testCode: 'CBC',
+    parameterCode: 'HB',
+    kind: 'value',
+    earlier: '9.9',
+    labOs: '9.8',
     ...changes,
   };
 }

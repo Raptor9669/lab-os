@@ -108,3 +108,27 @@
   source: [plan §3.7, NABL 112A, ADR-085]
   risk: medium
   verify: automated
+
+- id: REQ-QUAL-011
+  title: A parallel-run comparison lists every difference between the old LIS's export and Lab OS, sample by sample
+  statement: >
+    The quality manager or the lab admin uploads the old LIS's export, each row naming Lab OS's sample
+    ID, a test, a parameter and its value, with its unit, flag and range limits if given. A file with
+    an invalid row is refused whole. For each sample the file names, each parameter is compared with
+    Lab OS's current value: numbers as numbers, text ignoring case, and units, flags and limits when
+    given. Each difference is kept with its kind (not in Lab OS, not in the earlier system, not
+    validated, value, unit, flag or range) and both systems' text, except a sensitive test's values,
+    which are never copied. The comparison is kept as found, with its counts.
+  source: [plan §9.4, guide §20.3, ADR-094]
+  risk: high
+  verify: automated
+
+- id: REQ-QUAL-012
+  title: Each difference of a parallel run is explained once, and the comparison shows how many are left
+  statement: >
+    The quality manager, a signatory or the lab admin explains each difference once, in 1 to 500
+    characters; an explanation is never changed. Each comparison shows how many of its differences
+    are still unexplained. Running a comparison and explaining a difference are audited.
+  source: [plan §9.4, guide §20.3, ADR-094]
+  risk: medium
+  verify: automated

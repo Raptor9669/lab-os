@@ -11,7 +11,8 @@ import org.springframework.modulith.PackageInfo
  * action is recorded ([Quality]). NABL symbol control: each site's accreditation and its scope,
  * which decide what reports claim ([Accreditations], ADR-084). The six-monthly LIS verification of
  * the analyzer's, stored and printed values, through what results and reporting provide
- * ([VerifiableResults], [PrintedValues], ADR-085).
+ * ([VerifiableResults], [PrintedValues], ADR-085). The parallel run's comparisons of the old LIS's
+ * results with Lab OS's, through what results provides ([ComparableResults], ADR-094).
  *
  * Still to come, in Phase 1: QC values read from analyzers.
  *

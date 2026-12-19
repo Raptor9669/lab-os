@@ -3,7 +3,8 @@
     "qc": "QC",
     "setup": "QC set-up",
     "accreditation": "NABL",
-    "verification": "LIS verification"
+    "verification": "LIS verification",
+    "parallelRun": "Parallel run"
   },
   "status": {
     "accepted": "Accepted",
@@ -290,6 +291,81 @@
       "doneWithNote": "Reviewed {{at}}: {{note}}",
       "problems": {
         "required": "Record what was found and done."
+      }
+    }
+  },
+  "parallelRun": {
+    "title": "Parallel run",
+    "intro": "While the old LIS still runs beside Lab OS, upload its results to compare them, value by value, with Lab OS's. The old LIS must record Lab OS's sample ID. Every difference is kept, and each is explained once.",
+    "file": "The old LIS's results (CSV)",
+    "hint": "Columns sample_id, test_code, parameter_code and value, by Lab OS's sample IDs and codes; unit, flag, range_low and range_high when the old LIS gives them. At most 20,000 rows.",
+    "tooLarge": "This file is too large. Split it, and compare each part.",
+    "submit": "Compare",
+    "comparing": "Comparing…",
+    "fixRows": "Correct these rows, then compare the file again:",
+    "fixFirstRows": "Correct these rows and look for more like them, then compare the file again:",
+    "problems": {
+      "cell": {
+        "Required": "Row {{row}}: {{column}} is missing.",
+        "Format": "Row {{row}}: {{column}} isn't in the expected form.",
+        "Size": "Row {{row}}: {{column}} is too long.",
+        "Range": "Row {{row}}: range_high is below range_low.",
+        "Duplicate": "Row {{row}}: this sample, test and parameter are on an earlier row."
+      },
+      "tooMany": "The file has more than 20,000 rows. Split it, and compare each part.",
+      "noRows": "The file has a header but no rows.",
+      "unreadable": "The file can't be read as CSV.",
+      "columnRequired": "The file has no {{column}} column."
+    },
+    "runs": {
+      "title": "Comparisons",
+      "empty": "No comparisons yet.",
+      "columns": {
+        "createdAt": "Compared",
+        "createdBy": "By",
+        "samples": "Samples",
+        "matched": "Matched",
+        "differences": "Differences",
+        "status": "Explained"
+      }
+    },
+    "explained": "All explained",
+    "unexplained_one": "{{count}} to explain",
+    "unexplained_other": "{{count}} to explain",
+    "kind": {
+      "not-in-lab-os": "Not in Lab OS",
+      "not-in-earlier-system": "Not in the old LIS",
+      "not-validated": "Not validated in Lab OS",
+      "value": "Value",
+      "unit": "Unit",
+      "flag": "Flag",
+      "range": "Range"
+    },
+    "details": {
+      "title": "Parallel-run comparison",
+      "back": "All comparisons",
+      "heading": "Comparison of {{at}}",
+      "summary": "Rows: {{rows}} · Samples: {{samples}} · Matched: {{matched}} · Differences: {{differences}}",
+      "unexplainedOnly": "Only differences still to explain",
+      "more": "More differences follow; explain these to see them.",
+      "none": "No differences to show.",
+      "done": "The difference is explained.",
+      "columns": {
+        "sample": "Sample",
+        "test": "Test",
+        "kind": "Difference",
+        "earlier": "Old LIS",
+        "labOs": "Lab OS",
+        "explanation": "Explanation"
+      },
+      "explanationFor": "Explanation of {{name}}",
+      "placeholder": "Why they differ",
+      "explain": "Explain",
+      "explainFor": "Explain {{name}}",
+      "explainedBy": "{{name}}, {{at}}",
+      "problems": {
+        "required": "Say why they differ.",
+        "size": "Keep it to 500 characters."
       }
     }
   }

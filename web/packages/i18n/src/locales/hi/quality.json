@@ -3,7 +3,8 @@
     "qc": "QC",
     "setup": "QC सेट-अप",
     "accreditation": "NABL",
-    "verification": "LIS सत्यापन"
+    "verification": "LIS सत्यापन",
+    "parallelRun": "पैरेलल रन"
   },
   "status": {
     "accepted": "स्वीकृत",
@@ -290,6 +291,81 @@
       "doneWithNote": "{{at}} को समीक्षा हुई: {{note}}",
       "problems": {
         "required": "दर्ज करें कि क्या मिला और क्या किया गया।"
+      }
+    }
+  },
+  "parallelRun": {
+    "title": "पैरेलल रन",
+    "intro": "जब तक पुराना LIS, Lab OS के साथ चल रहा है, उसके नतीजे अपलोड करें ताकि हर मान की तुलना Lab OS के मान से हो सके। पुराने LIS में Lab OS की सैंपल ID दर्ज होनी चाहिए। हर अंतर रखा जाता है, और हर अंतर का कारण एक बार लिखा जाता है।",
+    "file": "पुराने LIS के नतीजे (CSV)",
+    "hint": "कॉलम sample_id, test_code, parameter_code और value, Lab OS की सैंपल ID और कोड के अनुसार; पुराना LIS दे तो unit, flag, range_low और range_high भी। अधिकतम 20,000 पंक्तियाँ।",
+    "tooLarge": "यह फ़ाइल बहुत बड़ी है। इसे बाँटें, और हर हिस्से की तुलना करें।",
+    "submit": "तुलना करें",
+    "comparing": "तुलना हो रही है…",
+    "fixRows": "ये पंक्तियाँ ठीक करें, फिर फ़ाइल की दोबारा तुलना करें:",
+    "fixFirstRows": "ये पंक्तियाँ ठीक करें और ऐसी ही और पंक्तियाँ देखें, फिर फ़ाइल की दोबारा तुलना करें:",
+    "problems": {
+      "cell": {
+        "Required": "पंक्ति {{row}}: {{column}} नहीं है।",
+        "Format": "पंक्ति {{row}}: {{column}} सही रूप में नहीं है।",
+        "Size": "पंक्ति {{row}}: {{column}} बहुत लंबा है।",
+        "Range": "पंक्ति {{row}}: range_high, range_low से कम है।",
+        "Duplicate": "पंक्ति {{row}}: यही सैंपल, जाँच और पैरामीटर पिछली किसी पंक्ति में है।"
+      },
+      "tooMany": "फ़ाइल में 20,000 से ज़्यादा पंक्तियाँ हैं। इसे बाँटें, और हर हिस्से की तुलना करें।",
+      "noRows": "फ़ाइल में हेडर है पर कोई पंक्ति नहीं।",
+      "unreadable": "फ़ाइल CSV के रूप में पढ़ी नहीं जा सकती।",
+      "columnRequired": "फ़ाइल में {{column}} कॉलम नहीं है।"
+    },
+    "runs": {
+      "title": "तुलनाएँ",
+      "empty": "अभी कोई तुलना नहीं।",
+      "columns": {
+        "createdAt": "तुलना की गई",
+        "createdBy": "किसने",
+        "samples": "सैंपल",
+        "matched": "मेल खाए",
+        "differences": "अंतर",
+        "status": "कारण लिखे"
+      }
+    },
+    "explained": "सभी के कारण लिखे गए",
+    "unexplained_one": "{{count}} का कारण लिखना बाकी",
+    "unexplained_other": "{{count}} के कारण लिखने बाकी",
+    "kind": {
+      "not-in-lab-os": "Lab OS में नहीं",
+      "not-in-earlier-system": "पुराने LIS में नहीं",
+      "not-validated": "Lab OS में वैलिडेट नहीं",
+      "value": "मान",
+      "unit": "इकाई",
+      "flag": "फ़्लैग",
+      "range": "रेंज"
+    },
+    "details": {
+      "title": "पैरेलल रन की तुलना",
+      "back": "सभी तुलनाएँ",
+      "heading": "{{at}} की तुलना",
+      "summary": "पंक्तियाँ: {{rows}} · सैंपल: {{samples}} · मेल खाए: {{matched}} · अंतर: {{differences}}",
+      "unexplainedOnly": "केवल वे अंतर जिनका कारण लिखना बाकी है",
+      "more": "और अंतर बाकी हैं; उन्हें देखने के लिए इनके कारण लिखें।",
+      "none": "दिखाने के लिए कोई अंतर नहीं।",
+      "done": "अंतर का कारण लिख दिया गया।",
+      "columns": {
+        "sample": "सैंपल",
+        "test": "जाँच",
+        "kind": "अंतर",
+        "earlier": "पुराना LIS",
+        "labOs": "Lab OS",
+        "explanation": "कारण"
+      },
+      "explanationFor": "{{name}} का कारण",
+      "placeholder": "अंतर क्यों है",
+      "explain": "कारण लिखें",
+      "explainFor": "{{name}} का कारण लिखें",
+      "explainedBy": "{{name}}, {{at}}",
+      "problems": {
+        "required": "बताएँ कि अंतर क्यों है।",
+        "size": "500 अक्षरों के भीतर रखें।"
       }
     }
   }

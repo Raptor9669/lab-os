@@ -117,6 +117,10 @@ internal class TestResultRepository(
     /** Every test result on [visit]. */
     fun findByVisit(visit: VisitId): List<TestResult> = where(TEST_RESULT.VISIT_ID.eq(visit.value))
 
+    /** The test results on any of [sampleIds], in no particular order. */
+    fun findBySamples(sampleIds: Collection<String>): List<TestResult> =
+        if (sampleIds.isEmpty()) emptyList() else where(TEST_RESULT.SAMPLE_ID.eq(DSL.any(*sampleIds.toTypedArray())))
+
     /** [id], locked until the transaction ends, so its values and validation change one at a time. */
     fun lockAndFind(id: TestResultId): TestResult? = locked(TEST_RESULT.ID.eq(id.value))
 

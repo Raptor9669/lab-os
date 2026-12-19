@@ -25,6 +25,8 @@ tags:
     description: The sites' NABL accreditations and their scopes, which decide what reports claim.
   - name: lis-verifications
     description: The six-monthly LIS verification NABL 112A asks for.
+  - name: parallel-runs
+    description: The parallel run's comparisons of the old LIS's results with Lab OS's (ADR-094).
 paths:
   /api/v1/quality/qc-materials:
     get:
@@ -792,6 +794,123 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '412':
           $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/quality/parallel-runs:
+    get:
+      tags: [parallel-runs]
+      operationId: listParallelRuns
+      summary: List the parallel-run comparisons
+      description: The latest 50 comparisons, the latest first, each with how many of its differences are unexplained.
+      x-permission: quality.parallel-run.explain
+      responses:
+        '200':
+          description: The comparisons.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParallelRunList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [parallel-runs]
+      operationId: compareParallelRun
+      summary: Compare the old LIS's export with Lab OS
+      description: >
+        Takes the old LIS's results as CSV, each row naming Lab OS's sample ID, and compares each
+        parameter of each sample named with Lab OS's current value, keeping every difference. A file
+        with an invalid row is refused whole, and QUALITY_PARALLEL_RUN_INVALID's `errors` name each
+        row (counting the header as row 1) and column: Required, Format, Size, Range or Duplicate.
+      x-permission: quality.parallel-run.run
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewParallelRun'
+      responses:
+        '201':
+          description: The comparison, kept as found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParallelRun'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+  /api/v1/quality/parallel-runs/{runId}:
+    get:
+      tags: [parallel-runs]
+      operationId: getParallelRun
+      summary: Read a comparison and its differences
+      description: >
+        The comparison and its differences in the order found, at most 500; with `unexplained`, only
+        those still to explain. `more` says whether there are others.
+      x-permission: quality.parallel-run.explain
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - name: unexplained
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: The comparison.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParallelRunDetails'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/quality/parallel-runs/{runId}/differences/{differenceId}/explanation:
+    put:
+      tags: [parallel-runs]
+      operationId: explainDifference
+      summary: Explain a difference
+      description: >
+        Explains a difference once. QUALITY_EXPLANATION_INVALID names `explanation` when blank
+        (Required) or over 500 characters (Size); QUALITY_DIFFERENCE_EXPLAINED says it is explained
+        already, which is never changed.
+      x-permission: quality.parallel-run.explain
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/DifferenceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DifferenceExplanation'
+      responses:
+        '200':
+          description: The difference, explained.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParallelRunDifference'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
 components:
   securitySchemes:
     session:
@@ -806,8 +925,22 @@ components:
       schema:
         type: string
         format: uuid
+    DifferenceId:
+      name: differenceId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     MaterialId:
       name: materialId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    RunId:
+      name: runId
       in: path
       required: true
       schema:
@@ -835,6 +968,118 @@ components:
         type: string
         format: uuid
   schemas:
+    NewParallelRun:
+      type: object
+      required: [csv]
+      properties:
+        csv:
+          type: string
+          minLength: 1
+          maxLength: 5000000
+          description: >
+            The old LIS's results as CSV, at most 20,000 rows, with a header row. Required columns:
+            `sample_id` (Lab OS's 10-digit sample ID, as the old LIS recorded it), `test_code` and
+            `parameter_code` (Lab OS's codes), and `value`. Optional: `unit`, `flag` (normal, low,
+            high, critical-low, critical-high, abnormal, or N, L, H, A), `range_low` and `range_high`.
+            Other columns are ignored.
+          example: "sample_id,test_code,parameter_code,value,unit,flag\n0000123455,CBC,HB,11.2,g/dL,L\n"
+    ParallelRun:
+      type: object
+      required: [id, rows, samples, matched, differences, unexplained, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        rows:
+          type: integer
+          format: int32
+        samples:
+          type: integer
+          format: int32
+          description: The samples the export named.
+        matched:
+          type: integer
+          format: int32
+          description: Values that matched Lab OS's in every way compared.
+        differences:
+          type: integer
+          format: int32
+        unexplained:
+          type: integer
+          format: int32
+          description: Differences still to explain.
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          description: Who ran it.
+    ParallelRunList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/ParallelRun'
+    DifferenceKind:
+      type: string
+      enum: [not-in-lab-os, not-in-earlier-system, not-validated, value, unit, flag, range]
+      description: >
+        What differs: a sample, test or parameter only the old LIS gives, or only Lab OS has; a test
+        Lab OS hasn't validated, so nothing of it is compared; or a value, unit, flag or range.
+    ParallelRunDifference:
+      type: object
+      required: [id, sampleId, testCode, kind]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sampleId:
+          type: string
+        testCode:
+          type: string
+        parameterCode:
+          type: string
+          description: Absent for a test not validated, which is compared as a whole.
+        kind:
+          $ref: '#/components/schemas/DifferenceKind'
+        earlier:
+          type: string
+          description: What the old LIS gave; absent when it gave nothing, or for a sensitive test.
+        labOs:
+          type: string
+          description: What Lab OS has; absent when it has nothing, or for a sensitive test.
+        explanation:
+          type: string
+        explainedAt:
+          type: string
+          format: date-time
+        explainedBy:
+          type: string
+    ParallelRunDetails:
+      type: object
+      required: [run, differences, more]
+      properties:
+        run:
+          $ref: '#/components/schemas/ParallelRun'
+        differences:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/ParallelRunDifference'
+        more:
+          type: boolean
+          description: Whether there are more of the differences asked for than listed.
+    DifferenceExplanation:
+      type: object
+      required: [explanation]
+      properties:
+        explanation:
+          type: string
+          minLength: 1
+          maxLength: 500
     QcRuleCode:
       type: string
       description: >

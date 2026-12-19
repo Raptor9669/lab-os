@@ -104,6 +104,7 @@ export function Shell() {
   const canViewAccreditations = useCan(QualityPermissions.viewAccreditations) && accreditationIncluded;
   const verificationIncluded = useIncludes(LIS_VERIFICATION_FEATURE);
   const canViewVerifications = useCan(QualityPermissions.viewVerifications) && verificationIncluded;
+  const canViewParallelRuns = useCan(QualityPermissions.explainDifferences) && qualityIncluded;
   const tatIncluded = useIncludes(TAT_FEATURE);
   const canViewTat = useCan(AnalyticsPermissions.viewTat) && tatIncluded;
   const misIncluded = useIncludes(MIS_FEATURE);
@@ -187,6 +188,7 @@ export function Shell() {
               {canConfigureQc ? <NavItem to="/qc-setup">{t('quality:nav.setup')}</NavItem> : null}
               {canViewAccreditations ? <NavItem to="/accreditations">{t('quality:nav.accreditation')}</NavItem> : null}
               {canViewVerifications ? <NavItem to="/lis-verification">{t('quality:nav.verification')}</NavItem> : null}
+              {canViewParallelRuns ? <NavItem to="/parallel-runs">{t('quality:nav.parallelRun')}</NavItem> : null}
               {canViewMis ? <NavItem to="/mis">{t('analytics:nav.mis')}</NavItem> : null}
               {canViewReports ? <NavItem to="/reports">{t('reporting:nav.reports')}</NavItem> : null}
               {canConfigureDelivery ? <NavItem to="/report-delivery">{t('reporting:nav.delivery')}</NavItem> : null}
@@ -285,6 +287,7 @@ interface NavItemProps {
     | '/qc-setup'
     | '/accreditations'
     | '/lis-verification'
+    | '/parallel-runs'
     | '/tat'
     | '/mis'
     | '/reports'

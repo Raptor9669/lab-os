@@ -1224,16 +1224,17 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 ### 22.15 `quality` (QUAL)
 
-**Purpose in Phase 1.** Internal QC, the QC gate, the data behind NABL symbol control, and LIS verification. The full quality system follows in Phase 2.
+**Purpose in Phase 1.** Internal QC, the QC gate, the data behind NABL symbol control, LIS verification and the parallel-run comparison. The full quality system follows in Phase 2.
 
-- **Owns:** `qc_material` (lot, level, expiry), `qc_target` (the lab's own mean and SD for each analyzer, test parameter and material, so lot and level), `qc_run` (a test's QC on an analyzer, and what the rules made of it), `qc_result` (each value, the target it was compared with and the rules it failed), `qc_rule_set` (the Westgard rules chosen for each test), `qc_violation` (with its resolution, corrective action and the later run that passed; ADR-083), `accreditation` (a site's NABL certificate number, dates, symbol and suspension) and `accreditation_scope` (the tests in its scope, with when each was added and removed; ADR-084), `lis_verification` (a run over a site and period, what it concluded and its review) and `lis_verification_value` (each value it compared: the analyzer's, the stored and the printed; ADR-085)
+- **Owns:** `qc_material` (lot, level, expiry), `qc_target` (the lab's own mean and SD for each analyzer, test parameter and material, so lot and level), `qc_run` (a test's QC on an analyzer, and what the rules made of it), `qc_result` (each value, the target it was compared with and the rules it failed), `qc_rule_set` (the Westgard rules chosen for each test), `qc_violation` (with its resolution, corrective action and the later run that passed; ADR-083), `accreditation` (a site's NABL certificate number, dates, symbol and suspension) and `accreditation_scope` (the tests in its scope, with when each was added and removed; ADR-084), `lis_verification` (a run over a site and period, what it concluded and its review) and `lis_verification_value` (each value it compared: the analyzer's, the stored and the printed; ADR-085), `parallel_run` (a comparison of the old LIS's export with Lab OS's values at that moment, keyed by Lab OS's sample ID, with its counts) and `parallel_run_difference` (each difference it found, its kind and the two systems' text, never a sensitive test's values, and its explanation, given once; ADR-094)
 - **Must always hold:**
   - a rejection-rule violation blocks validation of that test on that analyzer until someone resolves and documents it (plan §3.4)
   - QC targets are the lab's own, with the lot recorded
   - LIS verification covers at least 10 test types every six months, comparing the raw analyzer value with the stored and printed values (plan §3.7)
+  - a parallel run ends with no unexplained difference in results, flags or report content (plan §9.4): every difference a comparison finds is explained, once (ADR-094)
 - **Publishes:** `QcViolationRaised`, `QcViolationResolved`
 - **Listens to:** `QcResultReceived`
-- **API:** QC entry, and import from analyzers' QC messages later; Levey-Jennings data; `Quality.held(subjects)`, the tests on analyzers whose violations are open (ADR-083); `Accreditations`, what a site's report may claim on a day (ADR-084); the LIS verification report, which declares `VerifiableResults`, provided by `results`, and `PrintedValues`, provided by `reporting`, so neither is called by `quality` (ADR-085)
+- **API:** QC entry, and import from analyzers' QC messages later; Levey-Jennings data; `Quality.held(subjects)`, the tests on analyzers whose violations are open (ADR-083); `Accreditations`, what a site's report may claim on a day (ADR-084); the LIS verification report, which declares `VerifiableResults`, provided by `results`, and `PrintedValues`, provided by `reporting`, so neither is called by `quality` (ADR-085); the parallel-run comparison and its explanations, which declare `ComparableResults`, provided by `results` (ADR-094)
 
 ### 22.16 `results` (RSLT)
 

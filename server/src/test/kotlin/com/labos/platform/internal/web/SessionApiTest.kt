@@ -292,6 +292,8 @@ class SessionApiTest
                     "quality.accreditation.view",
                     "quality.lis-verification.run",
                     "quality.lis-verification.view",
+                    "quality.parallel-run.explain",
+                    "quality.parallel-run.run",
                     "quality.qc.view",
                     "reporting.delivery.configure",
                     "reporting.report.configure",
