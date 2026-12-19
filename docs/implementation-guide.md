@@ -389,9 +389,9 @@ create table platform.audit_event (
 
 ### 7.4 FHIR mapping
 
-- `integration` maps internal records to FHIR R4 resources using the NRCeS (ABDM) profiles: Patient, Practitioner, Organization, ServiceRequest, Specimen, Observation, DiagnosticReport, and DocumentReference for the signed PDF.
+- `integration` maps internal records to FHIR R4 resources: Patient, Practitioner, Organization, Location, ServiceRequest, Specimen, Observation, DiagnosticReport, and DocumentReference for the signed PDF. Each module builds its own records' resources through it (`Fhir`).
 - It is built in Phase 1, because the tenant export uses FHIR Bulk Data (NDJSON). ABDM in Phase 2 and the public API in Phase 3 reuse it.
-- CI validates the generated resources with the HAPI FHIR validator, against the NRCeS implementation guide pinned by version.
+- Phase 1 writes base R4 (ADR-091). With ABDM in Phase 2 it claims the NRCeS (ABDM) profiles, and CI validates the generated resources with the HAPI FHIR validator, against the NRCeS implementation guide pinned by version.
 
 ## 8. Security and access
 
@@ -805,7 +805,7 @@ Requirements live in `docs/requirements/<area>.yaml`, one entry each:
 |---|---|---|
 | Containers | ECS on Fargate | Server, Keycloak and Gotenberg, across two availability zones, autoscaling on CPU and requests. Gotenberg is reachable only inside the VPC (ECS Service Connect) |
 | Database | RDS for PostgreSQL 18, Multi-AZ | Point-in-time recovery for 35 days; a cross-region read replica in Hyderabad; a separate database for Keycloak |
-| Files | S3 | Object Lock (compliance mode) on the reports and audit-anchor buckets; SSE-KMS with tenant keys; replication to Hyderabad, where Object Lock applies too |
+| Files | S3 | Object Lock (compliance mode) on the reports and audit-anchor buckets; SSE-KMS with tenant keys; replication to Hyderabad, where Object Lock applies too. The exports bucket has no Object Lock and an 8-day lifecycle rule (ADR-091) |
 | Keys | KMS | One multi-Region key per tenant, the platform keys, and the device CA key |
 | Backups | AWS Backup | A locked vault, so backups can't be deleted early. Daily backups kept 35 days and monthly ones 12 months, with copies in Hyderabad. A restore drill every quarter (plan §6.5) |
 | Front door | ALB and AWS WAF | One public load balancer for the apps, the API and the patient pages, and one mutual-TLS load balancer for Lab Connect |
@@ -1002,11 +1002,11 @@ Each module may depend only on the modules listed for it, and all of those sit a
 | `saas` | platform | 0–1 |
 | `integration` | platform | 1a–1 |
 | `connect` | platform | 0–1 |
-| `identity` | platform | 0–1 |
+| `identity` | platform, integration (the FHIR mapping, ADR-091) | 0–1 |
 | `consent` | platform, integration, identity | 1a |
 | `catalog` | platform | 0–1 |
 | `pricing` | platform, catalog | 1 |
-| `orders` | platform, identity, catalog, pricing | 1 |
+| `orders` | platform, integration (the FHIR mapping, ADR-091), identity, catalog, pricing | 1 |
 | `billing` | platform, integration, identity, pricing, orders | 1 |
 | `specimen` | platform, integration, identity, consent, connect, catalog, orders | 1 |
 | `instruments` | platform, connect, catalog, orders, specimen | 1 |
@@ -1055,7 +1055,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - exports always work, even after a downgrade (plan §5.2)
   - a support session needs the lab admin's approval, and ends on time (§8.5): a request lapses after 24 hours undecided, and a session ends at its start plus its duration, or sooner (ADR-089)
 - **Publishes:** `PlanChanged`, `LimitReached`, `SupportSessionStarted`, `SupportSessionEnded`, `TenantExportReady`
-- **API:** entitlement and limit checks (in-process); assigning plans from the ops console; requesting and approving support sessions; the tenant export: FHIR Bulk Data NDJSON, CSV, the signed PDFs and the audit chain, zipped in the exports bucket behind a 7-day link
+- **API:** entitlement and limit checks (in-process); assigning plans from the ops console; requesting and approving support sessions; the tenant export: FHIR Bulk Data NDJSON, CSV, the stored files and the audit chain, zipped in the exports bucket for 7 days, downloaded by the lab admin signed in; each module contributes its share as a `TenantExportPart` (ADR-091)
 - **Compliance:** our duties as processor on support access and tenant exit (plan §4.2, plan §5.1)
 
 ### 22.5 `integration` (INTG)
@@ -1341,6 +1341,7 @@ Keep each task small enough to review in one sitting: one requirement, or one sc
 ### 23.3 Review checklist
 
 - [ ] New tables have `tenant_id` and a row-level security policy, and no path crosses tenants
+- [ ] A new secret column or table (a hash, key or token) is excluded from the module's tenant export part (ADR-091)
 - [ ] A permission check (`@Requires` and `policy.require`) with the right purpose
 - [ ] An audit event for every compliance-relevant action
 - [ ] No patient data in logs, errors or fixtures

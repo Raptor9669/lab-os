@@ -48,6 +48,11 @@ labos:
       store:
         type: filesystem
         directory: tools/dev/.state/files
+    # Tenant exports in a local folder, deleted when they expire (ADR-091).
+    exports:
+      store:
+        type: filesystem
+        directory: tools/dev/.state/exports
 
   saas:
     support:

@@ -42,6 +42,10 @@ labos:
       store:
         type: filesystem
         directory: build/test-files
+    exports:
+      store:
+        type: filesystem
+        directory: build/test-exports
   # Base tests only for the tests; not reviewed, and never the product's catalogue.
   saas:
     support:

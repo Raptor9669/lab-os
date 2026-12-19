@@ -41,7 +41,9 @@ internal class SaasConfiguration {
                 PermissionDefinition(it, setOf(Purpose.SUPPORT), roles = emptySet(), operators = true)
             } +
                 // The lab admin decides who of our team sees the lab, and for how long (ADR-089).
-                PermissionDefinition(SaasPermissions.APPROVE_SUPPORT, setOf(Purpose.SUPPORT), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(SaasPermissions.APPROVE_SUPPORT, setOf(Purpose.SUPPORT), setOf(StandardRole.LAB_ADMIN)) +
+                // The lab admin exports the lab's whole record (ADR-091).
+                PermissionDefinition(SaasPermissions.MANAGE_EXPORTS, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
         )
 
     private companion object {
@@ -55,4 +57,5 @@ internal object SaasPermissions {
     const val CHANGE_PLAN = "saas.plan.change"
     const val REQUEST_SUPPORT = "saas.support-session.request"
     const val APPROVE_SUPPORT = "saas.support-session.approve"
+    const val MANAGE_EXPORTS = "saas.export.manage"
 }

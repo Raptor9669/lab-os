@@ -11,6 +11,7 @@ import { ConsentCoveragePage } from '../features/consent-coverage/coverage-page'
 import { AnalyzerPage } from '../features/analyzers/analyzer-page';
 import { AnalyzersPage } from '../features/analyzers/analyzers-page';
 import { UnmatchedPage } from '../features/analyzers/unmatched-page';
+import { ExportPage } from '../features/exports/export-page';
 import { DevicesPage } from '../features/lab-connect/devices-page';
 import { SigningHelperPage } from '../features/signing-helper/signing-helper-page';
 import { DeliverySettingsPage } from '../features/reports/delivery-settings-page';
@@ -547,6 +548,12 @@ const supportAccessRoute = createRoute({
   component: SupportAccessPage,
 });
 
+const dataExportRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/data-export',
+  component: ExportPage,
+});
+
 export const staffMemberRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/staff/$userId',
@@ -632,6 +639,7 @@ const routeTree = rootRoute.addChildren([
   addStaffRoute,
   staffMemberRoute,
   supportAccessRoute,
+  dataExportRoute,
 ]);
 
 export function createAppRouter(history?: RouterHistory) {

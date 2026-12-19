@@ -18,6 +18,8 @@ tags:
     description: Our own team's support sessions with a lab, from the ops console (ADR-089).
   - name: support
     description: The lab admin's decisions on our support team's requests to see the lab (ADR-089).
+  - name: exports
+    description: The lab's whole record, exported for the lab admin to download (ADR-091).
 paths:
   /api/v1/saas/entitlements:
     get:
@@ -417,6 +419,90 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/saas/exports:
+    get:
+      tags: [exports]
+      operationId: listTenantExports
+      summary: List the lab's exports
+      description: The lab's latest 20 exports, the newest first (ADR-091).
+      x-permission: saas.export.manage
+      responses:
+        '200':
+          description: The exports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantExportList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [exports]
+      operationId: requestTenantExport
+      summary: Export the lab's whole record
+      description: >
+        Asks for an export of everything the lab holds with us: every table as CSV, FHIR R4 bulk
+        data, the stored files, among them the signed reports, and the audit chain, zipped (plan
+        §5.1, ADR-091). It is prepared in the background, then ready to download for 7 days. On any
+        plan. While one is being prepared, that one is returned, with 200.
+      x-permission: saas.export.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      responses:
+        '200':
+          description: The export already being prepared.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantExport'
+        '201':
+          description: The export, being prepared.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantExport'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/saas/exports/{exportId}/file:
+    get:
+      tags: [exports]
+      operationId: downloadTenantExport
+      summary: Download a ready export
+      description: >
+        The export's zip, as an attachment. Opened in the browser, not through the API client.
+        SAAS_EXPORT_NOT_READY while it is being prepared, when it failed, or once its 7 days are
+        over.
+      x-permission: saas.export.manage
+      parameters:
+        - $ref: '#/components/parameters/ExportId'
+      responses:
+        '200':
+          description: The zip.
+          headers:
+            Cache-Control:
+              description: Always `private, no-store`; it holds patient data.
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
   /ops/v1/saas/plans:
     get:
       tags: [labs]
@@ -454,6 +540,13 @@ components:
         format: uuid
     SupportSessionId:
       name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ExportId:
+      name: exportId
       in: path
       required: true
       schema:
@@ -744,3 +837,48 @@ components:
         expiresAt:
           type: string
           format: date-time
+    TenantExport:
+      type: object
+      description: >
+        An export of the lab's whole record. It is prepared in the background, then ready to
+        download until `expiresAt`, 7 days after it became ready; then its file is deleted.
+      required: [id, requestedAt, state]
+      properties:
+        id:
+          type: string
+          format: uuid
+        requestedAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum: [preparing, ready, failed, expired]
+        readyAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: Until when a ready export can be downloaded.
+        sizeBytes:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+          description: The zip's SHA-256, in hex, to check a download against.
+        files:
+          type: integer
+          format: int32
+          description: The files in the zip.
+        rows:
+          type: integer
+          format: int64
+          description: The rows of all its tables and FHIR files.
+    TenantExportList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TenantExport'

@@ -65,3 +65,15 @@
   source: [guide §12.1, guide §22.5, ADR-035]
   risk: low
   verify: automated
+
+- id: REQ-INTG-006
+  title: The lab's records map to FHIR R4
+  statement: >
+    The lab, its sites, patients, practitioners, ordered tests, specimens, current result values,
+    reports and signed versions map to FHIR R4 Organization, Location, Patient, Practitioner,
+    ServiceRequest, Specimen, Observation, DiagnosticReport and DocumentReference, one resource a
+    line, referring to each other by our IDs, with no empty elements. Phase 1 writes base R4; the
+    NRCeS profiles come with ABDM in Phase 2.
+  source: [plan §5.1, guide §7.4, ADR-004, ADR-091]
+  risk: medium
+  verify: automated

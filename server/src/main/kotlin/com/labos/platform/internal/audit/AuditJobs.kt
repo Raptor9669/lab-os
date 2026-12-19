@@ -4,8 +4,10 @@ import com.github.kagkarlsson.scheduler.task.helper.RecurringTask
 import com.github.kagkarlsson.scheduler.task.helper.Tasks
 import com.github.kagkarlsson.scheduler.task.schedule.Schedules
 import com.labos.platform.IST
+import com.labos.platform.TenantExportPart
 import com.labos.platform.internal.audit.AuditProperties.AnchorStoreType
 import com.labos.platform.internal.jobs.TenantJobs
+import org.jooq.DSLContext
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.stereotype.Component
@@ -34,6 +36,14 @@ internal class AuditJobRunner(
 internal class AuditConfiguration {
     @Bean
     fun auditHashing(mapper: JsonMapper): AuditHashing = AuditHashing(mapper)
+
+    /** The platform's tables and the audit chain, in the tenant export (ADR-091). */
+    @Bean
+    fun platformExportPart(
+        dsl: DSLContext,
+        hashing: AuditHashing,
+        mapper: JsonMapper,
+    ): TenantExportPart = PlatformExportPart(dsl, hashing, mapper)
 
     @Bean
     fun auditAnchorStore(

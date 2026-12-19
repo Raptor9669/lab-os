@@ -3,7 +3,8 @@
     "staff": "Staff",
     "sites": "Sites",
     "sharedPcs": "Shared PCs",
-    "support": "Support access"
+    "support": "Support access",
+    "export": "Data export"
   },
   "roles": {
     "front_desk": {
@@ -269,5 +270,30 @@
     "approved": "{{name}} can now see your lab, read-only.",
     "refused": "You refused the request from {{name}}.",
     "ended": "The session of {{name}} has ended."
+  },
+  "exports": {
+    "title": "Data export",
+    "intro": "Export everything your lab holds in Lab OS, at any time: every table as CSV, your records as FHIR, every signed report and uploaded file as stored, and the audit log with what you need to check it. It is prepared in the background; download it within 7 days, after which it is deleted. Keep the download safe: it holds every patient's data.",
+    "request": "Export the lab's data",
+    "requested": "The export is being prepared. It appears here, ready to download, when it is done.",
+    "none": "Your lab hasn't exported its data yet.",
+    "columns": {
+      "asked": "Asked",
+      "state": "State",
+      "contents": "Contents",
+      "actions": "Actions"
+    },
+    "states": {
+      "preparing": "Being prepared",
+      "ready": "Ready",
+      "failed": "Failed",
+      "expired": "Deleted"
+    },
+    "until": "Until {{time}}",
+    "size_one": "{{size}} MB, {{files}} file",
+    "size_other": "{{size}} MB, {{files}} files",
+    "checksum": "SHA-256 {{sha256}}",
+    "download": "Download",
+    "downloadOf": "Download the export asked {{time}}"
   }
 }

@@ -22,3 +22,6 @@ internal class RenewalNotInFuture : BusinessRuleViolation("SAAS_RENEWAL_NOT_IN_F
 internal class InvalidOverride(
     message: String,
 ) : InvalidInput("SAAS_OVERRIDE_INVALID", message)
+
+/** The export can't be downloaded: it is still being prepared, it failed, or its 7 days are over (ADR-091). */
+internal class TenantExportNotReady : StateConflict("SAAS_EXPORT_NOT_READY", "The export is not ready to download")

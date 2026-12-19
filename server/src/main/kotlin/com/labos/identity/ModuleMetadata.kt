@@ -14,5 +14,5 @@ import org.springframework.modulith.PackageInfo
  * This package is the module's public API; everything under `internal` is hidden.
  */
 @PackageInfo
-@ApplicationModule(displayName = "Identity", allowedDependencies = ["platform"])
+@ApplicationModule(displayName = "Identity", allowedDependencies = ["platform", "integration"])
 class ModuleMetadata

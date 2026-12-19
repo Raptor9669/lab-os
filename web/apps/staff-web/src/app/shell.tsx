@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { BILLS_FEATURE, BillPermissions } from '../features/bills/permissions';
 import { DiscountPermissions } from '../features/discounts/permissions';
 import { DayClosePermissions } from '../features/day-close/permissions';
+import { ExportPermissions } from '../features/exports/permissions';
 import { RefundPermissions } from '../features/refunds/permissions';
 import { CatalogPermissions, TESTS_FEATURE } from '../features/catalogue/permissions';
 import { ANALYZERS_FEATURE, AnalyzerPermissions } from '../features/analyzers/permissions';
@@ -120,6 +121,7 @@ export function Shell() {
   const canManageGateway = useCan(PaymentGatewayPermissions.manage);
   const canViewStaff = useCan(StaffPermissions.view);
   const canApproveSupport = useCan(SupportPermissions.approve);
+  const canExport = useCan(ExportPermissions.manage);
   const clock = useLabClock();
 
   useShortcut(
@@ -206,6 +208,7 @@ export function Shell() {
               {canManageGateway ? <NavItem to="/payment-gateway">{t('billing:nav.paymentGateway')}</NavItem> : null}
               {canViewStaff ? <NavItem to="/staff">{t('platform:nav.staff')}</NavItem> : null}
               {canApproveSupport ? <NavItem to="/support-access">{t('platform:nav.support')}</NavItem> : null}
+              {canExport ? <NavItem to="/data-export">{t('platform:nav.export')}</NavItem> : null}
             </ul>
           </nav>
           <div className="ml-auto flex items-center gap-3">
@@ -289,7 +292,8 @@ interface NavItemProps {
     | '/shared-pcs'
     | '/payment-gateway'
     | '/staff'
-    | '/support-access';
+    | '/support-access'
+    | '/data-export';
   shortcut?: Shortcut;
   children: ReactNode;
 }

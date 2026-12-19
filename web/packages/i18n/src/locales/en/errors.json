@@ -233,6 +233,7 @@
   "RESULTS_VALUES_MISSING": "Every parameter needs a value before the test is validated.",
   "RESULTS_VALUE_INVALID": "Check the value, and give a reason when it replaces one.",
   "SAAS_ALREADY_SUBSCRIBED": "This lab already has a plan. Change its plan instead.",
+  "SAAS_EXPORT_NOT_READY": "The export isn't ready to download: it is still being prepared, it failed, or its 7 days are over.",
   "SAAS_NOT_SUBSCRIBED": "This lab has no plan yet. Start one first.",
   "SAAS_OVERRIDE_INVALID": "Give a reason, and an end after the start. A limit can't be negative.",
   "SAAS_PLAN_UNKNOWN": "There is no plan by that name.",

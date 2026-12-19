@@ -102,3 +102,25 @@
   source: [plan §5.1, guide §8.5, ADR-006, ADR-089]
   risk: high
   verify: automated
+
+- id: REQ-SAAS-010
+  title: The lab admin exports the lab's whole record, on any plan
+  statement: >
+    The lab admin asks for an export at any time, on any plan, and one is prepared at a time. The
+    zip holds every tenant table of every module as CSV, less the secrets each module names; FHIR
+    R4 bulk data; every stored file a record names, among them the signed report PDFs byte for
+    byte; the audit chain with the canonical JSON that was hashed, and the anchors; a README; and a
+    manifest of every file's SHA-256 and rows. Only the lab's own rows are in it. Asking, the
+    outcome and every download are audited, and TenantExportReady is published.
+  source: [plan §4.2, plan §5.1, plan §5.2, guide §6.4, guide §22.4, ADR-091]
+  risk: high
+  verify: automated
+
+- id: REQ-SAAS-011
+  title: An export can be downloaded for 7 days, then it is deleted
+  statement: >
+    A ready export is downloaded by the lab admin, signed in, until 7 days after it became ready.
+    Then it can no longer be downloaded, and a task deletes its file and records it expired.
+  source: [plan §5.1, guide §22.4, ADR-091]
+  risk: medium
+  verify: automated
