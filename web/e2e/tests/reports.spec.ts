@@ -7,7 +7,7 @@ import { inventedLabCode, inventedMobile } from './support/demo-tenant';
 import { choose } from './support/forms';
 import { Agent, enrolPc, SigningHelper } from './support/lab-connect';
 import { messageTo } from './support/messages';
-import { demoStaff, signIn } from './support/staff';
+import { demoStaff, openStaffMember, signIn } from './support/staff';
 import { addOrderableTest, priceWalkIn } from './support/tests';
 import { acceptAndOpenResult, labelAndCollect, makeVisit, makeWalkInVisit, registerWalkIn } from './support/visits';
 
@@ -280,8 +280,7 @@ const REGISTERED_NAME = `Dr ${demoStaff.signatory}`;
 
 /** The lab admin, on [admin], records the signatory's council registration and their MD in pathology. */
 async function registerSignatory(admin: Page): Promise<void> {
-  await admin.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Staff' }).click();
-  await admin.getByRole('link', { name: demoStaff.signatory }).click();
+  await openStaffMember(admin, demoStaff.signatory);
   const registration = admin.getByRole('form', { name: 'Signatory registration' });
   await registration.getByRole('textbox', { name: 'Name as registered with the council' }).fill(REGISTERED_NAME);
   await registration.getByRole('checkbox', { name: 'MD Pathology' }).check();

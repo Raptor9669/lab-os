@@ -1,0 +1,37 @@
+# Operations: how Lab OS is released and validated (implementation guide §13, §14).
+
+- id: REQ-OPS-001
+  title: Each release builds a validation pack from the requirement registry and every test layer's results
+  statement: >
+    The validation pack names the release's version and commit and the date it was built; the
+    requirements the release adds, changes or withdraws against the previous release's registry;
+    how many requirements each test layer verifies, the traceability matrix with each test by
+    requirement, including the end-to-end journeys; the requirements a person verifies, with room
+    to record each check; the open defects with their risk and the changes that ship switched off;
+    and a sign-off for the lab's quality manager. A pack built from uncommitted changes says it is
+    a draft.
+  source: [plan §12.4, plan §12.2 rule 4, guide §13.5, ADR-095, ISO 15189:2022 §7.11]
+  risk: medium
+  verify: automated
+
+- id: REQ-OPS-002
+  title: A validation pack is never built from failing or missing evidence
+  statement: >
+    The pack is refused when the traceability matrix has a problem (a failing test, a test naming
+    an unknown requirement, a high-risk requirement without a passing automated test, a broken
+    registry), when no end-to-end journey results are given, when the journeys ran on another
+    commit, or when the release's defects and switched-off changes can't be read.
+  source: [guide §13.1, guide §13.5, ADR-095]
+  risk: medium
+  verify: automated
+
+- id: REQ-OPS-003
+  title: A go-live pack adds the lab's own verification and the pathologist's sign-off
+  statement: >
+    Built for a go-live, the pack adds a checklist of the lab's own verification, each item naming
+    where Lab OS keeps its record (catalogue and interface approvals, QC rules, the LIS
+    verification, the parallel run, migrated results, the downtime and restore drills, golden
+    baselines and training), and a sign-off for the pathologist beside the quality manager's.
+  source: [plan §9.4, plan §5.5, ADR-095]
+  risk: medium
+  verify: automated

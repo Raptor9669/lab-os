@@ -20,7 +20,11 @@ export default defineConfig({
   forbidOnly: ci,
   // A flaky end-to-end test is a bug to fix, not to retry until it passes.
   retries: 0,
-  reporter: ci ? [['github'], ['html', { open: 'never' }]] : [['list']],
+  // The requirement reporter writes the journeys' [REQ-…] results for the validation pack (ADR-095).
+  reporter: [
+    ...(ci ? ([['github'], ['html', { open: 'never' }]] as const) : ([['list']] as const)),
+    ['./tests/support/requirement-reporter.ts'],
+  ],
   use: {
     baseURL,
     locale: 'en-IN',

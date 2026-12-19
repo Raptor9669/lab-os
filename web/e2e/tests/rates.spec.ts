@@ -113,6 +113,9 @@ test.describe('Packages', () => {
   test('[REQ-CATL-007] [REQ-PRIC-006] [REQ-ORDR-005] [REQ-BILL-007] the admin makes and prices a package; the desk bills a visit with it', async ({
     browser,
   }) => {
+    // Two tests made and approved, a package, its price and a bill, with four accessibility scans of
+    // pages that grow with every run's tests: more than the default 30 seconds under a full run.
+    test.slow();
     const first = inventedLabCode();
     const second = inventedLabCode();
     const pkg = inventedLabCode();

@@ -116,7 +116,7 @@ lab-os/
 ├── tools/
 │   ├── dev/                    # compose file, seeds, ./dev (§4)
 │   ├── replay/                 # analyzer recordings (§11.6)
-│   └── validation-report/      # traceability matrix (§13.5)
+│   └── validation-report/      # traceability matrix and validation pack (§13.5)
 ├── build-logic/                # Gradle convention plugins
 └── .github/workflows/          # CI/CD (§14)
 ```
@@ -693,7 +693,7 @@ Requirements live in `docs/requirements/<area>.yaml`, one entry each:
 ```
 
 - **Area codes** follow the modules: PLAT, SAAS, INTG, CONN, IDEN, CONS, CATL, PRIC, ORDR, BILL, SPEC, INST, QUAL, RSLT, REPT and ANLY. Cross-cutting requirements use SEC, PRIV, PERF and OPS.
-- **Tests name the requirements they cover:** a JUnit or Kotest tag such as `REQ-BILL-012`, or `[REQ-BILL-012]` in a Playwright test title.
+- **Tests name the requirements they cover:** a JUnit or Kotest tag such as `REQ-BILL-012`, or `[REQ-BILL-012]` in a Playwright test title. A Playwright reporter writes the journeys' outcomes in the same form, with the commit they ran on, for the validation pack (ADR-095).
 - **The traceability matrix.** `tools/validation-report` reads the registry and the test results and builds it. A high-risk requirement without a passing automated test fails the build. A manual one needs a recorded manual test run for the release.
 
 ### 13.2 Test layers
@@ -741,7 +741,9 @@ Requirements live in `docs/requirements/<area>.yaml`, one entry each:
   - open defects, with their risk
   - the changes that affect results or reports, which ship switched off (plan §12.4)
   - a sign-off page for each lab's quality manager
-- **Publishing.** It goes to the ops console, and to each tenant's quality manager in the staff web.
+  - for a lab's go-live, the lab's own verification, each item naming where Lab OS keeps its record, and the pathologist's sign-off as well (ADR-095)
+- **Building it.** `tools/validation-report` builds `validation-pack.html` from the registry, every layer's results including the journeys', the registry of the previous release, and `docs/validation/release.yaml` (the open defects and the changes that ship switched off). It refuses to build from a failing test, from no journey results, or from journeys that ran on another commit. Locally: run the journeys, then `./gradlew :tools:validation-report:validationPack -Prelease=<version> [-PpreviousRelease=<tag>] [-PgoLive=true]`.
+- **Publishing.** In Phase 1, CI keeps each pack with its build, and the pilot's onboarding manager hands it over to be signed on paper (ADR-095). From Phase 2 it goes to the ops console, and to each tenant's quality manager in the staff web.
 
 ## 14. CI/CD and releases
 
@@ -749,7 +751,7 @@ Requirements live in `docs/requirements/<area>.yaml`, one entry each:
 
 | Pipeline | Runs on | Steps |
 |---|---|---|
-| Check | Every push and PR | Build; ktlint, detekt and ESLint; unit, module, database and API tests; Modulith verify; the row-level-security coverage check; OpenAPI lint and oasdiff; replay and golden-PDF tests; CycloneDX SBOMs (the Gradle plugin, and cdxgen for the web workspace) scanned with OSV-Scanner; Semgrep; gitleaks; the container build with a Trivy scan |
+| Check | Every push and PR | Build; ktlint, detekt and ESLint; unit, module, database and API tests; Modulith verify; the row-level-security coverage check; OpenAPI lint and oasdiff; replay and golden-PDF tests; CycloneDX SBOMs (the Gradle plugin, and cdxgen for the web workspace) scanned with OSV-Scanner; Semgrep; gitleaks; the container build with a Trivy scan; the Playwright journeys; the validation pack from this commit's tests and journeys (ADR-095) |
 | Staging | Merge to main | Push the image; run migrations; deploy to staging; smoke tests; the Playwright journeys; ZAP baseline; build the validation report |
 | Release | Weekly tag | Promote the same image digest to production after manual approval; run expand migrations; rolling deployment; checks after the deployment; publish the release notes and validation report |
 | Lab Connect | Monthly tag | Build and sign installers on Windows and Linux runners; staged rollout (§11.8) |

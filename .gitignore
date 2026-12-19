@@ -20,6 +20,8 @@ blob-report/
 # Remembered sign-ins and claimed one-time codes from the end-to-end tests, local Keycloak only
 web/e2e/.auth/
 web/e2e/.cache/
+# The journeys' requirement results, for the validation pack (ADR-095)
+web/e2e/requirement-results/
 
 # IDEs and OS files
 .idea/

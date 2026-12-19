@@ -145,3 +145,19 @@ function forgetClaimsBefore(step: number): void {
 }
 
 type StorageState = Awaited<ReturnType<BrowserContext['storageState']>>;
+
+/**
+ * Opens [name]'s page from the lab's staff list on [admin], showing more of the list until they are
+ * on it: staff who left stay listed, and every run of the journeys adds some.
+ */
+export async function openStaffMember(admin: Page, name: string): Promise<void> {
+  await admin.goto('/staff');
+  const member = admin.getByRole('link', { name, exact: true });
+  const more = admin.getByRole('button', { name: 'Show more' });
+  // Each try shows one more page if they aren't on the list yet, until they are.
+  await expect(async () => {
+    if (!(await member.isVisible()) && (await more.isVisible())) await more.click({ timeout: 2_000 });
+    await expect(member).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+  await member.click();
+}

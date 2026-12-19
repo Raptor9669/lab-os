@@ -108,3 +108,4 @@ Number new records from the next free number.
 | [ADR-092](ADR-092-the-downtime-kit-and-back-entry.md) | The downtime kit and back-entry | Proposed |
 | [ADR-093](ADR-093-migrating-a-labs-earlier-results.md) | Migrating a lab's earlier results | Proposed |
 | [ADR-094](ADR-094-the-parallel-run-comparison.md) | The parallel-run comparison | Proposed |
+| [ADR-095](ADR-095-the-validation-pack.md) | The validation pack | Proposed |

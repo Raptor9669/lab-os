@@ -1,0 +1,19 @@
+# What the next release's validation pack says about itself, beyond its tests (ADR-095, guide §13.5).
+# The release's author keeps it, and it is reviewed with the release.
+#
+# defects: each open defect the release ships with.
+#   - id: DEF-001                       # never reused
+#     title: One line, as the user sees it
+#     risk: low | medium | high         # high = could harm a patient or break the law
+#     requirements: [REQ-RSLT-005]      # the requirements it touches, at least one
+#     workaround: What staff do meanwhile
+#
+# switchedOff: each change that affects results or reports and ships switched off (plan §12.4).
+#   - title: One line
+#     entitlement: results.new-formula  # the feature a lab's quality manager switches on
+#     requirements: [REQ-RSLT-005]
+#     review: What the quality manager checks before switching it on
+
+defects: []
+
+switchedOff: []

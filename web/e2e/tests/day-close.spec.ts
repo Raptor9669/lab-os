@@ -2,7 +2,7 @@ import { type APIRequestContext, type Browser, expect, type Page, test } from '@
 
 import { expectAccessible } from './support/accessibility';
 import { acceptInvitation, type Newcomer } from './support/invitations';
-import { signIn } from './support/staff';
+import { openStaffMember, signIn } from './support/staff';
 import { registerWalkIn } from './support/visits';
 
 /*
@@ -37,8 +37,7 @@ test.describe('Day-end close', () => {
       await closeTheDay(browser, request, admin, newcomer);
     } finally {
       // The demo lab's plan has room for so many staff: the newcomer leaves, however the run went.
-      await admin.goto('/staff');
-      await admin.getByRole('link', { name: newcomer.displayName }).click();
+      await openStaffMember(admin, newcomer.displayName);
       await admin.getByRole('button', { name: 'Deactivate' }).click();
       await admin.getByRole('button', { name: 'Yes, deactivate' }).click();
       await expect(admin.getByText(`${newcomer.displayName} is deactivated.`)).toBeVisible();
