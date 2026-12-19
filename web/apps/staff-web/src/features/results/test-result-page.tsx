@@ -253,7 +253,7 @@ function ParameterTable({ results, entering, onEnter }: ParameterTableProps) {
                     {' '}
                     <Badge tone="warning">{t('test.delta')}</Badge>
                     <span className="block text-sm text-muted-foreground">
-                      {t('test.deltaLast', {
+                      {t(value.delta.previousMigrated ? 'test.deltaLastMigrated' : 'test.deltaLast', {
                         value: value.delta.previousValue,
                         unit: parameter.unit ?? '',
                         at: formatDateTime(value.delta.previousCollectedAt, clock),
@@ -345,7 +345,7 @@ function History({ parameter }: { parameter: ParameterResult }) {
             </span>
             {revision.delta?.failed === true ? (
               <span className="text-sm">
-                {t('test.deltaFailed', {
+                {t(revision.delta.previousMigrated ? 'test.deltaFailedMigrated' : 'test.deltaFailed', {
                   value: revision.delta.previousValue,
                   unit: parameter.unit ?? '',
                   at: formatDateTime(revision.delta.previousCollectedAt, clock),

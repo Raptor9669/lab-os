@@ -106,3 +106,4 @@ Number new records from the next free number.
 | [ADR-090](ADR-090-the-dead-letter-list-is-the-failed-messages.md) | The dead-letter list is the messages that failed for good | Proposed |
 | [ADR-091](ADR-091-the-tenant-export.md) | The tenant export | Proposed |
 | [ADR-092](ADR-092-the-downtime-kit-and-back-entry.md) | The downtime kit and back-entry | Proposed |
+| [ADR-093](ADR-093-migrating-a-labs-earlier-results.md) | Migrating a lab's earlier results | Proposed |

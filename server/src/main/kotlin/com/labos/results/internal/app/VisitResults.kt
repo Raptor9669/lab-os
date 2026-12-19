@@ -3,12 +3,15 @@ package com.labos.results.internal.app
 import com.labos.catalog.TestId
 import com.labos.identity.PatientId
 import com.labos.orders.VisitId
+import com.labos.results.EarlierResult
 import com.labos.results.ReportedValue
 import com.labos.results.TestResults
 import com.labos.results.ValueFlag
 import com.labos.results.VisitTestResult
+import com.labos.results.internal.db.HistoryRepository
 import com.labos.results.internal.db.TestResultRepository
 import com.labos.results.internal.domain.Flag
+import com.labos.results.internal.domain.MigratedValue
 import com.labos.results.internal.domain.TestResult
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -18,6 +21,7 @@ import java.time.Instant
 @Service
 internal class VisitResults(
     private val results: TestResultRepository,
+    private val history: HistoryRepository,
 ) : TestResults {
     @Transactional(readOnly = true)
     override fun ofVisit(visit: VisitId): List<VisitTestResult> = results.findByVisit(visit).map(::toVisitResult)
@@ -28,10 +32,29 @@ internal class VisitResults(
         test: TestId,
         before: Instant,
         limit: Int,
-    ): List<VisitTestResult> {
+    ): List<EarlierResult> {
         require(limit > 0) { "At least one earlier result is asked for" }
-        return if (patients.isEmpty()) emptyList() else results.validatedBefore(patients, test, before, limit).map(::toVisitResult)
+        if (patients.isEmpty()) return emptyList()
+        val validated =
+            results.validatedBefore(patients, test, before, limit).map { result ->
+                toVisitResult(result).let { EarlierResult(it.collectedAt, it.values, migrated = false) }
+            }
+        val migrated =
+            history.earlier(patients, test, before, limit).map { sample ->
+                EarlierResult(sample.maxOf { it.value.collectedAt }, sample.map { toReportedValue(it.value) }, migrated = true)
+            }
+        return (validated + migrated).sortedByDescending { it.collectedAt }.take(limit)
     }
+
+    private fun toReportedValue(value: MigratedValue): ReportedValue =
+        ReportedValue(
+            parameterCode = value.parameterCode,
+            reported = value.reported,
+            unit = value.unit,
+            flag = value.flag?.let(::toValueFlag),
+            rangeLow = value.rangeLow,
+            rangeHigh = value.rangeHigh,
+        )
 
     private fun toVisitResult(test: TestResult): VisitTestResult =
         VisitTestResult(

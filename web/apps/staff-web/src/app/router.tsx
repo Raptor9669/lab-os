@@ -64,6 +64,7 @@ import { MisPage } from '../features/analytics/mis-page';
 import { TatBoardPage } from '../features/analytics/tat-board-page';
 import { QcSetupPage } from '../features/quality/qc-setup-page';
 import { CriticalCallsPage } from '../features/results/critical-calls-page';
+import { HistoryImportPage } from '../features/results/history-import-page';
 import { TestResultPage } from '../features/results/test-result-page';
 import { WorklistPage } from '../features/results/worklist-page';
 import { DisposalPage } from '../features/samples/disposal-page';
@@ -338,6 +339,12 @@ const criticalCallsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/critical-calls',
   component: CriticalCallsPage,
+});
+
+const historyImportRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/earlier-results',
+  component: HistoryImportPage,
 });
 
 const qcRoute = createRoute({
@@ -625,6 +632,7 @@ const routeTree = rootRoute.addChildren([
   worklistRoute,
   testResultRoute,
   criticalCallsRoute,
+  historyImportRoute,
   qcRoute,
   qcSetupRoute,
   accreditationsRoute,

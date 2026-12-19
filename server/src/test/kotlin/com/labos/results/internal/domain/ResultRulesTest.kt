@@ -6,7 +6,6 @@ import com.labos.catalog.TestVersionDetails
 import com.labos.identity.Sex
 import com.labos.instruments.AnalyzerId
 import com.labos.instruments.InstrumentResultId
-import com.labos.results.TestResultId
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
@@ -137,7 +136,7 @@ internal class ResultRulesTest {
     @Test
     @Verifies("REQ-RSLT-012")
     fun `a delta check fails on a change above the largest change or the percent, and checks no percent of a last value of 0`() {
-        val previous = PreviousValue(BigDecimal("10.0"), TestResultId(UUID.randomUUID()), Instant.parse("2026-12-01T05:00:00Z"))
+        val previous = PreviousValue(BigDecimal("10.0"), UUID.randomUUID(), Instant.parse("2026-12-01T05:00:00Z"))
         val both = TestVersionDetails.Delta(BigDecimal("2"), 15, 30, "Placeholder")
 
         DeltaCheck.of(BigDecimal("11.5"), previous, both).failed shouldBe false
@@ -152,7 +151,8 @@ internal class ResultRulesTest {
             false
         DeltaCheck.of(BigDecimal("12.0"), previous, both).let {
             it.previousValue shouldBe BigDecimal("10.0")
-            it.previousTestResultId shouldBe previous.testResultId
+            it.previousResultId shouldBe previous.resultId
+            it.previousMigrated shouldBe false
             it.maxChange shouldBe BigDecimal("2")
             it.maxPercent shouldBe 15
             it.withinDays shouldBe 30

@@ -32,6 +32,9 @@ object ResultRules {
     /** A narrative keeps its line breaks, and nothing else of the control characters. */
     private val NARRATIVE_CONTROL = Regex("""[\p{Cntrl}&&[^\n]]""")
 
+    /** [text] as a plain decimal number, such as `13.5`, `-2` or `.5`; null for anything else, such as `<0.1`. */
+    fun plainNumber(text: String): BigDecimal? = if (NUMBER.matches(text)) BigDecimal(text) else null
+
     /**
      * [value] of [parameter] for a patient of [sex] aged [ageDays], sent in [analyzerUnits] by an
      * analyzer, or null when staff entered it in the parameter's unit.

@@ -16,7 +16,8 @@ internal class ResultsConfiguration {
      * admin with it; values are entered and validated technically by technologists and signatories,
      * who are qualified to judge them. Whoever is on the bench logs calls about critical values, and
      * the lab admin sets the time they must be made in (ADR-068). The values of a sensitive test are
-     * seen only by those who enter and validate them (ADR-079).
+     * seen only by those who enter and validate them (ADR-079). The lab admin imports the lab's
+     * earlier results (ADR-093).
      */
     @Bean
     fun resultsPermissions(): PermissionSet {
@@ -32,6 +33,7 @@ internal class ResultsConfiguration {
                 PermissionDefinition(ResultsPermissions.VALIDATE, care, qualified),
                 PermissionDefinition(ResultsPermissions.LOG_CRITICAL_CALL, care, bench),
                 PermissionDefinition(ResultsPermissions.MANAGE_CRITICAL_POLICY, care, setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(ResultsPermissions.IMPORT_HISTORY, care, setOf(StandardRole.LAB_ADMIN)),
             ),
         )
     }
@@ -57,4 +59,7 @@ internal object ResultsPermissions {
     const val VALIDATE = "results.result.validate"
     const val LOG_CRITICAL_CALL = "results.critical-call.log"
     const val MANAGE_CRITICAL_POLICY = "results.critical-policy.manage"
+
+    /** Importing the lab's earlier results from its old LIS (ADR-093). */
+    const val IMPORT_HISTORY = "results.history.import"
 }

@@ -213,7 +213,8 @@ internal class TestResultRepository(
             .set(RESULT_REVISION.KIND, revision.kind.code)
             .set(RESULT_REVISION.DILUTION_FACTOR, revision.dilutionFactor)
             .set(RESULT_REVISION.DELTA_PREVIOUS_VALUE, revision.delta?.previousValue)
-            .set(RESULT_REVISION.DELTA_PREVIOUS_RESULT_ID, revision.delta?.previousTestResultId?.value)
+            .set(RESULT_REVISION.DELTA_PREVIOUS_RESULT_ID, revision.delta?.previousResultId)
+            .set(RESULT_REVISION.DELTA_PREVIOUS_MIGRATED, revision.delta?.previousMigrated)
             .set(RESULT_REVISION.DELTA_PREVIOUS_COLLECTED_AT, revision.delta?.previousCollectedAt?.atUtc())
             .set(RESULT_REVISION.DELTA_MAX_CHANGE, revision.delta?.maxChange)
             .set(RESULT_REVISION.DELTA_MAX_PERCENT, revision.delta?.maxPercent)
@@ -258,7 +259,7 @@ internal class TestResultRepository(
             .limit(1)
             .fetchOne()
             ?.let { (id, collectedAt, reported) ->
-                reported.toBigDecimalOrNull()?.let { PreviousValue(it, TestResultId(id), collectedAt.toInstant()) }
+                reported.toBigDecimalOrNull()?.let { PreviousValue(it, id, collectedAt.toInstant()) }
             }
 
     /** The validated results of [test] for any of [patients] collected before [before], the latest first, at most [limit]. */
@@ -388,7 +389,8 @@ internal class TestResultRepository(
         val failed = record.deltaFailed ?: return null
         return DeltaCheck(
             previousValue = checkNotNull(record.deltaPreviousValue),
-            previousTestResultId = TestResultId(checkNotNull(record.deltaPreviousResultId)),
+            previousResultId = checkNotNull(record.deltaPreviousResultId),
+            previousMigrated = checkNotNull(record.deltaPreviousMigrated),
             previousCollectedAt = checkNotNull(record.deltaPreviousCollectedAt).toInstant(),
             maxChange = record.deltaMaxChange,
             maxPercent = record.deltaMaxPercent,

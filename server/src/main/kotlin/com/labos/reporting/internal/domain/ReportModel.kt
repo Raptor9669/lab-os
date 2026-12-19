@@ -5,8 +5,8 @@ import com.labos.platform.Department
 import com.labos.platform.IST
 import com.labos.platform.RegistrationDocument
 import com.labos.quality.ReportAccreditation
+import com.labos.results.EarlierResult
 import com.labos.results.ReportedValue
-import com.labos.results.VisitTestResult
 
 /**
  * A report as its template shows it (implementation guide §10.2, ADR-046): built once, with every
@@ -277,7 +277,7 @@ data class ReportModel(
 
         /** [current]'s parameter as [earlier] reported it, with its flag, if in the same unit; else empty. */
         private fun earlierValue(
-            earlier: VisitTestResult,
+            earlier: EarlierResult,
             current: ReportedValue,
         ): String =
             earlier.values

@@ -89,13 +89,21 @@ class TestLabs(
         return member
     }
 
-    /** A patient registered by [desk]: a woman born in [BIRTH_YEAR], who gave the year only. */
-    fun patient(desk: RequestPostProcessor): UUID =
+    /** A patient registered by [desk]: a woman born in [BIRTH_YEAR], who gave the year only, with [labReference] if given (ADR-036). */
+    fun patient(
+        desk: RequestPostProcessor,
+        labReference: String? = null,
+    ): UUID =
         id(
             mvc.post("/api/v1/identity/patients") {
                 sendJson(
                     desk,
-                    mapOf("fullName" to "Test Patient", "sex" to "female", "birth" to mapOf("birthYear" to BIRTH_YEAR)),
+                    buildMap {
+                        put("fullName", "Test Patient")
+                        put("sex", "female")
+                        put("birth", mapOf("birthYear" to BIRTH_YEAR))
+                        labReference?.let { put("labReference", it) }
+                    },
                 )
             },
         )

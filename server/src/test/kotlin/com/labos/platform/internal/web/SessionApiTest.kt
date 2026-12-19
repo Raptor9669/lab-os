@@ -299,6 +299,7 @@ class SessionApiTest
                     "reporting.report.view",
                     "results.critical-call.log",
                     "results.critical-policy.manage",
+                    "results.history.import",
                     "results.result.view",
                     "saas.export.manage",
                     "saas.support-session.approve",

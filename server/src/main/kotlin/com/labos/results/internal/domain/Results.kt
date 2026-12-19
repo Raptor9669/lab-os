@@ -160,11 +160,14 @@ data class Revision(
 
 /**
  * The delta check made of a value (ADR-070): the patient's last validated value it was compared
- * with, its test result and when that was collected, the rule used, and whether the change broke it.
+ * with, where it came from and when it was collected, the rule used, and whether the change broke it.
  */
 data class DeltaCheck(
     val previousValue: BigDecimal,
-    val previousTestResultId: TestResultId,
+    /** The test result of the last value, or the migrated result when [previousMigrated] (ADR-093). */
+    val previousResultId: UUID,
+    /** Whether the last value came from the lab's earlier system (ADR-093). */
+    val previousMigrated: Boolean,
     val previousCollectedAt: Instant,
     val maxChange: BigDecimal?,
     val maxPercent: Int?,
@@ -189,7 +192,8 @@ data class DeltaCheck(
                 } ?: false
             return DeltaCheck(
                 previousValue = previous.value,
-                previousTestResultId = previous.testResultId,
+                previousResultId = previous.resultId,
+                previousMigrated = previous.migrated,
                 previousCollectedAt = previous.collectedAt,
                 maxChange = rule.maxChange,
                 maxPercent = rule.maxPercent,
@@ -202,11 +206,15 @@ data class DeltaCheck(
     }
 }
 
-/** A patient's last validated value of a parameter, which a new one is compared with (ADR-070). */
+/**
+ * A patient's last value of a parameter, which a new one is compared with (ADR-070): a validated
+ * Lab OS value, by its test result, or a migrated one from the lab's earlier system (ADR-093).
+ */
 data class PreviousValue(
     val value: BigDecimal,
-    val testResultId: TestResultId,
+    val resultId: UUID,
     val collectedAt: Instant,
+    val migrated: Boolean = false,
 )
 
 /** A parameter of a test's result, with its revisions, oldest first. */

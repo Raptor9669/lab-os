@@ -1,7 +1,8 @@
 {
   "nav": {
     "worklist": "Results",
-    "criticalCalls": "Critical calls"
+    "criticalCalls": "Critical calls",
+    "earlierResults": "Earlier results"
   },
   "status": {
     "in-process": "In process",
@@ -113,7 +114,9 @@
     "deltaFailed": "Failed its delta check: the last value was {{value}} {{unit}}, collected {{at}}.",
     "formula": "Formula: {{formula}}",
     "qcHeld": "QC of this test failed on the analyzer that measured it, so it can't be validated until the QC violation is resolved.",
-    "openQc": "Open quality control"
+    "openQc": "Open quality control",
+    "deltaLastMigrated": "Last {{value}} {{unit}}, collected {{at}}, from your earlier system. Look at it before validating.",
+    "deltaFailedMigrated": "Failed its delta check: the last value was {{value}} {{unit}}, collected {{at}}, from your earlier system."
   },
   "entry": {
     "enterTitle": "Enter {{parameter}}",
@@ -234,6 +237,63 @@
       "closedAt": "Closed",
       "outcome": "Outcome",
       "told": "Told {{person}} ({{relation}})"
+    }
+  },
+  "history": {
+    "title": "Import earlier results",
+    "intro": "Bring in the results your old LIS has, so that delta checks and reports' earlier results carry on from them. Import the patients first, with their LIS IDs. Results already imported are left as they are, so importing the same export again adds nothing.",
+    "file": "Earlier results (CSV)",
+    "hint": "A CSV export from your old LIS, with a header row and one parameter's value a row. Up to 20,000 rows a file.",
+    "submit": "Import",
+    "importing": "Importing…",
+    "tooLarge": "The file is too large. Keep it under 5 MB, or import it in parts.",
+    "added_one": "{{count}} value added.",
+    "added_other": "{{count}} values added.",
+    "known_one": "{{count}} value was imported already, and is left as it is.",
+    "known_other": "{{count}} values were imported already, and are left as they are.",
+    "fixRows": "Nothing was imported. Fix these and import the file again:",
+    "fixFirstRows": "Nothing was imported. These are the first problems: fix them and import the file again to see any others.",
+    "imports": {
+      "title": "Imports",
+      "empty": "No earlier results have been imported.",
+      "columns": {
+        "importedAt": "Imported",
+        "importedBy": "By",
+        "rows": "Rows",
+        "added": "Added",
+        "known": "Imported already"
+      }
+    },
+    "columns": {
+      "title": "What the file needs",
+      "intro": "Columns are found by the header row, in any order, and other columns are ignored. Values are copied as your old LIS gave them: Lab OS doesn't flag them again.",
+      "lab_reference": "Required. The patient's ID in your old LIS, as you imported them with.",
+      "source_reference": "Required. The accession or sample number your old LIS gave the sample.",
+      "collected_at": "Required. When the sample was collected, as YYYY-MM-DD HH:MM.",
+      "test_code": "Required. The test's code in Lab OS.",
+      "parameter_code": "Required. The parameter's code in the test.",
+      "value": "Required. A number for a parameter with a unit, one of the answers for one with an answer list, or else up to 100 characters.",
+      "unit": "Required for a parameter with a unit, and must be the parameter's unit. Convert other units before importing.",
+      "flag": "Optional. normal, low, high, critical-low, critical-high or abnormal; or N, L, H or A.",
+      "range_low": "Optional. The lower limit your old LIS printed, for a parameter with a unit.",
+      "range_high": "Optional. The upper limit your old LIS printed, for a parameter with a unit."
+    },
+    "problems": {
+      "cell": {
+        "Required": "Row {{row}}: fill in {{column}}.",
+        "Format": "Row {{row}}: check {{column}}.",
+        "Unknown": "Row {{row}}: Lab OS has no such {{column}}.",
+        "Narrative": "Row {{row}}: {{column}} is a narrative, which isn't imported.",
+        "Unit": "Row {{row}}: {{column}} doesn't fit the parameter's unit.",
+        "NotInList": "Row {{row}}: {{column}} isn't one of the parameter's answers.",
+        "Size": "Row {{row}}: {{column}} is too long.",
+        "Range": "Row {{row}}: check {{column}}: a time from 2000 up to now, and range_low no more than range_high.",
+        "Duplicate": "Row {{row}}: this source_reference, test and parameter are in an earlier row."
+      },
+      "tooMany": "The file has more than 20,000 rows. Import it in parts.",
+      "noRows": "The file has no values below the header row.",
+      "unreadable": "The file can't be read as CSV. Check for a quote that isn't closed.",
+      "columnRequired": "The header row needs a column named {{column}}."
     }
   }
 }

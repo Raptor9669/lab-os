@@ -51,3 +51,8 @@ class InvalidCriticalPolicy(
 
 /** The alert is closed, so it takes no more calls (ADR-068). */
 class AlertClosed : BusinessRuleViolation("RESULTS_ALERT_CLOSED", "The alert is closed: someone was told, or its value was replaced")
+
+/** An import of earlier results with rows that can't be imported; nothing of it is (ADR-093). */
+class InvalidHistoryImport(
+    errors: List<FieldError>,
+) : InvalidInput("RESULTS_HISTORY_IMPORT_INVALID", "Some rows of the earlier results are invalid", errors)

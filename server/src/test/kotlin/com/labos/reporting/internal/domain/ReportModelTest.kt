@@ -6,6 +6,7 @@ import com.labos.identity.ReferringPractitioner
 import com.labos.platform.Department
 import com.labos.platform.RegistrationDocument
 import com.labos.platform.UserId
+import com.labos.results.EarlierResult
 import com.labos.results.ReportedValue
 import com.labos.results.ValueFlag
 import com.labos.testkit.Verifies
@@ -177,20 +178,22 @@ class ReportModelTest {
     fun `earlier results head their columns with the date collected, and show each value in the same unit with its flag`() {
         val content = ReportContentFixture.content()
         val test = content.tests.single()
-        val result = checkNotNull(test.result)
         val latest =
-            result.copy(
+            EarlierResult(
                 collectedAt = Instant.parse("2026-11-02T04:00:00Z"),
                 values =
                     listOf(
                         ReportedValue("HB", "11.0", "g/dL", ValueFlag.LOW, null, null),
                         ReportedValue("TLC", "7.10", "10*3/uL", ValueFlag.NORMAL, null, null),
                     ),
+                migrated = false,
             )
+        // From the lab's earlier system, in another unit (ADR-093).
         val older =
-            result.copy(
+            EarlierResult(
                 collectedAt = Instant.parse("2026-08-14T04:00:00Z"),
                 values = listOf(ReportedValue("HB", "110", "g/L", ValueFlag.NORMAL, null, null)),
+                migrated = true,
             )
         val cumulative = content.copy(tests = listOf(test.copy(earlier = listOf(latest, older))))
 

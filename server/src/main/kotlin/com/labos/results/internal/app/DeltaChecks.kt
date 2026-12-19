@@ -1,6 +1,7 @@
 package com.labos.results.internal.app
 
 import com.labos.catalog.TestVersionDetails
+import com.labos.results.internal.db.HistoryRepository
 import com.labos.results.internal.db.TestResultRepository
 import com.labos.results.internal.domain.DeltaCheck
 import com.labos.results.internal.domain.Evaluation
@@ -11,16 +12,18 @@ import java.time.Duration
 
 /**
  * Compares a value with the patient's last of the same parameter (ADR-070), within the transaction
- * that records it. Part of the use cases recording values, which check permissions.
+ * that records it: a validated Lab OS value or a migrated one from the lab's earlier system,
+ * whichever was collected last (ADR-093). Part of the use cases recording values, which check permissions.
  */
 @Component
 internal class DeltaChecks(
     private val results: TestResultRepository,
+    private val history: HistoryRepository,
 ) {
     /**
      * The delta check of [evaluation], a value of [definition] in [test]: null when the parameter has
      * no rule, the value isn't a plain number in its unit, the test result was made before checks,
-     * or the patient has no last value within the rule's days.
+     * or the patient has no last value, Lab OS's or migrated, within the rule's days.
      */
     fun check(
         test: TestResult,
@@ -34,7 +37,9 @@ internal class DeltaChecks(
         if (evaluation.flag == Flag.NOT_NUMERIC || evaluation.flag == Flag.UNIT_MISMATCH || evaluation.unit != unit) return null
         val value = evaluation.reported.toBigDecimalOrNull() ?: return null
         val from = test.collectedAt.minus(Duration.ofDays(rule.withinDays.toLong()))
-        val previous = results.lastValidated(patient, testId, definition.code, unit, from, test.collectedAt, test.id) ?: return null
+        val validated = results.lastValidated(patient, testId, definition.code, unit, from, test.collectedAt, test.id)
+        val migrated = history.lastNumber(patient, testId, definition.code, unit, from, test.collectedAt)
+        val previous = listOfNotNull(validated, migrated).maxByOrNull { it.collectedAt } ?: return null
         return DeltaCheck.of(value, previous, rule)
     }
 }

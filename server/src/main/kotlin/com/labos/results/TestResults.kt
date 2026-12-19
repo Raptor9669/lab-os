@@ -83,6 +83,18 @@ data class VisitTestResult(
 }
 
 /**
+ * One of a patient's earlier results of a test, as a cumulative report shows it beside the current
+ * one (ADR-075): a validated Lab OS result, or the values of one sample from the lab's earlier system (ADR-093).
+ */
+data class EarlierResult(
+    val collectedAt: Instant,
+    /** Each parameter's value as reported; a migrated result has only the parameters the earlier system gave. */
+    val values: List<ReportedValue>,
+    /** Whether it came from the lab's earlier system rather than Lab OS. */
+    val migrated: Boolean,
+)
+
+/**
  * The current lab's test results, for the modules that report them. It checks no permission: the
  * use case or listener calling it has checked its own.
  */
@@ -91,13 +103,14 @@ interface TestResults {
     fun ofVisit(visit: VisitId): List<VisitTestResult>
 
     /**
-     * The validated results of [test] for any of [patients] (one person's records, ADR-059) collected
-     * before [before], the latest first, at most [limit]: a cumulative report's earlier results (ADR-075).
+     * The earlier results of [test] for any of [patients] (one person's records, ADR-059) collected
+     * before [before], the latest first, at most [limit]: a cumulative report's earlier results
+     * (ADR-075). They are the validated Lab OS results and the migrated ones (ADR-093).
      */
     fun earlier(
         patients: Set<PatientId>,
         test: TestId,
         before: Instant,
         limit: Int,
-    ): List<VisitTestResult>
+    ): List<EarlierResult>
 }

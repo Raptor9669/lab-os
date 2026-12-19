@@ -12,6 +12,7 @@ import com.labos.platform.IST
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
+import java.util.Locale
 
 /** Answers other modules' questions about the current lab's patients. */
 @Service
@@ -40,6 +41,10 @@ internal class PatientDirectory(
 
     @Transactional(readOnly = true)
     override fun withNumbers(numbers: Collection<String>): Map<String, PatientId> = patients.idsByNumber(numbers)
+
+    @Transactional(readOnly = true)
+    override fun withLabReferences(references: Collection<String>): Map<String, PatientId> =
+        patients.idsByLabReference(references.map { it.trim().uppercase(Locale.ROOT) }.toSet())
 
     @Transactional(readOnly = true)
     override fun mobiles(patients: Collection<PatientId>): Map<PatientId, List<PatientMobile>> =

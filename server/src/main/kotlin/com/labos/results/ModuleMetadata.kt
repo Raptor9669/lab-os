@@ -15,7 +15,8 @@ import org.springframework.modulith.PackageInfo
  * patient's earlier validated results of a test are read for cumulative reports (ADR-075). A
  * sensitive test's values are seen only by staff allowed to, and each opening is audited (ADR-079).
  * No test is validated while the QC gate holds it: a value of it came from an analyzer whose QC of
- * the test has a violation open (ADR-083).
+ * the test has a violation open (ADR-083). The lab's earlier results, imported from its old LIS,
+ * are kept apart, never reported, and read by delta checks and cumulative reports (ADR-093).
  *
  * Still to come, in Phase 1: reflex tests.
  *

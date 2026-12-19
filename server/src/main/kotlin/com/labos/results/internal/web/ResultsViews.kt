@@ -115,6 +115,7 @@ private fun Revision.toView(definition: TestVersionDetails.Parameter?): Revision
 private fun DeltaCheck.toView(decimals: Int?): DeltaCheckView =
     DeltaCheckView(
         previousValue = previousValue.shown(decimals),
+        previousMigrated = previousMigrated,
         previousCollectedAt = previousCollectedAt.atUtc(),
         withinDays = withinDays,
         failed = failed,

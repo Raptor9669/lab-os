@@ -227,6 +227,7 @@
   "RESULTS_BATCH_INVALID": "Choose between 1 and 100 tests to validate, each once.",
   "RESULTS_CRITICAL_CALL_INVALID": "Some details of the call need correcting.",
   "RESULTS_CRITICAL_POLICY_INVALID": "The call time must be from 5 to 240 minutes.",
+  "RESULTS_HISTORY_IMPORT_INVALID": "Some rows of the earlier results can't be imported, so nothing was.",
   "RESULTS_NOT_IN_LIST": "A value isn't one of the test's answers. Enter one of them before validating.",
   "RESULTS_QC_GATE_CLOSED": "QC of the test failed on the analyzer: validate once the violation is resolved.",
   "RESULTS_REVIEW_NEEDED": "A test has a value that isn't normal. Open it, look at its values and validate it on its own.",

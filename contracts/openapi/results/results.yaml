@@ -17,6 +17,8 @@ tags:
     description: Each accepted test's result, its values and its validation.
   - name: critical-alerts
     description: Critical values, the calls about them and the lab's call time (ADR-068).
+  - name: history-imports
+    description: The lab's earlier results, imported from its old LIS (ADR-093).
 paths:
   /api/v1/results/test-results:
     get:
@@ -330,6 +332,59 @@ paths:
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
           $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/results/history-imports:
+    get:
+      tags: [history-imports]
+      operationId: listHistoryImports
+      summary: List the imports of earlier results
+      description: The latest 50 imports of the lab's earlier results, the latest first, with their counts.
+      x-permission: results.history.import
+      responses:
+        '200':
+          description: The imports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryImportList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [history-imports]
+      operationId: importHistory
+      summary: Import earlier results from the lab's old LIS
+      description: >
+        Takes the lab's earlier results as CSV, one parameter's value a row, and adds those not
+        imported yet; a row whose source reference, test and parameter are imported already is
+        left as it is. A file with an invalid row imports nothing, and
+        RESULTS_HISTORY_IMPORT_INVALID's `errors` name each row (counting the header as row 1) and
+        column that failed: Required, Format, Unknown (no such patient, test or parameter),
+        Narrative, Unit, NotInList, Size, Range or Duplicate.
+      x-permission: results.history.import
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewHistoryImport'
+      responses:
+        '200':
+          description: The earlier results are imported.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryImport'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
 components:
   securitySchemes:
     session:
@@ -352,6 +407,55 @@ components:
         type: string
         maxLength: 16
   schemas:
+    NewHistoryImport:
+      type: object
+      required: [csv]
+      properties:
+        csv:
+          type: string
+          minLength: 1
+          maxLength: 5000000
+          description: >
+            The earlier results as CSV, at most 20,000 rows, with a header row. Required columns:
+            `lab_reference` (a patient's ID in the old LIS, as imported with them), `source_reference`
+            (the old LIS's accession or sample number), `collected_at` (YYYY-MM-DD HH:MM, India's
+            time), `test_code`, `parameter_code` and `value`. Optional: `unit` (required, and the
+            parameter's, for a parameter with a unit), `flag` (normal, low, high, critical-low,
+            critical-high, abnormal, or N, L, H, A), `range_low` and `range_high`. Other columns are ignored.
+          example: "lab_reference,source_reference,collected_at,test_code,parameter_code,value,unit,flag\nLAB-00451,ACC-2026-0101,2026-06-02 09:15,HBA1C,HBA1C,6.1,%,H\n"
+    HistoryImport:
+      type: object
+      required: [id, rows, added, known, importedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        rows:
+          type: integer
+          format: int32
+        added:
+          type: integer
+          format: int32
+          description: Values new to Lab OS, now added.
+        known:
+          type: integer
+          format: int32
+          description: Rows imported already, left as they are.
+        importedAt:
+          type: string
+          format: date-time
+        importedBy:
+          type: string
+          description: Who imported them.
+    HistoryImportList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/HistoryImport'
     TestResultStatus:
       type: string
       enum: [in-process, to-validate, validated]
@@ -586,11 +690,14 @@ components:
         The delta check made of the value (ADR-070): the patient's last validated value of the
         parameter, when it was collected, the rule used, and whether the change broke it. A failed
         check makes the test need review. Absent when there was nothing to compare.
-      required: [previousValue, previousCollectedAt, withinDays, failed]
+      required: [previousValue, previousMigrated, previousCollectedAt, withinDays, failed]
       properties:
         previousValue:
           type: string
           description: To the parameter's decimals, as it was reported.
+        previousMigrated:
+          type: boolean
+          description: Whether the last value came from the lab's earlier system (ADR-093), as it reported it.
         previousCollectedAt:
           type: string
           format: date-time

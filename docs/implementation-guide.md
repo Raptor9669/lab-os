@@ -1247,6 +1247,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - `critical_call`: each call about an alert: whom, as what, the number, whether they were reached and their read-back; never changed
   - `critical_policy`: the lab's call time, 30 minutes unless the lab admin sets 5 to 240, and its optional escalation contact (ADR-088)
   - `reflex_order`: proposed, then approved
+  - `history_import` and `migrated_result`: the lab's earlier results, imported from its old LIS as CSV by the lab admin, each a parameter's value as the old system gave it, with its source reference, its patient found by lab reference, and the import it came in; never changed, and never reported, signed or sent. Delta checks take a migrated value as the patient's last when it is the latest, and the report's earlier results show migrated ones beside Lab OS's (ADR-093)
 - **Must always hold:**
   - no value is overwritten; each change is a new revision with a reason (plan §3.4)
   - calculations use versioned formulas, and record the version
@@ -1255,7 +1256,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - reflex tests run only within sample stability, with approval and billing (plan §3.4)
 - **Publishes:** `ResultRecorded`, `ResultValidated`, `CriticalValueDetected`, `CriticalCallLogged`
 - **Listens to:** `InstrumentResultReceived`, `SpecimenAccepted`
-- **API:** worklists; manual entry; reruns; validation, one result or a batch; the critical-call log; `TestResults.ofVisit`, a visit's test results with their reported values, for `reporting` (ADR-046); `quality`'s `VerifiableResults`, the test results LIS verification picks (ADR-085)
+- **API:** worklists; manual entry; reruns; validation, one result or a batch; the critical-call log; `TestResults.ofVisit`, a visit's test results with their reported values, for `reporting` (ADR-046); `quality`'s `VerifiableResults`, the test results LIS verification picks (ADR-085); importing the lab's earlier results and listing the imports (`results.history.import`, ADR-093); `TestResults.earlier`, a patient's earlier results of a test, Lab OS's and migrated ones, for the report (ADR-075, ADR-093)
 
 ### 22.17 `reporting` (REPT)
 

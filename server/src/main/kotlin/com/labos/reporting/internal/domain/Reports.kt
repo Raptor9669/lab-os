@@ -15,6 +15,7 @@ import com.labos.platform.StateConflict
 import com.labos.platform.UserId
 import com.labos.quality.ReportAccreditation
 import com.labos.reporting.ReportId
+import com.labos.results.EarlierResult
 import com.labos.results.VisitTestResult
 import java.time.Instant
 
@@ -166,8 +167,8 @@ data class ReportTest(
     val tube: Tube,
     /** Its result, or null before its sample was accepted. */
     val result: VisitTestResult?,
-    /** The patient's earlier validated results of the test, the latest first, when the lab shows them (ADR-075). */
-    val earlier: List<VisitTestResult> = emptyList(),
+    /** The patient's earlier results of the test, Lab OS's and migrated, the latest first, when the lab shows them (ADR-075, ADR-093). */
+    val earlier: List<EarlierResult> = emptyList(),
 ) {
     /** Whether it goes on the report: validated. Any other test is still pending. */
     val validated: Boolean get() = result?.validated == true

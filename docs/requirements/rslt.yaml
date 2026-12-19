@@ -173,3 +173,26 @@
   source: [plan §3.5, guide §22.16, ADR-068, ADR-088]
   risk: high
   verify: automated
+
+- id: REQ-RSLT-017
+  title: The lab admin imports the lab's earlier results from its old LIS, all or nothing
+  statement: >
+    A CSV of earlier results, one parameter's value a row, is imported only if every row is valid:
+    its patient is found by lab reference, its test and parameter exist, its collection time is
+    before the import, a numeric value comes in the parameter's unit, and an answer is one of the
+    parameter's answers. Otherwise nothing is imported and each wrong row and column is named. A
+    row already imported, by source reference, test and parameter, is left as it is and counted.
+  source: [plan §9.4, plan §12, guide §20.2, guide §22.16, ADR-093]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-018
+  title: Delta checks and the report's earlier results include the migrated results
+  statement: >
+    A delta check compares a new value with the patient's latest value of the parameter, Lab OS's or
+    migrated, numeric and in the same unit, within the rule's days, and says when it was a migrated
+    one. A report's earlier results include the patient's migrated results of the test, grouped by
+    source reference, the latest first, up to the lab's number of earlier results.
+  source: [plan §12, guide §22.16, ADR-070, ADR-075, ADR-093]
+  risk: high
+  verify: automated

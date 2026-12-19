@@ -197,6 +197,18 @@ internal class PatientRepository(
                 .fetchMap({ it.value1() }, { PatientId(it.value2()) })
         }
 
+    /** The patients with [references], each in capitals, by reference; one no patient has is left out. */
+    fun idsByLabReference(references: Collection<String>): Map<String, PatientId> =
+        if (references.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .select(PATIENT.LAB_REFERENCE, PATIENT.ID)
+                .from(PATIENT)
+                .where(PATIENT.LAB_REFERENCE.eq(DSL.any(*references.toTypedArray())))
+                .fetchMap({ it.value1() }, { PatientId(it.value2()) })
+        }
+
     /** Each of [ids]' contact numbers, in the order the desk gave them; a patient without any is left out. */
     fun contactsOf(ids: Collection<PatientId>): Map<PatientId, List<Contact>> =
         if (ids.isEmpty()) {

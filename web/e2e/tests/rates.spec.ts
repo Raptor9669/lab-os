@@ -130,6 +130,8 @@ test.describe('Packages', () => {
     const finder = form.getByRole('searchbox', { name: 'Add a test' });
     for (const code of [first, second]) {
       await finder.fill(code);
+      // The finder matches the lab's tests once they have loaded, which takes longer as runs add tests.
+      await expect(form.getByRole('button', { name: `Add ${code}` })).toBeVisible();
       await finder.press('Enter');
     }
     await expect(form.getByRole('heading', { name: '2 tests' })).toBeVisible();

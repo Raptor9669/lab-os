@@ -29,6 +29,12 @@ interface Patients {
     /** The patients with [numbers], such as `P00000123`, by number; a number the lab has no patient for is left out. */
     fun withNumbers(numbers: Collection<String>): Map<String, PatientId>
 
+    /**
+     * The patients with [references], the IDs the lab's earlier LIS gave them (ADR-036), by
+     * reference in capitals, as Lab OS keeps them; a reference no patient has is left out.
+     */
+    fun withLabReferences(references: Collection<String>): Map<String, PatientId>
+
     /** The mobile numbers on each of [patients]' records, in the order the desk gave them; a patient without any is left out. */
     fun mobiles(patients: Collection<PatientId>): Map<PatientId, List<PatientMobile>>
 

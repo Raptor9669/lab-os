@@ -92,6 +92,7 @@ export function Shell() {
   const canReviewBackEntries = useCan(VisitPermissions.reviewBackEntries) && visitsIncluded;
   const resultsIncluded = useIncludes(RESULTS_FEATURE);
   const canViewResults = useCan(ResultPermissions.view) && resultsIncluded;
+  const canImportHistory = useCan(ResultPermissions.importHistory) && resultsIncluded;
   const reportsIncluded = useIncludes(REPORTS_FEATURE);
   const canViewReports = useCan(ReportPermissions.view) && reportsIncluded;
   const canConfigureDelivery = useCan(ReportPermissions.configureDelivery) && reportsIncluded;
@@ -180,6 +181,7 @@ export function Shell() {
               {canManageReferenceLabs ? <NavItem to="/reference-labs">{t('orders:nav.referenceLabs')}</NavItem> : null}
               {canViewResults ? <NavItem to="/results">{t('results:nav.worklist')}</NavItem> : null}
               {canViewResults ? <NavItem to="/critical-calls">{t('results:nav.criticalCalls')}</NavItem> : null}
+              {canImportHistory ? <NavItem to="/earlier-results">{t('results:nav.earlierResults')}</NavItem> : null}
               {canViewTat ? <NavItem to="/tat">{t('analytics:nav.tat')}</NavItem> : null}
               {canViewQc ? <NavItem to="/qc">{t('quality:nav.qc')}</NavItem> : null}
               {canConfigureQc ? <NavItem to="/qc-setup">{t('quality:nav.setup')}</NavItem> : null}
@@ -278,6 +280,7 @@ interface NavItemProps {
     | '/reference-labs'
     | '/results'
     | '/critical-calls'
+    | '/earlier-results'
     | '/qc'
     | '/qc-setup'
     | '/accreditations'

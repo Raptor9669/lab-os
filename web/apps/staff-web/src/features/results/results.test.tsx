@@ -261,6 +261,7 @@ describe('a test result', () => {
   it("marks a value that failed its delta check with the patient's last value, in the table and the history (ADR-070)", async () => {
     const delta = {
       previousValue: '13.0',
+      previousMigrated: false,
       previousCollectedAt: '2026-12-01T04:30:00Z',
       maxChange: '2.0',
       withinDays: 30,
@@ -287,6 +288,33 @@ describe('a test result', () => {
     expect(
       card.getAllByText('Failed its delta check: the last value was 13.0 g/dL, collected 01-12-2026 10:00 AM.'),
     ).toHaveLength(2);
+  });
+
+  it("says when the last value came from the lab's earlier system (ADR-093)", async () => {
+    const delta = {
+      previousValue: '13.0',
+      previousMigrated: true,
+      previousCollectedAt: '2026-12-01T04:30:00Z',
+      maxChange: '2.0',
+      withinDays: 30,
+      failed: true,
+    };
+    const test = {
+      ...cbcResult,
+      version: 2,
+      values: 1,
+      reviewNeeded: true,
+      results: [withValues(haemoglobinResult, { ...enteredValue('9.0', 'low', HB_RANGE), delta }), leucocyteResult],
+    };
+    fakeApi({ ...signedIn(technologistSession), [`GET ${CBC}`]: json(test) });
+    renderApp(`/results/${cbcResult.id}`);
+
+    const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
+    expect(
+      card.getByText(
+        'Last 13.0 g/dL, collected 01-12-2026 10:00 AM, from your earlier system. Look at it before validating.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows a calculated value with its formula, and offers no way to enter it by hand (ADR-071)', async () => {
