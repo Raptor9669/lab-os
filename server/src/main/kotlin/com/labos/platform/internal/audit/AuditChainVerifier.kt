@@ -8,15 +8,24 @@ import com.labos.platform.internal.db.jooq.Tables.AUDIT_EVENT
 import com.labos.platform.internal.db.jooq.tables.records.AuditAnchorRecord
 import com.labos.platform.internal.db.jooq.tables.records.AuditEventRecord
 import org.jooq.DSLContext
+import org.jooq.impl.DSL
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
+import java.time.OffsetDateTime
 
-/** The outcome of verifying one tenant's audit chain. Problems name sequence numbers, never content. */
+/**
+ * The outcome of verifying one tenant's audit chain. Problems name sequence numbers, never content.
+ * Events not yet sealed are counted, as the chain doesn't cover them yet, and the newest event of
+ * all, sealed or not, shows how recent the data is.
+ */
 data class ChainVerification(
     val tenantId: TenantId,
     val eventsChecked: Long,
     val anchorsChecked: Int,
     val problems: List<String>,
+    val unsealedEvents: Long = 0,
+    val newestEventAt: Instant? = null,
 ) {
     val valid: Boolean get() = problems.isEmpty()
 }
@@ -54,7 +63,9 @@ internal class AuditChainVerifier(
         checkHead(walk, problems)
         anchors.forEach { anchor -> checkAnchor(anchor, walk.hashesAtAnchors[anchor.seq], problems) }
 
-        return ChainVerification(tenantId, walk.eventsChecked, anchors.size, problems.toList())
+        val unsealed = dsl.fetchCount(AUDIT_EVENT, AUDIT_EVENT.SEQ.isNull).toLong()
+        val newest = dsl.select(DSL.max(AUDIT_EVENT.OCCURRED_AT)).from(AUDIT_EVENT).fetchOne(0, OffsetDateTime::class.java)
+        return ChainVerification(tenantId, walk.eventsChecked, anchors.size, problems.toList(), unsealed, newest?.toInstant())
     }
 
     private fun checkEvent(

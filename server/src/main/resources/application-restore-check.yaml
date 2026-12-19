@@ -1,0 +1,12 @@
+# The restore check (ADR-097, com.labos.RestoreCheck): the application without anything that acts
+# on its own, so checking a restored database sends nothing and changes nothing.
+
+spring:
+  modulith:
+    events:
+      republish-outstanding-events-on-restart: false
+  main:
+    web-application-type: none
+
+db-scheduler:
+  enabled: false

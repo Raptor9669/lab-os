@@ -35,3 +35,36 @@
   source: [plan §9.4, plan §5.5, ADR-095]
   risk: medium
   verify: automated
+
+- id: REQ-OPS-004
+  title: A restored database is checked before it serves anyone
+  statement: >
+    The restore check verifies every tenant's audit chain against its anchors in write-once
+    storage, finds any tenant table without row-level security and its isolation policy or owned
+    by the application's role, and reports the newest restored event; given when the failure was
+    declared, it reports the data lost and fails beyond the limit. It changes nothing and sends
+    nothing, and exits 0 only when everything passed.
+  source: [plan §6.6, plan §9.4, guide §15.4, ADR-097]
+  risk: high
+  verify: automated
+
+- id: REQ-OPS-005
+  title: A restore drill meets the recovery point and time objectives
+  statement: >
+    On staging, under the morning-peak load, a point-in-time restore loses at most 5 minutes of
+    data and serves again within 4 hours, and the restore check passes. The drill's record keeps
+    the times and the check's report (docs/runbooks/restore-drill.md).
+  source: [plan §6.6, plan §9.4, plan §12.4, ADR-097]
+  risk: high
+  verify: manual
+
+- id: REQ-OPS-006
+  title: A downtime drill takes the lab through a full shift without the internet
+  statement: >
+    At the pilot lab, with the internet cut for a full shift, the desk works on the paper form and
+    downtime labels, Lab Connect keeps the analyzers' results and forwards them when the line comes
+    back, and every visit is back-entered and reviewed with its results attached
+    (docs/runbooks/downtime-drill.md).
+  source: [plan §9.4, plan §12.4, ADR-092, ADR-097]
+  risk: high
+  verify: manual

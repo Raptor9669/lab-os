@@ -13,6 +13,12 @@
 #   docker run --rm --env LABOS_DB_URL --env LABOS_DB_OWNER_USER --env LABOS_DB_OWNER_PASSWORD \
 #     labos-server java -cp labos-server.jar com.labos.Migrations
 #
+# A restore drill checks a restored database the same way, with the server's own configuration
+# (ADR-097):
+#
+#   docker run --rm --env-file server.env labos-server \
+#     java -cp labos-server.jar com.labos.RestoreCheck --labos.platform.restore-check.failed-at=<time>
+#
 # The image holds no secrets: configuration and credentials come from the environment.
 
 ARG JRE_IMAGE=eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd

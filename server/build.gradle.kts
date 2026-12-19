@@ -195,6 +195,17 @@ tasks.register<JavaExec>("migrateLocalDatabase") {
     environment(localDatabase)
 }
 
+tasks.register<JavaExec>("checkLocalRestore") {
+    description = "Runs the restore check (ADR-097) against the local database, as a drill runs it against a restored one."
+    group = "development"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.labos.RestoreCheck")
+    workingDir = rootDir
+    environment("SPRING_PROFILES_ACTIVE", "dev")
+    // A drill's declared failure, such as -PfailedAt=2027-03-01T05:30:00Z, to measure the data lost.
+    providers.gradleProperty("failedAt").orNull?.let { args("--labos.platform.restore-check.failed-at=$it") }
+}
+
 tasks.register<JavaExec>("loadDemoTenant") {
     description = "Loads the demo tenant into the local database, unless it is there already."
     group = "development"

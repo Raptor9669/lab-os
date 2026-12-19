@@ -110,3 +110,4 @@ Number new records from the next free number.
 | [ADR-094](ADR-094-the-parallel-run-comparison.md) | The parallel-run comparison | Proposed |
 | [ADR-095](ADR-095-the-validation-pack.md) | The validation pack | Proposed |
 | [ADR-096](ADR-096-performance-tests.md) | Performance tests | Proposed |
+| [ADR-097](ADR-097-the-restore-check-and-the-drills.md) | The restore check and the drills | Proposed |

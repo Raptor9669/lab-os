@@ -822,7 +822,7 @@ Requirements live in `docs/requirements/<area>.yaml`, one entry each:
 - **Data-loss limit** (RPO ≤ 5 min, plan §6.6). The RDS cross-region replica lags by seconds. S3 replication with Replication Time Control copies most objects within seconds, with a 15-minute guarantee. A report version whose PDF hadn't reached Hyderabad is flagged for re-signing.
 - **Recovery time** (RTO ≤ 4 h). Promote the replica, apply the `dr` environment with OpenTofu (ECS services, load balancers and Keycloak), and switch DNS.
 - **Lab Connect** devices reconnect to the same hostname by themselves, and keep buffering in the meantime.
-- **Rehearsal.** Run a full failover once a year, on top of the quarterly restore drill.
+- **Rehearsal.** Run a full failover once a year, on top of the quarterly restore drill. The restore drill (`docs/runbooks/restore-drill.md`) ends with the restore check, `com.labos.RestoreCheck`, which verifies every tenant's audit chain against its anchors and the tables' isolation, and measures the data lost (ADR-097). The downtime drill is `docs/runbooks/downtime-drill.md`.
 
 ### 15.5 Environments
 
@@ -867,7 +867,7 @@ Requirements live in `docs/requirements/<area>.yaml`, one entry each:
 
 Written in `docs/runbooks/` before the pilot goes live:
 - a security incident or data breach: the first hour, CERT-In within 6 hours, telling the labs at once, and helping each lab with its 72-hour report to the Board (plan §6.5)
-- restoring from backup, and failing over to Hyderabad
+- restoring from backup, and failing over to Hyderabad; the quarterly restore and downtime drills (`restore-drill.md`, `downtime-drill.md`, ADR-097)
 - Lab Connect: a device offline, a stuck buffer, driver errors, certificate problems
 - report-signing failures: the token, the time-stamping service, revocation checks
 - a messaging provider outage, and switching channel
