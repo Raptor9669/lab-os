@@ -18,8 +18,13 @@ import com.labos.platform.ResourceNotFound
 import com.labos.platform.SiteDetails
 import com.labos.platform.SiteId
 import com.labos.platform.Sites
+import com.labos.platform.TenantContext
+import com.labos.platform.TenantId
+import com.labos.platform.Tenants
 import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -45,13 +50,17 @@ data class PrinterState(
 @Service
 internal class FindDevices(
     private val policy: Policy,
+    private val tenants: Tenants,
     private val sites: Sites,
     private val devices: DeviceRepository,
     private val printers: PrinterRepository,
     private val printJobs: PrintJobRepository,
     private val properties: ConnectProperties,
     private val clock: Clock,
+    transactionManager: PlatformTransactionManager,
 ) {
+    private val readOnly = TransactionTemplate(transactionManager).apply { isReadOnly = true }
+
     @Transactional(readOnly = true)
     fun devices(): List<DeviceDetails> {
         policy.require(ConnectPermissions.VIEW_DEVICES, Purpose.CARE)
@@ -65,6 +74,16 @@ internal class FindDevices(
         val device =
             devices.find(id)?.takeIf { policy.allows(ConnectPermissions.VIEW_DEVICES, it.siteId) } ?: throw ResourceNotFound("device")
         return details(listOf(device)).single()
+    }
+
+    /**
+     * Every device of [lab], for our own team in the ops console. It runs inside the lab's tenant
+     * context, so row-level security holds as for anyone.
+     */
+    fun devicesOfLab(lab: TenantId): List<DeviceDetails> {
+        policy.require(ConnectPermissions.OVERSEE_DEVICES, Purpose.SUPPORT)
+        tenants.find(lab) ?: throw ResourceNotFound("tenant")
+        return TenantContext.runAs(lab) { checkNotNull(readOnly.execute { details(devices.all()) }) }
     }
 
     private fun details(seen: List<Device>): List<DeviceDetails> {

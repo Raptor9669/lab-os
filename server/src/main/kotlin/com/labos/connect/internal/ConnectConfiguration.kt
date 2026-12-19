@@ -40,6 +40,8 @@ internal class ConnectConfiguration {
                 PermissionDefinition(ConnectPermissions.MANAGE_PRINTERS, care, admin),
                 PermissionDefinition(ConnectPermissions.VIEW_PRINTERS, care, printers, support = true),
                 PermissionDefinition(ConnectPermissions.PAIR_SIGNING_HELPERS, care, setOf(StandardRole.SIGNATORY)),
+                // Our own team sees each lab's devices, which hold no patient data, in the ops console (ADR-035).
+                PermissionDefinition(ConnectPermissions.OVERSEE_DEVICES, setOf(Purpose.SUPPORT), roles = emptySet(), operators = true),
             ),
         )
     }
@@ -65,4 +67,5 @@ internal object ConnectPermissions {
     const val MANAGE_PRINTERS = "connect.printer.manage"
     const val VIEW_PRINTERS = "connect.printer.view"
     const val PAIR_SIGNING_HELPERS = "connect.signing-helper.pair"
+    const val OVERSEE_DEVICES = "connect.device.oversee"
 }

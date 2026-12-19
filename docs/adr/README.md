@@ -103,3 +103,4 @@ Number new records from the next free number.
 | [ADR-087](ADR-087-the-recollection-message.md) | The message that asks a patient back for a new sample | Proposed |
 | [ADR-088](ADR-088-escalating-overdue-critical-alerts.md) | Escalating an overdue critical alert by text message | Proposed |
 | [ADR-089](ADR-089-support-sessions.md) | Support sessions | Proposed |
+| [ADR-090](ADR-090-the-dead-letter-list-is-the-failed-messages.md) | The dead-letter list is the messages that failed for good | Proposed |

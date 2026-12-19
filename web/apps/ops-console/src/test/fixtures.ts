@@ -11,7 +11,14 @@ export const PLANS_PATH = '/ops/v1/saas/plans';
 
 export const operatorSession: OperatorSession = {
   displayName: 'Omkar Operator',
-  permissions: ['saas.lab.set-up', 'saas.lab.view', 'saas.plan.change', 'saas.support-session.request'],
+  permissions: [
+    'connect.device.oversee',
+    'integration.failed-message.view',
+    'saas.lab.set-up',
+    'saas.lab.view',
+    'saas.plan.change',
+    'saas.support-session.request',
+  ],
 };
 
 export const signedIn = () => json(operatorSession);
@@ -50,3 +57,12 @@ export const plans: PlanList = {
     },
   ],
 };
+
+/** A lab with no support sessions, no Lab Connect PCs and no failed messages. */
+export function quietLab(labId: string) {
+  return {
+    [`GET ${LABS_PATH}/${labId}/support-sessions`]: json({ items: [] }),
+    [`GET /ops/v1/connect/labs/${labId}/devices`]: json({ items: [] }),
+    [`GET /ops/v1/integration/labs/${labId}/failed-messages`]: json({ items: [] }),
+  };
+}

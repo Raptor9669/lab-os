@@ -4,6 +4,7 @@ import com.labos.integration.MessageChannel
 import com.labos.integration.MessageId
 import com.labos.integration.OutboundMessage
 import com.labos.integration.internal.db.jooq.Tables.OUTBOUND_MESSAGE
+import com.labos.integration.internal.domain.FailedMessage
 import com.labos.integration.internal.domain.MessageStatus
 import com.labos.integration.internal.domain.StoredMessage
 import com.labos.platform.TenantContext
@@ -59,6 +60,33 @@ internal class OutboundMessageRepository(
                 attempts = record.attempts,
             )
         }
+
+    /** The lab's latest [limit] messages that failed for good, the latest failure first. */
+    fun failed(limit: Int): List<FailedMessage> =
+        dsl
+            .select(
+                OUTBOUND_MESSAGE.ID,
+                OUTBOUND_MESSAGE.CHANNEL,
+                OUTBOUND_MESSAGE.TEMPLATE,
+                OUTBOUND_MESSAGE.ATTEMPTS,
+                OUTBOUND_MESSAGE.LAST_ERROR,
+                OUTBOUND_MESSAGE.QUEUED_AT,
+                OUTBOUND_MESSAGE.FAILED_AT,
+            ).from(OUTBOUND_MESSAGE)
+            .where(OUTBOUND_MESSAGE.STATUS.eq(MessageStatus.FAILED.code))
+            .orderBy(OUTBOUND_MESSAGE.FAILED_AT.desc(), OUTBOUND_MESSAGE.ID)
+            .limit(limit)
+            .fetch { record ->
+                FailedMessage(
+                    id = MessageId(record.value1()),
+                    channel = MessageChannel.fromCode(record.value2()),
+                    template = record.value3(),
+                    attempts = record.value4(),
+                    lastError = record.value5(),
+                    queuedAt = record.value6().toInstant(),
+                    failedAt = checkNotNull(record.value7()) { "A failed message has its failure time" }.toInstant(),
+                )
+            }
 
     /** Records that the provider accepted queued message [id]; false if it was no longer queued. */
     fun markSent(

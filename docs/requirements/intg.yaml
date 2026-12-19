@@ -54,3 +54,14 @@
   source: [guide §12.4, guide §22.5, ADR-081]
   risk: medium
   verify: automated
+
+- id: REQ-INTG-005
+  title: Our team sees each lab's messages that failed for good, without recipients or values
+  statement: >
+    In the ops console, an operator sees a lab's latest 100 messages whose retries ran out, the
+    latest failure first, each with its channel, template, attempts, the kind of its last failure
+    and when it was queued and failed. No recipient and no template values are shown, and each
+    lab's list holds only its own messages.
+  source: [guide §12.1, guide §22.5, ADR-035]
+  risk: low
+  verify: automated

@@ -639,7 +639,7 @@ Labels are rendered in the cloud as printer commands (ZPL or TSPL) from each ten
 - **Ports and adapters.** Each service sits behind a port interface in `integration`: `Messaging`, `Payments`, `ESign`, `Timestamps`, and later `Abdm`. Each provider gets an adapter, and every port has a fake adapter for development and tests.
 - **After commit.** Outbound calls run from listeners and jobs after the transaction commits, never inside a user's transaction. The one exception is creating a payment request at the desk, which runs synchronously with an idempotency key.
 - **Inbound webhooks.** Verify the provider's signature, store the raw payload (encrypted) in an inbox keyed on the provider's event ID, reply at once, then process it in the background.
-- **Retries.** Failed calls retry with exponential backoff. After the last retry, the item goes to a dead-letter list in the ops console.
+- **Retries.** Failed calls retry with exponential backoff. After the last retry, the item goes to a dead-letter list in the ops console: for messages, those that failed for good, without recipients or values (ADR-090).
 - **Sub-processors.** Every provider is on the sub-processor list, with where it stores data (plan §4.2). Choose providers on data stored in India, API quality, support and price.
 
 ### 12.2 WhatsApp
@@ -1062,7 +1062,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 **Purpose.** Adapters for outside services, the webhook inbox and the FHIR mapping (§12, §7.4).
 
-- **Owns:** `provider_account` (each tenant's WhatsApp and SMS connections, with credentials encrypted), `payment_account` (the lab's payment gateway, one connected at a time, its secrets sealed with the tenant's keyset, ADR-061, ADR-062), `payment_request` (a UPI payment of an exact amount asked of it, once per caller's reference), `outbound_message`, `webhook_inbox` (each gateway event once per account), `dead_letter`
+- **Owns:** `provider_account` (each tenant's WhatsApp and SMS connections, with credentials encrypted), `payment_account` (the lab's payment gateway, one connected at a time, its secrets sealed with the tenant's keyset, ADR-061, ADR-062), `payment_request` (a UPI payment of an exact amount asked of it, once per caller's reference), `outbound_message` (whose messages that failed for good are the dead-letter list, ADR-090), `webhook_inbox` (each gateway event once per account)
 - **Must always hold:**
   - no outbound call happens inside a user's transaction, except an idempotent payment request
   - every webhook is verified and processed at most once

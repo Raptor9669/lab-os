@@ -18,6 +18,7 @@ import { labRoute } from '../../app/router';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
 import { LabPermissions } from './permissions';
+import { LabServices } from './lab-services';
 import { SupportSessions } from './support-sessions';
 
 export function LabPage() {
@@ -56,6 +57,7 @@ function LabScreen() {
       <Details lab={lab.data} />
       <Plan lab={lab.data} />
       <SupportSessions lab={lab.data} />
+      <LabServices labId={lab.data.id} />
     </div>
   );
 }

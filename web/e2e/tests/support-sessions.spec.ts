@@ -10,7 +10,7 @@ import { signIn } from './support/staff';
  * Each run's request carries a reason of its own, so runs never act on each other's sessions.
  */
 test.describe('Support sessions', () => {
-  test('[REQ-SAAS-007] [REQ-SAAS-008] [REQ-SAAS-009] our team asks, the lab admin lets them in, and they see the lab read-only until it ends', async ({
+  test('[REQ-SAAS-007] [REQ-SAAS-008] [REQ-SAAS-009] [REQ-CONN-011] [REQ-INTG-005] our team asks, the lab admin lets them in, and they see the lab read-only until it ends', async ({
     page,
     browser,
   }) => {
@@ -23,6 +23,9 @@ test.describe('Support sessions', () => {
       const card = await test.step('an operator asks the demo lab for a read-only session', async () => {
         await signInToOpsConsole(page);
         await page.getByRole('link', { name: 'Demo Diagnostics' }).click();
+        // How the lab's services are doing shows without a session: none of it is patient data.
+        await expect(page.getByRole('region', { name: 'Lab Connect devices' })).toBeVisible();
+        await expect(page.getByRole('region', { name: 'Failed messages' })).toBeVisible();
         const support = page.getByRole('region', { name: 'Support sessions' });
         const form = support.getByRole('form', { name: 'Ask for a session' });
         await form.getByLabel('Reason').fill(reason);

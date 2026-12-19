@@ -2,7 +2,15 @@ import type { SupportSession } from '@labos/api-client/saas';
 import { screen, within } from '@testing-library/react';
 import { browser } from '../../app/browser';
 import { fakeApi, json, problem } from '../../test/fake-api';
-import { LABS_PATH, OPERATOR_SESSION_PATH, plans, PLANS_PATH, sharmaDiagnostics, signedIn } from '../../test/fixtures';
+import {
+  LABS_PATH,
+  OPERATOR_SESSION_PATH,
+  plans,
+  PLANS_PATH,
+  quietLab,
+  sharmaDiagnostics,
+  signedIn,
+} from '../../test/fixtures';
 import { renderApp } from '../../test/render-app';
 
 const LAB_PATH = `${LABS_PATH}/${sharmaDiagnostics.id}`;
@@ -31,6 +39,7 @@ function labReplies(sessions: Response | Response[]) {
     [`GET ${OPERATOR_SESSION_PATH}`]: signedIn(),
     [`GET ${LAB_PATH}`]: json(sharmaDiagnostics),
     [`GET ${PLANS_PATH}`]: json(plans),
+    ...quietLab(sharmaDiagnostics.id),
     [`GET ${SESSIONS}`]: sessions,
   };
 }

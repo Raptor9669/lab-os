@@ -120,6 +120,44 @@
       "scopeHint": "Read-only: you see what the lab's staff see, except restricted results, and change nothing.",
       "duration_one": "{{count}} minute",
       "duration_other": "{{count}} minutes"
+    },
+    "devices": {
+      "title": "Lab Connect devices",
+      "none": "The lab hasn't added a Lab Connect PC yet.",
+      "columns": {
+        "device": "PC",
+        "status": "Status",
+        "version": "Version",
+        "printers": "Printers"
+      },
+      "statuses": {
+        "online": "Online",
+        "offline": "Offline",
+        "revoked": "Revoked"
+      },
+      "lastSeen": "Last seen {{time}}",
+      "neverSeen": "Not connected yet",
+      "noVersion": "Not known yet",
+      "noPrinters": "None",
+      "clockOff": "Clock {{seconds}} seconds out"
+    },
+    "failedMessages": {
+      "title": "Failed messages",
+      "intro": "The lab's latest messages whose retries ran out. They show no recipient and no contents: look for a failing provider or template.",
+      "none": "No messages have failed for good.",
+      "columns": {
+        "failedAt": "Failed",
+        "template": "Template",
+        "channel": "Channel",
+        "attempts": "Attempts",
+        "error": "Last failure"
+      },
+      "channels": {
+        "sms": "SMS",
+        "whatsapp": "WhatsApp",
+        "email": "Email"
+      },
+      "noError": "Not recorded"
     }
   }
 }

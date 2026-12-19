@@ -8,8 +8,8 @@ info:
     Lab Connect agent enrols with, sees each device's status, revokes devices, and sets up the
     printers each device reaches. Staff who print see the printers of a site and how each print job
     went. A signatory pairs a signing helper with the code it shows, and sees and revokes their own;
-    the lab admin sees and revokes everyone's. Devices themselves use the protocol in
-    contracts/lab-connect, not this API.
+    the lab admin sees and revokes everyone's. Our own team sees each lab's devices and their status
+    in the ops console. Devices themselves use the protocol in contracts/lab-connect, not this API.
 servers:
   - url: /
 security:
@@ -21,7 +21,36 @@ tags:
     description: The printers each device reaches, and the jobs sent to them.
   - name: signing-helpers
     description: Signatories' signing helpers, which sign with their DSC tokens.
+  - name: ops-devices
+    description: Each lab's devices, for our own team in the ops console (ADR-035).
 paths:
+  /ops/v1/connect/labs/{labId}/devices:
+    get:
+      tags: [ops-devices]
+      operationId: listLabDevices
+      summary: List a lab's devices, for our own team
+      description: >
+        Every device the lab has enrolled, as its lab admin sees them: status, agent version, clock,
+        certificate and printers. Devices hold no patient data, so our team sees them outside a
+        support session, to help a lab whose analyzers or printers have gone quiet.
+      x-permission: connect.device.oversee
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+      responses:
+        '200':
+          description: The lab's devices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
   /api/v1/connect/devices:
     get:
       tags: [devices]
@@ -357,6 +386,13 @@ components:
       in: cookie
       name: LABOS_SESSION
   parameters:
+    LabId:
+      name: labId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     DeviceId:
       name: deviceId
       in: path

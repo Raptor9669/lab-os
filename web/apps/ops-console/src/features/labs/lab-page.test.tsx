@@ -1,7 +1,15 @@
 import type { Lab } from '@labos/api-client/saas';
 import { screen } from '@testing-library/react';
 import { fakeApi, json } from '../../test/fake-api';
-import { LABS_PATH, OPERATOR_SESSION_PATH, plans, PLANS_PATH, sharmaDiagnostics, signedIn } from '../../test/fixtures';
+import {
+  LABS_PATH,
+  OPERATOR_SESSION_PATH,
+  plans,
+  PLANS_PATH,
+  quietLab,
+  sharmaDiagnostics,
+  signedIn,
+} from '../../test/fixtures';
 import { renderApp } from '../../test/render-app';
 
 const LAB_PATH = `${LABS_PATH}/${sharmaDiagnostics.id}`;
@@ -16,7 +24,7 @@ describe('a lab', () => {
       [`GET ${OPERATOR_SESSION_PATH}`]: signedIn(),
       [`GET ${LAB_PATH}`]: json(sharmaDiagnostics),
       [`GET ${PLANS_PATH}`]: json(plans),
-      [`GET ${LAB_PATH}/support-sessions`]: json({ items: [] }),
+      ...quietLab(sharmaDiagnostics.id),
       [`PUT ${LAB_PATH}/plan`]: json(onGrowth),
     });
 
@@ -48,7 +56,7 @@ describe('a lab', () => {
       [`GET ${OPERATOR_SESSION_PATH}`]: signedIn(),
       [`GET ${LAB_PATH}`]: json(moving),
       [`GET ${PLANS_PATH}`]: json(plans),
-      [`GET ${LAB_PATH}/support-sessions`]: json({ items: [] }),
+      ...quietLab(sharmaDiagnostics.id),
     });
 
     renderApp(`/labs/${sharmaDiagnostics.id}`);

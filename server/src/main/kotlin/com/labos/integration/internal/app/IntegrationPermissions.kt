@@ -13,18 +13,29 @@ import tools.jackson.databind.json.JsonMapper
 
 internal object IntegrationPermissions {
     const val MANAGE_PAYMENT_GATEWAY = "integration.payment-gateway.manage"
+    const val VIEW_FAILED_MESSAGES = "integration.failed-message.view"
 }
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(PaymentsProperties::class)
 internal class PaymentsConfiguration {
-    /** Only the lab admin connects the lab's payment gateway, which takes its money (ADR-062). */
+    /**
+     * Only the lab admin connects the lab's payment gateway, which takes its money (ADR-062). Our
+     * own team sees the lab's failed messages in the ops console.
+     */
     @Bean
     fun integrationPermissions(): PermissionSet =
         PermissionSet(
             "integration",
             listOf(
                 PermissionDefinition(IntegrationPermissions.MANAGE_PAYMENT_GATEWAY, setOf(Purpose.BILLING), setOf(StandardRole.LAB_ADMIN)),
+                // Our own team sees each lab's messages that failed for good, without recipients or values (guide §12.1).
+                PermissionDefinition(
+                    IntegrationPermissions.VIEW_FAILED_MESSAGES,
+                    setOf(Purpose.SUPPORT),
+                    roles = emptySet(),
+                    operators = true,
+                ),
             ),
         )
 

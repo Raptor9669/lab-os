@@ -4,7 +4,8 @@ info:
   version: v1
   description: >
     The lab's connections to outside services (implementation guide §12, §22.5). So far its own
-    payment gateway, through which the desk shows a UPI QR for the exact amount (ADR-062).
+    payment gateway, through which the desk shows a UPI QR for the exact amount (ADR-062). Our own
+    team sees each lab's messages that failed for good, in the ops console (§12.1).
 servers:
   - url: /
 security:
@@ -12,7 +13,42 @@ security:
 tags:
   - name: payment-gateway
     description: The lab's own payment-gateway account, which takes UPI payments straight into the lab's bank account.
+  - name: ops-messages
+    description: Each lab's messages that failed for good, for our own team in the ops console (ADR-035).
 paths:
+  /ops/v1/integration/labs/{labId}/failed-messages:
+    get:
+      tags: [ops-messages]
+      operationId: listFailedMessages
+      summary: List a lab's messages that failed for good, for our own team
+      description: >
+        The lab's latest 100 messages whose retries ran out, the latest failure first (implementation
+        guide §12.1). Each names its channel, template, attempts and the kind of the last failure,
+        never its recipient or its values, so our team sees them outside a support session, to find
+        a provider or template that is failing.
+      x-permission: integration.failed-message.view
+      parameters:
+        - name: labId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The lab's failed messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FailedMessageList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
   /api/v1/integration/payment-gateway:
     get:
       tags: [payment-gateway]
@@ -87,6 +123,42 @@ components:
         The server-side session cookie (guide §8.2). Requests that change data also send the
         XSRF-TOKEN cookie's value in an X-XSRF-TOKEN header.
   schemas:
+    FailedMessage:
+      type: object
+      description: A message whose retries ran out, without its recipient or values.
+      required: [id, channel, template, attempts, queuedAt, failedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum: [sms, whatsapp, email]
+        template:
+          type: string
+          description: The message template's key.
+          example: reporting.report-ready
+        attempts:
+          type: integer
+          minimum: 0
+        lastError:
+          type: string
+          description: The kind of the last failure, never the provider's reply.
+          example: java.net.ConnectException
+        queuedAt:
+          type: string
+          format: date-time
+        failedAt:
+          type: string
+          format: date-time
+    FailedMessageList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FailedMessage'
     PaymentProvider:
       type: string
       enum: [simulator]

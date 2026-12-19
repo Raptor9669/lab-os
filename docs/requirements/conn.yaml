@@ -115,3 +115,13 @@
   source: [guide §11.3, guide §11.7, ADR-082]
   risk: medium
   verify: automated
+
+- id: REQ-CONN-011
+  title: Our team sees each lab's devices and their status
+  statement: >
+    In the ops console, an operator sees every device a lab has enrolled, as its lab admin sees
+    them: online or offline, agent version, clock offset, certificate expiry and printers, so our
+    team can help a lab whose analyzers or printers have gone quiet. Staff can't use this view.
+  source: [guide §11, guide §22.6, ADR-035]
+  risk: low
+  verify: automated

@@ -9,3 +9,9 @@ export const LabPermissions = {
 export const SupportPermissions = {
   request: 'saas.support-session.request',
 } as const;
+
+/** What operators may see of a lab's services, none of it patient data (ADR-035). */
+export const ServicePermissions = {
+  viewDevices: 'connect.device.oversee',
+  viewFailedMessages: 'integration.failed-message.view',
+} as const;
