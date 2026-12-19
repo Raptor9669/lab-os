@@ -26,9 +26,11 @@ import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Component
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
+import com.labos.results.internal.domain.CriticalPolicy as CriticalPolicyRule
 import com.labos.results.internal.web.api.model.AlertList as AlertListView
 import com.labos.results.internal.web.api.model.CriticalAlert as CriticalAlertView
 import com.labos.results.internal.web.api.model.CriticalCall as CriticalCallView
+import com.labos.results.internal.web.api.model.EscalationContact as EscalationContactView
 
 /** The critical-calls board, the call log and the lab's call time (contract: results.yaml, ADR-068). */
 @RestController
@@ -65,12 +67,19 @@ internal class CriticalAlertController(
     @Requires(ResultsPermissions.VIEW, Purpose.CARE)
     override fun getCriticalPolicy(): ResponseEntity<CriticalPolicy> =
         ResponseEntity.ok(
-            CriticalPolicy(criticalCalls.policy().callWithinMinutes),
+            criticalCalls.policy().toView(),
         )
 
     @Requires(ResultsPermissions.MANAGE_CRITICAL_POLICY, Purpose.CARE)
     override fun setCriticalPolicy(criticalPolicy: CriticalPolicy): ResponseEntity<CriticalPolicy> =
-        ResponseEntity.ok(CriticalPolicy(criticalCalls.setPolicy(criticalPolicy.callWithinMinutes).callWithinMinutes))
+        ResponseEntity.ok(
+            criticalCalls
+                .setPolicy(criticalPolicy.callWithinMinutes, criticalPolicy.escalation?.name, criticalPolicy.escalation?.mobile)
+                .toView(),
+        )
+
+    private fun CriticalPolicyRule.toView(): CriticalPolicy =
+        CriticalPolicy(callWithinMinutes, escalation?.let { EscalationContactView(it.name, it.mobile) })
 
     private companion object {
         const val LOG_CALL = "results.critical-calls.create"

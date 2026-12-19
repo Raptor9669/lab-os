@@ -14,6 +14,10 @@ tags:
     description: The features and limits of the lab's plan.
   - name: labs
     description: Every lab and its plan, for our own team in the ops console, on its own host only.
+  - name: ops-support
+    description: Our own team's support sessions with a lab, from the ops console (ADR-089).
+  - name: support
+    description: The lab admin's decisions on our support team's requests to see the lab (ADR-089).
 paths:
   /api/v1/saas/entitlements:
     get:
@@ -170,6 +174,249 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '409':
           $ref: '../common/responses.yaml#/Conflict'
+  /ops/v1/saas/labs/{labId}/support-sessions:
+    get:
+      tags: [ops-support]
+      operationId: listLabSupportSessions
+      summary: List a lab's support sessions
+      description: The lab's latest 50 requests and sessions, the newest request first (ADR-089).
+      x-permission: saas.lab.view
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+      responses:
+        '200':
+          description: The sessions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportSessionList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+    post:
+      tags: [ops-support]
+      operationId: requestSupportSession
+      summary: Ask a lab's admin for a support session
+      description: >
+        Asks the lab's admin to let the signed-in operator see the lab (ADR-089). The lab admin
+        decides within 24 hours, or the request lapses. SAAS_SUPPORT_REQUEST_INVALID names
+        `reason` when blank (Required) or longer than 500 characters (Size), and `minutes` outside
+        15 to 240 (Range).
+      x-permission: saas.support-session.request
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupportSessionRequest'
+      responses:
+        '201':
+          description: The request, waiting for the lab admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportSession'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /ops/v1/saas/labs/{labId}/support-sessions/{sessionId}/withdrawal:
+    put:
+      tags: [ops-support]
+      operationId: withdrawSupportSession
+      summary: Withdraw a support request
+      description: >
+        Withdraws a request the lab admin hasn't decided. One withdrawn already stays as it is.
+        SAAS_SUPPORT_SESSION_SETTLED when it was decided.
+      x-permission: saas.support-session.request
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+        - $ref: '#/components/parameters/SupportSessionId'
+      responses:
+        '200':
+          description: The request, withdrawn.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportSession'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+  /ops/v1/saas/labs/{labId}/support-sessions/{sessionId}/end:
+    put:
+      tags: [ops-support]
+      operationId: endLabSupportSession
+      summary: End a support session
+      description: >
+        Ends an active session before its time. One ended already stays as it is.
+        SAAS_SUPPORT_SESSION_NOT_ACTIVE when it was never approved.
+      x-permission: saas.support-session.request
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+        - $ref: '#/components/parameters/SupportSessionId'
+      responses:
+        '200':
+          description: The session, ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportSession'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /ops/v1/saas/labs/{labId}/support-sessions/{sessionId}/entry:
+    put:
+      tags: [ops-support]
+      operationId: enterLab
+      summary: Get a link into the lab
+      description: >
+        A link to the staff web that lets the operator who requested the active session into the
+        lab, once, within 60 seconds (ADR-089). Each call replaces the code of the one before.
+        Another operator's session is not found. SAAS_SUPPORT_SESSION_NOT_ACTIVE when it isn't
+        active.
+      x-permission: saas.support-session.request
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+        - $ref: '#/components/parameters/SupportSessionId'
+      responses:
+        '200':
+          description: The link, good once for 60 seconds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportEntry'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/saas/support-sessions:
+    get:
+      tags: [support]
+      operationId: listSupportSessions
+      summary: List the requests and sessions of our support team
+      description: >
+        The lab's latest 50 requests from our support team to see it, and the sessions it allowed,
+        the newest request first (ADR-089).
+      x-permission: saas.support-session.approve
+      responses:
+        '200':
+          description: The sessions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportSessionList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/saas/support-sessions/{sessionId}/approval:
+    put:
+      tags: [support]
+      operationId: approveSupportSession
+      summary: Let our support team in
+      description: >
+        Approves a request: the session starts now, and ends after the minutes requested or when
+        someone ends it. One approved already stays as it is. SAAS_SUPPORT_SESSION_SETTLED when it
+        was refused, withdrawn or ended; SAAS_SUPPORT_REQUEST_LAPSED when it went 24 hours
+        undecided.
+      x-permission: saas.support-session.approve
+      parameters:
+        - $ref: '#/components/parameters/SupportSessionId'
+      responses:
+        '200':
+          description: The session, active.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportSession'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/saas/support-sessions/{sessionId}/refusal:
+    put:
+      tags: [support]
+      operationId: refuseSupportSession
+      summary: Refuse a support request
+      description: >
+        Refuses a request. One refused already stays as it is. SAAS_SUPPORT_SESSION_SETTLED when
+        it was approved or withdrawn; SAAS_SUPPORT_REQUEST_LAPSED when it went 24 hours undecided.
+      x-permission: saas.support-session.approve
+      parameters:
+        - $ref: '#/components/parameters/SupportSessionId'
+      responses:
+        '200':
+          description: The request, refused.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportSession'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/saas/support-sessions/{sessionId}/end:
+    put:
+      tags: [support]
+      operationId: endSupportSession
+      summary: End a support session now
+      description: >
+        Ends an active session before its time, and signs our team out of the lab. One ended
+        already stays as it is. SAAS_SUPPORT_SESSION_NOT_ACTIVE when it was never approved.
+      x-permission: saas.support-session.approve
+      parameters:
+        - $ref: '#/components/parameters/SupportSessionId'
+      responses:
+        '200':
+          description: The session, ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportSession'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /ops/v1/saas/plans:
     get:
       tags: [labs]
@@ -200,6 +447,13 @@ components:
   parameters:
     LabId:
       name: labId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SupportSessionId:
+      name: sessionId
       in: path
       required: true
       schema:
@@ -413,3 +667,80 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PlanLimit'
+    SupportScope:
+      type: string
+      description: What the session lets our team do; the configuration scope comes later (ADR-089).
+      enum: [read-only]
+    SupportSessionRequest:
+      type: object
+      required: [scope, reason, minutes]
+      properties:
+        scope:
+          $ref: '#/components/schemas/SupportScope'
+        reason:
+          type: string
+          description: Why our team needs to see the lab, at most 500 characters.
+        minutes:
+          type: integer
+          format: int32
+          description: How long the session lasts once approved, from 15 to 240.
+    SupportSession:
+      type: object
+      description: >
+        A request from our support team to see the lab, and what became of it. A request lapses
+        24 hours undecided; a session ends at its end time, or sooner when someone ends it.
+      required: [id, operatorName, scope, reason, minutes, requestedAt, state]
+      properties:
+        id:
+          type: string
+          format: uuid
+        operatorName:
+          type: string
+        scope:
+          $ref: '#/components/schemas/SupportScope'
+        reason:
+          type: string
+        minutes:
+          type: integer
+          format: int32
+        requestedAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum: [requested, lapsed, active, refused, withdrawn, ended]
+        decidedAt:
+          type: string
+          format: date-time
+          description: When the lab admin approved or refused it.
+        endsAt:
+          type: string
+          format: date-time
+          description: When an approved session ends at the latest.
+        endedAt:
+          type: string
+          format: date-time
+          description: When the session ended, or the request was withdrawn.
+        endedBy:
+          type: string
+          enum: [user, operator, system]
+          description: Who ended it; `system` at its end time.
+    SupportSessionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupportSession'
+    SupportEntry:
+      type: object
+      required: [url, expiresAt]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: The staff web link into the lab, good once.
+        expiresAt:
+          type: string
+          format: date-time

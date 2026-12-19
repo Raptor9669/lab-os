@@ -47,7 +47,7 @@ class InvalidCriticalCall(
 /** The lab's call time is outside what it may set (ADR-068). */
 class InvalidCriticalPolicy(
     errors: List<FieldError>,
-) : InvalidInput("RESULTS_CRITICAL_POLICY_INVALID", "The call time isn't valid", errors)
+) : InvalidInput("RESULTS_CRITICAL_POLICY_INVALID", "The call time or the escalation contact isn't valid", errors)
 
 /** The alert is closed, so it takes no more calls (ADR-068). */
 class AlertClosed : BusinessRuleViolation("RESULTS_ALERT_CLOSED", "The alert is closed: someone was told, or its value was replaced")

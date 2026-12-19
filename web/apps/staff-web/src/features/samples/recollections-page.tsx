@@ -6,6 +6,7 @@ import {
   useGetRejectionSummary,
   useListRecollections,
   useRecollectSpecimen,
+  useSendRecollectionMessage,
 } from '@labos/api-client/specimen';
 import { formatDateTime, formatNumber, formatShare, todayInIst } from '@labos/i18n';
 import {
@@ -69,6 +70,14 @@ function Recollections() {
   const listKey = getListRecollectionsQueryKey();
   const list = useListRecollections();
   const refresh = () => queryClient.invalidateQueries({ queryKey: listKey });
+  const message = useSendRecollectionMessage({
+    mutation: {
+      onSuccess: (sent) => {
+        void refresh();
+        setDone(t('recollections.messaged', { sampleId: sent.sampleId }));
+      },
+    },
+  });
   const recollect = useRecollectSpecimen({
     mutation: {
       onSuccess: (made) => {
@@ -98,6 +107,7 @@ function Recollections() {
       <CardContent className="flex flex-col gap-4">
         {done === undefined ? null : <Alert tone="success">{done}</Alert>}
         {recollect.error === null ? null : <ProblemAlert problem={recollect.error} />}
+        {message.error === null ? null : <ProblemAlert problem={message.error} />}
         {list.isError ? (
           <ProblemAlert problem={list.error} onRetry={() => void list.refetch()} />
         ) : list.isPending ? (
@@ -107,13 +117,23 @@ function Recollections() {
         ) : (
           <ToRecollect
             samples={list.data.items}
-            busy={recollect.isPending}
+            busy={recollect.isPending || message.isPending}
             onRecollect={
               canMake
                 ? (sample) => {
                     setDone(undefined);
                     setClosing(undefined);
                     recollect.mutate({ specimenId: sample.id });
+                  }
+                : undefined
+            }
+            onMessage={
+              canMake
+                ? (sample) => {
+                    setDone(undefined);
+                    setClosing(undefined);
+                    recollect.reset();
+                    message.mutate({ specimenId: sample.id });
                   }
                 : undefined
             }
@@ -153,9 +173,11 @@ interface ToRecollectProps {
   onRecollect: ((sample: Specimen) => void) | undefined;
   /** Starts closing a sample's task; absent for staff who don't make labels. */
   onClose: ((sample: Specimen) => void) | undefined;
+  /** Sends the patient the message asking them back (ADR-087); absent for staff who don't make labels. */
+  onMessage: ((sample: Specimen) => void) | undefined;
 }
 
-function ToRecollect({ samples, busy, onRecollect, onClose }: ToRecollectProps) {
+function ToRecollect({ samples, busy, onRecollect, onClose, onMessage }: ToRecollectProps) {
   const { t } = useTranslation('specimen');
   const clock = useLabClock();
   const format = usePatientFormat();
@@ -172,6 +194,7 @@ function ToRecollect({ samples, busy, onRecollect, onClose }: ToRecollectProps) 
           <TableHeader>{t('recollections.columns.tube')}</TableHeader>
           <TableHeader>{t('recollections.columns.tests')}</TableHeader>
           <TableHeader>{t('recollections.columns.reason')}</TableHeader>
+          <TableHeader>{t('recollections.columns.message')}</TableHeader>
           {!actions ? null : (
             <TableHeader>
               <span className="sr-only">{t('recollections.columns.actions')}</span>
@@ -206,6 +229,9 @@ function ToRecollect({ samples, busy, onRecollect, onClose }: ToRecollectProps) 
               {sample.rejection?.note === undefined ? null : (
                 <span className="block text-sm text-muted-foreground">{sample.rejection.note}</span>
               )}
+            </TableCell>
+            <TableCell>
+              <MessageCell sample={sample} busy={busy} onMessage={onMessage} />
             </TableCell>
             {!actions ? null : (
               <TableCell>
@@ -242,6 +268,44 @@ function ToRecollect({ samples, busy, onRecollect, onClose }: ToRecollectProps) 
         ))}
       </TableBody>
     </Table>
+  );
+}
+
+interface MessageCellProps {
+  sample: Specimen;
+  busy: boolean;
+  onMessage: ((sample: Specimen) => void) | undefined;
+}
+
+/** When and how the patient was asked back, or the button that asks them. */
+function MessageCell({ sample, busy, onMessage }: MessageCellProps) {
+  const { t } = useTranslation('specimen');
+  const clock = useLabClock();
+  const sent = sample.rejection?.recollection.message;
+  if (sent !== undefined) {
+    return (
+      <span className="text-sm">
+        {t('recollections.sent', {
+          channel: t(`recollections.channels.${sent.channel}`),
+          at: formatDateTime(sent.at, clock),
+        })}
+      </span>
+    );
+  }
+  if (onMessage === undefined)
+    return <span className="text-sm text-muted-foreground">{t('recollections.notSent')}</span>;
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      disabled={busy}
+      aria-label={t('recollections.messageLabel', { sampleId: sample.sampleId })}
+      onClick={() => {
+        onMessage(sample);
+      }}
+    >
+      {t('recollections.message')}
+    </Button>
   );
 }
 

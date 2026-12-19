@@ -1,5 +1,6 @@
 package com.labos.platform.internal.security
 
+import com.labos.platform.NotInSupportSession
 import com.labos.platform.internal.app.StaffIdentity
 import com.labos.platform.internal.app.UnlockedShift
 import org.springframework.security.core.Authentication
@@ -15,11 +16,18 @@ import org.springframework.web.context.request.ServletRequestAttributes
 internal class StaffAuthentications(
     private val securityContexts: SecurityContextRepository,
 ) {
-    /** The signed-in staff member. Endpoints under /api require a signed-in session, so one is there. */
-    fun current(): StaffIdentity =
-        checkNotNull((SecurityContextHolder.getContext().authentication?.principal as? StaffPrincipal)?.staff) {
-            "No staff member is signed in"
-        }
+    /**
+     * The signed-in staff member. Endpoints under /api require a signed-in session, so one is there;
+     * in a support session there is none, and what needs a staff member is refused.
+     */
+    fun current(): StaffIdentity {
+        val principal = SecurityContextHolder.getContext().authentication?.principal
+        if (principal is SupportPrincipal) throw NotInSupportSession()
+        return checkNotNull((principal as? StaffPrincipal)?.staff) { "No staff member is signed in" }
+    }
+
+    /** The support session the browser is signed in by, if it is one (ADR-089). */
+    fun support(): SupportPrincipal? = SecurityContextHolder.getContext().authentication?.principal as? SupportPrincipal
 
     /** Whether the session comes from a full sign-in through Keycloak, rather than a shared PC's PIN (ADR-060). */
     fun isFullSignIn(): Boolean = SecurityContextHolder.getContext().authentication?.principal is StaffOidcUser
@@ -54,6 +62,14 @@ internal class StaffAuthentications(
      */
     fun startShiftSession(unlocked: UnlockedShift) {
         save(ShiftAuthentication(StaffShiftUser(unlocked.identity, unlocked.shiftId, unlocked.deviceId)), newSession = true)
+    }
+
+    /**
+     * Starts a session for one of our team inside a lab by a support session's entry link (ADR-089).
+     * Any session the browser had ends first, so the new one has an ID of its own.
+     */
+    fun startSupportSession(principal: SupportPrincipal) {
+        save(SupportAuthentication(principal), newSession = true)
     }
 
     private fun save(

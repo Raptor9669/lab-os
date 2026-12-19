@@ -1,3 +1,4 @@
+import { formatDateTime } from '@labos/i18n';
 import { Kbd, cn, focusRing } from '@labos/ui';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
@@ -28,12 +29,15 @@ import { PaymentGatewayPermissions } from '../features/payment-gateway/permissio
 import { SharedPcPermissions } from '../features/shared-pcs/permissions';
 import { SitePermissions } from '../features/sites/permissions';
 import { StaffPermissions } from '../features/staff/permissions';
+import { SupportPermissions } from '../features/support/permissions';
 import { TestPermissions } from '../features/tests/permissions';
 import { VISITS_FEATURE } from '../features/visits/permissions';
+import { useLabClock } from './clock';
 import { LanguageSelect } from './language-select';
 import { useCan, useIncludes, useSession } from './session';
 import { type Shortcut, shortcuts, useShortcut } from './shortcuts';
 import { SessionActions, ShiftPrompt } from './shared-pc';
+import { SignOutButton } from './sign-out';
 
 /** The frame around every screen: the lab, the navigation, the language and the user. */
 export function Shell() {
@@ -115,6 +119,8 @@ export function Shell() {
   const canManageSharedPcs = useCan(SharedPcPermissions.manage);
   const canManageGateway = useCan(PaymentGatewayPermissions.manage);
   const canViewStaff = useCan(StaffPermissions.view);
+  const canApproveSupport = useCan(SupportPermissions.approve);
+  const clock = useLabClock();
 
   useShortcut(
     shortcuts.findPatient,
@@ -199,6 +205,7 @@ export function Shell() {
               {canManageSharedPcs ? <NavItem to="/shared-pcs">{t('platform:nav.sharedPcs')}</NavItem> : null}
               {canManageGateway ? <NavItem to="/payment-gateway">{t('billing:nav.paymentGateway')}</NavItem> : null}
               {canViewStaff ? <NavItem to="/staff">{t('platform:nav.staff')}</NavItem> : null}
+              {canApproveSupport ? <NavItem to="/support-access">{t('platform:nav.support')}</NavItem> : null}
             </ul>
           </nav>
           <div className="ml-auto flex items-center gap-3">
@@ -215,12 +222,23 @@ export function Shell() {
                 {t('actions.switchLab')}
               </button>
             ) : null}
-            <SessionActions />
+            {/* Our support team is never on a shared PC's shift (ADR-089). */}
+            {session.support === undefined ? <SessionActions /> : <SignOutButton />}
           </div>
         </div>
       </header>
+      {session.support === undefined ? null : (
+        <div role="status" className="border-b border-info/30 bg-info-soft print:hidden">
+          <p className="mx-auto max-w-6xl px-4 py-2 text-sm text-info">
+            {t('session.supportBanner', {
+              lab: session.tenant.tenantName,
+              time: formatDateTime(session.support.endsAt, clock),
+            })}
+          </p>
+        </div>
+      )}
       <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 outline-none">
-        <ShiftPrompt />
+        {session.support === undefined ? <ShiftPrompt /> : null}
         <Outlet />
       </main>
     </div>
@@ -270,7 +288,8 @@ interface NavItemProps {
     | '/sites'
     | '/shared-pcs'
     | '/payment-gateway'
-    | '/staff';
+    | '/staff'
+    | '/support-access';
   shortcut?: Shortcut;
   children: ReactNode;
 }

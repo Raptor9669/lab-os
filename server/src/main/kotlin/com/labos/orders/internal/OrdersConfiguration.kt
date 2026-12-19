@@ -48,6 +48,7 @@ internal class OrdersConfiguration {
                     OrdersPermissions.VIEW_VISITS,
                     setOf(Purpose.CARE, Purpose.BILLING, Purpose.QUALITY),
                     StandardRole.entries.toSet(),
+                    support = true,
                 ),
             ),
         )

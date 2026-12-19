@@ -26,6 +26,7 @@ internal class CatalogConfiguration {
                     CatalogPermissions.VIEW,
                     setOf(Purpose.QUALITY),
                     setOf(StandardRole.LAB_ADMIN, StandardRole.SIGNATORY, StandardRole.QUALITY_MANAGER, StandardRole.TECHNOLOGIST),
+                    support = true,
                 ),
                 PermissionDefinition(CatalogPermissions.IMPORT, setOf(Purpose.QUALITY), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(
@@ -38,6 +39,7 @@ internal class CatalogConfiguration {
                     CatalogPermissions.VIEW_TESTS,
                     setOf(Purpose.QUALITY),
                     setOf(StandardRole.LAB_ADMIN, StandardRole.SIGNATORY, StandardRole.QUALITY_MANAGER, StandardRole.TECHNOLOGIST),
+                    support = true,
                 ),
                 PermissionDefinition(
                     CatalogPermissions.EDIT_TESTS,

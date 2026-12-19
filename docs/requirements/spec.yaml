@@ -122,3 +122,15 @@
   source: [plan §3.3, plan §4.5, guide §11.4, guide §20.2, ADR-065]
   risk: high
   verify: automated
+
+- id: REQ-SPEC-013
+  title: The desk sends the patient one message from an open recollection task, by a channel they agreed to
+  statement: >
+    From an open recollection task, staff who settle tasks send the patient one message asking them
+    back for a new sample: to their own mobile, or the first on their record, by WhatsApp when they
+    agreed to reports by WhatsApp, otherwise by SMS when they agreed to reports by SMS, and not at
+    all with neither. It names the lab, the day of collection and the site, never a test or a
+    reason. The task keeps the channel and when it was sent and by whom, and the send is audited.
+  source: [plan §3.3, guide §12, ADR-063, ADR-087]
+  risk: medium
+  verify: automated

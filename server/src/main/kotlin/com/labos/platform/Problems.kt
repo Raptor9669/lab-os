@@ -82,6 +82,9 @@ class StaleVersion : ApplicationProblem("PLATFORM_STALE_VERSION", "The record ha
 /** A request that needs a lab came before the staff member chose one (403). */
 class TenantNotSelected : ApplicationProblem("PLATFORM_TENANT_NOT_SELECTED", "Choose the lab you are working for first", FORBIDDEN)
 
+/** What only a staff member's own session does, such as choosing a lab, asked for in a support session (403, ADR-089). */
+class NotInSupportSession : ApplicationProblem("PLATFORM_NOT_IN_SUPPORT_SESSION", "Not available in a support session", FORBIDDEN)
+
 /** The policy layer refused the action (403). */
 class PermissionDenied(
     permission: String,

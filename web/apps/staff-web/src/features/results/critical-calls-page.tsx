@@ -2,6 +2,7 @@ import { newIdempotencyKey } from '@labos/api-client';
 import {
   type CallRelation,
   type CriticalAlert,
+  type CriticalPolicy,
   getGetCriticalPolicyQueryKey,
   getListCriticalAlertsQueryKey,
   useGetCriticalPolicy,
@@ -97,57 +98,109 @@ function OpenAlerts() {
   );
 }
 
-/** The lab's call time, and for the lab admin the form to change it. */
+/** The lab's call time and escalation contact (ADR-068, ADR-088), and for the lab admin the form to change them. */
 function CallTime() {
   const { t } = useTranslation(['results', 'common']);
-  const id = useId();
-  const queryClient = useQueryClient();
   const canManage = useCan(ResultPermissions.manageCriticalPolicy);
   const policy = useGetCriticalPolicy();
   const [editing, setEditing] = useState(false);
-  const [minutes, setMinutes] = useState('');
-  const [invalid, setInvalid] = useState(false);
+  if (policy.data === undefined) return null;
+  const current = policy.data;
+  if (editing) {
+    return (
+      <CallTimeForm
+        policy={current}
+        onDone={() => {
+          setEditing(false);
+        }}
+      />
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <p className="flex flex-col">
+        <span>{t('critical.callTime', { count: current.callWithinMinutes })}</span>
+        <span className="text-sm text-muted-foreground">
+          {current.escalation === undefined
+            ? t('critical.policy.noEscalation')
+            : t('critical.policy.escalatesTo', { name: current.escalation.name })}
+        </span>
+      </p>
+      {canManage ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            setEditing(true);
+          }}
+        >
+          {t('critical.policy.change')}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Indian mobile numbers, as the server accepts them. */
+const MOBILE = /^[6-9]\d{9}$/;
+/** As long as the server keeps a contact's name. */
+const CONTACT_NAME_MAX = 100;
+
+interface CallTimeFormProps {
+  policy: CriticalPolicy;
+  onDone: () => void;
+}
+
+/** Changes the call time, and names the escalation contact or leaves the lab without one: both fields or neither. */
+function CallTimeForm({ policy, onDone }: CallTimeFormProps) {
+  const { t } = useTranslation(['results', 'common']);
+  const id = useId();
+  const queryClient = useQueryClient();
+  const [minutes, setMinutes] = useState(String(policy.callWithinMinutes));
+  const [name, setName] = useState(policy.escalation?.name ?? '');
+  const [mobile, setMobile] = useState(policy.escalation?.mobile ?? '');
+  const [checked, setChecked] = useState(false);
   const save = useSetCriticalPolicy({
     mutation: {
       onSuccess: (saved) => {
         queryClient.setQueryData(getGetCriticalPolicyQueryKey(), saved);
-        setEditing(false);
+        onDone();
       },
     },
   });
-  if (policy.data === undefined) return null;
-  const current = policy.data.callWithinMinutes;
-  if (!editing) {
-    return (
-      <p className="flex flex-wrap items-center gap-3">
-        <span>{t('critical.callTime', { count: current })}</span>
-        {canManage ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setMinutes(String(current));
-              setInvalid(false);
-              setEditing(true);
-            }}
-          >
-            {t('critical.policy.change')}
-          </Button>
-        ) : null}
-      </p>
-    );
-  }
+  const typed = minutes.trim();
+  const minutesValid = /^\d{1,3}$/.test(typed) && Number(typed) >= 5 && Number(typed) <= 240;
+  const contactName = name.trim();
+  const contactMobile = mobile.trim();
+  const nameMissing = contactName === '' && contactMobile !== '';
+  const mobileInvalid = contactMobile === '' ? contactName !== '' : !MOBILE.test(contactMobile);
+  const minutesError =
+    (checked && !minutesValid) || save.error?.errorFor('callWithinMinutes') !== undefined
+      ? t('critical.policy.invalid')
+      : undefined;
+  const nameError =
+    (checked && nameMissing) || save.error?.errorFor('escalation.name') !== undefined
+      ? t('critical.policy.nameRequired')
+      : undefined;
+  const mobileError =
+    (checked && mobileInvalid) || save.error?.errorFor('escalation.mobile') !== undefined
+      ? t('critical.policy.mobileInvalid')
+      : undefined;
   return (
     <form
       noValidate
       aria-label={t('critical.policy.title')}
-      className="flex flex-wrap items-end gap-3"
+      className="flex flex-col gap-3 rounded-lg border border-border p-4"
       onSubmit={(event) => {
         event.preventDefault();
-        const typed = Number(minutes.trim());
-        const valid = /^\d{1,3}$/.test(minutes.trim()) && typed >= 5 && typed <= 240;
-        setInvalid(!valid);
-        if (valid) save.mutate({ data: { callWithinMinutes: typed } });
+        setChecked(true);
+        if (!minutesValid || nameMissing || mobileInvalid) return;
+        save.mutate({
+          data: {
+            callWithinMinutes: Number(typed),
+            escalation: contactName === '' ? undefined : { name: contactName, mobile: contactMobile },
+          },
+        });
       }}
     >
       {save.error === null || save.error.errors.length > 0 ? null : <ProblemAlert problem={save.error} />}
@@ -155,9 +208,7 @@ function CallTime() {
         id={`${id}-minutes`}
         label={t('critical.policy.minutes')}
         hint={t('critical.policy.hint')}
-        error={
-          invalid || save.error?.errorFor('callWithinMinutes') !== undefined ? t('critical.policy.invalid') : undefined
-        }
+        error={minutesError}
         className="w-56"
       >
         {(control) => (
@@ -172,18 +223,47 @@ function CallTime() {
           />
         )}
       </Field>
-      <Button type="submit" disabled={save.isPending}>
-        {t('critical.policy.save')}
-      </Button>
-      <Button
-        variant="secondary"
-        disabled={save.isPending}
-        onClick={() => {
-          setEditing(false);
-        }}
-      >
-        {t('critical.policy.cancel')}
-      </Button>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="font-medium">{t('critical.policy.escalation')}</legend>
+        <p className="max-w-prose text-sm text-muted-foreground">{t('critical.policy.escalationHint')}</p>
+        <div className="flex flex-wrap gap-3">
+          <Field id={`${id}-name`} label={t('critical.policy.contactName')} error={nameError} className="w-64">
+            {(control) => (
+              <Input
+                {...control}
+                value={name}
+                maxLength={CONTACT_NAME_MAX}
+                autoComplete="off"
+                onChange={(event) => {
+                  setName(event.target.value);
+                }}
+              />
+            )}
+          </Field>
+          <Field id={`${id}-mobile`} label={t('critical.policy.contactMobile')} error={mobileError} className="w-56">
+            {(control) => (
+              <Input
+                {...control}
+                value={mobile}
+                inputMode="numeric"
+                maxLength={10}
+                autoComplete="off"
+                onChange={(event) => {
+                  setMobile(event.target.value);
+                }}
+              />
+            )}
+          </Field>
+        </div>
+      </fieldset>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={save.isPending}>
+          {t('critical.policy.save')}
+        </Button>
+        <Button variant="secondary" disabled={save.isPending} onClick={onDone}>
+          {t('critical.policy.cancel')}
+        </Button>
+      </div>
     </form>
   );
 }

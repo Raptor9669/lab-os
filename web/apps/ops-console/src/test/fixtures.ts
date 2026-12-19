@@ -11,7 +11,7 @@ export const PLANS_PATH = '/ops/v1/saas/plans';
 
 export const operatorSession: OperatorSession = {
   displayName: 'Omkar Operator',
-  permissions: ['saas.lab.set-up', 'saas.lab.view', 'saas.plan.change'],
+  permissions: ['saas.lab.set-up', 'saas.lab.view', 'saas.plan.change', 'saas.support-session.request'],
 };
 
 export const signedIn = () => json(operatorSession);

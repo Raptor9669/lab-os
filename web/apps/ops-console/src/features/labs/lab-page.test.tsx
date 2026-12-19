@@ -16,6 +16,7 @@ describe('a lab', () => {
       [`GET ${OPERATOR_SESSION_PATH}`]: signedIn(),
       [`GET ${LAB_PATH}`]: json(sharmaDiagnostics),
       [`GET ${PLANS_PATH}`]: json(plans),
+      [`GET ${LAB_PATH}/support-sessions`]: json({ items: [] }),
       [`PUT ${LAB_PATH}/plan`]: json(onGrowth),
     });
 
@@ -47,6 +48,7 @@ describe('a lab', () => {
       [`GET ${OPERATOR_SESSION_PATH}`]: signedIn(),
       [`GET ${LAB_PATH}`]: json(moving),
       [`GET ${PLANS_PATH}`]: json(plans),
+      [`GET ${LAB_PATH}/support-sessions`]: json({ items: [] }),
     });
 
     renderApp(`/labs/${sharmaDiagnostics.id}`);

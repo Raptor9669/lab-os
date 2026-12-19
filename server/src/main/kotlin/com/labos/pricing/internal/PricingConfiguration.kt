@@ -22,12 +22,13 @@ internal class PricingConfiguration {
         PermissionSet(
             "pricing",
             listOf(
-                PermissionDefinition(PricingPermissions.VIEW_RATES, setOf(Purpose.BILLING), StandardRole.entries.toSet()),
+                PermissionDefinition(PricingPermissions.VIEW_RATES, setOf(Purpose.BILLING), StandardRole.entries.toSet(), support = true),
                 PermissionDefinition(PricingPermissions.MANAGE_RATES, setOf(Purpose.BILLING), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(
                     PricingPermissions.QUOTE,
                     setOf(Purpose.BILLING),
                     setOf(StandardRole.FRONT_DESK, StandardRole.ACCOUNTS, StandardRole.LAB_ADMIN),
+                    support = true,
                 ),
             ),
         )

@@ -38,11 +38,13 @@ internal class IdentityConfiguration {
                     IdentityPermissions.VIEW_PRACTITIONERS,
                     setOf(Purpose.CARE),
                     setOf(StandardRole.FRONT_DESK, StandardRole.LAB_ADMIN),
+                    support = true,
                 ),
                 PermissionDefinition(
                     IdentityPermissions.VIEW,
                     setOf(Purpose.CARE, Purpose.BILLING, Purpose.QUALITY, Purpose.STATUTORY, Purpose.PATIENT_REQUEST),
                     StandardRole.entries.toSet(),
+                    support = true,
                 ),
             ),
         )

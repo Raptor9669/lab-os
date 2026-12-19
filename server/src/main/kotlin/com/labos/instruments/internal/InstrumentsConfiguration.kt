@@ -30,11 +30,11 @@ internal class InstrumentsConfiguration {
         return PermissionSet(
             "instruments",
             listOf(
-                PermissionDefinition(InstrumentsPermissions.VIEW_ANALYZERS, quality, bench),
+                PermissionDefinition(InstrumentsPermissions.VIEW_ANALYZERS, quality, bench, support = true),
                 PermissionDefinition(InstrumentsPermissions.MANAGE_ANALYZERS, quality, setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(InstrumentsPermissions.APPROVE_MAPPINGS, quality, signatory),
                 PermissionDefinition(InstrumentsPermissions.APPROVE_INTERFACES, quality, signatory),
-                PermissionDefinition(InstrumentsPermissions.VIEW_MESSAGES, care, bench),
+                PermissionDefinition(InstrumentsPermissions.VIEW_MESSAGES, care, bench, support = true),
                 PermissionDefinition(
                     InstrumentsPermissions.RESOLVE_RESULTS,
                     care,

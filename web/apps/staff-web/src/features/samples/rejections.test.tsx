@@ -1,6 +1,6 @@
 import type { RejectionSummary } from '@labos/api-client/specimen';
 import { screen, within } from '@testing-library/react';
-import { fakeApi, json } from '../../test/fake-api';
+import { fakeApi, json, problem } from '../../test/fake-api';
 import {
   BILLS_PATH,
   cbcSample,
@@ -157,6 +157,44 @@ describe('the samples to recollect', () => {
       'href',
       `/visits/${cbcVisit.id}`,
     );
+  });
+
+  it('ask the patient back by message once, then show how and when it went, or why it could not', async () => {
+    const messaged = {
+      ...rejected,
+      rejection: {
+        ...rejection,
+        recollection: {
+          status: 'open' as const,
+          message: { channel: 'whatsapp' as const, at: '2026-12-22T05:30:00Z' },
+        },
+      },
+    };
+    const api = fakeApi({
+      ...signedIn(deskSession),
+      [`GET ${RECOLLECTIONS_PATH}`]: [json({ items: [rejected] }), json({ items: [messaged] })],
+      [`GET ${REJECTION_SUMMARY_PATH}`]: json(summary),
+      [`PUT ${SAMPLE}/recollection-message`]: [problem(422, 'SPECIMEN_PATIENT_NOT_REACHABLE'), json(messaged)],
+    });
+    const { user } = renderApp('/recollections');
+
+    const send = await screen.findByRole('button', {
+      name: 'Send message to the patient of sample 0000000013, asking them back',
+    });
+    await user.click(send);
+    expect(
+      await screen.findByText("The patient has no mobile number, or hasn't agreed to messages. Call them instead."),
+    ).toBeInTheDocument();
+    await user.click(send);
+
+    expect(
+      await screen.findByText('The patient of sample 0000000013 was sent a message asking them back.'),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/^Sent by WhatsApp, /)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Send message to the patient of sample 0000000013, asking them back' }),
+    ).not.toBeInTheDocument();
+    expect(api.sentTo(`PUT ${SAMPLE}/recollection-message`)).toHaveLength(2);
   });
 
   it('show the rejection rate for the last 30 days, by reason, and to the bench without the actions', async () => {

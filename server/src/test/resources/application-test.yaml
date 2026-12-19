@@ -43,6 +43,10 @@ labos:
         type: filesystem
         directory: build/test-files
   # Base tests only for the tests; not reviewed, and never the product's catalogue.
+  saas:
+    support:
+      staff-web-url: https://app.example.invalid
+
   catalog:
     base-catalogue: classpath:catalog/test-base-catalogue.csv
   # Notice templates only for the tests; not approved, and never the product's.

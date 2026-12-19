@@ -31,6 +31,7 @@ internal class ReportingConfiguration {
                     ReportingPermissions.VIEW,
                     setOf(Purpose.CARE),
                     setOf(StandardRole.SIGNATORY, StandardRole.TECHNOLOGIST, StandardRole.LAB_ADMIN),
+                    support = true,
                 ),
                 PermissionDefinition(
                     ReportingPermissions.VIEW_SENSITIVE,

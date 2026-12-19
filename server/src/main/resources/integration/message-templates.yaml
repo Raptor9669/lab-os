@@ -121,3 +121,20 @@ templates:
     subject:
       en: "Your code to open your report from {labName}"
       hi: "{labName} से आपकी रिपोर्ट खोलने का कोड"
+
+  # A rejected sample's recollection, sent by the desk from the open task (ADR-087). It names no
+  # test and no reason, so whoever reads the phone learns nothing sensitive.
+  - key: specimen.recollection-needed
+    parameters: [labName, date, siteName, privacy]
+    links: [privacy]
+    text:
+      en: "{labName}: we need a new sample for your tests of {date}. Please come to {siteName} when you can, or call the lab. To see or withdraw your consent, open {privacy}"
+      hi: "{labName}: {date} की आपकी जाँच के लिए हमें एक नया सैंपल चाहिए। कृपया सुविधा अनुसार {siteName} आएँ, या लैब को कॉल करें। अपनी सहमति देखने या वापस लेने के लिए खोलें: {privacy}"
+
+  # To the lab's escalation contact, one of its own staff, when a critical alert passes its call time
+  # (ADR-088). It names no patient, test or value; the contact opens the critical-calls board.
+  - key: results.critical-overdue
+    parameters: [labName, visit, siteName, minutes]
+    text:
+      en: "{labName}: a critical result for visit {visit} at {siteName} has not been called in {minutes} minutes. Open critical calls in Lab OS."
+      hi: "{labName}: {siteName} पर विज़िट {visit} के क्रिटिकल परिणाम की सूचना {minutes} मिनट में नहीं दी गई है। Lab OS में क्रिटिकल कॉल खोलें।"

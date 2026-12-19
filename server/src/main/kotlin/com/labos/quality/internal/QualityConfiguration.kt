@@ -29,13 +29,13 @@ internal class QualityConfiguration {
         return PermissionSet(
             "quality",
             listOf(
-                PermissionDefinition(QualityPermissions.VIEW, quality, viewers),
+                PermissionDefinition(QualityPermissions.VIEW, quality, viewers, support = true),
                 PermissionDefinition(QualityPermissions.RECORD, quality, recorders),
                 PermissionDefinition(QualityPermissions.CONFIGURE, quality, judges),
                 PermissionDefinition(QualityPermissions.RESOLVE, quality, judges),
-                PermissionDefinition(QualityPermissions.VIEW_ACCREDITATIONS, quality, accreditationViewers),
+                PermissionDefinition(QualityPermissions.VIEW_ACCREDITATIONS, quality, accreditationViewers, support = true),
                 PermissionDefinition(QualityPermissions.MANAGE_ACCREDITATIONS, quality, accreditationKeepers),
-                PermissionDefinition(QualityPermissions.VIEW_VERIFICATIONS, quality, accreditationViewers),
+                PermissionDefinition(QualityPermissions.VIEW_VERIFICATIONS, quality, accreditationViewers, support = true),
                 PermissionDefinition(QualityPermissions.RUN_VERIFICATIONS, quality, accreditationKeepers),
             ),
         )

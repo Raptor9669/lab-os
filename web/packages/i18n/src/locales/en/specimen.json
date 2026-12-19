@@ -117,7 +117,7 @@
   },
   "recollections": {
     "title": "Samples to recollect",
-    "intro": "Rejected samples at your sites, the oldest first. Call the patient back, then recollect the sample: it gets a new sample ID and label.",
+    "intro": "Rejected samples at your sites, the oldest first. Ask the patient back by message or call them, then recollect the sample: it gets a new sample ID and label.",
     "empty": "No samples to recollect.",
     "columns": {
       "rejectedAt": "Rejected",
@@ -127,7 +127,8 @@
       "tube": "Tube",
       "tests": "Tests",
       "reason": "Reason",
-      "actions": "Actions"
+      "actions": "Actions",
+      "message": "Message"
     },
     "made": "Sample {{sampleId}} labelled for visit {{visit}}. Print its label from the visit.",
     "openVisit": "Open visit {{visit}}",
@@ -139,7 +140,16 @@
     "closeSubmit": "Close task",
     "closing": "Closing…",
     "cancel": "Cancel",
-    "closed": "The task for sample {{sampleId}} is closed."
+    "closed": "The task for sample {{sampleId}} is closed.",
+    "message": "Send message",
+    "messageLabel": "Send message to the patient of sample {{sampleId}}, asking them back",
+    "messaged": "The patient of sample {{sampleId}} was sent a message asking them back.",
+    "sent": "Sent by {{channel}}, {{at}}",
+    "notSent": "Not sent",
+    "channels": {
+      "sms": "SMS",
+      "whatsapp": "WhatsApp"
+    }
   },
   "rate": {
     "title": "Rejection rate",

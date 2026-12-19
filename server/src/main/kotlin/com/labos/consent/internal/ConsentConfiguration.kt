@@ -42,14 +42,24 @@ internal class ConsentConfiguration {
         PermissionSet(
             "consent",
             listOf(
-                PermissionDefinition(ConsentPermissions.VIEW_NOTICE, setOf(Purpose.STATUTORY), StandardRole.entries.toSet()),
+                PermissionDefinition(
+                    ConsentPermissions.VIEW_NOTICE,
+                    setOf(Purpose.STATUTORY),
+                    StandardRole.entries.toSet(),
+                    support = true,
+                ),
                 PermissionDefinition(ConsentPermissions.PUBLISH_NOTICE, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(
                     ConsentPermissions.CAPTURE_CONSENT,
                     setOf(Purpose.STATUTORY),
                     setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
                 ),
-                PermissionDefinition(ConsentPermissions.VIEW_CONSENT, setOf(Purpose.STATUTORY), StandardRole.entries.toSet()),
+                PermissionDefinition(
+                    ConsentPermissions.VIEW_CONSENT,
+                    setOf(Purpose.STATUTORY),
+                    StandardRole.entries.toSet(),
+                    support = true,
+                ),
                 PermissionDefinition(
                     ConsentPermissions.OPEN_RIGHTS,
                     setOf(Purpose.STATUTORY),
@@ -63,6 +73,7 @@ internal class ConsentConfiguration {
                     ConsentPermissions.VIEW_COVERAGE,
                     setOf(Purpose.STATUTORY),
                     setOf(StandardRole.LAB_ADMIN, StandardRole.QUALITY_MANAGER),
+                    support = true,
                 ),
                 PermissionDefinition(ConsentPermissions.ANSWER_INVITATION, setOf(Purpose.STATUTORY), emptySet(), patients = true),
                 PermissionDefinition(ConsentPermissions.MANAGE_PRIVACY, setOf(Purpose.STATUTORY), emptySet(), patients = true),

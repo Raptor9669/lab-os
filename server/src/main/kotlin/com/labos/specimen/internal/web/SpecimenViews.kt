@@ -30,6 +30,7 @@ import com.labos.specimen.internal.web.api.model.Placement as PlacementView
 import com.labos.specimen.internal.web.api.model.Rack as RackView
 import com.labos.specimen.internal.web.api.model.RackContents as RackContentsView
 import com.labos.specimen.internal.web.api.model.RackTemperature as RackTemperatureView
+import com.labos.specimen.internal.web.api.model.RecollectionMessage as RecollectionMessageView
 import com.labos.specimen.internal.web.api.model.RecollectionStatus as RecollectionStatusView
 import com.labos.specimen.internal.web.api.model.RejectionReason as RejectionReasonView
 import com.labos.specimen.internal.web.api.model.RejectionSummary as RejectionSummaryView
@@ -123,6 +124,14 @@ private fun Rejection.toView(staffNames: Map<UserId, String>): SpecimenRejection
                 note = closingNote,
                 at = settled?.at?.atUtc(),
                 by = settled?.by?.let(staffNames::get),
+                message =
+                    message?.let {
+                        RecollectionMessageView(
+                            channel = RecollectionMessageView.Channel.forValue(it.channel),
+                            at = it.sent.at.atUtc(),
+                            by = it.sent.by?.let(staffNames::get),
+                        )
+                    },
             ),
     )
 

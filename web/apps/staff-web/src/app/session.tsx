@@ -3,6 +3,7 @@ import {
   type CurrentTenant,
   getGetSessionQueryKey,
   type StaffSession,
+  type SupportSessionInfo,
   type TenantMembership,
   useGetSession,
   useSelectTenant,
@@ -29,7 +30,18 @@ export interface CurrentSession {
   readonly features: ReadonlySet<string>;
   /** Opens the lab picker, to work for another lab. */
   readonly chooseLab: () => void;
+  /** Set when this is our support team in a support session, seeing the lab read-only (ADR-089). */
+  readonly support?: SupportSessionInfo;
 }
+
+/** The path the server sends a support entry link that didn't work to (ADR-089). */
+export const SUPPORT_ENTRY_FAILED_PATH = '/support-entry-failed';
+
+/**
+ * Remembers, for this tab only, that it was in a support session, so a session that ends says so
+ * instead of sending our support team to the lab's sign-in.
+ */
+const SUPPORT_MARK = 'labos.support-session';
 
 const SessionContext = createContext<CurrentSession | null>(null);
 
@@ -79,7 +91,9 @@ export function SessionGate({ onLabChanged, children }: SessionGateProps) {
     return <SignedOut />;
   }
 
-  const { displayName, memberships, current, permissions } = session.data;
+  const { displayName, memberships, current, permissions, support } = session.data;
+  if (support === undefined) sessionStorage.removeItem(SUPPORT_MARK);
+  else sessionStorage.setItem(SUPPORT_MARK, support.sessionId);
   if (memberships.length === 0) {
     return <Notice title={t('session.noLabs.title')} body={t('session.noLabs.body')} action={<SignOutButton />} />;
   }
@@ -118,6 +132,7 @@ export function SessionGate({ onLabChanged, children }: SessionGateProps) {
     chooseLab: () => {
       setChoosing(true);
     },
+    ...(support === undefined ? {} : { support }),
   };
   return <SessionContext value={working}>{children(working)}</SessionContext>;
 }
@@ -184,17 +199,33 @@ function LabPicker({ session, onChosen, onCancel }: LabPickerProps) {
  */
 function SignedOut() {
   const { t } = useTranslation();
+  const [support] = useState(supportOutcome);
   const problem = signInProblem();
-  const device = useThisDevice(problem === undefined);
+  const device = useThisDevice(problem === undefined && support === undefined);
   const lockScreen = device.data !== undefined && device.data.shifts.length > 0 ? device.data : undefined;
-  const toSignIn = problem === undefined && lockScreen === undefined && (device.isError || device.isSuccess);
+  const toSignIn =
+    support === undefined && problem === undefined && lockScreen === undefined && (device.isError || device.isSuccess);
   useEffect(() => {
     if (toSignIn) startSignIn();
   }, [toSignIn]);
 
+  if (support !== undefined) {
+    return <Notice title={t(`session.${support}.title`)} body={t(`session.${support}.body`)} action={null} />;
+  }
   if (problem !== undefined) return <SignInDidNotWork problem={problem} />;
   if (lockScreen !== undefined) return <LockScreen device={lockScreen} />;
   return <FullPage busy>{t('status.redirectingToSignIn')}</FullPage>;
+}
+
+/**
+ * Why our support team has no session here, if they don't: their entry link didn't work, or the
+ * tab's support session ended. Neither is a reason to sign in to the lab (ADR-089).
+ */
+function supportOutcome(): 'supportEntryFailed' | 'supportEnded' | undefined {
+  if (window.location.pathname === SUPPORT_ENTRY_FAILED_PATH) return 'supportEntryFailed';
+  if (sessionStorage.getItem(SUPPORT_MARK) === null) return undefined;
+  sessionStorage.removeItem(SUPPORT_MARK);
+  return 'supportEnded';
 }
 
 /** Says why signing in didn't work; signing in again asks for every factor afresh. */

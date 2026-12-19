@@ -344,6 +344,38 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/specimens/{specimenId}/recollection-message:
+    put:
+      tags: [rejections]
+      operationId: sendRecollectionMessage
+      summary: Ask the patient back for a new sample
+      description: >
+        Sends the patient of a rejected sample with an open recollection task the one message that
+        asks them back (ADR-087): to their own mobile, or the first on their record, by WhatsApp
+        when they agreed to reports by WhatsApp, otherwise by SMS when they agreed to reports by
+        SMS. It names the lab, the day of collection and the site, never a test or a reason. A task
+        that has sent its message stays as it is. 404 when the lab has no such rejected sample at a
+        site the staff member makes labels at. SPECIMEN_RECOLLECTION_CLOSED when the task is
+        settled; SPECIMEN_PATIENT_NOT_REACHABLE when the patient has no mobile number or agreed to
+        neither channel, so the desk calls them.
+      x-permission: specimen.label.create
+      parameters:
+        - $ref: '#/components/parameters/SpecimenId'
+      responses:
+        '200':
+          description: The rejected sample, its task now showing the message.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Specimen'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/specimen/specimens/{specimenId}/recollection-closure:
     put:
       tags: [rejections]
@@ -1102,6 +1134,22 @@ components:
           description: When the sample was recollected or its task closed.
         by:
           type: string
+        message:
+          $ref: '#/components/schemas/RecollectionMessage'
+    RecollectionMessage:
+      type: object
+      description: The message that asked the patient back for a new sample (ADR-087).
+      required: [channel, at]
+      properties:
+        channel:
+          type: string
+          enum: [sms, whatsapp]
+        at:
+          type: string
+          format: date-time
+        by:
+          type: string
+          description: The staff member's name; absent for someone no longer on the staff list.
     RejectionSummary:
       type: object
       required: [from, until, received, rejected, reasons]

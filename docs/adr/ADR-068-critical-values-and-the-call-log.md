@@ -56,7 +56,7 @@ report for dues (plan §3.5); the hold that comes with reporting's dues rule rea
 - The bench sees a critical value at once on the worklist and the test result, and the board keeps
   every alert in front of the lab until someone has been told.
 - Overdue alerts are derived from the time, so no job is needed and nothing is missed while the
-  server is down. Messages to an escalation contact come with October's SMS delivery.
+  server is down. Messages to an escalation contact come with October's SMS delivery (ADR-088).
 - A version's ranges grow two optional limits each: an old version has none and flags as before.
 - Changing a lab's call time applies to alerts opened from then on.
 

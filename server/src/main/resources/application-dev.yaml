@@ -49,6 +49,10 @@ labos:
         type: filesystem
         directory: tools/dev/.state/files
 
+  saas:
+    support:
+      staff-web-url: ${LABOS_STAFF_WEB_URL:http://localhost:8080}
+
   # A small catalogue that is not reviewed, only for trying the mapping tool locally.
   catalog:
     base-catalogue: file:tools/dev/demo-base-catalogue.csv

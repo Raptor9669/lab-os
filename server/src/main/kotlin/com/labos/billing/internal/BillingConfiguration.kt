@@ -25,7 +25,7 @@ internal class BillingConfiguration {
             "billing",
             listOf(
                 PermissionDefinition(BillingPermissions.CREATE_BILLS, setOf(Purpose.BILLING), billers),
-                PermissionDefinition(BillingPermissions.VIEW_BILLS, setOf(Purpose.BILLING), billers),
+                PermissionDefinition(BillingPermissions.VIEW_BILLS, setOf(Purpose.BILLING), billers, support = true),
                 PermissionDefinition(BillingPermissions.TAKE_PAYMENTS, setOf(Purpose.BILLING), billers),
                 PermissionDefinition(BillingPermissions.MANAGE_PREFIXES, setOf(Purpose.BILLING), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(BillingPermissions.REQUEST_DISCOUNTS, setOf(Purpose.BILLING), billers),
@@ -39,6 +39,7 @@ internal class BillingConfiguration {
                     BillingPermissions.VIEW_CLOSES,
                     setOf(Purpose.BILLING),
                     setOf(StandardRole.ACCOUNTS, StandardRole.LAB_ADMIN),
+                    support = true,
                 ),
                 PermissionDefinition(
                     BillingPermissions.APPROVE_REFUNDS,

@@ -26,7 +26,7 @@ internal class ResultsConfiguration {
         return PermissionSet(
             "results",
             listOf(
-                PermissionDefinition(ResultsPermissions.VIEW, care, bench),
+                PermissionDefinition(ResultsPermissions.VIEW, care, bench, support = true),
                 PermissionDefinition(ResultsPermissions.VIEW_SENSITIVE, care, qualified),
                 PermissionDefinition(ResultsPermissions.RECORD, care, qualified),
                 PermissionDefinition(ResultsPermissions.VALIDATE, care, qualified),

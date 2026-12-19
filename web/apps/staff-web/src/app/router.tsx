@@ -39,6 +39,7 @@ import { SitesPage } from '../features/sites/sites-page';
 import { AddStaffPage } from '../features/staff/add-staff-page';
 import { StaffMemberPage } from '../features/staff/staff-member-page';
 import { StaffPage } from '../features/staff/staff-page';
+import { SupportAccessPage } from '../features/support/support-access-page';
 import { TestDraftPage } from '../features/tests/draft-page';
 import { NewTestPage } from '../features/tests/new-test-page';
 import { TestPage } from '../features/tests/test-page';
@@ -540,6 +541,12 @@ const addStaffRoute = createRoute({
   component: AddStaffPage,
 });
 
+const supportAccessRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/support-access',
+  component: SupportAccessPage,
+});
+
 export const staffMemberRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/staff/$userId',
@@ -624,6 +631,7 @@ const routeTree = rootRoute.addChildren([
   staffRoute,
   addStaffRoute,
   staffMemberRoute,
+  supportAccessRoute,
 ]);
 
 export function createAppRouter(history?: RouterHistory) {

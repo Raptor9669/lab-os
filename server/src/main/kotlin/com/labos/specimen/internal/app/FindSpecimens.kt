@@ -75,6 +75,7 @@ internal class FindSpecimens(
                     it.accepted?.by,
                     it.rejection?.rejected?.by,
                     it.rejection?.settled?.by,
+                    it.rejection?.message?.sent?.by,
                     it.storage?.stored?.by,
                     it.disposal?.disposed?.by,
                 )

@@ -40,9 +40,12 @@ data class Actor(
     val id: UUID?,
     val siteId: SiteId? = null,
     val deviceId: DeviceId? = null,
+    /** For a support actor, the session that lets them in (ADR-089); null for every other actor. */
+    val support: SupportGrant? = null,
 ) {
     init {
         require(type == ActorType.SYSTEM || id != null) { "A ${type.code} actor needs an ID" }
+        require((type == ActorType.SUPPORT) == (support != null)) { "A support actor, and only one, acts within a support session" }
     }
 
     /** The staff member's user ID, when the actor is a signed-in user. */
@@ -66,6 +69,9 @@ data class Actor(
         fun patient(patientId: UUID): Actor = Actor(ActorType.PATIENT, patientId)
 
         fun operator(operatorId: UUID): Actor = Actor(ActorType.OPERATOR, operatorId)
+
+        /** One of our team inside the lab, by the support session [grant] (ADR-089). The actor's ID is the operator's. */
+        fun support(grant: SupportGrant): Actor = Actor(ActorType.SUPPORT, grant.operatorId, support = grant)
 
         /** An enrolled device acting for itself, such as a Lab Connect agent on its channel (ADR-042). */
         fun device(

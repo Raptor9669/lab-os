@@ -18,6 +18,7 @@ import { labRoute } from '../../app/router';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
 import { LabPermissions } from './permissions';
+import { SupportSessions } from './support-sessions';
 
 export function LabPage() {
   return (
@@ -27,7 +28,7 @@ export function LabPage() {
   );
 }
 
-/** One lab: who it is and the plan it is on, which an operator may change (ADR-035). */
+/** One lab: who it is, the plan it is on, which an operator may change (ADR-035), and support sessions (ADR-089). */
 function LabScreen() {
   const { t } = useTranslation(['ops', 'common']);
   const { labId } = labRoute.useParams();
@@ -54,6 +55,7 @@ function LabScreen() {
       {justSetUp ? <Alert tone="success">{t('setUp.done', { name: lab.data.displayName })}</Alert> : null}
       <Details lab={lab.data} />
       <Plan lab={lab.data} />
+      <SupportSessions lab={lab.data} />
     </div>
   );
 }

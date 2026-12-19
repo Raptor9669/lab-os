@@ -36,6 +36,15 @@
     "chooseLab": {
       "title": "Choose a lab",
       "body": "You work for more than one lab. Choose the one to work for now."
+    },
+    "supportBanner": "Support session: you are seeing {{lab}} read-only until {{time}}. Everything you open is audited.",
+    "supportEnded": {
+      "title": "The support session has ended",
+      "body": "The lab admin or our team ended it, or its time ran out. Close this tab, and ask the lab for a new session from the ops console if you still need one."
+    },
+    "supportEntryFailed": {
+      "title": "The entry link didn't work",
+      "body": "Entry links work once, within a minute, and only while the session is active. Close this tab and open the lab again from the ops console."
     }
   },
   "language": {

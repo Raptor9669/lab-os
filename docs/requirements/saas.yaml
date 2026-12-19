@@ -68,3 +68,37 @@
   risk: medium
   verify: automated
 
+
+- id: REQ-SAAS-007
+  title: Our team asks a lab's admin for a support session, giving the scope, a reason and a duration
+  statement: >
+    From the ops console, an operator asks to see one lab, in the read-only scope, with a reason of
+    at most 500 characters and a duration from 15 minutes to 4 hours. The request records who asked.
+    The operator may withdraw it until it is decided, and it lapses if 24 hours pass undecided.
+    Outside an active session the ops console shows only the lab's metadata.
+  source: [plan §5.1, guide §8.5, guide §22.4, ADR-006, ADR-089]
+  risk: high
+  verify: automated
+
+- id: REQ-SAAS-008
+  title: Only the lab admin lets our team in, and a session ends on time
+  statement: >
+    The lab admin sees our team's requests and sessions, and approves or refuses each. An approved
+    session starts at once and ends at its start plus the duration, or sooner when the lab admin or
+    the operator ends it; a task records its end at the end time. Each step is audited and
+    SupportSessionStarted and SupportSessionEnded are published.
+  source: [plan §5.1, guide §8.5, guide §22.4, ADR-006, ADR-089]
+  risk: high
+  verify: automated
+
+- id: REQ-SAAS-009
+  title: In a session, our team sees the lab read-only, audited as support, until the session ends
+  statement: >
+    While the session is active, the operator who requested it enters the staff web by a link good
+    once for 60 seconds. They act as the support actor in that lab alone, holding only the view
+    permissions marked for support, never sensitive results, and every audit event names them as
+    support. Every request checks the session first: once it ends or passes its time, the next
+    request signs them out.
+  source: [plan §5.1, guide §8.5, ADR-006, ADR-089]
+  risk: high
+  verify: automated

@@ -26,7 +26,7 @@ internal class SpecimenConfiguration {
         return PermissionSet(
             "specimen",
             listOf(
-                PermissionDefinition(SpecimenPermissions.VIEW_SAMPLES, care, viewers),
+                PermissionDefinition(SpecimenPermissions.VIEW_SAMPLES, care, viewers, support = true),
                 PermissionDefinition(SpecimenPermissions.MAKE_LABELS, care, collectors),
                 PermissionDefinition(SpecimenPermissions.COLLECT, care, collectors),
                 PermissionDefinition(SpecimenPermissions.RECEIVE, care, bench),

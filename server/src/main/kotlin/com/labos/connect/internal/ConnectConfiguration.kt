@@ -34,11 +34,11 @@ internal class ConnectConfiguration {
         return PermissionSet(
             "connect",
             listOf(
-                PermissionDefinition(ConnectPermissions.VIEW_DEVICES, care, admin),
+                PermissionDefinition(ConnectPermissions.VIEW_DEVICES, care, admin, support = true),
                 PermissionDefinition(ConnectPermissions.ENROL_DEVICES, care, admin),
                 PermissionDefinition(ConnectPermissions.REVOKE_DEVICES, care, admin),
                 PermissionDefinition(ConnectPermissions.MANAGE_PRINTERS, care, admin),
-                PermissionDefinition(ConnectPermissions.VIEW_PRINTERS, care, printers),
+                PermissionDefinition(ConnectPermissions.VIEW_PRINTERS, care, printers, support = true),
                 PermissionDefinition(ConnectPermissions.PAIR_SIGNING_HELPERS, care, setOf(StandardRole.SIGNATORY)),
             ),
         )

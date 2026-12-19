@@ -77,6 +77,8 @@ data class CriticalAlert(
     val closedAt: Instant?,
     val closedAs: AlertClosure?,
     val calls: List<CriticalCall>,
+    /** When the escalation contact was sent the alert, still open at its due time (ADR-088). */
+    val escalatedAt: Instant? = null,
 ) {
     val open: Boolean get() = closedAt == null
 
@@ -88,9 +90,26 @@ data class CriticalAlert(
         }
 }
 
-/** The lab's call time (ADR-068): how long staff have to tell someone of a critical value. */
+/** Whom an overdue alert is sent to (ADR-088): one of the lab's staff, such as the pathologist on call. */
+data class EscalationContact(
+    val name: String,
+    /** An Indian mobile number: ten digits, starting 6 to 9. */
+    val mobile: String,
+) {
+    override fun toString(): String = "EscalationContact(******${mobile.takeLast(LAST_DIGITS)})"
+
+    private companion object {
+        const val LAST_DIGITS = 4
+    }
+}
+
+/**
+ * The lab's call time (ADR-068): how long staff have to tell someone of a critical value; and the
+ * contact an alert still open at its time is sent to, if the lab names one (ADR-088).
+ */
 data class CriticalPolicy(
     val callWithinMinutes: Int,
+    val escalation: EscalationContact? = null,
 ) {
     fun dueFrom(openedAt: Instant): Instant = openedAt.plus(Duration.ofMinutes(callWithinMinutes.toLong()))
 
@@ -98,14 +117,29 @@ data class CriticalPolicy(
         const val DEFAULT_MINUTES = 30
         const val MIN_MINUTES = 5
         const val MAX_MINUTES = 240
+        const val MAX_NAME_LENGTH = 100
         val DEFAULT = CriticalPolicy(DEFAULT_MINUTES)
+        private val MOBILE = Regex("^[6-9][0-9]{9}$")
 
-        /** [minutes] as a policy, if the lab may set it. */
-        fun of(minutes: Int): CriticalPolicy {
-            if (minutes !in MIN_MINUTES..MAX_MINUTES) {
-                throw InvalidCriticalPolicy(listOf(FieldError("callWithinMinutes", "Range")))
-            }
-            return CriticalPolicy(minutes)
+        /** [minutes] and the escalation contact's [name] and [mobile], both or neither, as a policy, if the lab may set it. */
+        fun of(
+            minutes: Int,
+            name: String? = null,
+            mobile: String? = null,
+        ): CriticalPolicy {
+            val contactName = name?.trim()?.takeIf { it.isNotEmpty() }
+            val contactMobile = mobile?.trim()?.takeIf { it.isNotEmpty() }
+            val errors =
+                listOfNotNull(
+                    FieldError("callWithinMinutes", "Range").takeIf { minutes !in MIN_MINUTES..MAX_MINUTES },
+                    FieldError("escalation.name", "Required").takeIf { contactName == null && contactMobile != null },
+                    FieldError("escalation.name", "Size").takeIf { contactName != null && contactName.length > MAX_NAME_LENGTH },
+                    FieldError("escalation.mobile", "Required").takeIf { contactMobile == null && contactName != null },
+                    FieldError("escalation.mobile", "Pattern").takeIf { contactMobile != null && !MOBILE.matches(contactMobile) },
+                )
+            if (errors.isNotEmpty()) throw InvalidCriticalPolicy(errors)
+            val contact = if (contactName != null && contactMobile != null) EscalationContact(contactName, contactMobile) else null
+            return CriticalPolicy(minutes, contact)
         }
     }
 }

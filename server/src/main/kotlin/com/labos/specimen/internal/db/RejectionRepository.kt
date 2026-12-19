@@ -30,6 +30,19 @@ internal class RejectionRepository(
             .execute()
     }
 
+    /** Records the message [rejection]'s task sent (ADR-087). */
+    fun messaged(rejection: Rejection) {
+        val message = checkNotNull(rejection.message)
+        dsl
+            .update(REJECTION)
+            .set(REJECTION.MESSAGE_CHANNEL, message.channel)
+            .set(REJECTION.MESSAGE_ID, message.messageId)
+            .set(REJECTION.MESSAGED_AT, message.sent.at.atUtc())
+            .set(REJECTION.MESSAGED_BY, message.sent.by?.value)
+            .where(REJECTION.SPECIMEN_ID.eq(rejection.specimenId.value))
+            .execute()
+    }
+
     /** Records how [rejection]'s open task was settled; the database refuses settling it twice. */
     fun settle(rejection: Rejection) {
         val settled = checkNotNull(rejection.settled) { "A task is settled when it is recorded so" }

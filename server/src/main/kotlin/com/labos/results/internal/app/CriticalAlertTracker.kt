@@ -19,11 +19,13 @@ import org.springframework.stereotype.Component
 /**
  * Opens and closes a test's critical alert as its values are recorded (REQ-RSLT-009, ADR-068), in the
  * transaction that records them: a critical value opens one unless the test has one open, and the
- * open one closes as replaced once no current value of the test is critical.
+ * open one closes as replaced once no current value of the test is critical. Opening one schedules
+ * its escalation at its due time (ADR-088).
  */
 @Component
 internal class CriticalAlertTracker(
     private val alerts: CriticalAlertRepository,
+    private val escalations: CriticalAlertEscalations,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
 ) {
@@ -68,6 +70,7 @@ internal class CriticalAlertTracker(
                 calls = emptyList(),
             )
         alerts.insert(alert)
+        escalations.schedule(alert)
         auditLog.record(
             AuditEntry(
                 "results.critical-alert.opened",

@@ -153,13 +153,21 @@
     "callTime_one": "Staff have {{count}} minute to tell someone.",
     "callTime_other": "Staff have {{count}} minutes to tell someone.",
     "policy": {
-      "title": "Call time",
+      "title": "Call time and escalation",
       "change": "Change",
       "minutes": "Minutes to call",
       "hint": "From 5 to 240. It applies to alerts opened from now on.",
       "invalid": "Give a whole number of minutes from 5 to 240.",
       "save": "Save",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "noEscalation": "Overdue alerts go to no one by SMS.",
+      "escalatesTo": "Overdue alerts are sent to {{name}} by SMS.",
+      "escalation": "Escalation contact",
+      "escalationHint": "Who gets an SMS when an alert is still open at its call time, such as the pathologist on call. The message names the visit, never the patient or the value. Leave both empty for no one.",
+      "contactName": "Name",
+      "contactMobile": "Mobile number",
+      "nameRequired": "Give the contact's name, or clear the number.",
+      "mobileInvalid": "Give a 10-digit mobile number starting 6 to 9, or clear the name."
     },
     "open": {
       "empty": "No open alerts. Critical values appear here as soon as they are recorded."

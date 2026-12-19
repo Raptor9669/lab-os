@@ -30,8 +30,10 @@ import org.springframework.transaction.support.TransactionTemplate
  *   patients (ADR-031). The link fixes whose record they act on.
  * - An operator, one of our team in the ops console, holds only the permissions marked for
  *   operators (ADR-035), in every lab.
- * - Support and device actors are refused until support sessions (guide §8.5) and device
- *   permissions exist.
+ * - Support, one of our team inside a support session the lab admin approved, holds only the
+ *   permissions marked for support (ADR-089), at every site, while the session is active: the
+ *   staff web's filter checks the session before each request.
+ * - Device actors are refused until device permissions exist.
  */
 @Service
 internal class PolicyService(
@@ -70,10 +72,14 @@ internal class PolicyService(
      */
     fun permissionsOfCurrentActor(): Set<String> {
         val actor = ActorContext.currentOrNull() ?: return emptySet()
-        val roles = if (actor.type == ActorType.OPERATOR) emptySet() else grantsOf(actor).mapTo(HashSet()) { it.role }
+        val roles = if (actor.type == ActorType.USER) grantsOf(actor).mapTo(HashSet()) { it.role } else emptySet()
         return definitions.values
             .filter { definition ->
-                if (actor.type == ActorType.OPERATOR) definition.operators else definition.roles.any(roles::contains)
+                when (actor.type) {
+                    ActorType.OPERATOR -> definition.operators
+                    ActorType.SUPPORT -> definition.support
+                    else -> definition.roles.any(roles::contains)
+                }
             }.mapTo(sortedSetOf()) { it.name }
     }
 
@@ -89,7 +95,8 @@ internal class PolicyService(
             ActorType.USER -> grantsOf(actor).any { it.role in definition.roles && it.covers(site) }
             ActorType.PATIENT -> definition.patients
             ActorType.OPERATOR -> definition.operators
-            ActorType.SUPPORT, ActorType.DEVICE -> false
+            ActorType.SUPPORT -> definition.support && actor.support != null
+            ActorType.DEVICE -> false
         }
     }
 

@@ -161,3 +161,15 @@
   source: [plan §3.2, plan §3.4, guide §22.16, ADR-083]
   risk: high
   verify: automated
+
+- id: REQ-RSLT-016
+  title: An alert still open at its call time sends one SMS to the lab's escalation contact
+  statement: >
+    The lab admin may name one escalation contact, a name and an Indian mobile number, with the call
+    time. When an alert reaches its due time still open, and a contact is set, the contact gets one
+    SMS naming the lab, the visit number, the site and the call time, never the patient, the test or
+    the value; the alert records when it was escalated. An alert closed or escalated already sends
+    nothing more.
+  source: [plan §3.5, guide §22.16, ADR-068, ADR-088]
+  risk: high
+  verify: automated

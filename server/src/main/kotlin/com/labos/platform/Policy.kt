@@ -112,12 +112,19 @@ data class PermissionDefinition(
      * patient holds a permission operators hold, and operators hold no other.
      */
     val operators: Boolean = false,
+    /**
+     * Whether our support holds it in a read-only support session (ADR-089): a staff role's view of
+     * the lab that changes nothing and shows no sensitive result.
+     */
+    val support: Boolean = false,
 ) {
     init {
         require(NAME_FORMAT.matches(name)) { "Permissions are <module>.<resource>.<action>: $name" }
         require(purposes.isNotEmpty()) { "Permission $name needs at least one purpose" }
         require(!patients || roles.isEmpty()) { "Permission $name is held by patients, so no staff role may hold it" }
         require(!operators || (roles.isEmpty() && !patients)) { "Permission $name is held by operators, so no one else may hold it" }
+        require(!support || roles.isNotEmpty()) { "Permission $name is held by support, so it must be a staff role's" }
+        require(!support || name.endsWith(".view")) { "Permission $name is held by support, so it must only view" }
     }
 
     val module: String get() = name.substringBefore('.')

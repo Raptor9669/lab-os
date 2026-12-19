@@ -44,6 +44,10 @@ internal class InvalidRejection(
 /** A recollection task is settled once: a closed task is recollected never, a recollected one closed never. */
 internal class RecollectionSettled : BusinessRuleViolation("SPECIMEN_RECOLLECTION_CLOSED", "The recollection task is already settled")
 
+/** The patient agreed to messages by neither WhatsApp nor SMS, or has no mobile number on their record (ADR-087). */
+internal class PatientNotReachable :
+    BusinessRuleViolation("SPECIMEN_PATIENT_NOT_REACHABLE", "The patient has no mobile number, or hasn't agreed to messages; call them")
+
 /** A period of days whose end comes before its start, or that is longer than a year. */
 internal class InvalidPeriod(
     errors: List<FieldError>,

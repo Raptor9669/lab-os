@@ -100,6 +100,13 @@ internal fun HttpSecurity.browserSession(
 internal inline fun <reified P : Any> signedInAs(): AuthorizationManager<RequestAuthorizationContext> =
     AuthorizationManager { authentication, _ -> AuthorizationDecision(authentication.get()?.principal is P) }
 
+/** Grants a request whose principal is a [A] or a [B]. */
+internal inline fun <reified A : Any, reified B : Any> signedInAsEither(): AuthorizationManager<RequestAuthorizationContext> =
+    AuthorizationManager { authentication, _ ->
+        val principal = authentication.get()?.principal
+        AuthorizationDecision(principal is A || principal is B)
+    }
+
 /** Keycloak's endpoints follow from the issuer, so the server starts without fetching its discovery document. */
 internal fun keycloakRegistration(
     registrationId: String,

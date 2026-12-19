@@ -433,8 +433,9 @@ create table platform.audit_event (
 
 ### 8.5 Support sessions
 
-- One of our ops users requests access to one tenant, giving the scope (read-only or configuration), a reason, and a duration of at most 4 hours.
+- One of our ops users requests access to one tenant, giving the scope (read-only or configuration), a reason, and a duration of at most 4 hours. Phase 1 offers the read-only scope; the configuration scope follows once each configuration use case records a support actor (ADR-089).
 - The lab admin approves it in the staff web. While the session is active it shows on the lab's admin page, and every action is audited with `actor_type = support`.
+- The operator enters the lab through a single-use entry link to the staff web, which runs as the support actor until the session ends; every request checks the session first (ADR-089).
 - There is no standing access. Outside a session, ops sees only tenant metadata: plan, usage and Lab Connect status.
 
 ### 8.6 Keeping patient data out of tooling
@@ -1007,10 +1008,10 @@ Each module may depend only on the modules listed for it, and all of those sit a
 | `pricing` | platform, catalog | 1 |
 | `orders` | platform, identity, catalog, pricing | 1 |
 | `billing` | platform, integration, identity, pricing, orders | 1 |
-| `specimen` | platform, identity, connect, catalog, orders | 1 |
+| `specimen` | platform, integration, identity, consent, connect, catalog, orders | 1 |
 | `instruments` | platform, connect, catalog, orders, specimen | 1 |
 | `quality` | platform, catalog, instruments | 1 |
-| `results` | platform, identity, catalog, orders, specimen, instruments, quality | 1 |
+| `results` | platform, integration, identity, catalog, orders, specimen, instruments, quality | 1 |
 | `reporting` | platform, integration, connect, identity, catalog, orders, billing, specimen, results, quality | 1 |
 | `analytics` | platform, plus the events and `rpt_*` views of the others | 1 |
 
@@ -1052,7 +1053,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - no code checks a plan's name; everything asks `Entitlements` for a feature or a limit
   - compliance features are never behind an entitlement (plan §5.2)
   - exports always work, even after a downgrade (plan §5.2)
-  - a support session needs the lab admin's approval, and ends on time (§8.5)
+  - a support session needs the lab admin's approval, and ends on time (§8.5): a request lapses after 24 hours undecided, and a session ends at its start plus its duration, or sooner (ADR-089)
 - **Publishes:** `PlanChanged`, `LimitReached`, `SupportSessionStarted`, `SupportSessionEnded`, `TenantExportReady`
 - **API:** entitlement and limit checks (in-process); assigning plans from the ops console; requesting and approving support sessions; the tenant export: FHIR Bulk Data NDJSON, CSV, the signed PDFs and the audit chain, zipped in the exports bucket behind a 7-day link
 - **Compliance:** our duties as processor on support access and tenant exit (plan §4.2, plan §5.1)
@@ -1204,7 +1205,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - at receipt, stability and transport limits are checked, and a breach raises a warning (plan §3.3)
   - every rejection has a coded reason and creates a recollection task, and rejections count as a quality indicator
 - **Publishes:** `SpecimenCollected`, `SpecimenReceived`, `SpecimenAccepted`, `SpecimenRejected`, `SpecimenAliquoted`
-- **API:** print labels through `connect`; collect; receive one sample or a batch; accept or reject; store and retrieve; back-entry for downtime IDs; `Specimens.find`, a sample's site, visit, tests and steps, for the modules that test it
+- **API:** print labels through `connect`; collect; receive one sample or a batch; accept or reject; the message asking a patient back for a new sample (ADR-087); store and retrieve; back-entry for downtime IDs; `Specimens.find`, a sample's site, visit, tests and steps, for the modules that test it
 
 ### 22.14 `instruments` (INST)
 
@@ -1241,14 +1242,14 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - `test_result`: each test an accepted sample carries, at the version ordered, with the patient's sex and age at collection that chose its ranges, and its technical validation (ADR-044)
   - `result`: each parameter of a test result, and its current revision
   - `result_revision`: every value a result had, never changed: the value as received or entered and as reported, unit, flag and the range used with its critical limits (a value beyond one is flagged critical-low or critical-high, ADR-068; a value of an answer list is flagged abnormal or normal as its answer is marked, and an analyzer's value outside the list not-in-list, which blocks validation; ADR-067); the source, an analyzer's result or a technologist's entry; the reason it replaced the one before; and its kind, an entry, a rerun of the same sample (as is an analyzer's value that replaces one) or a dilution, which keeps the reading and its factor from 2 to 10,000 and reports the reading times the factor (ADR-069). The delta check made, when the parameter has a rule and the patient a last validated value of the test within its days: that value, its test result and when it was collected, the rule used, and whether it failed, which makes the test need review (ADR-070). A calculated value is worked out by its version's formula whenever a value it uses is recorded, from the source calculated, and keeps that formula; inputs that don't give a number record that it can't be calculated (ADR-071)
-  - `critical_alert`: one a test result's critical value opens, due within the lab's call time, and closed as called or replaced; overdue once past its time (ADR-068)
+  - `critical_alert`: one a test result's critical value opens, due within the lab's call time, and closed as called or replaced; overdue once past its time (ADR-068), when the escalation contact gets one SMS if the alert is still open (ADR-088)
   - `critical_call`: each call about an alert: whom, as what, the number, whether they were reached and their read-back; never changed
-  - `critical_policy`: the lab's call time, 30 minutes unless the lab admin sets 5 to 240
+  - `critical_policy`: the lab's call time, 30 minutes unless the lab admin sets 5 to 240, and its optional escalation contact (ADR-088)
   - `reflex_order`: proposed, then approved
 - **Must always hold:**
   - no value is overwritten; each change is a new revision with a reason (plan §3.4)
   - calculations use versioned formulas, and record the version
-  - a critical value creates a call task at once, and escalates if the call isn't logged within the lab's time limit (plan §3.5): the alert opens in the transaction that records the value, and shows as overdue on the board past its time; messages to an escalation contact come with October's SMS delivery (ADR-068)
+  - a critical value creates a call task at once, and escalates if the call isn't logged within the lab's time limit (plan §3.5): the alert opens in the transaction that records the value, and shows as overdue on the board past its time, when the lab's escalation contact, if it has one, gets one SMS (ADR-068, ADR-088)
   - validation is blocked while the QC gate is closed
   - reflex tests run only within sample stability, with approval and billing (plan §3.4)
 - **Publishes:** `ResultRecorded`, `ResultValidated`, `CriticalValueDetected`, `CriticalCallLogged`

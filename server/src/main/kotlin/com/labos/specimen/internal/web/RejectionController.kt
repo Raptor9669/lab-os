@@ -5,6 +5,7 @@ import com.labos.specimen.SpecimenId
 import com.labos.specimen.internal.SpecimenPermissions
 import com.labos.specimen.internal.app.FindRejections
 import com.labos.specimen.internal.app.FindSpecimens
+import com.labos.specimen.internal.app.RecollectionMessages
 import com.labos.specimen.internal.app.Rejections
 import com.labos.specimen.internal.domain.RejectionReason
 import com.labos.specimen.internal.domain.Specimen
@@ -23,6 +24,7 @@ import com.labos.specimen.internal.web.api.model.Specimen as SpecimenView
 @RestController
 internal class RejectionController(
     private val rejections: Rejections,
+    private val recollectionMessages: RecollectionMessages,
     private val findRejections: FindRejections,
     private val findSpecimens: FindSpecimens,
 ) : RejectionsApi {
@@ -35,6 +37,10 @@ internal class RejectionController(
 
     @Requires(SpecimenPermissions.MAKE_LABELS)
     override fun recollectSpecimen(specimenId: UUID): ResponseEntity<SpecimenView> = viewOf(rejections.recollect(SpecimenId(specimenId)))
+
+    @Requires(SpecimenPermissions.MAKE_LABELS)
+    override fun sendRecollectionMessage(specimenId: UUID): ResponseEntity<SpecimenView> =
+        viewOf(recollectionMessages.send(SpecimenId(specimenId)))
 
     @Requires(SpecimenPermissions.MAKE_LABELS)
     override fun closeRecollection(

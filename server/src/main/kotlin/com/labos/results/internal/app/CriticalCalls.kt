@@ -131,12 +131,19 @@ internal class CriticalCalls(
         return alerts.policy()
     }
 
-    /** The lab admin sets the call time, for alerts opened from now on. */
+    /**
+     * The lab admin sets the call time, for alerts opened from now on, and the escalation contact's
+     * [name] and [mobile], both or neither (ADR-088).
+     */
     @Transactional
-    fun setPolicy(minutes: Int): CriticalPolicy {
+    fun setPolicy(
+        minutes: Int,
+        name: String? = null,
+        mobile: String? = null,
+    ): CriticalPolicy {
         entitlements.require(ResultsFeatures.RESULTS)
         policy.require(ResultsPermissions.MANAGE_CRITICAL_POLICY, Purpose.CARE)
-        val updated = CriticalPolicy.of(minutes)
+        val updated = CriticalPolicy.of(minutes, name, mobile)
         val before = alerts.policy()
         if (updated == before) return before
         alerts.savePolicy(updated, clock.nowMicros(), checkNotNull(ActorContext.current().userId) { "The lab admin sets it" })
@@ -146,7 +153,13 @@ internal class CriticalCalls(
                 "results.critical-policy",
                 TenantContext.current().value,
                 Purpose.CARE,
-                detail = mapOf("from" to before.callWithinMinutes, "to" to updated.callWithinMinutes),
+                detail =
+                    mapOf(
+                        "from" to before.callWithinMinutes,
+                        "to" to updated.callWithinMinutes,
+                        "escalationChanged" to (before.escalation != updated.escalation),
+                        "escalation" to (updated.escalation != null),
+                    ),
             ),
         )
         return updated

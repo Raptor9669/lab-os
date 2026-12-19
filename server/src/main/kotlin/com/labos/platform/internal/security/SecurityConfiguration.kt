@@ -1,5 +1,6 @@
 package com.labos.platform.internal.security
 
+import com.labos.platform.SupportAccess
 import com.labos.platform.internal.web.ProblemResponseWriter
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -92,6 +93,7 @@ internal class SecurityConfiguration {
         problems: ProblemResponseWriter,
         mapper: JsonMapper,
         clock: Clock,
+        supportAccess: SupportAccess,
     ): SecurityFilterChain {
         val paths = PathPatternRequestMatcher.withDefaults()
         val api = paths.matcher("/api/**")
@@ -104,8 +106,9 @@ internal class SecurityConfiguration {
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "${SharedDeviceCookies.PATH}/unlock")
                     .permitAll()
+                    // A staff member, or one of our team in a support session the lab admin approved (ADR-089).
                     .requestMatchers(api)
-                    .access(signedInAs<StaffPrincipal>())
+                    .access(signedInAsEither<StaffPrincipal, SupportPrincipal>())
                     .requestMatchers(opsApi)
                     .denyAll()
                     .requestMatchers("/actuator/health/**", "/actuator/info")
@@ -122,7 +125,10 @@ internal class SecurityConfiguration {
                 securityContexts,
                 problems,
                 mapper,
-            ).addFilterAfter(StaffContextFilter(clock, properties.maxSessionLifetime, problems), AuthorizationFilter::class.java)
+            ).addFilterAfter(
+                StaffContextFilter(clock, properties.maxSessionLifetime, problems, supportAccess),
+                AuthorizationFilter::class.java,
+            )
             .addFilterAfter(SharedDeviceFilter(), StaffContextFilter::class.java)
         return http.build()
     }

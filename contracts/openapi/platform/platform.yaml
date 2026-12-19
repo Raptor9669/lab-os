@@ -30,6 +30,9 @@ paths:
       tags: [session]
       operationId: getSession
       summary: Get the signed-in staff member, their labs and their permissions
+      description: >
+        In a support session (ADR-089), the operator's name, the one lab the session is for, the
+        permissions support holds there, and the session's scope and end time; no staff account.
       x-permission: authenticated
       responses:
         '200':
@@ -47,7 +50,8 @@ paths:
       summary: Choose the lab to work for
       description: >
         Needed when the staff member works for more than one lab; with one lab it is chosen at
-        sign-in. A lab they don't work for is reported as not found.
+        sign-in. A lab they don't work for is reported as not found. A support session's lab is
+        fixed: PLATFORM_NOT_IN_SUPPORT_SESSION.
       x-permission: authenticated
       requestBody:
         required: true
@@ -670,6 +674,22 @@ components:
           items:
             type: string
             example: identity.patient.register
+        support:
+          $ref: '#/components/schemas/SupportSessionInfo'
+    SupportSessionInfo:
+      type: object
+      description: The support session the browser is signed in by (ADR-089), shown on every screen.
+      required: [sessionId, scope, endsAt]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        scope:
+          type: string
+          enum: [read-only]
+        endsAt:
+          type: string
+          format: date-time
     TenantMembership:
       type: object
       required: [tenantId, tenantName]
@@ -682,8 +702,10 @@ components:
           example: Demo Diagnostics
     CurrentTenant:
       type: object
-      description: The lab the session works for, and the staff member's account there.
-      required: [tenantId, tenantName, userId]
+      description: >
+        The lab the session works for, and the staff member's account there; in a support session,
+        no account.
+      required: [tenantId, tenantName]
       properties:
         tenantId:
           type: string

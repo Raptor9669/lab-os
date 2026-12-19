@@ -17,10 +17,12 @@ import com.labos.results.internal.domain.CriticalAlert
 import com.labos.results.internal.domain.CriticalAlertId
 import com.labos.results.internal.domain.CriticalCall
 import com.labos.results.internal.domain.CriticalPolicy
+import com.labos.results.internal.domain.EscalationContact
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
 import java.time.Instant
+import java.util.UUID
 
 /** The current lab's critical alerts, the calls about them, and its call time (ADR-068). */
 @Repository
@@ -104,13 +106,30 @@ internal class CriticalAlertRepository(
             .execute()
     }
 
-    /** The lab's call time: 30 minutes until the lab admin sets another. */
+    /** The lab's call time, 30 minutes until the lab admin sets another, and its escalation contact. */
     fun policy(): CriticalPolicy =
         dsl
-            .select(CRITICAL_POLICY.CALL_WITHIN_MINUTES)
-            .from(CRITICAL_POLICY)
-            .fetchOne(CRITICAL_POLICY.CALL_WITHIN_MINUTES)
-            ?.let(::CriticalPolicy) ?: CriticalPolicy.DEFAULT
+            .selectFrom(CRITICAL_POLICY)
+            .fetchOne()
+            ?.let { record ->
+                CriticalPolicy(
+                    record.callWithinMinutes,
+                    record.escalationName?.let { EscalationContact(it, checkNotNull(record.escalationMobile)) },
+                )
+            } ?: CriticalPolicy.DEFAULT
+
+    /** Records that the escalation contact was sent open alert [id] as [messageId]; false if it was escalated already. */
+    fun escalated(
+        id: CriticalAlertId,
+        messageId: UUID,
+        at: Instant,
+    ): Boolean =
+        dsl
+            .update(CRITICAL_ALERT)
+            .set(CRITICAL_ALERT.ESCALATED_AT, at.atUtc())
+            .set(CRITICAL_ALERT.ESCALATION_MESSAGE_ID, messageId)
+            .where(CRITICAL_ALERT.ID.eq(id.value), CRITICAL_ALERT.ESCALATED_AT.isNull)
+            .execute() == 1
 
     fun savePolicy(
         policy: CriticalPolicy,
@@ -121,11 +140,15 @@ internal class CriticalAlertRepository(
             .insertInto(CRITICAL_POLICY)
             .set(CRITICAL_POLICY.TENANT_ID, TenantContext.current().value)
             .set(CRITICAL_POLICY.CALL_WITHIN_MINUTES, policy.callWithinMinutes)
+            .set(CRITICAL_POLICY.ESCALATION_NAME, policy.escalation?.name)
+            .set(CRITICAL_POLICY.ESCALATION_MOBILE, policy.escalation?.mobile)
             .set(CRITICAL_POLICY.UPDATED_AT, at.atUtc())
             .set(CRITICAL_POLICY.UPDATED_BY, by.value)
             .onConflict(CRITICAL_POLICY.TENANT_ID)
             .doUpdate()
             .set(CRITICAL_POLICY.CALL_WITHIN_MINUTES, policy.callWithinMinutes)
+            .set(CRITICAL_POLICY.ESCALATION_NAME, policy.escalation?.name)
+            .set(CRITICAL_POLICY.ESCALATION_MOBILE, policy.escalation?.mobile)
             .set(CRITICAL_POLICY.UPDATED_AT, at.atUtc())
             .set(CRITICAL_POLICY.UPDATED_BY, by.value)
             .execute()
@@ -175,6 +198,7 @@ internal class CriticalAlertRepository(
             closedAt = record.closedAt?.toInstant(),
             closedAs = record.closedAs?.let(AlertClosure::fromCode),
             calls = calls,
+            escalatedAt = record.escalatedAt?.toInstant(),
         )
 
     private fun toCall(record: CriticalCallRecord): CriticalCall =

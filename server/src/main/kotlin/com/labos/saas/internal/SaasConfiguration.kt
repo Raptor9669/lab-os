@@ -4,6 +4,7 @@ import com.labos.platform.EntitlementSet
 import com.labos.platform.PermissionDefinition
 import com.labos.platform.PermissionSet
 import com.labos.platform.Purpose
+import com.labos.platform.StandardRole
 import com.labos.saas.internal.catalogue.PlanCatalogueFile
 import com.labos.saas.internal.domain.DeclaredEntitlements
 import com.labos.saas.internal.domain.PlanCatalogue
@@ -24,15 +25,23 @@ internal class SaasConfiguration {
 
     /**
      * What our own team does in the ops console (ADR-035): operators hold these, and no lab role
-     * does. They read who each lab is and its plan, never its data, to support it.
+     * does. They read who each lab is and its plan, never its data, to support it; they see its data
+     * only in a support session its lab admin approves, which only the lab admin decides (ADR-089).
      */
     @Bean
     fun saasPermissions(): PermissionSet =
         PermissionSet(
             "saas",
-            listOf(SaasPermissions.VIEW_LABS, SaasPermissions.SET_UP_LAB, SaasPermissions.CHANGE_PLAN).map {
+            listOf(
+                SaasPermissions.VIEW_LABS,
+                SaasPermissions.SET_UP_LAB,
+                SaasPermissions.CHANGE_PLAN,
+                SaasPermissions.REQUEST_SUPPORT,
+            ).map {
                 PermissionDefinition(it, setOf(Purpose.SUPPORT), roles = emptySet(), operators = true)
-            },
+            } +
+                // The lab admin decides who of our team sees the lab, and for how long (ADR-089).
+                PermissionDefinition(SaasPermissions.APPROVE_SUPPORT, setOf(Purpose.SUPPORT), setOf(StandardRole.LAB_ADMIN)),
         )
 
     private companion object {
@@ -44,4 +53,6 @@ internal object SaasPermissions {
     const val VIEW_LABS = "saas.lab.view"
     const val SET_UP_LAB = "saas.lab.set-up"
     const val CHANGE_PLAN = "saas.plan.change"
+    const val REQUEST_SUPPORT = "saas.support-session.request"
+    const val APPROVE_SUPPORT = "saas.support-session.approve"
 }

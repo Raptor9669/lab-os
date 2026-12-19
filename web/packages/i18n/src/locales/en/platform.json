@@ -2,7 +2,8 @@
   "nav": {
     "staff": "Staff",
     "sites": "Sites",
-    "sharedPcs": "Shared PCs"
+    "sharedPcs": "Shared PCs",
+    "support": "Support access"
   },
   "roles": {
     "front_desk": {
@@ -228,5 +229,45 @@
       }
     },
     "switchUser": "Switch user"
+  },
+  "support": {
+    "title": "Support access",
+    "intro": "Our support team asks here before seeing your lab. Approve a request to let them see the lab, read-only, for the minutes asked; end the session whenever you like. Everything they open is in the audit log.",
+    "none": "Our support team hasn't asked to see your lab.",
+    "columns": {
+      "asked": "Asked by",
+      "reason": "Reason",
+      "access": "Access",
+      "state": "State",
+      "actions": "Actions"
+    },
+    "scopes": {
+      "read-only": "Read-only"
+    },
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
+    "states": {
+      "requested": "Waiting for you",
+      "lapsed": "Lapsed",
+      "active": "Active",
+      "refused": "Refused",
+      "withdrawn": "Withdrawn",
+      "ended": "Ended"
+    },
+    "endsAt": "Ends {{time}}",
+    "endedBy": {
+      "user": "Ended by your lab, {{time}}",
+      "operator": "Ended by our support team, {{time}}",
+      "system": "Ended on time, {{time}}"
+    },
+    "approve": "Approve",
+    "refuse": "Refuse",
+    "end": "End session",
+    "approveFrom": "Approve the request from {{name}}",
+    "refuseFrom": "Refuse the request from {{name}}",
+    "endFor": "End the session of {{name}}",
+    "approved": "{{name}} can now see your lab, read-only.",
+    "refused": "You refused the request from {{name}}.",
+    "ended": "The session of {{name}} has ended."
   }
 }

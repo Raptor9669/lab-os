@@ -286,7 +286,7 @@ paths:
     get:
       tags: [critical-alerts]
       operationId: getCriticalPolicy
-      summary: Read the lab's call time
+      summary: Read the lab's call time and escalation contact
       x-permission: results.result.view
       responses:
         '200':
@@ -302,10 +302,14 @@ paths:
     put:
       tags: [critical-alerts]
       operationId: setCriticalPolicy
-      summary: Set the lab's call time
+      summary: Set the lab's call time and escalation contact
       description: >
         Sets the minutes staff have to tell someone of a critical value, for alerts opened from now
-        on. RESULTS_CRITICAL_POLICY_INVALID names `callWithinMinutes` (Range) outside 5 to 240.
+        on, and the contact an alert still open at its time is sent to by SMS (ADR-088); without
+        `escalation` the lab has none. RESULTS_CRITICAL_POLICY_INVALID names `callWithinMinutes`
+        (Range) outside 5 to 240, `escalation.name` when blank (Required) or longer than 100
+        characters (Size), and `escalation.mobile` when blank (Required) or not an Indian mobile
+        number (Pattern).
       x-permission: results.critical-policy.manage
       requestBody:
         required: true
@@ -775,3 +779,17 @@ components:
           minimum: 5
           maximum: 240
           description: The minutes staff have to tell someone of a critical value.
+        escalation:
+          $ref: '#/components/schemas/EscalationContact'
+    EscalationContact:
+      type: object
+      description: >
+        One of the lab's staff, such as the pathologist on call, who gets an SMS when an alert is
+        still open at its due time. The message names the visit, never the patient or the value.
+      required: [name, mobile]
+      properties:
+        name:
+          type: string
+        mobile:
+          type: string
+          description: An Indian mobile number, ten digits starting 6 to 9.

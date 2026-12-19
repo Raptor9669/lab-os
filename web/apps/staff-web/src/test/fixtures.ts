@@ -250,6 +250,7 @@ export const adminSession: StaffSession = {
     'results.critical-call.log',
     'results.critical-policy.manage',
     'results.result.view',
+    'saas.support-session.approve',
     'specimen.label.create',
     'specimen.rack.manage',
     'specimen.sample.accept',

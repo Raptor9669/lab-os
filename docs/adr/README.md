@@ -100,3 +100,6 @@ Number new records from the next free number.
 | [ADR-084](ADR-084-nabl-symbol-control.md) | NABL symbol control | Proposed |
 | [ADR-085](ADR-085-lis-verification.md) | LIS verification | Proposed |
 | [ADR-086](ADR-086-tat-boards-and-basic-mis.md) | TAT targets, the TAT board and basic MIS | Proposed |
+| [ADR-087](ADR-087-the-recollection-message.md) | The message that asks a patient back for a new sample | Proposed |
+| [ADR-088](ADR-088-escalating-overdue-critical-alerts.md) | Escalating an overdue critical alert by text message | Proposed |
+| [ADR-089](ADR-089-support-sessions.md) | Support sessions | Proposed |

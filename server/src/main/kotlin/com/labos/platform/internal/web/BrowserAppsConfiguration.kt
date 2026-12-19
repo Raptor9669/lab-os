@@ -123,7 +123,7 @@ internal class BrowserAppsConfiguration(
         const val ASSETS = "assets"
         val ASSET_LIFETIME: Duration = Duration.ofDays(365)
 
-        val SERVER_PATHS = setOf("api", "ops", "actuator", "oauth2", "login", "logout", "error")
+        val SERVER_PATHS = setOf("api", "ops", "actuator", "oauth2", "login", "logout", "error", "support")
         val PATIENT_PAGE_ASSETS = PatientPagesConfiguration.ASSETS_PATH.trim('/')
     }
 }

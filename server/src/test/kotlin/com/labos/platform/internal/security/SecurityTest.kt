@@ -99,6 +99,8 @@ class SecurityTest
                 status { isUnauthorized() }
                 jsonPath("$.code") { value("PLATFORM_SESSION_EXPIRED") }
             }
+            // Loading the app itself goes on signed out, so the app can say what happened.
+            mvc.get("/patients") { with(signIn.signedIn(thirteenHoursAgo)) }.andExpect { status { isOk() } }
         }
 
         @Test

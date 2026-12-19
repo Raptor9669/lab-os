@@ -53,9 +53,14 @@ class PlatformConfiguration {
         PermissionSet(
             "platform",
             listOf(
-                PermissionDefinition(PlatformPermissions.VIEW_STAFF, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(
+                    PlatformPermissions.VIEW_STAFF,
+                    setOf(Purpose.STATUTORY),
+                    setOf(StandardRole.LAB_ADMIN),
+                    support = true,
+                ),
                 PermissionDefinition(PlatformPermissions.MANAGE_STAFF, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
-                PermissionDefinition(PlatformPermissions.VIEW_SITES, Purpose.entries.toSet(), StandardRole.entries.toSet()),
+                PermissionDefinition(PlatformPermissions.VIEW_SITES, Purpose.entries.toSet(), StandardRole.entries.toSet(), support = true),
                 PermissionDefinition(PlatformPermissions.MANAGE_SITES, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(PlatformPermissions.MANAGE_DEVICES, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
             ),

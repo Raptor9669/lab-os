@@ -22,8 +22,8 @@ internal class AnalyticsConfiguration {
         return PermissionSet(
             "analytics",
             listOf(
-                PermissionDefinition(AnalyticsPermissions.VIEW_TAT, setOf(Purpose.CARE), bench),
-                PermissionDefinition(AnalyticsPermissions.VIEW_MIS, setOf(Purpose.QUALITY), managers),
+                PermissionDefinition(AnalyticsPermissions.VIEW_TAT, setOf(Purpose.CARE), bench, support = true),
+                PermissionDefinition(AnalyticsPermissions.VIEW_MIS, setOf(Purpose.QUALITY), managers, support = true),
             ),
         )
     }

@@ -88,6 +88,38 @@
       "submit": "Change the plan",
       "submitting": "Changing…",
       "changed": "The plan is changed."
+    },
+    "support": {
+      "title": "Support sessions",
+      "intro": "To see the lab's data, ask its lab admin for a session. They approve it in the staff web; then open the lab from here, read-only, until the session ends. Everything you open is in the lab's audit log.",
+      "none": "No support sessions with this lab yet.",
+      "states": {
+        "requested": "Waiting for the lab",
+        "lapsed": "Lapsed",
+        "active": "Active",
+        "refused": "Refused",
+        "withdrawn": "Withdrawn",
+        "ended": "Ended"
+      },
+      "asked_one": "{{name}} asked on {{time}}, for {{count}} minute",
+      "asked_other": "{{name}} asked on {{time}}, for {{count}} minutes",
+      "endsAt": "Ends at {{time}}",
+      "withdraw": "Withdraw",
+      "open": "Open the lab",
+      "end": "End session",
+      "withdrawn": "The request is withdrawn.",
+      "ended": "The session has ended.",
+      "requested": "Request sent. The lab admin sees it under Support access.",
+      "popUpBlocked": "The browser blocked the new tab. Allow pop-ups for the ops console, then open the lab again.",
+      "request": "Ask for a session",
+      "requesting": "Asking…",
+      "reason": "Reason",
+      "reasonHint": "The lab admin reads this before deciding. Up to 500 characters.",
+      "reasonRequired": "Give the reason for the session.",
+      "minutes": "For",
+      "scopeHint": "Read-only: you see what the lab's staff see, except restricted results, and change nothing.",
+      "duration_one": "{{count}} minute",
+      "duration_other": "{{count}} minutes"
     }
   }
 }

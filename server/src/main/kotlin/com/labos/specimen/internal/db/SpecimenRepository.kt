@@ -19,6 +19,7 @@ import com.labos.specimen.internal.domain.Disposal
 import com.labos.specimen.internal.domain.Position
 import com.labos.specimen.internal.domain.RackId
 import com.labos.specimen.internal.domain.RackRef
+import com.labos.specimen.internal.domain.RecollectionMessage
 import com.labos.specimen.internal.domain.RecollectionStatus
 import com.labos.specimen.internal.domain.Rejection
 import com.labos.specimen.internal.domain.RejectionReason
@@ -260,6 +261,10 @@ internal class SpecimenRepository(
             recollectedAs = record.recollectedAs?.let { ref(it, named) },
             closingNote = record.closingNote,
             settled = step(record.settledAt, record.settledBy),
+            message =
+                record.messageChannel?.let { channel ->
+                    RecollectionMessage(channel, checkNotNull(record.messageId), checkNotNull(step(record.messagedAt, record.messagedBy)))
+                },
         )
 
     private fun toSpecimen(

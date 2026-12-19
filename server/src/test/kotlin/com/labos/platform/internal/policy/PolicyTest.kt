@@ -3,11 +3,14 @@ package com.labos.platform.internal.policy
 import com.labos.platform.Actor
 import com.labos.platform.ActorContext
 import com.labos.platform.ActorType
+import com.labos.platform.DeviceId
 import com.labos.platform.PermissionDefinition
 import com.labos.platform.PermissionDenied
 import com.labos.platform.Purpose
 import com.labos.platform.SiteId
 import com.labos.platform.StandardRole
+import com.labos.platform.SupportGrant
+import com.labos.platform.SupportScope
 import com.labos.platform.TenantContext
 import com.labos.test.IntegrationTest
 import com.labos.test.TestDatabase
@@ -24,6 +27,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import java.time.Instant
 import java.util.UUID
 
 @IntegrationTest
@@ -60,14 +64,27 @@ internal class PolicyTest
         }
 
         @Test
-        fun `the system may act, but support and device actors may not yet`() {
+        @Verifies("REQ-SAAS-009")
+        fun `the system may act, support only views by its session at any site, and device actors may not yet`() {
             val tenant = tenants.create()
 
             tenant.asSystem { policy.require("probe.record.validate", Purpose.CARE) }
+            val grant =
+                SupportGrant(UUID.randomUUID(), UUID.randomUUID(), "Omkar Operator", SupportScope.READ_ONLY, Instant.now().plusSeconds(60))
             TenantContext.runAs(tenant.tenantId) {
-                ActorContext.runAs(Actor(ActorType.SUPPORT, UUID.randomUUID())) {
+                ActorContext.runAs(Actor.support(grant)) {
+                    policy.require("probe.record.view", Purpose.CARE)
+                    policy.allows("probe.record.view", SiteId(UUID.randomUUID())) shouldBe true
+                    policy.allows("probe.record.validate") shouldBe false
+                    policy.allows("probe.record.answer") shouldBe false
+                }
+                ActorContext.runAs(Actor.device(DeviceId(UUID.randomUUID()))) {
                     policy.allows("probe.record.view") shouldBe false
                 }
+            }
+            shouldThrow<IllegalArgumentException> { Actor(ActorType.SUPPORT, UUID.randomUUID()) }
+            shouldThrow<IllegalArgumentException> {
+                PermissionDefinition("probe.record.create", setOf(Purpose.CARE), setOf(StandardRole.FRONT_DESK), support = true)
             }
         }
 

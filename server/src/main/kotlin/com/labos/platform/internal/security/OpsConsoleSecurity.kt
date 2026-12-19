@@ -45,7 +45,7 @@ internal class OpsConsoleSecurity {
         val api = paths.matcher(API_PATTERN)
         val staffApi = paths.matcher("/api/**")
         val pages = (patientLinks.map { it.prefix } + publicPages.map { it.prefix }).map { "/$it/**" }
-        val refused = listOf("/actuator/**", "${PatientPagesConfiguration.ASSETS_PATH}/**") + pages
+        val refused = listOf("/actuator/**", "/support/**", "${PatientPagesConfiguration.ASSETS_PATH}/**") + pages
         http
             .securityMatcher(onHost(properties.host))
             .authorizeHttpRequests { requests ->

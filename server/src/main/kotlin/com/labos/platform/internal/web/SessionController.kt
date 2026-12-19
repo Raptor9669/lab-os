@@ -5,13 +5,16 @@ import com.labos.platform.ActorContext
 import com.labos.platform.NoPermissionRequired
 import com.labos.platform.TenantContext
 import com.labos.platform.TenantId
+import com.labos.platform.atUtc
 import com.labos.platform.internal.app.StaffIdentity
 import com.labos.platform.internal.app.StaffSessions
 import com.labos.platform.internal.policy.PolicyService
 import com.labos.platform.internal.security.StaffAuthentications
+import com.labos.platform.internal.security.SupportPrincipal
 import com.labos.platform.internal.web.api.SessionApi
 import com.labos.platform.internal.web.api.model.CurrentTenant
 import com.labos.platform.internal.web.api.model.StaffSession
+import com.labos.platform.internal.web.api.model.SupportSessionInfo
 import com.labos.platform.internal.web.api.model.TenantSelection
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
@@ -26,6 +29,8 @@ internal class SessionController(
 ) : SessionApi {
     @NoPermissionRequired("Every signed-in staff member may see their own session")
     override fun getSession(): ResponseEntity<StaffSession> {
+        val support = authentications.support()
+        if (support != null) return ResponseEntity.ok(support.toSessionView(policy.permissionsOfCurrentActor()))
         val staff = authentications.current()
         return ResponseEntity.ok(staff.toSessionView(policy.permissionsOfCurrentActor()))
     }
@@ -42,6 +47,21 @@ internal class SessionController(
         return ResponseEntity.ok(staff.toSessionView(permissions))
     }
 }
+
+/** A support session as the staff web reads it (ADR-089): the operator, the one lab, and what support may do there. */
+internal fun SupportPrincipal.toSessionView(permissions: Set<String>): StaffSession =
+    StaffSession(
+        displayName = grant.operatorName,
+        memberships = listOf(TenantMembershipView(tenantId = tenantId.value, tenantName = tenantName)),
+        permissions = permissions,
+        current = CurrentTenant(tenantId = tenantId.value, tenantName = tenantName),
+        support =
+            SupportSessionInfo(
+                sessionId = grant.sessionId,
+                scope = SupportSessionInfo.Scope.forValue(grant.scope.code),
+                endsAt = grant.endsAt.atUtc(),
+            ),
+    )
 
 /** The session as the staff web reads it: who, their labs, and what they may do in the current one. */
 internal fun StaffIdentity.toSessionView(permissions: Set<String>): StaffSession =

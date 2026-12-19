@@ -130,7 +130,7 @@ describe('the critical-calls board', () => {
       await screen.findByText('No open alerts. Critical values appear here as soon as they are recorded.'),
     ).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Change' }));
-    const form = within(screen.getByRole('form', { name: 'Call time' }));
+    const form = within(screen.getByRole('form', { name: 'Call time and escalation' }));
     const minutes = form.getByRole('textbox', { name: /^Minutes to call/ });
     await user.clear(minutes);
     await user.type(minutes, '300');
@@ -142,6 +142,33 @@ describe('the critical-calls board', () => {
 
     expect(await screen.findByText('Staff have 15 minutes to tell someone.')).toBeInTheDocument();
     expect(api.sentTo(`PUT ${CRITICAL_POLICY_PATH}`)[0]?.body).toEqual({ callWithinMinutes: 15 });
+  });
+
+  it('lets the lab admin name an escalation contact, a name and a mobile number together', async () => {
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      ...board([]),
+      [`PUT ${CRITICAL_POLICY_PATH}`]: json({
+        callWithinMinutes: 30,
+        escalation: { name: 'Dr On Call', mobile: '9000000001' },
+      }),
+    });
+    const { user } = renderApp('/critical-calls');
+
+    expect(await screen.findByText('Overdue alerts go to no one by SMS.')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Change' }));
+    const form = within(screen.getByRole('form', { name: 'Call time and escalation' }));
+    await user.type(form.getByRole('textbox', { name: 'Name' }), 'Dr On Call');
+    await user.click(form.getByRole('button', { name: 'Save' }));
+    expect(form.getByText('Give a 10-digit mobile number starting 6 to 9, or clear the name.')).toBeInTheDocument();
+    await user.type(form.getByRole('textbox', { name: /^Mobile number/ }), '9000000001');
+    await user.click(form.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Overdue alerts are sent to Dr On Call by SMS.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${CRITICAL_POLICY_PATH}`)[0]?.body).toEqual({
+      callWithinMinutes: 30,
+      escalation: { name: 'Dr On Call', mobile: '9000000001' },
+    });
   });
 
   it('lists the alerts closed this week with whom was told, or that the value was replaced', async () => {

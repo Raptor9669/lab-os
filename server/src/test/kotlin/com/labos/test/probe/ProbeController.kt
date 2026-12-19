@@ -104,7 +104,12 @@ class ProbePermissions {
         PermissionSet(
             "probe",
             listOf(
-                PermissionDefinition("probe.record.view", setOf(Purpose.CARE), setOf(StandardRole.FRONT_DESK, StandardRole.TECHNOLOGIST)),
+                PermissionDefinition(
+                    "probe.record.view",
+                    setOf(Purpose.CARE),
+                    setOf(StandardRole.FRONT_DESK, StandardRole.TECHNOLOGIST),
+                    support = true,
+                ),
                 PermissionDefinition("probe.record.validate", setOf(Purpose.CARE), setOf(StandardRole.TECHNOLOGIST)),
                 PermissionDefinition("probe.record.create", setOf(Purpose.CARE), setOf(StandardRole.FRONT_DESK)),
                 PermissionDefinition("probe.record.export", setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),

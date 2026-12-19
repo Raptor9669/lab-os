@@ -2,6 +2,7 @@ package com.labos.specimen.internal.domain
 
 import com.labos.platform.FieldError
 import com.labos.specimen.SpecimenId
+import java.util.UUID
 
 /** Why the bench rejects a sample (plan §3.3, ADR-063). */
 internal enum class RejectionReason(
@@ -59,6 +60,8 @@ internal data class Rejection(
     val closingNote: String? = null,
     /** When the sample was recollected or the task closed, and by whom. */
     val settled: Step? = null,
+    /** The message that asked the patient back, once sent (ADR-087). */
+    val message: RecollectionMessage? = null,
 ) {
     fun recollected(
         sample: SampleRef,
@@ -70,6 +73,13 @@ internal data class Rejection(
         at: Step,
     ): Rejection = copy(task = RecollectionStatus.CLOSED, closingNote = note, settled = at)
 }
+
+/** The one message a recollection task sends the patient, by [channel] (`sms` or `whatsapp`), as [messageId] (ADR-087). */
+internal data class RecollectionMessage(
+    val channel: String,
+    val messageId: UUID,
+    val sent: Step,
+)
 
 /** A note staff write about a rejection, trimmed: at most [MAX_LENGTH] characters, and never blank. */
 internal object RejectionNote {
