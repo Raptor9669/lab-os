@@ -30,4 +30,5 @@ include(
     ":lab-connect:agent",
     ":lab-connect:signer",
     ":tools:validation-report",
+    ":tools:performance",
 )

@@ -40,6 +40,8 @@ bouncycastle = "1.87"
 # Report signing (implementation guide §10.4, ADR-007): PAdES through PDFBox, LGPL-2.1 (guide §8.7).
 dss = "6.5.1"
 json-schema-validator = "3.0.9"
+# Load tests against a running server (implementation guide §13.2, ADR-096): tools/performance only.
+gatling = "3.16.1"
 
 [libraries]
 # Bills of materials
@@ -127,3 +129,6 @@ gradle-ktlint = { module = "org.jlleitschuh.gradle:ktlint-gradle", version.ref =
 gradle-detekt = { module = "dev.detekt:detekt-gradle-plugin", version.ref = "detekt" }
 gradle-openapi-generator = { module = "org.openapitools:openapi-generator-gradle-plugin", version.ref = "openapi-generator" }
 gradle-cyclonedx = { module = "org.cyclonedx:cyclonedx-gradle-plugin", version.ref = "cyclonedx" }
+
+[plugins]
+gatling = { id = "io.gatling.gradle", version.ref = "gatling" }

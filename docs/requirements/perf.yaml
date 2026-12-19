@@ -1,0 +1,33 @@
+# Performance: the proposed targets of plan §6.6, measured on staging (implementation guide §13.2, ADR-096).
+
+- id: REQ-PERF-001
+  title: At the morning peak, each desk call answers within 500 ms at the 95th percentile
+  statement: >
+    With walk-ins arriving at three times the platform's morning rate (3 a second for 30 minutes on
+    staging), registering a patient, making a visit, making its labels, making the bill and taking
+    cash each answer within 500 ms at the 95th percentile, and none fails. The morning-peak
+    simulation in tools/performance measures it.
+  source: [plan §6.6, guide §13.2, ADR-096]
+  risk: medium
+  verify: manual
+
+- id: REQ-PERF-002
+  title: A scanned sample's lookup answers within 150 ms at the 95th percentile
+  statement: >
+    With the desk scanning 50 samples a second for 10 minutes on staging, finding a sample by its
+    sample ID answers within 150 ms at the 95th percentile, and none fails, so a scan reaches the
+    screen in under 500 ms over the internet. The scan-to-screen simulation in tools/performance
+    measures it.
+  source: [plan §6.6, guide §9.3, guide §13.2, ADR-096]
+  risk: medium
+  verify: manual
+
+- id: REQ-PERF-003
+  title: A report renders and signs in under 5 seconds, and a batch of 100 in under 2 minutes
+  statement: >
+    On staging, with a real DSC token and the CA's time-stamping service, a signatory's batch of
+    100 reports is signed within 2 minutes of entering the PIN, and a single report within 5
+    seconds. The release records the times measured.
+  source: [plan §6.6, guide §13.2, ADR-096]
+  risk: medium
+  verify: manual

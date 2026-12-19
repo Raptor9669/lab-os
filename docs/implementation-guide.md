@@ -116,6 +116,7 @@ lab-os/
 ├── tools/
 │   ├── dev/                    # compose file, seeds, ./dev (§4)
 │   ├── replay/                 # analyzer recordings (§11.6)
+│   ├── performance/            # Gatling load tests, run on demand (§13.2)
 │   └── validation-report/      # traceability matrix and validation pack (§13.5)
 ├── build-logic/                # Gradle convention plugins
 └── .github/workflows/          # CI/CD (§14)
@@ -709,7 +710,7 @@ Requirements live in `docs/requirements/<area>.yaml`, one entry each:
 | Drivers | The replay harness | Every recorded analyzer session against its golden output |
 | Documents | Golden PDFs | Text and page images of fixture reports |
 | End to end | Playwright | The critical journeys below, on staging |
-| Performance | Gatling | Scan to screen, batch signing, the morning peak |
+| Performance | Gatling, in `tools/performance`, on demand against a running server (ADR-096) | Scan to screen and the morning peak; batch signing by hand with a real token |
 | Security | ZAP baseline, Semgrep, Trivy | Every merge to main |
 
 **Critical journeys** run on every staging deployment:
