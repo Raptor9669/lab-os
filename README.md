@@ -10,7 +10,40 @@ analyzers and printers to it.
 | [`docs/implementation-guide.md`](docs/implementation-guide.md) | How we build it: conventions, build order, module briefs |
 | [`docs/adr/`](docs/adr/) | Decisions, with their reasons |
 | [`docs/requirements/`](docs/requirements/) | Requirements, each traced to the tests that verify it |
+| [`docs/runbooks/`](docs/runbooks/) | Procedures: onboarding a lab, a breach, the restore and downtime drills |
 | [`CLAUDE.md`](CLAUDE.md) | The hard rules, for people and coding assistants alike |
+
+## Status
+
+Phases 0 and 1 of the plan are built: the core LIS for the pilot lab (plan §9.4). Phase 2, the
+SaaS launch and the network (plan §9.5), comes next. The decisions since ADR-068 are still
+Proposed.
+
+What a lab can do today:
+
+- **Front desk:** registration, with the DPDP notice, consent and patients' rights; visits,
+  referring doctors and prescriptions; billing on Bills of Supply, with rate cards, packages,
+  discounts with approval, advances, dues, refunds, UPI, the cash cap and the day's close; sample
+  labels printed through Lab Connect.
+- **Samples and results:** collection, acceptance, rejection and recollection, aliquots, storage and
+  send-outs; worklists; analyzer results over ASTM through Lab Connect, and manual entry;
+  calculations, versioned reference ranges, delta checks, and critical values with the call log
+  and escalation.
+- **Reports:** two-level validation; the signatory engine; templates rendered with Chromium,
+  letterhead mode, interim, cumulative and amended reports; PAdES signing on the signatory's DSC
+  token, in batches; QR verification; holding for dues.
+- **Delivery:** WhatsApp, SMS and email, the doctor's copy, printing through Lab Connect, the
+  release policy for sensitive tests, and the patient report page behind a DOB or OTP check.
+- **Quality:** internal QC with Levey-Jennings charts and Westgard rules, the QC gate, NABL symbol
+  control, the LIS verification report, turnaround boards and basic MIS.
+- **For our team:** the ops console, to set up labs, assign plans and see their devices and failed
+  messages; support sessions the lab approves; the tenant export.
+- **Going live:** the downtime kit and back-entry, migration of earlier results, the parallel-run
+  comparison and the validation pack (see [Going live](#going-live)).
+
+Going live at the pilot still needs what no code supplies: the parallel run, the drills, the
+penetration test, the pathologist's approvals, the signed validation pack and the production
+infrastructure (plan §9.4).
 
 ## Getting started
 
@@ -89,6 +122,10 @@ anyone holding the report verifies it on; set `LABOS_VERIFICATION_URL` to open i
 For hot reload of the staff web, run `./dev web` alongside `./dev server` and open
 http://localhost:5173.
 
+Our own team's ops console is on another site, http://127.0.0.1:8080, so it never shares the staff
+web's cookies (ADR-035). Sign in as `operator`, with the same password and authenticator; `./dev
+ops` serves it with hot reload on http://127.0.0.1:5174.
+
 ## Commands
 
 | Command | Does |
@@ -99,6 +136,9 @@ http://localhost:5173.
 | `./dev e2e` | Runs the end-to-end journeys in a browser, against the server and Keycloak |
 | `./dev reset` | Deletes the local data and starts again from empty |
 | `./dev otp` | Shows the demo authenticator's current one-time code |
+| `./gradlew :tools:validation-report:validationPack` | Builds the release's validation pack from the test and journey results (ADR-095) |
+| `./gradlew :tools:performance:gatlingRun` | Runs the load tests against a running server (ADR-096) |
+| `./gradlew :server:checkLocalRestore` | Runs the restore check against the local database (ADR-097) |
 | `./dev help` | Lists every `./dev` command |
 
 The `Check` workflow in `.github/workflows/` runs all of these on every pull request, with the
@@ -111,6 +151,7 @@ dependency, secret, code and image scans (implementation guide §14.1).
 | Server and staff web | http://localhost:8080 | `./dev server`, with the `dev` profile |
 | Lab Connect channel | wss://localhost:8443/connect/v1/channel | The server's port for Lab Connect PCs, with mutual TLS |
 | Staff web, hot reload | http://localhost:5173 | `./dev web`; calls go through to the server |
+| Ops console | http://127.0.0.1:8080 | Served by the server; `./dev ops` for hot reload on http://127.0.0.1:5174 |
 | Keycloak | http://localhost:8081 | Admin console: `admin` / `admin` |
 | Gotenberg | http://localhost:3000 | Renders report PDFs from `infra/gotenberg`; set `LABOS_RENDERER_PORT` to move it, and `LABOS_RENDERER_URL` for the server |
 | Mailpit | http://localhost:8025 | Catches all email, and every SMS and WhatsApp message |
@@ -167,6 +208,32 @@ batch. With no token at hand, SoftHSM2 stands in for one; the reports journey in
 the local signing PKI in `tools/dev/.state/signing-pki`. Where a site's rule-pack has reports
 signed on site, a Lab Connect agent of that site must be running on the same network.
 
+## Going live
+
+What a lab needs to move to Lab OS from its old system (plan §9.4), each under its own screen in
+the staff web:
+
+- **Downtime kit** (ADR-092): blocks of pre-printed downtime labels and the paper registration form,
+  for when the internet is down; afterwards the desk back-enters each visit, analyzer results kept
+  by Lab Connect attach by themselves, and the lab admin reviews each one under **Back-entry
+  review**.
+- **Earlier results** (ADR-093): the lab's history from its old LIS, imported from a CSV mapped to
+  Lab OS codes and units, so cumulative reports and delta checks reach back before go-live.
+- **Parallel run** (ADR-094): the old system's results for the same samples, compared value by
+  value, flag by flag, with every difference listed until someone explains it.
+
+For each release, `./gradlew :tools:validation-report:validationPack` builds the validation pack
+the lab's quality manager signs (ADR-095): release notes, the requirements verified by tests and
+journeys, the changes since the last release, and, for a go-live, the lab's own checklist and the
+pathologist's sign-off. `docs/validation/release.yaml` records the release's known defects and the
+changes it ships switched off.
+
+The load tests in `tools/performance` (ADR-096) run the morning peak at the desk and scan to
+screen against a running server, and fail when a target is missed; real numbers come from staging.
+The restore check, `com.labos.RestoreCheck` (ADR-097), verifies a restored database before it
+serves anyone: every lab's audit chain against its anchors, the tables' isolation, and the data
+lost since the failure. The drills that use them are in `docs/runbooks/`.
+
 ## Container image
 
 One image runs the server with the staff web it serves, and also applies the migrations. It
@@ -177,7 +244,7 @@ packages what the build has already tested:
 docker build --tag labos-server .
 ```
 
-The [`Dockerfile`](Dockerfile) explains how to configure it and how to run the migrations.
+The [`Dockerfile`](Dockerfile) explains how to configure it, how to run the migrations, and how to run the restore check.
 
 ## Repository
 
@@ -186,7 +253,7 @@ The [`Dockerfile`](Dockerfile) explains how to configure it and how to run the m
 | `server/` | The modular monolith: one Gradle project, one package per module |
 | `contracts/` | The staff API, one OpenAPI document per module, and the server interfaces generated from it |
 | `catalog/` | Reviewed reference data the server ships with: the India base catalogue |
-| `web/` | The pnpm workspace: the staff web, its packages and the end-to-end tests |
+| `web/` | The pnpm workspace: the staff web, the ops console, their packages and the end-to-end tests |
 | `libs/testkit/` | Synthetic Indian test data. Real patient data never leaves production |
 | `libs/astm/` | ASTM for analyzers: LIS01-A2 framing, LIS02-A2 records, and each model's dialect as data |
 | `libs/connect-protocol/` | The messages the server and Lab Connect exchange, and how they are encoded |
@@ -194,5 +261,6 @@ The [`Dockerfile`](Dockerfile) explains how to configure it and how to run the m
 | `lab-connect/signer/` | The signing helper, which signs reports on a signatory's DSC token |
 | `lab-connect/common/` | What the agent and the signing helper share: the channel, credentials and certificate renewal |
 | `infra/` | Keycloak realms and the report renderer's image; later, the OpenTofu infrastructure |
-| `tools/` | The local environment, CI scripts, the validation report, and the analyzer replay corpus |
+| `tools/` | The local environment, CI scripts, the validation report and pack, the load tests, and the analyzer replay corpus |
+| `docs/` | The plan, the guide, the decisions, the requirements, the runbooks and the release's validation record |
 | `build-logic/` | Gradle conventions shared by every project |
