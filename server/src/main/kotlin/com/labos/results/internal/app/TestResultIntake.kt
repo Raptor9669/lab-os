@@ -5,10 +5,12 @@ import com.labos.catalog.Tests
 import com.labos.instruments.InstrumentResult
 import com.labos.instruments.InstrumentResults
 import com.labos.instruments.events.InstrumentResultReceived
+import com.labos.orders.OrderItems
 import com.labos.orders.Visits
+import com.labos.orders.events.OrderItemsCancelled
+import com.labos.orders.events.VisitPatientCorrected
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
-import com.labos.platform.IST
 import com.labos.platform.Ids
 import com.labos.platform.Purpose
 import com.labos.platform.TenantContext
@@ -16,10 +18,13 @@ import com.labos.platform.TenantEventListener
 import com.labos.platform.nowMicros
 import com.labos.results.TestResultId
 import com.labos.results.events.ResultRecorded
+import com.labos.results.internal.db.DroppedTestResultRepository
 import com.labos.results.internal.db.NewTestResult
 import com.labos.results.internal.db.TestResultRepository
 import com.labos.results.internal.domain.AnalyzerSource
+import com.labos.results.internal.domain.LateValue
 import com.labos.results.internal.domain.ParameterResult
+import com.labos.results.internal.domain.PatientAge
 import com.labos.results.internal.domain.ResultRules
 import com.labos.results.internal.domain.Revision
 import com.labos.results.internal.domain.RevisionKind
@@ -36,7 +41,6 @@ import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
-import java.time.temporal.ChronoUnit
 
 /**
  * Makes an accepted sample's test results (REQ-RSLT-001) and records each value a live analyzer sends
@@ -50,9 +54,11 @@ internal class TestResultIntake(
     private val tests: Tests,
     private val instrumentResults: InstrumentResults,
     private val results: TestResultRepository,
+    private val dropped: DroppedTestResultRepository,
     private val criticalAlerts: CriticalAlertTracker,
     private val deltaChecks: DeltaChecks,
     private val calculations: Calculations,
+    private val orderItems: OrderItems,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -73,6 +79,18 @@ internal class TestResultIntake(
         make(event.specimenId, always = true)
     }
 
+    /**
+     * Cancels the results of the tests cancelled at their visit (ADR-100), as the system: they leave
+     * the worklists and never change again. A test whose sample isn't accepted yet has no result,
+     * and gets none.
+     */
+    @Transactional
+    fun cancelled(event: OrderItemsCancelled) {
+        dropped.cancel(event.items).forEach { test ->
+            auditLog.record(AuditEntry("results.test-result.cancelled", ENTITY, test.value, Purpose.CARE))
+        }
+    }
+
     @Transactional
     fun received(event: InstrumentResultReceived) {
         make(event.specimenId)
@@ -85,8 +103,13 @@ internal class TestResultIntake(
         val version = checkNotNull(tests.versions(listOf(test.testVersionId))[test.testVersionId]) { "A test result's version exists" }
         val value = received.value.trim()
         when {
-            test.status == TestResultStatus.VALIDATED -> {
-                log.info("Instrument result {} came after its test was validated", received.id)
+            // The value is of the rejected tube, not of the sample the test now waits on (ADR-102).
+            dropped.wasSetAside(event.specimenId, received.orderItemId) -> {
+                log.info("Instrument result {} is for a sample rejected after acceptance", received.id)
+            }
+
+            test.status == TestResultStatus.CANCELLED -> {
+                log.info("Instrument result {} is for a test cancelled at its visit", received.id)
             }
 
             results.hasRevision(received.id) -> {
@@ -105,10 +128,38 @@ internal class TestResultIntake(
                 log.warn("Instrument result {} has no value to record", received.id)
             }
 
+            test.status == TestResultStatus.VALIDATED -> {
+                keepLate(test, parameter, received, value)
+            }
+
             else -> {
                 record(test, version, parameter, received, value)
             }
         }
+    }
+
+    /**
+     * Keeps [value] of [received] beside [parameter] of [test], which is validated (REQ-RSLT-019): a
+     * validated value is never changed, so a person decides what the late one means.
+     */
+    private fun keepLate(
+        test: TestResult,
+        parameter: ParameterResult,
+        received: InstrumentResult,
+        value: String,
+    ) {
+        val late = LateValue(received.id, value, received.analyzerId, received.units, received.flags, received.receivedAt)
+        if (!results.keepLate(parameter.id, late)) return
+        log.warn("Instrument result {} came after its test was validated, and is kept beside it", received.id)
+        auditLog.record(
+            AuditEntry(
+                "results.result.late-value-kept",
+                ENTITY,
+                test.id.value,
+                Purpose.CARE,
+                detail = mapOf("result" to parameter.id, "instrumentResult" to received.id.value),
+            ),
+        )
     }
 
     /** Records [value] of [received] as the next revision of [parameter], and moves [test] on. */
@@ -127,7 +178,7 @@ internal class TestResultIntake(
                 value = value,
                 evaluation = evaluation,
                 source = ValueSource.ANALYZER,
-                analyzer = AnalyzerSource(received.id, received.analyzerId, received.units, received.flags),
+                analyzer = AnalyzerSource(received.id, received.analyzerId, received.units, received.flags, received.status),
                 reason = if (parameter.current == null) null else REPEATED,
                 recordedAt = clock.nowMicros(),
                 recordedBy = null,
@@ -159,7 +210,9 @@ internal class TestResultIntake(
         )
         val calculated = calculations.recalculate(test, version, parameter, revision)
         val values = test.parameters.count { it.current != null || it.id == parameter.id || it.id in calculated }
-        results.updateStatus(test.id, test.statusWith(values), test.version)
+        val status = test.statusWith(values)
+        results.updateStatus(test.id, status, test.version)
+        if (status == TestResultStatus.TO_VALIDATE) orderItems.resulted(listOf(test.orderItemId))
     }
 
     /** Makes [specimenId]'s test results that aren't made yet: [always], or unless it has some, which is usual. */
@@ -169,13 +222,15 @@ internal class TestResultIntake(
     ) {
         if (!always && results.hasSpecimen(specimenId)) return
         val specimen = specimens.find(specimenId) ?: return
+        // Nothing is tested on a rejected sample, even one accepted first (ADR-102).
+        if (specimen.rejectedAt != null) return
         val acceptedAt = specimen.acceptedAt ?: return
         val collectedAt = checkNotNull(specimen.collectedAt) { "An accepted sample was collected" }
         val receivedAt = checkNotNull(specimen.receivedAt) { "An accepted sample was received" }
         val visit = checkNotNull(visits.find(specimen.visitId)) { "A sample's visit is the lab's" }
         val items = visit.items.filter { it.id in specimen.items }
         val versions = tests.versions(items.map { it.testVersionId }.toSet())
-        val ageDays = ChronoUnit.DAYS.between(visit.patientBirthDate, collectedAt.atZone(IST).toLocalDate()).coerceAtLeast(0)
+        val ageDays = PatientAge.inDays(visit.patientBirthDate, collectedAt)
         val now = clock.nowMicros()
         items.forEach { item ->
             val version = checkNotNull(versions[item.testVersionId]) { "An ordered test's version is the lab's" }
@@ -189,13 +244,14 @@ internal class TestResultIntake(
                     sampleId = specimen.sampleId,
                     testVersionId = item.testVersionId,
                     patientSex = visit.patientSex,
-                    ageDays = Math.toIntExact(ageDays),
+                    ageDays = ageDays,
                     collectedAt = collectedAt,
                     receivedAt = receivedAt,
                     acceptedAt = acceptedAt,
                     parameters = version.parameters.map { it.code },
                     patientId = visit.patientId,
                     testId = version.testId,
+                    urgent = visit.urgent,
                 ),
                 now,
             )
@@ -215,6 +271,7 @@ internal class TestResultIntake(
 @Component
 internal class ResultsListener(
     private val intake: TestResultIntake,
+    private val reread: RereadResults,
 ) {
     @TenantEventListener
     fun on(event: SpecimenAccepted) = intake.accepted(event.specimenId)
@@ -224,4 +281,13 @@ internal class ResultsListener(
 
     @TenantEventListener
     fun on(event: InstrumentResultReceived) = intake.received(event)
+
+    @TenantEventListener
+    fun on(event: OrderItemsCancelled) = intake.cancelled(event)
+
+    /** Only a corrected sex or birth date changes how a value reads (ADR-103). */
+    @TenantEventListener
+    fun on(event: VisitPatientCorrected) {
+        if (event.clinical) reread.corrected(event.visitId)
+    }
 }

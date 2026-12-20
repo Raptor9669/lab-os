@@ -2,7 +2,17 @@
   "app": {
     "name": "Lab OS",
     "skipToContent": "मुख्य भाग पर जाएँ",
-    "mainNavigation": "मुख्य"
+    "mainNavigation": "मुख्य",
+    "menu": "मेनू"
+  },
+  "navigation": {
+    "frontDesk": "फ़्रंट डेस्क",
+    "samples": "सैंपल",
+    "results": "रिज़ल्ट और रिपोर्ट",
+    "quality": "गुणवत्ता",
+    "billing": "बिलिंग",
+    "privacy": "गोपनीयता",
+    "setup": "लैब सेट-अप"
   },
   "actions": {
     "back": "वापस",
@@ -59,6 +69,10 @@
     "title": "पेज नहीं मिला",
     "body": "पता गलत लिखा हो सकता है, या पेज कहीं और चला गया है।",
     "action": "मरीज़ों पर जाएँ"
+  },
+  "screenAccess": {
+    "notIncluded": "आपके प्लान में नहीं",
+    "noPermission": "अनुमति नहीं"
   },
   "form": {
     "required": "ज़रूरी",

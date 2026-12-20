@@ -34,6 +34,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The downtime kit's labels, and back-entering the samples of an outage (ADR-092). Invented sample IDs. */
 @IntegrationTest
@@ -235,6 +236,7 @@ internal class DowntimeApiTest
             val receivedAt: Instant get() = occurredAt.plus(40, ChronoUnit.MINUTES)
         }
 
+        /** A visit back-entered from a paper form of its own: a form's number is entered once at a site (REQ-ORDR-017). */
         private fun backEnteredVisit(
             desk: RequestPostProcessor,
             lab: PricedLab,
@@ -247,8 +249,10 @@ internal class DowntimeApiTest
                 patient,
                 lab.tenant.siteId,
                 *tests,
-                backEntry = mapOf("occurredAt" to occurredAt.toString(), "paperReference" to "DT-0042"),
+                backEntry = mapOf("occurredAt" to occurredAt.toString(), "paperReference" to "DT-${paperForms.incrementAndGet()}"),
             )
+
+        private val paperForms = AtomicInteger(PAPER_FORMS_FROM)
 
         private fun tube(
             position: Int,
@@ -337,6 +341,7 @@ internal class DowntimeApiTest
             const val BLOCKS = "/api/v1/specimen/downtime-blocks"
             const val BACK_ENTRIES = "/api/v1/specimen/back-entries"
             const val BLOCK = 60
+            const val PAPER_FORMS_FROM = 41
             const val MIN_SIZE = 50
             const val PRICE = 20_000L
             const val SERIAL_DIGITS = 9

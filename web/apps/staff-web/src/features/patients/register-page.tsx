@@ -23,6 +23,7 @@ import {
   useWatch,
 } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { registerOpeningField } from '../../app/forms';
 import { useDebouncedValue, useDocumentTitle } from '../../app/hooks';
 import { ScreenAccess } from '../../app/screen-access';
 import { ProblemAlert } from '../../app/problem-alert';
@@ -109,9 +110,12 @@ function RegistrationForm({ labReferenceMode }: { labReferenceMode: LabReference
     query: { enabled: matching && candidate !== undefined, placeholderData: keepPreviousData, staleTime: 60_000 },
   });
 
+  const opening = matching || handedOver !== undefined ? 'fullName' : 'labReference';
+  const register = (name: 'fullName' | 'labReference') =>
+    name === opening ? registerOpeningField(form, name) : form.register(name);
   useEffect(() => {
-    form.setFocus(matching || handedOver !== undefined ? 'fullName' : 'labReference');
-  }, [form, matching, handedOver]);
+    form.setFocus(opening);
+  }, [form, opening]);
 
   const submit = form.handleSubmit((data) => {
     registration.mutate({ data, headers: { 'Idempotency-Key': idempotencyKey } });
@@ -140,7 +144,7 @@ function RegistrationForm({ labReferenceMode }: { labReferenceMode: LabReference
                   {(control) => (
                     <Input
                       {...control}
-                      {...form.register('labReference')}
+                      {...register('labReference')}
                       autoComplete="off"
                       spellCheck={false}
                       maxLength={40}
@@ -170,7 +174,7 @@ function RegistrationForm({ labReferenceMode }: { labReferenceMode: LabReference
               {(control) => (
                 <Input
                   {...control}
-                  {...form.register('fullName')}
+                  {...register('fullName')}
                   autoComplete="off"
                   spellCheck={false}
                   maxLength={limits.nameLength}

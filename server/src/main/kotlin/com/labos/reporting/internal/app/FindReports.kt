@@ -12,6 +12,7 @@ import com.labos.platform.PresenceRule
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
 import com.labos.platform.Sites
+import com.labos.platform.StaffProfile
 import com.labos.platform.StaffRegistry
 import com.labos.platform.TenantContext
 import com.labos.platform.UserId
@@ -20,10 +21,12 @@ import com.labos.reporting.ReportId
 import com.labos.reporting.ReportVersionId
 import com.labos.reporting.internal.ReportingFeatures
 import com.labos.reporting.internal.ReportingPermissions
+import com.labos.reporting.internal.db.CoSigningRepository
 import com.labos.reporting.internal.db.ReportRepository
 import com.labos.reporting.internal.db.ReportSettingsRepository
 import com.labos.reporting.internal.db.ReportVersionRepository
 import com.labos.reporting.internal.db.SigningCertificateRepository
+import com.labos.reporting.internal.domain.CoSigning
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
 import com.labos.reporting.internal.domain.ReportModel
@@ -41,10 +44,23 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 
-/** A report in the queue, with the visit it is for. */
+/** A report in the queue, with the visit it is for and the co-signing under way for it, if one is. */
 internal data class ReportRow(
     val report: Report,
     val visit: VisitSummary,
+    val coSigning: CoSigningView? = null,
+)
+
+/** A report's co-signing as it stands (ADR-106), and whether it waits for the staff member's own signature. */
+internal data class CoSigningView(
+    val coSigning: CoSigning,
+    val mine: Boolean,
+)
+
+/** The report queue as listed, and whether [more] reports wait beyond it. */
+internal data class ReportQueue(
+    val rows: List<ReportRow>,
+    val more: Boolean,
 )
 
 /**
@@ -76,6 +92,8 @@ internal data class ReportView(
     val sensitive: Boolean = false,
     /** Whether its results are withheld from the staff member, as a sensitive report they may not see the results of (ADR-079). */
     val restricted: Boolean = false,
+    /** The co-signing under way for it, if one is (ADR-106). */
+    val coSigning: CoSigningView? = null,
 )
 
 /** A signed version as staff see it. */
@@ -101,6 +119,7 @@ internal class FindReports(
     private val registry: StaffRegistry,
     private val reports: ReportRepository,
     private val versions: ReportVersionRepository,
+    private val coSignings: CoSigningRepository,
     private val reportSettings: ReportSettingsRepository,
     private val certificates: SigningCertificateRepository,
     private val signingHelpers: SigningHelpers,
@@ -113,15 +132,80 @@ internal class FindReports(
 ) {
     private val readOnly = TransactionTemplate(transactionManager).apply { isReadOnly = true }
 
-    /** The reports in [status] at the staff member's sites, or those ready; longest waiting first. */
+    /**
+     * The reports in [status] at the staff member's sites, or those ready: those of urgent visits
+     * first, then the longest waiting (REQ-REPT-031). With [visitNumber], only that visit's report,
+     * whatever its status, so a report beyond the queue's size is still found. With
+     * [forMyCoSignature], those whose co-signing waits for the staff member (REQ-REPT-032).
+     */
     @Transactional(readOnly = true)
-    fun queue(status: ReportStatus?): List<ReportRow> {
+    fun queue(
+        status: ReportStatus?,
+        visitNumber: String? = null,
+        forMyCoSignature: Boolean = false,
+    ): ReportQueue {
         policy.require(ReportingPermissions.VIEW, Purpose.CARE)
+        if (visitNumber != null && !forMyCoSignature) return ReportQueue(rows(listOfNotNull(ofVisit(visitNumber))), more = false)
         val seen = sites.all().map { it.id }.filter { policy.allows(ReportingPermissions.VIEW, it) }
-        if (seen.isEmpty()) return emptyList()
-        val found = reports.withStatus(listOf(status ?: ReportStatus.READY), seen, QUEUE_SIZE)
-        val byId = visits.find(found.map { it.visitId }.toSet())
-        return found.map { ReportRow(it, checkNotNull(byId[it.visitId]) { "A report's visit is the lab's" }) }
+        if (seen.isEmpty()) return ReportQueue(emptyList(), more = false)
+        // One more than is listed tells whether others wait beyond the list.
+        val found =
+            if (forMyCoSignature) {
+                val waiting = ActorContext.current().userId?.let { coSignings.reportsWaitingFor(it, seen, QUEUE_SIZE + 1) }.orEmpty()
+                val byId = reports.findAll(waiting).associateBy { it.id }
+                waiting.mapNotNull(byId::get)
+            } else {
+                reports.withStatus(listOf(status ?: ReportStatus.READY), seen, QUEUE_SIZE + 1)
+            }
+        return ReportQueue(rows(found.take(QUEUE_SIZE)), more = found.size > QUEUE_SIZE)
+    }
+
+    /** The report of the visit numbered [visitNumber], if it has one at a site the staff member sees reports at. */
+    private fun ofVisit(visitNumber: String): Report? {
+        val visit = visits.findByNumber(visitNumber.trim().uppercase()) ?: return null
+        return reports.findByVisit(visit.id)?.takeIf { policy.allows(ReportingPermissions.VIEW, it.siteId) }
+    }
+
+    /** Each of [listed] with its visit and, where one stands, its co-signing. */
+    private fun rows(listed: List<Report>): List<ReportRow> {
+        val byId = visits.find(listed.map { it.visitId }.toSet())
+        val open = coSignings.openOf(listed.map { it.id })
+        return listed.map { report ->
+            ReportRow(
+                report,
+                checkNotNull(byId[report.visitId]) {
+                    "A report's visit is the lab's"
+                },
+                open[report.id]?.let { standing(it, report) },
+            )
+        }
+    }
+
+    /** [coSigning] as the staff member sees it, if it still stands for [report]. */
+    private fun standing(
+        coSigning: CoSigning,
+        report: Report,
+    ): CoSigningView? {
+        val signatory = ActorContext.current().userId?.takeIf { policy.allows(ReportingPermissions.AUTHORISE, report.siteId) }
+        return coSigning.takeIf { it.standsFor(report) }?.let { CoSigningView(it, signatory != null && it.waitingFor(signatory) != null) }
+    }
+
+    /**
+     * The colleagues the signatory may name to co-sign (REQ-REPT-032): the other signatories at the
+     * sites they sign at whose profile the staff registry records, by name.
+     */
+    @Transactional(readOnly = true)
+    fun coSignatories(): List<StaffProfile> {
+        policy.require(ReportingPermissions.AUTHORISE, Purpose.CARE)
+        val me = ActorContext.current().userId
+        return sites
+            .all()
+            .map { it.id }
+            .filter { policy.allows(ReportingPermissions.AUTHORISE, it) }
+            .flatMap { registry.holding(ReportingPermissions.AUTHORISE, it) }
+            .filter { it.userId != me }
+            .distinctBy { it.userId }
+            .sortedWith(compareBy({ it.registeredName }, { it.userId.value }))
     }
 
     /**
@@ -169,6 +253,7 @@ internal class FindReports(
             interim,
             sensitive = sensitive,
             restricted = sensitive && !sensitiveReports.mayView(content.report),
+            coSigning = coSignings.openOf(id)?.let { standing(it, content.report) },
         )
     }
 

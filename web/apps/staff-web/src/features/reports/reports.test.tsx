@@ -3,6 +3,9 @@ import { screen, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
 import {
   adminSession,
+  biochemist,
+  CO_SIGNATORIES_PATH,
+  coSigning,
   deskSession,
   draftReport,
   mainSite,
@@ -77,6 +80,74 @@ describe('the report queue', () => {
     expect(sent?.body).toEqual({ reports: [normal.id, other.id] });
   });
 
+  it('lists urgent reports marked, says when more wait than it lists, and finds a report by its visit [REQ-REPT-031]', async () => {
+    const urgent = { ...reportSummaryOf(readyReport), urgent: true };
+    const api = fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${REPORTS_PATH}`]: (request) =>
+        request.query.get('visitNumber') === null
+          ? json({ items: [urgent], more: true })
+          : json({ items: [reportSummaryOf(draftReport)], more: false }),
+    });
+    const { user } = renderApp('/reports');
+
+    expect(await screen.findByRole('row', { name: /^Asha Verma .* Ready Urgent / })).toBeInTheDocument();
+    expect(screen.getByText(/^More reports wait than the 1 listed here/)).toBeInTheDocument();
+
+    await user.type(screen.getByRole('textbox', { name: 'Visit number' }), 'not a number');
+    await user.click(screen.getByRole('button', { name: 'Find' }));
+    expect(await screen.findByText(/^Enter the visit's number, such as/)).toBeInTheDocument();
+
+    await user.clear(screen.getByRole('textbox', { name: 'Visit number' }));
+    await user.type(screen.getByRole('textbox', { name: 'Visit number' }), 'main-261214-0001');
+    await user.click(screen.getByRole('button', { name: 'Find' }));
+    expect(await screen.findByRole('row', { name: /^Asha Verma .* Draft / })).toBeInTheDocument();
+    expect(api.sentTo(`GET ${REPORTS_PATH}`).at(-1)?.query.get('visitNumber')).toBe('MAIN-261214-0001');
+    expect(screen.queryByRole('radio', { name: 'Drafts' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Show the queue' }));
+    expect(await screen.findByRole('radio', { name: 'Ready' })).toBeChecked();
+  });
+
+  it('names colleagues to co-sign, and lists the reports waiting for a co-signature [REQ-REPT-032]', async () => {
+    const normal = { ...reportSummaryOf(readyReport), flaggedCount: 0 };
+    const waiting = {
+      ...normal,
+      id: '8091a2b3-c4d5-4e6f-9071-829304152637',
+      patientName: 'Ravi Kumar',
+      coSigning: { ...coSigning, mine: false },
+    };
+    const mine = { ...waiting, coSigning };
+    const api = fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${CO_SIGNATORIES_PATH}`]: json({ items: [biochemist] }),
+      [`GET ${REPORTS_PATH}`]: (request) =>
+        json({ items: request.query.get('forMyCoSignature') === 'true' ? [mine] : [normal, waiting], more: false }),
+      [`POST ${SIGN_BATCHES_PATH}`]: json(openBatch, 201),
+      [`GET ${BATCH}`]: json({ ...openBatch, status: 'completed', awaitingCoSignature: [normal.id] }),
+    });
+    const { user } = renderApp('/reports');
+
+    // A report someone else must co-sign next isn't theirs to choose.
+    expect(await screen.findByRole('row', { name: /^Ravi Kumar .* Waiting for co-signature / })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /^Choose the report for Ravi Kumar/ })).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: /^Choose the report for Asha Verma/ }));
+    await user.click(await screen.findByRole('checkbox', { name: /^Dr Bina Chem/ }));
+    await user.click(screen.getByRole('button', { name: 'Authorise' }));
+
+    expect(await screen.findByText('You signed the report. It now waits for a co-signature.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${SIGN_BATCHES_PATH}`)[0]?.body).toEqual({
+      reports: [normal.id],
+      coSignatories: [biochemist.id],
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Choose more reports' }));
+    await user.click(screen.getByRole('radio', { name: 'For my co-signature' }));
+    expect(await screen.findByRole('row', { name: /Ravi Kumar .* Your co-signature / })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /^Choose the report for Ravi Kumar/ })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Co-signatories' })).toBeNull();
+  });
+
   it("isn't open to the front desk", async () => {
     fakeApi(signedIn(deskSession));
     renderApp('/reports');
@@ -99,7 +170,7 @@ describe('a report', () => {
     expect(within(cbc).getByText('Validated')).toBeInTheDocument();
     expect(within(cbc).getByText('Method: Fixture method')).toBeInTheDocument();
     expect(within(cbc).getByRole('row', { name: 'Haemoglobin 9.0 Low g/dL 12.0–15.5' })).toBeInTheDocument();
-    expect(within(cbc).getByRole('row', { name: 'Total leucocyte count 7.50 10*3/uL 4.00–11.00' })).toBeInTheDocument();
+    expect(within(cbc).getByRole('row', { name: 'Total leucocyte count 7.50 10³/µL 4.00–11.00' })).toBeInTheDocument();
     const abo = screen.getByRole('region', { name: 'ABO blood group ABO' });
     expect(within(abo).getByText('Not yet validated')).toBeInTheDocument();
     expect(within(abo).queryByRole('table')).toBeNull();
@@ -122,6 +193,7 @@ describe('a report', () => {
         ...draftReport,
         signing: {
           eligible: false,
+          coSignatureFor: [],
           blocks: [
             { reason: 'report_not_ready' },
             { reason: 'council_registration_expired' },
@@ -141,6 +213,77 @@ describe('a report', () => {
         'Complete blood count is a Haematology test, outside the subjects of your qualifications.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('has a signatory choose who co-signs the departments outside their subjects [REQ-REPT-032]', async () => {
+    const outside = [{ reason: 'outside_subject' as const, testCode: 'CBC', department: 'haematology' as const }];
+    const signing = { ...readyToSign, eligible: false, blocks: outside, coSignatureFor: ['haematology' as const] };
+    const api = fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${CO_SIGNATORIES_PATH}`]: json({ items: [biochemist] }),
+      [`GET ${READY}`]: json({ ...readyReport, signing }),
+      [`POST ${SIGN_BATCHES_PATH}`]: json(openBatch, 201),
+      [`GET ${BATCH}`]: json(openBatch),
+    });
+    const { user } = renderApp(`/reports/${readyReport.id}`);
+
+    const region = await screen.findByRole('region', { name: 'Signing' });
+    expect(within(region).getByText(/^Tests in Haematology are outside your subjects/)).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'Authorise' })).toBeDisabled();
+    await user.click(await within(region).findByRole('checkbox', { name: /^Dr Bina Chem MD \(Biochemistry\)/ }));
+    await user.click(within(region).getByRole('button', { name: 'Authorise' }));
+
+    expect(await screen.findByText('3F9A-07C2-B1D4-E865')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${SIGN_BATCHES_PATH}`)[0]?.body).toEqual({
+      reports: [readyReport.id],
+      coSignatories: [biochemist.id],
+    });
+  });
+
+  it('says no one can co-sign while the lab has no other signatory [REQ-REPT-032]', async () => {
+    const outside = [{ reason: 'outside_subject' as const, testCode: 'CBC', department: 'haematology' as const }];
+    fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${READY}`]: json({
+        ...readyReport,
+        signing: { ...readyToSign, eligible: false, blocks: outside, coSignatureFor: ['haematology'] },
+      }),
+    });
+    renderApp(`/reports/${readyReport.id}`);
+
+    expect(await screen.findByText(/^No other signatory at your sites has a profile/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Authorise' })).toBeDisabled();
+  });
+
+  it('shows who has signed a report being co-signed, lets the next sign, and cancels with a reason [REQ-REPT-032]', async () => {
+    const api = fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${READY}`]: json({
+        ...readyReport,
+        coSigning,
+        signing: { ...readyToSign, eligible: false, coSignatureFor: ['haematology'] },
+      }),
+      [`POST ${READY}/co-signing/cancellation`]: json({ ...readyReport, signing: readyToSign }),
+    });
+    const { user } = renderApp(`/reports/${readyReport.id}`);
+
+    expect(await screen.findByText(/^This report is being co-signed/)).toBeInTheDocument();
+    const signatures = screen.getAllByRole('listitem').filter((item) => item.textContent.includes('Dr '));
+    expect(signatures[0]).toHaveTextContent(/^Dr Bina Chem\s*Biochemistry\s*Signed 14-12-2026/);
+    expect(signatures[1]).toHaveTextContent(/^Dr Asha Path\s*Haematology\s*Waiting/);
+    const region = screen.getByRole('region', { name: 'Signing' });
+    expect(within(region).getByText(/^This report waits for your co-signature/)).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'Authorise' })).toBeEnabled();
+
+    await user.click(within(region).getByRole('button', { name: 'Cancel the co-signing' }));
+    await user.click(within(region).getByRole('button', { name: 'Cancel the co-signing' }));
+    expect(await within(region).findByText('Say why the co-signing is cancelled.')).toBeInTheDocument();
+    await user.type(within(region).getByRole('textbox', { name: /^Why it is cancelled/ }), 'Dr Chem is away');
+    await user.click(within(region).getByRole('button', { name: 'Cancel the co-signing' }));
+
+    expect(await within(region).findByText(/^You may sign this report/)).toBeInTheDocument();
+    expect(api.sentTo(`POST ${READY}/co-signing/cancellation`)[0]?.body).toEqual({ reason: 'Dr Chem is away' });
+    expect(screen.queryByText(/^This report is being co-signed/)).toBeNull();
   });
 
   it('lets a signatory authorise through their signing helper, showing the checksum the helper shows', async () => {
@@ -414,6 +557,53 @@ describe('amending a signed report', () => {
     expect(sent?.body).toEqual({ reason, testResultIds: [readyReport.tests[0]?.testResultId] });
     expect(sent?.headers.get('Idempotency-Key')).toMatch(UUID);
     expect(screen.getByText(/Version 1, signed by Dr Pathologist Tester/)).toBeInTheDocument();
+  });
+
+  it('lets the bench send a validated test back before signing, with a reason [REQ-REPT-026]', async () => {
+    const bench = {
+      ...pathologistSession,
+      permissions: [...pathologistSession.permissions, 'reporting.report.return-tests'],
+    };
+    const back = 'Haemoglobin was typed for the wrong sample';
+    const returned: ReportDetails = {
+      ...draftReport,
+      validatedCount: 0,
+      tests: draftReport.tests.map((test) => ({ ...test, validated: false })),
+    };
+    const api = fakeApi({
+      ...signedIn(bench),
+      [`GET ${DRAFT}`]: json(draftReport),
+      [`POST ${DRAFT}/test-returns`]: json(returned),
+    });
+    const { user } = renderApp(`/reports/${draftReport.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Send tests back' }));
+    const form = screen.getByRole('form', { name: 'Send tests back to the bench' });
+    // Only a validated test can go back.
+    expect(within(form).getAllByRole('checkbox')).toHaveLength(1);
+    await user.click(within(form).getByRole('button', { name: 'Send back to the bench' }));
+    expect(await within(form).findByText('Choose at least one test.')).toBeInTheDocument();
+    expect(within(form).getByText('Enter why the tests go back.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${DRAFT}/test-returns`)).toHaveLength(0);
+
+    await user.click(within(form).getByRole('checkbox', { name: 'Complete blood count' }));
+    await user.type(within(form).getByRole('textbox', { name: /Why they go back/ }), back);
+    await user.click(within(form).getByRole('button', { name: 'Send back to the bench' }));
+
+    // Nothing validated is left, so nothing more can be sent back.
+    expect(await screen.findAllByText('Not yet validated')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Send tests back' })).toBeNull();
+    const [sent] = api.sentTo(`POST ${DRAFT}/test-returns`);
+    expect(sent?.body).toEqual({ reason: back, testResultIds: [draftReport.tests[0]?.testResultId] });
+    expect(sent?.headers.get('Idempotency-Key')).toMatch(UUID);
+  });
+
+  it("doesn't offer sending tests back without the permission, or once a signed version is in force", async () => {
+    fakeApi({ ...signedIn(pathologistSession), [`GET ${DRAFT}`]: json(draftReport) });
+    renderApp(`/reports/${draftReport.id}`);
+
+    expect(await screen.findByRole('heading', { name: 'Report for Asha Verma' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send tests back' })).toBeNull();
   });
 
   it('shows the version an amendment replaced as superseded, and the amended one with its reason [REQ-REPT-015]', async () => {

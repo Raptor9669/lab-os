@@ -146,6 +146,18 @@
     "nameScript": "Name written in {{script}}",
     "labReference": "ID in your LIS"
   },
+  "correction": {
+    "open": "Correct name, sex or birth date",
+    "title": "Correct this record",
+    "effect": "For a record that was taken down wrong. Visits not yet reported take the correction, and their values are read against the corrected sex and age. A signed report keeps what was signed until a signatory amends it. Bills keep the name they were made with.",
+    "keepBirth": "Keep: {{birth}}",
+    "reason": "Why was the record wrong?",
+    "reasonHint": "For example: name misspelt at the desk, or sex chosen wrongly.",
+    "reasonRequired": "Say why the record is corrected.",
+    "submit": "Correct record",
+    "submitting": "Correcting…",
+    "corrected": "Record corrected."
+  },
   "script": {
     "Latn": "English letters",
     "Deva": "Devanagari"

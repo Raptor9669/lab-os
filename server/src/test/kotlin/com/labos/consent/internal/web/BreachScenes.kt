@@ -93,6 +93,13 @@ internal class BreachScenes(
         key: UUID = UUID.randomUUID(),
     ): ResultActionsDsl = mvc.post("$BREACHES/$id/patient-notices") { scenes.sendJson(this, admin, selection, key) }
 
+    /** Records that the lab told incident [id]'s unreachable patients another way, and [how]. */
+    fun toldOtherwise(
+        staff: RequestPostProcessor,
+        id: UUID,
+        how: String = "By registered post.",
+    ): ResultActionsDsl = mvc.post("$BREACHES/$id/patients-told-otherwise") { scenes.sendJson(this, staff, mapOf("how" to how)) }
+
     fun notice(
         admin: RequestPostProcessor,
         id: UUID,

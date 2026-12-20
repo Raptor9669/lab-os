@@ -62,6 +62,13 @@ internal class InvalidMerge(
     errors: List<FieldError>,
 ) : InvalidInput("IDENTITY_MERGE_INVALID", "The records can't be merged as asked", errors)
 
+/** The two records disagree on sex or birth date (ADR-103): one is corrected first, if they are one person. */
+internal class MergeDetailsDiffer :
+    BusinessRuleViolation(
+        "IDENTITY_MERGE_DETAILS_DIFFER",
+        "The records differ in sex or birth date: correct the one taken down wrong, then merge",
+    )
+
 /** A record merged into another is kept as it was (ADR-059): the desk changes the record kept instead. */
 internal class PatientMerged : BusinessRuleViolation("IDENTITY_PATIENT_MERGED", "The record is merged into another: change that one")
 

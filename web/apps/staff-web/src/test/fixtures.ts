@@ -23,7 +23,15 @@ import type { Patient, PatientMatch, PatientSummary, Practitioner } from '@labos
 import type { Advance, Bill, DayClose, DayTakings, Discount, Due, Refund } from '@labos/api-client/billing';
 import type { Prescription, ReferenceLab, SendOut, Visit } from '@labos/api-client/orders';
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
-import type { ReportDetails, ReportSigning, ReportSummary, ReportTest, SignBatch } from '@labos/api-client/reporting';
+import type {
+  CoSignatory,
+  CoSigning,
+  ReportDetails,
+  ReportSigning,
+  ReportSummary,
+  ReportTest,
+  SignBatch,
+} from '@labos/api-client/reporting';
 import type { PackageRateItem, RateCardDetails, RateCardSummary, RateItem } from '@labos/api-client/pricing';
 import type { Mis, TatBoard } from '@labos/api-client/analytics';
 import type {
@@ -84,6 +92,7 @@ export const deskSession: StaffSession = {
     'consent.record.capture',
     'consent.record.view',
     'consent.rights.open',
+    'identity.patient.correct',
     'identity.patient.register',
     'identity.patient.view',
     'identity.practitioner.register',
@@ -126,7 +135,19 @@ export const lisEntitlements: PlanEntitlements = {
 
 /** The fake API's replies for someone signed in as [session], working for a lab with [entitlements]. */
 export function signedIn(session: StaffSession = deskSession, entitlements: PlanEntitlements = lisEntitlements) {
-  return { [`GET ${SESSION_PATH}`]: json(session), [`GET ${ENTITLEMENTS_PATH}`]: json(entitlements), ...notSharedPc() };
+  return {
+    [`GET ${SESSION_PATH}`]: json(session),
+    [`GET ${ENTITLEMENTS_PATH}`]: json(entitlements),
+    ...notSharedPc(),
+    ...noCoSignatories(),
+  };
+}
+
+export const CO_SIGNATORIES_PATH = '/api/v1/reporting/co-signatories';
+
+/** The lab has no other signatory to co-sign a report (ADR-106), as a lab with one pathologist hasn't. */
+export function noCoSignatories() {
+  return { [`GET ${CO_SIGNATORIES_PATH}`]: json({ items: [] }) };
 }
 
 export const THIS_DEVICE_PATH = '/api/v1/platform/this-device';
@@ -222,6 +243,7 @@ export const adminSession: StaffSession = {
     'consent.record.view',
     'consent.rights.manage',
     'consent.rights.open',
+    'identity.patient.correct',
     'identity.patient.import',
     'identity.patient.merge',
     'identity.patient.view',
@@ -752,7 +774,7 @@ export const reportedBreach: Breach = {
     { type: 'patients', status: 'due' },
     { type: 'board_report', status: 'due', dueAt: '2026-12-17T04:30:00Z' },
   ],
-  patients: { total: 0, told: 0, waiting: 0, unreachable: 0, held: 0 },
+  patients: { total: 0, told: 0, toldOtherwise: 0, waiting: 0, unreachable: 0, held: 0 },
   timeline: [{ at: '2026-12-14T05:00:00Z', kind: 'reported' }],
 };
 
@@ -1054,6 +1076,7 @@ export const cbcBill: Bill = {
   refundedPaise: 0,
   duePaise: 45000,
   payments: [],
+  upiQrAvailable: true,
 };
 
 /** A 10% discount on the CBC visit, asked for by the desk at 10:02 AM, above its limit and waiting. */
@@ -1723,7 +1746,24 @@ export const readyToSign: ReportSigning = {
   blocks: [],
   certificateRegistered: true,
   interimEligible: false,
+  coSignatureFor: [],
   helper: { name: roomHelper.name, presenceRequired: true, presenceShown: true, presenceVia: deskPc.name },
+};
+
+/** A colleague a signatory may name to co-sign (ADR-106). An invented name. */
+export const biochemist: CoSignatory = {
+  id: 'a2b3c4d5-e6f7-4081-9203-a4b5c6d7e8f9',
+  name: 'Dr Bina Chem',
+  qualifications: 'MD (Biochemistry)',
+};
+
+/** A co-signing the biochemist started, waiting for the signed-in pathologist (ADR-106). */
+export const coSigning: CoSigning = {
+  mine: true,
+  signatures: [
+    { name: biochemist.name, departments: ['biochemistry'], signedAt: '2026-12-14T05:20:00Z' },
+    { name: 'Dr Asha Path', departments: ['haematology'] },
+  ],
 };
 
 /** The batch for the ready report, sent to the pathologist's helper and waiting for the PIN until 10:05 AM. */
@@ -1735,6 +1775,7 @@ export const openBatch: SignBatch = {
   expiresAt: '2026-12-15T04:35:00Z',
   authorised: [],
   changed: [],
+  awaitingCoSignature: [],
 };
 
 /** The bill of [hcVisit]: the TSH at its price, then the health check with its tests beneath. */

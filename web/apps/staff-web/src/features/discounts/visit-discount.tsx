@@ -27,7 +27,7 @@ export function liveDiscount(discounts: readonly Discount[]): Discount | undefin
   return discounts.find((discount) => discount.status === 'pending' || discount.status === 'approved');
 }
 
-/** A discount's amount, with the percent asked for when it was one: "₹90.07 (15%)". */
+/** A discount's amount, with the percent asked for when it was one: "₹89.50 (15%)". */
 export function DiscountAmount({ discount }: { discount: Discount }) {
   return (
     <span className="tabular-nums">

@@ -21,6 +21,7 @@ import com.labos.reporting.internal.app.ReportLinks
 import com.labos.reporting.internal.domain.LinkCodeSpent
 import com.labos.reporting.internal.domain.Openings
 import com.labos.reporting.internal.domain.ReportFormat
+import com.labos.reporting.internal.domain.ReportLinkBeingCorrected
 import com.labos.reporting.internal.domain.ReportLinkLocked
 import com.labos.reporting.internal.domain.ReportLinkNotOpened
 import com.labos.reporting.internal.domain.TooManyLinkCodes
@@ -206,19 +207,22 @@ internal class ReportLinkPageController(
         limits.take(PAGES, pages.clientAddress(request))
         val link = linkToken(token)
         val opening = form.validOpening ?: return expired(token, form, request)
-        val pdf =
-            try {
-                links.pdf(link, opening)
-            } catch (_: ReportLinkNotOpened) {
-                return expired(token, form, request)
-            }
-        return ResponseEntity
+        return try {
+            download(links.pdf(link, opening))
+        } catch (_: ReportLinkNotOpened) {
+            expired(token, form, request)
+        } catch (_: ReportLinkBeingCorrected) {
+            render(token, links.report(link, opening), form, request, status = HttpStatus.CONFLICT, opening = opening)
+        }
+    }
+
+    private fun download(pdf: ByteArray): ResponseEntity<Resource> =
+        ResponseEntity
             .ok()
             .contentType(MediaType.APPLICATION_PDF)
             .cacheControl(CacheControl.noStore())
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("report.pdf").build().toString())
-            .body<Resource>(ByteArrayResource(pdf))
-    }
+            .body(ByteArrayResource(pdf))
 
     private fun opened(
         token: String,
@@ -374,7 +378,7 @@ internal data class ReportLinkPageView(
     val initials: String,
     /** Whether it is the doctor's copy, which speaks to the doctor of their patient's report (ADR-080). */
     val forDoctor: Boolean,
-    /** check, locked or report. */
+    /** check, locked, closed, correcting or report. */
     val state: String,
     /** birth-date or code. */
     val check: String,
@@ -421,6 +425,14 @@ internal data class ReportLinkPageView(
             val summary = page.version.summary
             val other = if (language == "hi") "en" else "hi"
             val delivery = page.delivery
+            val state =
+                when {
+                    opening != null && page.beingCorrected -> "correcting"
+                    opening != null -> "report"
+                    page.locked && delivery.closed -> "closed"
+                    page.locked -> "locked"
+                    else -> "check"
+                }
             return ReportLinkPageView(
                 language = language,
                 otherLanguage = other,
@@ -429,12 +441,7 @@ internal data class ReportLinkPageView(
                 labName = summary.labName,
                 initials = summary.patientInitials,
                 forDoctor = delivery.toDoctor,
-                state =
-                    when {
-                        opening != null -> "report"
-                        page.locked -> "locked"
-                        else -> "check"
-                    },
+                state = state,
                 check = page.check.code,
                 error = error,
                 alert = alert,
@@ -450,7 +457,7 @@ internal data class ReportLinkPageView(
                 codeUntil = page.code?.let { ReportFormat.time(it.expiresAt) },
                 linkExpires = ReportFormat.date(delivery.expiresAt.minusSeconds(1)),
                 report =
-                    opening?.let {
+                    opening?.takeIf { state == "report" }?.let {
                         ReportSummaryView(
                             opening = it,
                             openUntil = ReportFormat.time(checkNotNull(delivery.opening) { "An opened link has its opening" }.expiresAt),
@@ -461,7 +468,7 @@ internal data class ReportLinkPageView(
                                     .filter(String::isNotEmpty)
                                     .joinToString(", "),
                             tests = summary.testNames,
-                            signatory = summary.signatoryName,
+                            signatory = summary.signatories,
                             versionNumber = page.version.number,
                             amendmentReason = page.version.amendmentReason,
                         )

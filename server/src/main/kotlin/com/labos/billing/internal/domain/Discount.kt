@@ -80,9 +80,12 @@ internal object DiscountTerms {
     /** A hundred percent. */
     const val WHOLE = 100L
 
+    private const val PAISE_PER_RUPEE = 100L
+
     /**
-     * The amount [form] takes off [subtotal], a percent rounded down to the paisa so the discount is
-     * never more than asked, with its reason trimmed; or every reason it can't be taken.
+     * The amount [form] takes off [subtotal], a percent rounded down so the total left is in whole
+     * rupees and the discount never more than asked, with its reason trimmed; or every reason it
+     * can't be taken.
      */
     fun checked(
         form: DiscountForm,
@@ -107,6 +110,20 @@ internal object DiscountTerms {
             else -> null
         }
 
+    /**
+     * [percent] of [subtotal], less whatever leaves the total a whole number of rupees: paise
+     * can't be paid in cash, and a total with paise would stay due and hold the report (ADR-072).
+     * The total is rounded up, so the discount is never more than asked.
+     */
+    private fun percentOf(
+        subtotal: Paise,
+        percent: Int,
+    ): Paise {
+        val asked = Math.multiplyExact(subtotal.value, percent.toLong()) / WHOLE
+        val total = Math.ceilDiv(subtotal.value - asked, PAISE_PER_RUPEE) * PAISE_PER_RUPEE
+        return Paise((subtotal.value - total).coerceAtLeast(0))
+    }
+
     private fun amountOf(
         form: DiscountForm,
         subtotal: Paise,
@@ -125,7 +142,7 @@ internal object DiscountTerms {
                 }
 
                 form.percent != null -> {
-                    Paise(Math.multiplyExact(subtotal.value, form.percent.toLong()) / WHOLE)
+                    percentOf(subtotal, form.percent)
                 }
 
                 else -> {

@@ -39,8 +39,19 @@ internal class CriticalAlertRepository(
             .set(CRITICAL_ALERT.REVISION, alert.revision)
             .set(CRITICAL_ALERT.OPENED_AT, alert.openedAt.atUtc())
             .set(CRITICAL_ALERT.DUE_AT, alert.dueAt.atUtc())
+            .set(CRITICAL_ALERT.CORRECTS, alert.corrects?.value)
             .execute()
     }
+
+    /** The alert [test] opened last, if it ever had one. */
+    fun latest(test: TestResultId): CriticalAlert? =
+        dsl
+            .selectFrom(CRITICAL_ALERT)
+            .where(CRITICAL_ALERT.TEST_RESULT_ID.eq(test.value))
+            .orderBy(CRITICAL_ALERT.OPENED_AT.desc(), CRITICAL_ALERT.ID)
+            .limit(1)
+            .fetchOne()
+            ?.let { toAlert(it, emptyList()) }
 
     /** [test]'s open alert, if it has one, held until the transaction ends. */
     fun lockOpen(test: TestResultId): CriticalAlert? =
@@ -199,6 +210,7 @@ internal class CriticalAlertRepository(
             closedAs = record.closedAs?.let(AlertClosure::fromCode),
             calls = calls,
             escalatedAt = record.escalatedAt?.toInstant(),
+            corrects = record.corrects?.let(::CriticalAlertId),
         )
 
     private fun toCall(record: CriticalCallRecord): CriticalCall =

@@ -29,8 +29,18 @@ export const MAX_NOTE = 200;
 const PERCENT = /^\d{1,3}$/;
 
 /**
+ * What [percent] takes off [subtotalPaise], as the server works it out (DiscountTerms): the total
+ * left is rounded up to the whole rupee, so the discount is never more than asked.
+ */
+export function percentOf(subtotalPaise: number, percent: number): number {
+  const asked = Math.floor((subtotalPaise * percent) / 100);
+  const total = Math.ceil((subtotalPaise - asked) / 100) * 100;
+  return Math.max(subtotalPaise - total, 0);
+}
+
+/**
  * [values] as the server takes them for [visitId], whose total is [subtotalPaise]; or the first
- * problem with each field. A percent is rounded down to the paisa, as the server rounds it.
+ * problem with each field. A percent is worked out as the server does it.
  */
 export function toNewDiscount(
   visitId: string,
@@ -45,7 +55,7 @@ export function toNewDiscount(
     const percent = Number(value);
     if (value === '') problems.value = 'percentRequired';
     else if (!PERCENT.test(value) || percent < 1 || percent > 100) problems.value = 'percentInvalid';
-    else if (Math.floor((subtotalPaise * percent) / 100) < 1) problems.value = 'tooSmall';
+    else if (percentOf(subtotalPaise, percent) < 1) problems.value = 'tooSmall';
     else amount = { percent };
   } else {
     const paise = parseRupees(value);

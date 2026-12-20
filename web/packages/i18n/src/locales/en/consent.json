@@ -494,9 +494,19 @@
       "notPersonal": "The assessment says it isn't a personal data breach, so no patient is told.",
       "counts": {
         "told": "Told",
-        "waiting": "Waiting to be told",
-        "unreachable": "No mobile number: tell another way",
+        "toldOtherwise": "Of them, told another way",
+        "waiting": "Waiting for their message to go",
+        "unreachable": "Can't be reached by message: tell another way",
         "held": "Counted in the drill"
+      },
+      "otherwise": {
+        "explain_one": "{{count}} patient has no mobile number, or their message failed. Tell them another way, then record it here. Until then, telling the patients stays due.",
+        "explain_other": "{{count}} patients have no mobile number, or their message failed. Tell them another way, then record it here. Until then, telling the patients stays due.",
+        "how": "How the lab told them",
+        "howHint": "Such as by post, by phone or at the counter. Don't name a patient.",
+        "howRequired": "Say how they were told.",
+        "record": "Record them as told",
+        "recording": "Recording…"
       },
       "fixed": "The patients' notice was fixed on {{date}}, when the first patients were added.",
       "drill": "This is a drill: the patients chosen are counted, and none is told.",
@@ -534,6 +544,8 @@
         "board_reported": "The Board's report sent.",
         "patients_added_one": "{{count}} patient added.",
         "patients_added_other": "{{count}} patients added.",
+        "patients_told_otherwise_one": "{{count}} patient told another way: {{how}}",
+        "patients_told_otherwise_other": "{{count}} patients told another way: {{how}}",
         "closed": "Closed."
       },
       "reference": "Reference {{reference}}.",

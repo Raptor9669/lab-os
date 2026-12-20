@@ -111,3 +111,12 @@ Number new records from the next free number.
 | [ADR-095](ADR-095-the-validation-pack.md) | The validation pack | Proposed |
 | [ADR-096](ADR-096-performance-tests.md) | Performance tests | Proposed |
 | [ADR-097](ADR-097-the-restore-check-and-the-drills.md) | The restore check and the drills | Proposed |
+| [ADR-098](ADR-098-order-item-status-moves.md) | Order item status moves | Proposed |
+| [ADR-099](ADR-099-hand-typed-measurements.md) | What staff may type for a measurement | Proposed |
+| [ADR-100](ADR-100-cancelling-a-visits-tests.md) | Cancelling a visit's tests | Proposed |
+| [ADR-101](ADR-101-sending-a-validated-test-back-before-signing.md) | Sending a validated test back to the bench before its report is signed | Proposed |
+| [ADR-102](ADR-102-rejecting-a-sample-after-acceptance.md) | Rejecting a sample after it was accepted | Proposed |
+| [ADR-103](ADR-103-correcting-a-patients-details.md) | Correcting a patient's name, sex or birth date | Proposed |
+| [ADR-104](ADR-104-values-no-one-range-settles.md) | Values that no one range settles | Proposed |
+| [ADR-105](ADR-105-calling-back-when-a-called-critical-value-is-corrected.md) | Calling back when a called critical value is corrected | Proposed |
+| [ADR-106](ADR-106-co-signing-a-report-across-subjects.md) | Co-signing a report across signatories' subjects | Proposed |

@@ -134,14 +134,16 @@ internal class UpiRequests(
     @Transactional
     fun confirmed(event: PaymentConfirmed) {
         val id = UpiRequest.idOf(event.reference) ?: return
-        val request = upis.find(id, lock = true)
-        if (request == null) {
+        val named = upis.find(id)
+        if (named == null) {
             log.warn("The gateway confirmed payment request {}, which names no UPI QR", event.paymentRequestId)
             return
         }
-        if (request.status == UpiRequestStatus.PAID || request.status == UpiRequestStatus.UNMATCHED) return
-        val bill = checkNotNull(bills.find(request.billId)) { "UPI QR ${request.id}'s bill is gone" }
+        val bill = checkNotNull(bills.find(named.billId)) { "UPI QR ${named.id}'s bill is gone" }
+        // The payer first, then the QR, as making a QR takes them: the other order could deadlock with it.
         money.lockPayer(bill.patientId)
+        val request = checkNotNull(upis.find(id, lock = true)) { "A UPI QR is never deleted" }
+        if (request.status == UpiRequestStatus.PAID || request.status == UpiRequestStatus.UNMATCHED) return
         val now = clock.nowMicros()
         val due = bill.total - bills.paid(bill.id)
         val unmatched =

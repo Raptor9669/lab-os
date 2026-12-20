@@ -11,9 +11,11 @@ import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.app.AmendReports
 import com.labos.reporting.internal.app.FindReports
 import com.labos.reporting.internal.app.PrintLetterheadCopies
+import com.labos.reporting.internal.app.ReturnTests
 import com.labos.reporting.internal.domain.ReportStatus
 import com.labos.reporting.internal.web.api.ReportsApi
 import com.labos.reporting.internal.web.api.model.NewAmendment
+import com.labos.reporting.internal.web.api.model.NewTestReturn
 import com.labos.reporting.internal.web.api.model.ReportDetails
 import com.labos.reporting.internal.web.api.model.ReportList
 import com.labos.results.TestResultId
@@ -33,12 +35,19 @@ import com.labos.reporting.internal.web.api.model.ReportStatus as ReportStatusVi
 internal class ReportsController(
     private val find: FindReports,
     private val amend: AmendReports,
+    private val returnTests: ReturnTests,
     private val letterheadCopies: PrintLetterheadCopies,
     private val idempotency: Idempotency,
 ) : ReportsApi {
     @Requires(ReportingPermissions.VIEW, Purpose.CARE)
-    override fun listReports(status: ReportStatusView?): ResponseEntity<ReportList> =
-        ResponseEntity.ok(ReportList(items = find.queue(status?.let { ReportStatus.fromCode(it.value) }).map { it.toSummary() }))
+    override fun listReports(
+        status: ReportStatusView?,
+        visitNumber: String?,
+        forMyCoSignature: Boolean?,
+    ): ResponseEntity<ReportList> {
+        val queue = find.queue(status?.let { ReportStatus.fromCode(it.value) }, visitNumber, forMyCoSignature == true)
+        return ResponseEntity.ok(ReportList(items = queue.rows.map { it.toSummary() }, more = queue.more))
+    }
 
     @Requires(ReportingPermissions.VIEW, Purpose.CARE)
     override fun getReport(reportId: UUID): ResponseEntity<ReportDetails> = ResponseEntity.ok(find.details(ReportId(reportId)).toDetails())
@@ -52,6 +61,18 @@ internal class ReportsController(
         idempotency
             .execute(idempotencyKey, AMEND, mapOf("report" to reportId, "amendment" to newAmendment)) {
                 amend.start(ReportId(reportId), newAmendment.reason, newAmendment.testResultIds.map(::TestResultId))
+                IdempotentResponse.ok(find.details(ReportId(reportId)).toDetails())
+            }.toResponseEntity()
+
+    @Requires(ReportingPermissions.RETURN_TESTS, Purpose.CARE)
+    override fun returnReportTests(
+        reportId: UUID,
+        idempotencyKey: UUID,
+        newTestReturn: NewTestReturn,
+    ): ResponseEntity<ReportDetails> =
+        idempotency
+            .execute(idempotencyKey, RETURN_TESTS, mapOf("report" to reportId, "return" to newTestReturn)) {
+                returnTests.sendBack(ReportId(reportId), newTestReturn.testResultIds.map(::TestResultId), newTestReturn.reason)
                 IdempotentResponse.ok(find.details(ReportId(reportId)).toDetails())
             }.toResponseEntity()
 
@@ -98,5 +119,6 @@ internal class ReportsController(
 
     private companion object {
         const val AMEND = "reporting.report.amend"
+        const val RETURN_TESTS = "reporting.report.return-tests"
     }
 }

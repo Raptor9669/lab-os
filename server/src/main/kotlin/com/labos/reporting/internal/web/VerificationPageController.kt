@@ -91,12 +91,13 @@ internal class VerificationPageController(
             language = language,
             found = true,
             status = found.status.code,
+            caution = found.status.caution,
             labName = summary.labName,
             siteName = summary.siteName,
             authorisedAt = ReportFormat.dateTime(found.version.signedAt),
             patient = listOf(summary.patientInitials, summary.patientAge, summary.patientSex).filter { it.isNotEmpty() }.joinToString(", "),
             tests = summary.testNames,
-            signatory = summary.signatoryName,
+            signatory = summary.signatories,
             sha256 = HexFormat.of().formatHex(found.version.sha256),
             current = found.current?.let { SignedVersions.verificationUrl(properties, it) },
         )
@@ -119,6 +120,8 @@ internal data class VerificationPageView(
     val language: String,
     val found: Boolean,
     val status: String? = null,
+    /** Whether the status warns against relying on the version: it is being corrected, or was replaced. */
+    val caution: Boolean = false,
     val labName: String? = null,
     val siteName: String? = null,
     val authorisedAt: String? = null,
@@ -127,7 +130,7 @@ internal data class VerificationPageView(
     val signatory: String? = null,
     /** The signed PDF's SHA-256, in hex, which a dropped file must match. */
     val sha256: String? = null,
-    /** The current version's page, when an amendment replaced this one. */
+    /** The current version's page, when a later version replaced this one. */
     val current: String? = null,
 ) {
     val otherLanguage: String get() = if (language == "hi") "en" else "hi"

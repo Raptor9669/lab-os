@@ -30,6 +30,7 @@ import { PourAliquotForm } from './pour-aliquot';
 import { RejectSampleForm } from './reject-sample';
 import { SampleNote } from './sample-note';
 import { SampleStatus } from './sample-status';
+import { readyForNextScan } from './scan-field';
 
 /** A sample ID as a scanner or a person types it: 10 digits; the server checks the last one. */
 const SAMPLE_ID = /^[0-9]{10}$/;
@@ -53,7 +54,7 @@ export function SampleReceiptPage() {
 /**
  * The bench's receipt: each sample ID scanned or typed receives a collected sample there and then,
  * and lists it here to accept (ADR-041) or reject (ADR-063). The field keeps the focus, so the next
- * scan follows.
+ * scan follows, and an ID it refused is selected, so the next scan replaces it.
  */
 function SampleReceipt() {
   const { t } = useTranslation(['specimen', 'common']);
@@ -91,7 +92,7 @@ function SampleReceipt() {
       if (placed !== undefined) setInvalid(placed.code === 'CheckDigit' ? 'sampleIdCheckDigit' : 'sampleIdFormat');
     },
     onSettled: () => {
-      input.current?.focus();
+      readyForNextScan(input.current);
     },
   });
   const accept = useRecordAcceptance({
@@ -124,7 +125,7 @@ function SampleReceipt() {
             const sampleId = typed.trim();
             if (!SAMPLE_ID.test(sampleId)) {
               setInvalid('sampleIdFormat');
-              input.current?.focus();
+              readyForNextScan(input.current);
               return;
             }
             setInvalid(undefined);
@@ -307,18 +308,34 @@ function ScannedSamples({ samples, accepting, onAccept, onReject, onPour }: Scan
                     {t('reject.action')}
                   </Button>
                 </div>
-              ) : canPour && sample.status === 'accepted' ? (
-                <div className="flex justify-end">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    aria-label={t('aliquot.actionLabel', { sampleId: sample.sampleId })}
-                    onClick={() => {
-                      onPour(sample);
-                    }}
-                  >
-                    {t('aliquot.action')}
-                  </Button>
+              ) : (canPour || canAccept) && sample.status === 'accepted' ? (
+                <div className="flex justify-end gap-2">
+                  {canPour ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      aria-label={t('aliquot.actionLabel', { sampleId: sample.sampleId })}
+                      onClick={() => {
+                        onPour(sample);
+                      }}
+                    >
+                      {t('aliquot.action')}
+                    </Button>
+                  ) : null}
+                  {/* A sample found bad at the analyzer is rejected after acceptance too (ADR-102). */}
+                  {canAccept ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={accepting !== undefined}
+                      aria-label={t('reject.actionLabel', { sampleId: sample.sampleId })}
+                      onClick={() => {
+                        onReject(sample);
+                      }}
+                    >
+                      {t('reject.action')}
+                    </Button>
+                  ) : null}
                 </div>
               ) : null}
             </TableCell>

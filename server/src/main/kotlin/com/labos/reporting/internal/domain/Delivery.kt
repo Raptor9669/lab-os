@@ -62,8 +62,8 @@ enum class DeliveryStatus(
 /**
  * A signed version's link, sent once to a number on the patient's record (REQ-REPT-012). The link's
  * token is never kept, only its hash. Five wrong dates of birth or codes in a row lock the link for
- * an hour (guide §10.6); a check passed gives an [opening] for a few minutes, which the page and the
- * PDF ask for.
+ * an hour, and the third lock since it last opened closes it for good (guide §10.6); a check passed
+ * gives an [opening] for a few minutes, which the page and the PDF ask for.
  */
 data class Delivery(
     val id: UUID,
@@ -91,20 +91,32 @@ data class Delivery(
     val openedAt: Instant?,
     /** The referring doctor it went to, for the doctor's copy (ADR-080); null when it went to the patient's record. */
     val practitionerId: PractitionerId? = null,
+    /** How often the link has locked since it last opened. */
+    val locks: Int = 0,
+    /** When the lab withdrew the link, which opens nothing from then on; null while it stands. */
+    val withdrawnAt: Instant? = null,
 ) {
     val automatic: Boolean get() = requestedBy == null
+
+    /** Whether wrong tries closed the link for good: it stays locked until it expires, and the lab sends the report again. */
+    val closed: Boolean get() = locks >= MAX_LOCKS
 
     /** Whether it is the doctor's copy, which opens with a code sent to the doctor (ADR-080). */
     val toDoctor: Boolean get() = practitionerId != null
 
-    fun opensAt(now: Instant): Boolean = now.isBefore(expiresAt)
+    fun opensAt(now: Instant): Boolean = withdrawnAt == null && now.isBefore(expiresAt)
 
     fun lockedAt(now: Instant): Boolean = lockedUntil?.isAfter(now) == true
 
-    /** What a wrong date of birth or code leaves: the count of failures, and the lock once there are [MAX_FAILED_CHECKS]. */
+    /**
+     * What a wrong date of birth or code leaves: the count of failures, and the lock once there are
+     * [MAX_FAILED_CHECKS], for an hour or, as the lock that makes [MAX_LOCKS], for as long as the link lives.
+     */
     fun failedCheck(now: Instant): CheckFailure {
         val failures = failedChecks + 1
-        return if (failures >= MAX_FAILED_CHECKS) CheckFailure(0, now + LOCK) else CheckFailure(failures, null)
+        if (failures < MAX_FAILED_CHECKS) return CheckFailure(failures, null, locks)
+        val locked = locks + 1
+        return CheckFailure(0, if (locked >= MAX_LOCKS) expiresAt else now + LOCK, locked)
     }
 
     /** Whether [secret] is the opening a passed check gave, and still lets the patient in at [now]. */
@@ -122,6 +134,7 @@ data class Delivery(
     data class CheckFailure(
         val failedChecks: Int,
         val lockedUntil: Instant?,
+        val locks: Int,
     )
 
     data class Opening(
@@ -133,6 +146,9 @@ data class Delivery(
         /** Wrong dates of birth or codes in a row that lock a link (guide §10.6). */
         const val MAX_FAILED_CHECKS = 5
         val LOCK: Duration = Duration.ofHours(1)
+
+        /** Locks since the link last opened that close it for good: fifteen wrong tries in all. */
+        const val MAX_LOCKS = 3
     }
 }
 
@@ -241,9 +257,9 @@ class InvalidDeliverySettings(
     errors: List<FieldError>,
 ) : InvalidInput("REPORTING_DELIVERY_SETTINGS_INVALID", "The delivery settings aren't valid", errors)
 
-/** The lab holds reports for dues, and the visit's bill is still due (ADR-072). */
+/** The lab holds reports for dues, and the visit isn't paid for: its bill is due, cancelled, or not made yet (ADR-072). */
 class ReportHeldForDues :
-    BusinessRuleViolation("REPORTING_REPORT_HELD_FOR_DUES", "The report is held until the visit's bill is paid")
+    BusinessRuleViolation("REPORTING_REPORT_HELD_FOR_DUES", "The report is held until the visit is billed and its bill is paid")
 
 /** The link is locked for an hour after five wrong dates of birth or codes in a row (guide §10.6). */
 class ReportLinkLocked :
@@ -264,6 +280,10 @@ class LinkCodeSpent :
 /** Too many codes were sent for the link in the last hour. */
 class TooManyLinkCodes :
     BusinessRuleViolation("REPORTING_LINK_TOO_MANY_CODES", "Too many codes were sent for this link; try again later")
+
+/** The lab is correcting the report, so its link gives no version until the corrected one is signed (ADR-073). */
+class ReportLinkBeingCorrected :
+    StateConflict("REPORTING_LINK_BEING_CORRECTED", "The lab is correcting this report: it opens again once the corrected report is signed")
 
 /** The link's check passed too long ago, or never: the patient checks again. */
 class ReportLinkNotOpened :

@@ -4,6 +4,7 @@ import com.labos.connect.AnalyzerMessageReceiver
 import com.labos.connect.DeviceMessageRefused
 import com.labos.connect.PrintJobId
 import com.labos.connect.SigningHelperReceiver
+import com.labos.connect.events.PrintJobPrinted
 import com.labos.connect.internal.ConnectProperties
 import com.labos.connect.internal.ca.CertificateRequests
 import com.labos.connect.internal.ca.DeviceCertificateAuthority
@@ -38,6 +39,7 @@ import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
 import com.labos.platform.DeviceId
+import com.labos.platform.Ids
 import com.labos.platform.Purpose
 import com.labos.platform.SiteId
 import com.labos.platform.TenantContext
@@ -46,6 +48,7 @@ import com.labos.platform.UserId
 import com.labos.platform.nowMicros
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -95,6 +98,7 @@ internal class ChannelService(
     private val authority: DeviceCertificateAuthority,
     private val properties: ConnectProperties,
     private val auditLog: AuditLog,
+    private val events: ApplicationEventPublisher,
     private val clock: Clock,
     transactionManager: PlatformTransactionManager,
 ) {
@@ -163,7 +167,10 @@ internal class ChannelService(
             val now = clock.nowMicros()
             val done = ack.outcome == Outcome.DONE
             val status = if (done) PrintJobStatus.PRINTED else PrintJobStatus.FAILED
-            if (!printJobs.complete(PrintJobId(ack.messageId), device.deviceId, status, ack.reason, now)) {
+            val job = PrintJobId(ack.messageId)
+            if (printJobs.complete(job, device.deviceId, status, ack.reason, now)) {
+                if (done) events.publishEvent(PrintJobPrinted(Ids.new(), device.tenantId, now, job))
+            } else {
                 val completed = deviceMessages.complete(ack.messageId, device.deviceId, done, ack.reason, now)
                 if (completed && !done) log.warn("Device {} couldn't take message {}: {}", device.deviceId, ack.messageId, ack.reason)
             }

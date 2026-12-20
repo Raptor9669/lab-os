@@ -6,6 +6,7 @@ import com.labos.test.IntegrationTest
 import com.labos.test.PricedLab
 import com.labos.test.TestDatabase
 import com.labos.test.TestLabs
+import com.labos.test.TestResults
 import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
@@ -33,6 +34,7 @@ internal class StorageApiTest
     constructor(
         private val mvc: MockMvc,
         private val labs: TestLabs,
+        private val results: TestResults,
         private val json: JsonMapper,
     ) {
         @Test
@@ -132,12 +134,16 @@ internal class StorageApiTest
         @Test
         @Verifies("REQ-SPEC-011")
         fun `samples kept their tube type's days are due, and disposed of by waste category, freeing their positions`() {
-            val lab = labs.withPricedTests()
+            val lab = results.lab().let { PricedLab(it.tenant, it.cbc, it.abo) }
             val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
             val bench = labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)
             val rack = addRack(admin, lab.tenant.siteId.value).id()
             val stored = accepted(lab)
-            store(bench, stored, rack).andExpect { status { isOk() } }
+            val storedSampleId =
+                JsonPath.read<String>(
+                    store(bench, stored, rack).andExpect { status { isOk() } }.andReturn().response.contentAsString,
+                    "$.sampleId",
+                )
 
             retention(admin, listOf(mapOf("tube" to "edta", "days" to 0))).andExpect { retentionRefused("items[0].days", "Range") }
             retention(admin, listOf(mapOf("tube" to "edta", "days" to 2), mapOf("tube" to "edta", "days" to 3))).andExpect {
@@ -159,6 +165,12 @@ internal class StorageApiTest
             dispose(bench, listOf(stored, sample), "red").andExpect { refused("SPECIMEN_NOT_DISPOSABLE") }
             dispose(bench, listOf(stored, UUID.randomUUID()), "red").andExpect { status { isNotFound() } }
             val rejected = rejected(lab)
+            // A sample with a test still to validate is kept; a rejected one has none.
+            val count = results.await(bench, storedSampleId, count = 1).getValue("CBC")
+            dispose(bench, listOf(stored, rejected), "yellow").andExpect { refused("SPECIMEN_TESTS_PENDING") }
+            results.enter(bench, count, "HB", version = 1, value = "13.0").andExpect { status { isOk() } }
+            results.enter(bench, count, "TLC", version = 2, value = "7.50").andExpect { status { isOk() } }
+            results.validate(bench, count, version = 3).andExpect { status { isOk() } }
             val key = UUID.randomUUID()
             dispose(bench, listOf(stored, rejected), "yellow", key).andExpect {
                 status { isCreated() }

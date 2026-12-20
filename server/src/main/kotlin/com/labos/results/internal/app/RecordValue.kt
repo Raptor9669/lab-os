@@ -2,6 +2,7 @@ package com.labos.results.internal.app
 
 import com.labos.catalog.TestVersionDetails
 import com.labos.catalog.Tests
+import com.labos.orders.OrderItems
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -24,7 +25,6 @@ import com.labos.results.internal.domain.Revision
 import com.labos.results.internal.domain.RevisionKind
 import com.labos.results.internal.domain.TestResult
 import com.labos.results.internal.domain.TestResultStatus
-import com.labos.results.internal.domain.TestValidated
 import com.labos.results.internal.domain.ValueSource
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
@@ -53,6 +53,7 @@ internal class RecordValue(
     private val criticalAlerts: CriticalAlertTracker,
     private val deltaChecks: DeltaChecks,
     private val calculations: Calculations,
+    private val orderItems: OrderItems,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -70,7 +71,7 @@ internal class RecordValue(
             results.lockAndFind(id)?.takeIf { policy.allows(ResultsPermissions.RECORD, it.siteId) }
                 ?: throw ResourceNotFound("test-result")
         val parameter = test.parameters.firstOrNull { it.code == parameterCode } ?: throw ResourceNotFound("parameter")
-        if (test.status == TestResultStatus.VALIDATED) throw TestValidated()
+        test.checkOpen()
         if (test.version != expectedVersion) throw StaleVersion()
         val version = checkNotNull(tests.versions(listOf(test.testVersionId))[test.testVersionId]) { "A test result's version exists" }
         val revision = revisionOf(test, version, parameter, entry)
@@ -104,7 +105,9 @@ internal class RecordValue(
         )
         val calculated = calculations.recalculate(test, version, parameter, revision)
         val values = test.parameters.count { it.current != null || it.id == parameter.id || it.id in calculated }
-        results.updateStatus(test.id, test.statusWith(values), test.version)
+        val status = test.statusWith(values)
+        results.updateStatus(test.id, status, test.version)
+        if (status == TestResultStatus.TO_VALIDATE) orderItems.resulted(listOf(test.orderItemId))
         return checkNotNull(results.find(id))
     }
 

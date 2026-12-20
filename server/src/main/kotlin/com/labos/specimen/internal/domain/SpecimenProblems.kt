@@ -33,8 +33,9 @@ internal class NotOfVisit : BusinessRuleViolation("SPECIMEN_NOT_OF_VISIT", "A sa
 /** A rejected sample stays rejected: its tests are tested on its recollection (ADR-063). */
 internal class SampleRejected : BusinessRuleViolation("SPECIMEN_REJECTED", "The sample was rejected")
 
-/** An accepted sample's tests have started, so it isn't rejected after (ADR-063). */
-internal class SampleAlreadyAccepted : BusinessRuleViolation("SPECIMEN_ALREADY_ACCEPTED", "The sample was accepted")
+/** A stored or disposed sample's testing is over, so it isn't rejected (ADR-102). */
+internal class SampleAlreadyAccepted :
+    BusinessRuleViolation("SPECIMEN_ALREADY_ACCEPTED", "The sample was accepted and is stored or disposed of, so it isn't rejected")
 
 /** A rejection's note, or a recollection task's closing note, that is blank or too long. */
 internal class InvalidRejection(
@@ -93,6 +94,9 @@ internal class InvalidRetention(
 
 /** Only accepted, stored or rejected samples are disposed of. */
 internal class NotDisposable : BusinessRuleViolation("SPECIMEN_NOT_DISPOSABLE", "The sample isn't one to dispose of")
+
+/** A sample with a test still to validate is kept: the test may need it again. A sample that can't be tested is rejected. */
+internal class TestsPending : BusinessRuleViolation("SPECIMEN_TESTS_PENDING", "A test on the sample isn't validated yet")
 
 /** A downtime block of a size out of range, or for a site the lab doesn't have. */
 internal class InvalidDowntimeBlock(

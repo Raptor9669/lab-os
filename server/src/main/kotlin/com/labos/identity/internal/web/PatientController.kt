@@ -3,6 +3,7 @@ package com.labos.identity.internal.web
 import com.labos.identity.PatientId
 import com.labos.identity.internal.IdentityPermissions
 import com.labos.identity.internal.app.ChangePatientEmail
+import com.labos.identity.internal.app.CorrectPatient
 import com.labos.identity.internal.app.FindPatients
 import com.labos.identity.internal.app.ImportPatients
 import com.labos.identity.internal.app.PatientMerges
@@ -28,6 +29,7 @@ import java.net.URI
 import java.time.Clock
 import java.util.UUID
 import com.labos.identity.internal.web.api.model.Patient as PatientView
+import com.labos.identity.internal.web.api.model.PatientCorrection as PatientCorrectionView
 
 /** The current lab's patients (contract: contracts/openapi/identity/identity.yaml). */
 @RestController
@@ -37,6 +39,7 @@ internal class PatientController(
     private val importer: ImportPatients,
     private val merges: PatientMerges,
     private val emails: ChangePatientEmail,
+    private val corrections: CorrectPatient,
     private val idempotency: Idempotency,
     private val clock: Clock,
 ) : PatientsApi {
@@ -69,6 +72,18 @@ internal class PatientController(
         patientEmail: PatientEmail,
     ): ResponseEntity<PatientView> {
         val patient = emails.change(PatientId(patientId), patientEmail.email)
+        return ResponseEntity
+            .ok()
+            .eTag(ETags.of(patient.version))
+            .body(patient.toView(clock.todayInIst()))
+    }
+
+    @Requires(IdentityPermissions.CORRECT)
+    override fun correctPatient(
+        patientId: UUID,
+        patientCorrection: PatientCorrectionView,
+    ): ResponseEntity<PatientView> {
+        val patient = corrections.correct(PatientId(patientId), patientCorrection.toForm())
         return ResponseEntity
             .ok()
             .eTag(ETags.of(patient.version))

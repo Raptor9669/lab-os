@@ -17,7 +17,8 @@ internal class ReportingConfiguration {
      * Who sees reports (implementation guide §8.4, ADR-046): the signatories who will sign them, the
      * bench whose results they carry, and the lab admin, who gives the details reports print. Only
      * signatories authorise them, and only those the signatory engine finds them eligible for (ADR-047);
-     * only signatories reopen a signed report to amend it (ADR-073). The results of a report with a
+     * only signatories reopen a signed report to amend it (ADR-073); those who validate or sign send
+     * a test back to the bench before signing (ADR-101). The results of a report with a
      * sensitive test are seen only by the signatories and the bench, who work with them (ADR-079).
      * The desk, signatories and the lab admin send signed reports to patients, as links; the lab admin
      * sets how, and how reports print (ADR-075); and a patient opens their own report from its link (ADR-050).
@@ -40,6 +41,11 @@ internal class ReportingConfiguration {
                 ),
                 PermissionDefinition(ReportingPermissions.AUTHORISE, setOf(Purpose.CARE), setOf(StandardRole.SIGNATORY)),
                 PermissionDefinition(ReportingPermissions.AMEND, setOf(Purpose.CARE), setOf(StandardRole.SIGNATORY)),
+                PermissionDefinition(
+                    ReportingPermissions.RETURN_TESTS,
+                    setOf(Purpose.CARE),
+                    setOf(StandardRole.SIGNATORY, StandardRole.TECHNOLOGIST),
+                ),
                 PermissionDefinition(
                     ReportingPermissions.DELIVER,
                     setOf(Purpose.CARE),
@@ -77,6 +83,7 @@ internal object ReportingPermissions {
     const val VIEW_SENSITIVE = "reporting.report.view-sensitive"
     const val AUTHORISE = "reporting.report.authorise"
     const val AMEND = "reporting.report.amend"
+    const val RETURN_TESTS = "reporting.report.return-tests"
     const val DELIVER = "reporting.report.deliver"
     const val CONFIGURE_DELIVERY = "reporting.delivery.configure"
     const val CONFIGURE_REPORTS = "reporting.report.configure"

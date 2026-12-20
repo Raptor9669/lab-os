@@ -24,7 +24,8 @@ internal class VisitResults(
     private val history: HistoryRepository,
 ) : TestResults {
     @Transactional(readOnly = true)
-    override fun ofVisit(visit: VisitId): List<VisitTestResult> = results.findByVisit(visit).map(::toVisitResult)
+    override fun ofVisit(visit: VisitId): List<VisitTestResult> =
+        results.findByVisit(visit).filterNot { it.status.dropped }.map(::toVisitResult)
 
     @Transactional(readOnly = true)
     override fun earlier(
@@ -68,6 +69,7 @@ internal class VisitResults(
             ageDays = test.ageDays,
             validatedAt = test.validatedAt,
             validatedBy = test.validatedBy,
+            patientCorrected = test.patientCorrected,
             values =
                 test.parameters.mapNotNull { parameter ->
                     parameter.current?.let { revision ->

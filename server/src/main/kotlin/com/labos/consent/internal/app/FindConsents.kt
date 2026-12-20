@@ -67,12 +67,22 @@ internal class FindConsents(
 internal class ConsentLedger(
     private val captures: CaptureRepository,
     private val privacyLinks: PrivacyLinks,
+    private val patients: Patients,
 ) : Consents {
+    /**
+     * A consent stays with the record it was given on, and a withdrawal counts for the person
+     * (ADR-059, REQ-CONS-012): the record's consent holds unless another record of the same person
+     * withdrew the purpose after it was given.
+     */
     @Transactional(readOnly = true)
     override fun has(
         patient: PatientId,
         purpose: String,
-    ): Boolean = captures.hasOpen(patient, purpose)
+    ): Boolean {
+        val givenAt = captures.openGivenAt(patient, purpose) ?: return false
+        val others = patients.records(patient)?.all.orEmpty() - patient
+        return others.isEmpty() || !captures.withdrewAfter(others, purpose, givenAt)
+    }
 
     @Transactional
     override fun privacyLink(patient: PatientId): String = privacyLinks.issue(patient)

@@ -18,6 +18,10 @@ internal class NotSubscribed : StateConflict("SAAS_NOT_SUBSCRIBED", "The lab is 
 /** A subscription's renewal date must be after today. */
 internal class RenewalNotInFuture : BusinessRuleViolation("SAAS_RENEWAL_NOT_IN_FUTURE", "The renewal date must be after today")
 
+/** A renewal moves the end of the term on: to a date after today and after the term the lab has. */
+internal class RenewalNotLater :
+    BusinessRuleViolation("SAAS_RENEWAL_NOT_LATER", "The new term must end after today and after the term the lab has")
+
 /** An override needs a reason, and an end after its start. */
 internal class InvalidOverride(
     message: String,

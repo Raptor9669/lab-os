@@ -70,6 +70,12 @@ export function isValidationKey(value: string): value is ValidationKey {
   return validationKeys.has(value);
 }
 
+/** Whether [text] is a name the server takes: letters, with spaces and . ' - between them. */
+export function isPatientName(text: string): boolean {
+  const name = normaliseName(text);
+  return name.length > 0 && name.length <= limits.nameLength && NAME.test(name);
+}
+
 /** A name as stored: trimmed, with single spaces. */
 export function normaliseName(text: string): string {
   return text.trim().replace(/\s+/g, ' ');

@@ -1384,7 +1384,7 @@ components:
       type: object
       description: A Bill of Supply, with what has been paid against it.
       required:
-        [id, number, status, issuedAt, supplier, site, visit, patient, lines, packages, subtotalPaise, totalPaise, paidPaise, refundedPaise, duePaise, payments]
+        [id, number, status, issuedAt, supplier, site, visit, patient, lines, packages, subtotalPaise, totalPaise, paidPaise, refundedPaise, duePaise, payments, upiQrAvailable]
       properties:
         id:
           type: string
@@ -1443,6 +1443,9 @@ components:
           description: Oldest first.
           items:
             $ref: '#/components/schemas/Payment'
+        upiQrAvailable:
+          type: boolean
+          description: Whether the lab has a payment gateway connected, so a UPI QR can be made for the bill (ADR-062).
         upiWaiting:
           $ref: '#/components/schemas/UpiRequest'
         rateCard:

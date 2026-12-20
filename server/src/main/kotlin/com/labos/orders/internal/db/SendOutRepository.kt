@@ -172,7 +172,7 @@ internal class SendOutRepository(
                     SEND_OUT.asterisk(),
                     REFERENCE_LAB.asterisk(),
                     VISIT.NUMBER,
-                    VISIT.PATIENT_NAME,
+                    VisitPatientRepository.CURRENT_NAME,
                     ORDER_ITEM.TEST_CODE,
                     ORDER_ITEM.TEST_NAME,
                 )
@@ -194,7 +194,7 @@ internal class SendOutRepository(
         return ListedSendOut(
             sendOut = toSendOut(row, toReferenceLab(record.into(REFERENCE_LAB))),
             visitNumber = record.get(VISIT.NUMBER),
-            patientName = record.get(VISIT.PATIENT_NAME),
+            patientName = record.get(VisitPatientRepository.CURRENT_NAME),
             testCode = record.get(ORDER_ITEM.TEST_CODE),
             testName = record.get(ORDER_ITEM.TEST_NAME),
         )

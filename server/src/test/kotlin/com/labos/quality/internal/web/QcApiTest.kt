@@ -158,6 +158,10 @@ internal class QcApiTest
 
             quality.resolve(lab.signatory, violation).andExpect { jsonPath("$.code") { value("QUALITY_PASSING_RUN_MISSING") } }
             quality.resolve(lab.bench, violation).andExpect { status { isForbidden() } }
+            quality.run(lab.bench, lab.analyzer, lab.cbc, QcReading(high, "HB", "15.0")).andExpect {
+                jsonPath("$.status") { value("accepted") }
+            }
+            quality.resolve(lab.signatory, violation).andExpect { jsonPath("$.code") { value("QUALITY_PASSING_RUN_MISSING") } }
             val passed =
                 quality.run(lab.bench, lab.analyzer, lab.cbc, QcReading(low, "HB", "10.0"), QcReading(high, "HB", "15.1")).andReturn()
             quality.resolve(lab.signatory, violation).andExpect {
@@ -172,7 +176,7 @@ internal class QcApiTest
             }.andExpect { jsonPath("$.items[0].id") { value(violation.toString()) } }
             val audited = labs.audited(lab.tenant, "quality")
             audited shouldContainAll listOf("quality.qc-violation.raised", "quality.qc-violation.resolved")
-            audited.count { it == "quality.qc-run.recorded" } shouldBe 4
+            audited.count { it == "quality.qc-run.recorded" } shouldBe 5
         }
 
         @Test

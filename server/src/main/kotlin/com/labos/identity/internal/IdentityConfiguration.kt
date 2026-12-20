@@ -26,6 +26,12 @@ internal class IdentityConfiguration {
                 ),
                 // Bringing in the lab's patients from its own LIS is the lab admin's (ADR-036).
                 PermissionDefinition(IdentityPermissions.IMPORT, setOf(Purpose.CARE), setOf(StandardRole.LAB_ADMIN)),
+                // The desk corrects a name, sex or birth date it took down wrong, with a reason (ADR-103).
+                PermissionDefinition(
+                    IdentityPermissions.CORRECT,
+                    setOf(Purpose.CARE),
+                    setOf(StandardRole.FRONT_DESK, StandardRole.LAB_ADMIN),
+                ),
                 // A supervisor merges duplicates after seeing both, and undoes merges (ADR-059).
                 PermissionDefinition(IdentityPermissions.MERGE, setOf(Purpose.CARE), setOf(StandardRole.LAB_ADMIN)),
                 // The desk names referring doctors at the visit; the admin keeps the index (ADR-057).
@@ -82,6 +88,7 @@ internal object IdentityFeatures {
 internal object IdentityPermissions {
     const val REGISTER = "identity.patient.register"
     const val VIEW = "identity.patient.view"
+    const val CORRECT = "identity.patient.correct"
     const val IMPORT = "identity.patient.import"
     const val MERGE = "identity.patient.merge"
     const val REGISTER_PRACTITIONERS = "identity.practitioner.register"

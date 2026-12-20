@@ -4,6 +4,8 @@ import com.labos.connect.PrintJobId
 import com.labos.connect.PrinterId
 import com.labos.connect.Printing
 import com.labos.connect.ReportPrinterDetails
+import com.labos.connect.events.PrintJobPrinted
+import com.labos.orders.OrderItems
 import com.labos.orders.VisitId
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -13,8 +15,11 @@ import com.labos.platform.FileStore
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
+import com.labos.platform.TenantEventListener
+import com.labos.platform.nowMicros
 import com.labos.reporting.internal.ReportingFeatures
 import com.labos.reporting.internal.ReportingPermissions
+import com.labos.reporting.internal.db.ReportPrintRepository
 import com.labos.reporting.internal.db.ReportRepository
 import com.labos.reporting.internal.domain.InvalidDelivery
 import com.labos.reporting.internal.domain.PrinterElsewhere
@@ -22,8 +27,10 @@ import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportHeldForDues
 import com.labos.reporting.internal.domain.ReportVersion
 import com.labos.reporting.internal.domain.sha256
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
 
 /**
  * What a report is printed on (ADR-082): plain paper, as it was signed, or the lab's pre-printed
@@ -61,7 +68,10 @@ internal class PrintReports(
     private val letterheadCopies: PrintLetterheadCopies,
     private val printing: Printing,
     private val files: FileStore,
+    private val prints: ReportPrintRepository,
+    private val orderItems: OrderItems,
     private val auditLog: AuditLog,
+    private val clock: Clock,
 ) {
     /**
      * Prints [visitId]'s report [copies] times on [printerId], on [stationery]. A copy for letterhead
@@ -90,6 +100,7 @@ internal class PrintReports(
                 Stationery.LETTERHEAD -> letterheadCopies.forPrinting(version.id)
             }
         val job = printing.printDocument(printer.id, pdf, copies)
+        prints.insert(job, version, clock.nowMicros())
         auditLog.record(
             AuditEntry(
                 "reporting.report.printed",
@@ -107,6 +118,15 @@ internal class PrintReports(
             ),
         )
         return ReportPrinted(job, printer, version.number)
+    }
+
+    /**
+     * Hears from connect that a print job came out: when it carried a report, the visit's tests are
+     * Released (ADR-098). A job that fails or expires says nothing, so they stay Authorised.
+     */
+    @Transactional
+    fun printed(event: PrintJobPrinted) {
+        prints.visitOf(event.printJobId)?.let(orderItems::released)
     }
 
     /** Report printer [id], which must be at [report]'s site. */
@@ -130,4 +150,13 @@ internal class PrintReports(
         /** How many copies a print may make. */
         val COPIES = 1..5
     }
+}
+
+/** Hears of print jobs that came out (ADR-098). */
+@Component
+internal class ReportPrintListener(
+    private val print: PrintReports,
+) {
+    @TenantEventListener
+    fun on(event: PrintJobPrinted) = print.printed(event)
 }

@@ -19,8 +19,10 @@ import org.springframework.stereotype.Component
 /**
  * Opens and closes a test's critical alert as its values are recorded (REQ-RSLT-009, ADR-068), in the
  * transaction that records them: a critical value opens one unless the test has one open, and the
- * open one closes as replaced once no current value of the test is critical. Opening one schedules
- * its escalation at its due time (ADR-088).
+ * open one closes as replaced once no current value of the test is critical. When someone was
+ * already told of a critical value, the value that leaves the test with none opens an alert for a
+ * call back instead, which closes only with a call (ADR-105). Opening one schedules its escalation
+ * at its due time (ADR-088).
  */
 @Component
 internal class CriticalAlertTracker(
@@ -37,25 +39,26 @@ internal class CriticalAlertTracker(
     ) {
         val open = alerts.lockOpen(test.id)
         val critical = revision.evaluation.flag?.critical == true
+        val othersCritical = test.parameters.any { it.id != parameter.id && it.current?.evaluation?.flag?.critical == true }
+        // An open alert stands while a value is critical, and a call back until someone is reached.
+        val stands = critical || othersCritical || open?.corrects != null
         when {
-            critical && open == null -> {
-                open(test, parameter, revision)
-            }
-
-            !critical && open != null &&
-                test.parameters.none {
-                    it.id != parameter.id && it.current?.evaluation?.flag?.critical == true
-                }
-            -> {
-                replaced(open, revision)
-            }
+            critical && open == null -> open(test, parameter, revision)
+            stands -> Unit
+            open != null -> replaced(open, revision)
+            else -> alerts.latest(test.id)?.takeIf { it.owesCallBack }?.let { open(test, parameter, revision, corrects = it.id) }
         }
     }
 
+    /**
+     * Opens an alert on [revision]: for its critical value, or, when it [corrects] an alert someone
+     * was reached about, for the call back the lab owes them. Only a critical value is announced.
+     */
     private fun open(
         test: TestResult,
         parameter: ParameterResult,
         revision: Revision,
+        corrects: CriticalAlertId? = null,
     ) {
         val alert =
             CriticalAlert(
@@ -68,18 +71,17 @@ internal class CriticalAlertTracker(
                 closedAt = null,
                 closedAs = null,
                 calls = emptyList(),
+                corrects = corrects,
             )
         alerts.insert(alert)
         escalations.schedule(alert)
-        auditLog.record(
-            AuditEntry(
-                "results.critical-alert.opened",
-                ENTITY,
-                alert.id.value,
-                Purpose.CARE,
-                detail = mapOf("testResult" to test.id.value, "result" to parameter.id, "revision" to revision.number),
-            ),
-        )
+        val detail = mapOf("testResult" to test.id.value, "result" to parameter.id, "revision" to revision.number)
+        if (corrects != null) {
+            val action = "results.critical-alert.call-back-opened"
+            auditLog.record(AuditEntry(action, ENTITY, alert.id.value, Purpose.CARE, detail = detail + ("corrects" to corrects.value)))
+            return
+        }
+        auditLog.record(AuditEntry("results.critical-alert.opened", ENTITY, alert.id.value, Purpose.CARE, detail = detail))
         events.publishEvent(
             CriticalValueDetected(
                 Ids.new(),

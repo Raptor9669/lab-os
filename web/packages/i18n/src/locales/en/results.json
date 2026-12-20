@@ -7,7 +7,9 @@
   "status": {
     "in-process": "In process",
     "to-validate": "To validate",
-    "validated": "Validated"
+    "validated": "Validated",
+    "cancelled": "Cancelled",
+    "sample-rejected": "Sample rejected"
   },
   "flags": {
     "normal": "Normal",
@@ -23,7 +25,7 @@
   },
   "worklist": {
     "title": "Results",
-    "intro": "The tests of accepted samples at your sites, oldest first. Values come from analyzers or are entered here. Tests whose values are all normal can be validated together; open any other to look at its values and validate it on its own.",
+    "intro": "The tests of accepted samples at your sites, urgent visits first, then the oldest. Values come from analyzers or are entered here. Tests whose values are all normal can be validated together; open any other to look at its values and validate it on its own.",
     "show": "Show",
     "views": {
       "open": "At the bench",
@@ -64,10 +66,13 @@
     "validated_one": "{{count}} test validated.",
     "validated_other": "{{count}} tests validated.",
     "sensitive": "Sensitive",
-    "qcHeld": "QC hold"
+    "qcHeld": "QC hold",
+    "urgent": "Urgent"
   },
   "test": {
     "title": "Test result",
+    "reopened": "Sent back to the bench on {{at}}: {{reason}}",
+    "patientCorrected": "The patient's sex or birth date was corrected after this test was validated. Its flags and ranges are those of the earlier details. Send the test back to the bench from its report to read its values again.",
     "details": {
       "sampleId": "Sample ID",
       "patient": "Patient",
@@ -112,11 +117,18 @@
     "delta": "Delta check",
     "deltaLast": "Last {{value}} {{unit}}, collected {{at}}. Look at it before validating.",
     "deltaFailed": "Failed its delta check: the last value was {{value}} {{unit}}, collected {{at}}.",
+    "afterHandEntry": "After a hand entry",
+    "afterHandEntryHint": "The analyzer sent this after a value was entered by hand. Check which is right before validating.",
+    "lateValue": "The analyzer sent {{value}} {{unit}} on {{at}}, after this test was validated. It was not applied.",
     "formula": "Formula: {{formula}}",
     "qcHeld": "QC of this test failed on the analyzer that measured it, so it can't be validated until the QC violation is resolved.",
     "openQc": "Open quality control",
     "deltaLastMigrated": "Last {{value}} {{unit}}, collected {{at}}, from your earlier system. Look at it before validating.",
-    "deltaFailedMigrated": "Failed its delta check: the last value was {{value}} {{unit}}, collected {{at}}, from your earlier system."
+    "deltaFailedMigrated": "Failed its delta check: the last value was {{value}} {{unit}}, collected {{at}}, from your earlier system.",
+    "analyzerRepeated": "Sent more than once",
+    "analyzerRepeatedHint": "The analyzer sent this parameter more than one value. Check that the one shown is the last run before validating.",
+    "analyzerUnsettled": "Not final",
+    "analyzerUnsettledHint": "The analyzer sent this value with status {{status}}, not as final. Check it before validating."
   },
   "entry": {
     "enterTitle": "Enter {{parameter}}",
@@ -131,6 +143,7 @@
       "valueRequired": "Enter a value.",
       "reasonRequired": "Say why the value changes.",
       "answer": "Choose one of the test's answers.",
+      "measurement": "Enter a number, such as 13.5, or a limit, such as <0.1.",
       "readingNumber": "Enter the reading as a number.",
       "factorRange": "Give a whole number from 2 to 10,000."
     },
@@ -163,7 +176,7 @@
       "invalid": "Give a whole number of minutes from 5 to 240.",
       "save": "Save",
       "cancel": "Cancel",
-      "noEscalation": "Overdue alerts go to no one by SMS.",
+      "noEscalation": "Overdue alerts go to no one by SMS. The lab admin sets an escalation contact here.",
       "escalatesTo": "Overdue alerts are sent to {{name}} by SMS.",
       "escalation": "Escalation contact",
       "escalationHint": "Who gets an SMS when an alert is still open at its call time, such as the pathologist on call. The message names the visit, never the patient or the value. Leave both empty for no one.",
@@ -187,9 +200,12 @@
       "open": "Open the test",
       "values": "Critical values",
       "noValues": "Its critical value was replaced.",
+      "sensitive": "A sensitive test: open the test to see its value.",
       "due": "Call by {{due}} (opened {{opened}}).",
       "overdueSince": "Overdue since {{due}} (opened {{opened}}). Call now.",
-      "calls": "Calls so far"
+      "calls": "Calls so far",
+      "callBack": "Someone was told of a critical value for this test, and the value has since been corrected: it is no longer critical. Call them back with the corrected value, which the test shows.",
+      "earlierCalls": "Calls about the value since corrected"
     },
     "relations": {
       "doctor": "doctor",
@@ -236,7 +252,8 @@
       "test": "Test",
       "closedAt": "Closed",
       "outcome": "Outcome",
-      "told": "Told {{person}} ({{relation}})"
+      "told": "Told {{person}} ({{relation}})",
+      "calledBack": "Called {{person}} ({{relation}}) back with the correction"
     }
   },
   "history": {

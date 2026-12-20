@@ -3,9 +3,10 @@
 - id: REQ-SEC-001
   title: Personal data never reaches the logs
   statement: >
-    Code logs IDs, never values. As a safety net, log output masks mobile numbers, email addresses
-    and 12-digit numbers such as Aadhaar. Any test during which a canary value from the synthetic
-    data reaches a log fails.
+    Code logs IDs, never values. A database error's message names its constraint and never repeats
+    the row's values. As a safety net, log output masks mobile numbers, email addresses and 12-digit
+    numbers such as Aadhaar. Any test during which a canary value from the synthetic data reaches a
+    log fails.
   source: [plan §4.2 DPDP Act 2023, plan §4.2 Aadhaar Act, guide §8.6]
   risk: high
   verify: automated

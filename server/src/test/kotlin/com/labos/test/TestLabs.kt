@@ -132,8 +132,18 @@ class TestLabs(
         parameters: List<Map<String, Any>> = listOf(TestCatalog.HAEMOGLOBIN),
         sensitive: Boolean = false,
         urgentHours: Int? = null,
+        department: String = TestCatalog.HAEMATOLOGY,
     ): UUID {
-        val test = catalog.orderable(tenant, code, tube = tube, parameters = parameters, sensitive = sensitive, urgentHours = urgentHours)
+        val test =
+            catalog.orderable(
+                tenant,
+                code,
+                tube = tube,
+                parameters = parameters,
+                sensitive = sensitive,
+                urgentHours = urgentHours,
+                department = department,
+            )
         price(staff(tenant, StandardRole.LAB_ADMIN), test, amountPaise)
         return test
     }
@@ -169,6 +179,20 @@ class TestLabs(
                     ).filterValues { it != null },
                 )
             },
+        )
+
+    /** The status of each test of [visit], in the order the desk ordered them, as [staff] see the visit. */
+    fun itemStatuses(
+        staff: RequestPostProcessor,
+        visit: UUID,
+    ): List<String> =
+        JsonPath.read(
+            mvc
+                .get("/api/v1/orders/visits/$visit") { with(staff) }
+                .andExpect { status { isOk() } }
+                .andReturn()
+                .response.contentAsString,
+            "$.items[*].status",
         )
 
     /**

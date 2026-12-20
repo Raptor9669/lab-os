@@ -32,7 +32,9 @@ paths:
       summary: List the report queue
       description: >
         The reports at the sites the staff member works at in the status asked for, or else those
-        ready, longest waiting first, up to 200.
+        ready: those of urgent visits first, then the longest waiting, up to 200. With `visitNumber`,
+        only that visit's report, whatever its status, or none. With `forMyCoSignature`, the
+        reports waiting for your co-signature (ADR-106), whatever else is asked.
       x-permission: reporting.report.view
       parameters:
         - name: status
@@ -40,6 +42,20 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/ReportStatus'
+        - name: visitNumber
+          in: query
+          required: false
+          description: A visit's number, as its slip prints it; letters in either case.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 40
+        - name: forMyCoSignature
+          in: query
+          required: false
+          description: Only the reports whose co-signing waits for your signature (ADR-106).
+          schema:
+            type: boolean
       responses:
         '200':
           description: The reports.
@@ -118,6 +134,104 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '409':
           $ref: '../common/responses.yaml#/Conflict'
+  /api/v1/reporting/reports/{reportId}/test-returns:
+    post:
+      tags: [reports]
+      operationId: returnReportTests
+      summary: Send a report's validated tests back to the bench before it is signed
+      description: >
+        Sends the tests named back to the bench with a reason (ADR-101): each waits for validation
+        again with its values kept, and its screen shows the reason. The report is counted again
+        in the same transaction, so one that was ready is a draft, and a signing under way for it
+        fails. REPORTING_REPORT_SIGNED when the report is signed or follows a signed interim and
+        isn't being amended: amend it instead. REPORTING_TEST_RETURN_INVALID naming `reason`
+        (Required, Size) or `testResultIds` (Required, Duplicate, or NotOnReport for a test that
+        isn't one of the report's validated tests).
+      x-permission: reporting.report.return-tests
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewTestReturn'
+      responses:
+        '200':
+          description: The report, with the tests back at the bench.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportDetails'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+  /api/v1/reporting/reports/{reportId}/co-signing/cancellation:
+    post:
+      tags: [signing]
+      operationId: cancelCoSigning
+      summary: Cancel a report's co-signing
+      description: >
+        Ends the co-signing under way for the report (ADR-106), as when a colleague named in it is
+        away: the signatures given are discarded, and the report is signed afresh. For a signatory
+        at the report's site. REPORTING_NO_CO_SIGNING when none is under way;
+        REPORTING_CO_SIGNING_CANCELLATION_INVALID naming `reason` (Required, Size).
+      x-permission: reporting.report.authorise
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoSigningCancellation'
+      responses:
+        '200':
+          description: The report, to be signed afresh.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportDetails'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+  /api/v1/reporting/co-signatories:
+    get:
+      tags: [signing]
+      operationId: listCoSignatories
+      summary: The colleagues you may name to co-sign
+      description: >
+        The other signatories at the sites you sign at whose profile the staff registry records, by
+        name (ADR-106). Whether one may co-sign a report is settled when you sign it, by the
+        signatory engine.
+      x-permission: reporting.report.authorise
+      responses:
+        '200':
+          description: The colleagues.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoSignatoryList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
   /api/v1/reporting/reports/{reportId}/preview:
     get:
       tags: [reports]
@@ -238,15 +352,22 @@ paths:
       description: >
         Makes the chosen reports ready to sign and sends them, as one batch, to the signing helper
         of yours that is connected; you enter your token's PIN there. Follow the batch until it
-        closes. REPORTING_SIGNING_HELPER_NOT_CONNECTED when none of your helpers is connected;
+        closes. A report with tests outside your subjects is signed with the `coSignatories` you
+        name (ADR-106): you sign the departments within your subjects, each of them, in the order
+        named, those left that are within theirs, and the report is authorised once the last has
+        signed; one not needed for a report signs nothing of it. A report whose co-signing waits
+        for you is signed as its next signature. REPORTING_SIGNING_HELPER_NOT_CONNECTED when none of your helpers is connected;
         REPORTING_NO_SIGNING_CERTIFICATE when you have registered no certificate;
         REPORTING_CERTIFICATE_REFUSED when it no longer passes its checks;
-        REPORTING_SIGNING_BLOCKED when the signatory engine blocks a report;
+        REPORTING_SIGNING_BLOCKED when the signatory engine blocks a report, or those named don't
+        cover its other departments; REPORTING_AWAITING_CO_SIGNATURE when a report waits for a
+        co-signature that isn't yours; REPORTING_CO_SIGNING_OUTDATED when a report changed after
+        its first signature;
         REPORTING_REPORT_NOT_READY when one isn't ready; REPORTING_FLAGGED_REPORT_IN_BATCH when a
         report with flagged results is chosen with others; REPORTING_PRESENCE_NOT_SHOWN when a
         report's site has its reports signed at the site and your helper isn't shown to be there;
-        REPORTING_SIGN_BATCH_INVALID for no reports, too many, one twice, or an interim with
-        others (`InterimAlone`); REPORTING_INTERIM_NOT_ALLOWED when a report asked for as an interim
+        REPORTING_SIGN_BATCH_INVALID for no reports, too many, one twice, an interim with
+        others (`InterimAlone`), or `coSignatories` that are more than two, repeated, or yourself; REPORTING_INTERIM_NOT_ALLOWED when a report asked for as an interim
         isn't a draft with a validated test, or is being amended (ADR-076).
       x-permission: reporting.report.authorise
       parameters:
@@ -394,6 +515,37 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/reporting/visits/{visitId}/deliveries/{deliveryId}/withdrawal:
+    parameters:
+      - $ref: '#/components/parameters/VisitId'
+      - name: deliveryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [delivery]
+      operationId: withdrawDelivery
+      summary: Withdraw a report link the lab sent
+      description: >
+        Withdraws one delivery's link, say because it went to a wrong number: it opens nothing from
+        then on, and an amended report no longer follows it. The message already sent can't be
+        recalled. Withdrawing it again changes nothing.
+      x-permission: reporting.report.deliver
+      responses:
+        '200':
+          description: The report's deliveries as they now stand.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportDeliveries'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
   /api/v1/reporting/visits/{visitId}/doctor-deliveries:
     parameters:
       - $ref: '#/components/parameters/VisitId'
@@ -482,6 +634,29 @@ paths:
           $ref: '../common/responses.yaml#/UnprocessableContent'
         '503':
           $ref: '../common/responses.yaml#/ServiceUnavailable'
+  /api/v1/reporting/unsent-versions:
+    get:
+      tags: [delivery]
+      operationId: listUnsentVersions
+      summary: List the amended and final reports no one was sent
+      description: >
+        The reports at the sites the staff member sends reports at whose signed version replaced
+        one that went to someone, by a link not since withdrawn, and has itself gone to no one:
+        its bill is due, a test of it is sensitive, or no one who had the earlier version can be
+        sent it now. The longest signed first, up to 200. A report leaves the list once its
+        version is sent, or every link of an earlier one is withdrawn.
+      x-permission: reporting.report.deliver
+      responses:
+        '200':
+          description: The reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnsentVersionList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
   /api/v1/reporting/delivery-settings:
     get:
       tags: [delivery]
@@ -630,6 +805,13 @@ components:
       type: string
       enum: [en, hi]
       description: The language of the message and of the page its link opens.
+    ReportHold:
+      type: string
+      enum: [dues, not-billed, bill-cancelled]
+      description: >
+        Why a report is held while the lab holds reports for dues (ADR-072): the visit's bill has
+        something due, the visit has no bill yet, or its bill was cancelled. The report isn't sent
+        or printed until the visit is billed and paid.
     DeliveryStatus:
       type: string
       enum: [queued, sent, failed]
@@ -657,12 +839,14 @@ components:
         sensitive:
           type: boolean
           description: A test of the visit is sensitive, so the report never goes out on its own.
+        heldFor:
+          allOf:
+            - $ref: '#/components/schemas/ReportHold'
+          description: Absent when nothing holds the report, as for a critical value.
         heldForDuesPaise:
           type: integer
           format: int64
-          description: >
-            What is due on the visit's bill while the lab holds reports for dues (ADR-072): the report
-            isn't sent until it is paid. Absent when nothing holds it, as for a critical value.
+          description: What is due on the visit's bill, when the report is held for dues.
         beingAmended:
           type: boolean
           description: >
@@ -673,6 +857,11 @@ components:
           description: >
             The signed version in force is an interim, some tests still to come; the final one goes
             to everyone who had it once it is signed (ADR-076).
+        versionUnsent:
+          type: boolean
+          description: >
+            The signed version in force replaced one that went to someone, and has itself gone to
+            no one: the desk sends it (REQ-REPT-030).
         mobiles:
           type: array
           description: The numbers on the patient's record, in its order.
@@ -827,6 +1016,10 @@ components:
           type: string
           format: date-time
           description: When the patient last opened the report from it.
+        withdrawnAt:
+          type: string
+          format: date-time
+          description: When the lab withdrew the link, which opens nothing from then on.
     NewDelivery:
       type: object
       required: [channel, language]
@@ -948,14 +1141,48 @@ components:
       description: >
         A detail the lab has yet to give: the site's address, or the registration number its
         rule-pack requires on reports.
-    ReportList:
+    UnsentVersionList:
       type: object
       required: [items]
       properties:
         items:
           type: array
           items:
+            $ref: '#/components/schemas/UnsentVersion'
+    UnsentVersion:
+      type: object
+      description: A report whose amended or final version no one was sent.
+      required: [reportId, visitId, visitNumber, patientName, patientNumber, versionNumber, signedAt]
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        visitId:
+          type: string
+          format: uuid
+        visitNumber:
+          type: string
+        patientName:
+          type: string
+        patientNumber:
+          type: string
+        versionNumber:
+          type: integer
+          description: The number of the version in force, which is 2 or more.
+        signedAt:
+          type: string
+          format: date-time
+    ReportList:
+      type: object
+      required: [items, more]
+      properties:
+        items:
+          type: array
+          items:
             $ref: '#/components/schemas/ReportSummary'
+        more:
+          type: boolean
+          description: Whether more reports wait in this status than are listed; find one by its visit number.
     ReportSummary:
       type: object
       required: [id, visitId, visitNumber, siteId, patientName, patientNumber, status, testCount, validatedCount, flaggedCount, updatedAt]
@@ -976,6 +1203,9 @@ components:
           type: string
         patientNumber:
           type: string
+        urgent:
+          type: boolean
+          description: Present and true for an urgent visit's report, which the queue lists first.
         status:
           $ref: '#/components/schemas/ReportStatus'
         testCount:
@@ -989,7 +1219,9 @@ components:
         flaggedCount:
           type: integer
           format: int32
-          description: The validated values outside their ranges.
+          description: >
+            The validated values outside their ranges, or compared with no range: a value that is no
+            number, or one no range of the test applies to.
         updatedAt:
           type: string
           format: date-time
@@ -1007,6 +1239,69 @@ components:
           type: integer
           format: int32
           description: The interim version signed last, while the report's other tests are still to come (ADR-076).
+        coSigning:
+          $ref: '#/components/schemas/CoSigning'
+    CoSigning:
+      type: object
+      description: >
+        The co-signing under way for the report (ADR-106): its signatories, the first first, with the
+        departments each signs for and whether they have signed.
+      required: [signatures, mine]
+      properties:
+        signatures:
+          type: array
+          minItems: 2
+          items:
+            $ref: '#/components/schemas/CoSignature'
+        mine:
+          type: boolean
+          description: Whether it waits for your signature.
+    CoSignature:
+      type: object
+      required: [name, departments]
+      properties:
+        name:
+          type: string
+          description: The name the signatory's council registers them under.
+        departments:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Department'
+        signedAt:
+          type: string
+          format: date-time
+          description: When they signed; absent while the report waits for them.
+    CoSigningCancellation:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    CoSignatoryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoSignatory'
+    CoSignatory:
+      type: object
+      required: [id, name, qualifications]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: The name their council registers them under.
+        qualifications:
+          type: string
+          description: Their postgraduate qualifications, as a report prints them.
+          example: MD (Biochemistry)
     ReportAmendment:
       type: object
       description: The amendment under way, while a signatory has reopened the signed report (ADR-073).
@@ -1034,6 +1329,23 @@ components:
           type: array
           maxItems: 100
           description: The report's tests to send back to the bench; none when only the visit's details were wrong.
+          items:
+            type: string
+            format: uuid
+    NewTestReturn:
+      type: object
+      required: [reason, testResultIds]
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          description: Why the tests go back; the bench is shown it. It isn't printed.
+          example: Haemoglobin was typed for the wrong sample.
+        testResultIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: The report's validated tests to send back to the bench.
           items:
             type: string
             format: uuid
@@ -1119,10 +1431,17 @@ components:
         block in the way; whether you have a certificate registered; and your signing helper that
         is connected, if one is, with whether it shows you are at the report's site (ADR-049).
         Present only when you are a signatory at the report's site.
-      required: [eligible, blocks, certificateRegistered, interimEligible]
+      required: [eligible, blocks, certificateRegistered, interimEligible, coSignatureFor]
       properties:
         eligible:
           type: boolean
+        coSignatureFor:
+          type: array
+          description: >
+            The departments a colleague must co-sign for (ADR-106): those outside your subjects, when
+            you cover the rest of the report and nothing else is in the way. Empty otherwise.
+          items:
+            $ref: '#/components/schemas/Department'
         interimEligible:
           type: boolean
           description: >
@@ -1172,6 +1491,15 @@ components:
             Sign a single draft report, with a test validated, as an interim report: it says some
             tests are still to come, and the version signed once they are replaces it (ADR-076).
             Off when absent.
+        coSignatories:
+          type: array
+          maxItems: 2
+          description: >
+            The colleagues who co-sign the departments outside your subjects (ADR-106), each once, in
+            the order they take them. One a report doesn't need signs nothing of it.
+          items:
+            type: string
+            format: uuid
     SignBatchStatus:
       type: string
       enum: [open, completed, lapsed, declined, failed]
@@ -1180,7 +1508,7 @@ components:
         time; declined when the helper didn't sign it; failed when the server refused what it sent.
     SignBatch:
       type: object
-      required: [id, status, reportCount, checksum, expiresAt, authorised, changed]
+      required: [id, status, reportCount, checksum, expiresAt, authorised, changed, awaitingCoSignature]
       properties:
         id:
           type: string
@@ -1210,6 +1538,12 @@ components:
         changed:
           type: array
           description: The reports that changed after the batch was made, and weren't signed.
+          items:
+            type: string
+            format: uuid
+        awaitingCoSignature:
+          type: array
+          description: The reports it signed that now wait for a colleague's co-signature (ADR-106).
           items:
             type: string
             format: uuid

@@ -1012,7 +1012,9 @@ paths:
         Adds the affected patients: those registered in a period, or by their patient numbers.
         Each is sent a message with a link to their privacy page, which shows the notice; the
         notice's text is fixed when the first are added. Patients told already are left out. A
-        drill counts the patients, and tells none.
+        drill counts the patients, and tells none. The duty to tell the patients is done once
+        the provider has taken every patient's message and the lab has recorded telling the
+        unreachable ones another way.
       x-permission: consent.breach.manage
       parameters:
         - $ref: '#/components/parameters/BreachId'
@@ -1040,6 +1042,42 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '409':
           $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/consent/breaches/{breachId}/patients-told-otherwise:
+    post:
+      tags: [breaches]
+      operationId: recordBreachPatientsToldOtherwise
+      summary: Record that the unreachable patients were told another way
+      description: >
+        Records that the lab told the incident's unreachable patients, those without a mobile
+        number or whose message failed for good, another way, and how: by post, by phone, at the
+        counter. They count as told from then. CONSENT_BREACH_NOBODY_UNREACHABLE when no patient
+        on the list is unreachable.
+      x-permission: consent.breach.manage
+      parameters:
+        - $ref: '#/components/parameters/BreachId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreachPatientsToldOtherwise'
+      responses:
+        '200':
+          description: The incident, as it stands now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Breach'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/consent/breaches/{breachId}/closure:
@@ -2228,7 +2266,7 @@ components:
           type: string
     BreachPatients:
       type: object
-      required: [total, told, waiting, unreachable, held]
+      required: [total, told, toldOtherwise, waiting, unreachable, held]
       properties:
         total:
           type: integer
@@ -2236,15 +2274,23 @@ components:
         told:
           type: integer
           format: int32
-          description: Sent a message with a link to the notice.
+          description: >
+            Told: the provider took their message with a link to the notice, or the lab told them
+            another way.
+        toldOtherwise:
+          type: integer
+          format: int32
+          description: Of those told, the ones the lab told another way.
         waiting:
           type: integer
           format: int32
-          description: Waiting for their message to be sent.
+          description: Waiting for their message to be written or for the provider to take it.
         unreachable:
           type: integer
           format: int32
-          description: No mobile number on record, so the lab tells them another way.
+          description: >
+            No mobile number on record, or their message failed for good: the lab tells them
+            another way, and records that it did.
         held:
           type: integer
           format: int32
@@ -2254,7 +2300,17 @@ components:
           format: date-time
     BreachEventKind:
       type: string
-      enum: [reported, assessed, note, cert_in_reported, board_intimated, board_extended, board_reported, patients_added, closed]
+      enum:
+        - reported
+        - assessed
+        - note
+        - cert_in_reported
+        - board_intimated
+        - board_extended
+        - board_reported
+        - patients_added
+        - patients_told_otherwise
+        - closed
     BreachEvent:
       type: object
       required: [at, kind]
@@ -2266,7 +2322,7 @@ components:
           $ref: '#/components/schemas/BreachEventKind'
         text:
           type: string
-          description: A note's text.
+          description: A note's text, or how the unreachable patients were told another way.
         version:
           type: integer
           format: int32
@@ -2276,7 +2332,7 @@ components:
         count:
           type: integer
           format: int32
-          description: The patients added.
+          description: The patients added, or told another way.
         until:
           type: string
           format: date-time
@@ -2363,6 +2419,15 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
+    BreachPatientsToldOtherwise:
+      type: object
+      required: [how]
+      properties:
+        how:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: How the lab told them, such as by post or by phone. It names no patient.
     BreachNoticeKind:
       type: string
       enum: [patients, board_intimation, board_report]

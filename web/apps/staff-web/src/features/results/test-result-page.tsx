@@ -6,7 +6,7 @@ import {
   useGetTestResult,
   useValidateTestResult,
 } from '@labos/api-client/results';
-import { formatDateTime } from '@labos/i18n';
+import { formatDateTime, formatUnit } from '@labos/i18n';
 import {
   Alert,
   Badge,
@@ -94,7 +94,7 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
       },
     },
   });
-  const open = test.status !== 'validated';
+  const open = test.status === 'in-process' || test.status === 'to-validate';
   const parameter = test.results.find((each) => each.code === entering);
 
   return (
@@ -105,6 +105,7 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
             {test.testName} <span className="font-mono text-base text-muted-foreground">{test.testCode}</span>
           </h1>
           <Badge tone={STATUS_TONES[test.status]}>{t(`status.${test.status}`)}</Badge>
+          {test.urgent === true ? <Badge tone="danger">{t('worklist.urgent')}</Badge> : null}
         </div>
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
           <Detail term={t('test.details.sampleId')}>
@@ -136,7 +137,13 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {done === undefined ? null : <Alert tone="success">{done}</Alert>}
-        {open && test.reviewNeeded ? <Alert tone="warning">{t('test.reviewNeeded')}</Alert> : null}
+        {test.reopened === undefined ? null : (
+          <Alert tone="warning">
+            {t('test.reopened', { reason: test.reopened.reason, at: formatDateTime(test.reopened.reopenedAt, clock) })}
+          </Alert>
+        )}
+        {test.patientCorrected === true ? <Alert tone="warning">{t('test.patientCorrected')}</Alert> : null}
+        {open && test.flagged > 0 ? <Alert tone="warning">{t('test.reviewNeeded')}</Alert> : null}
         {open && test.qcHeld ? (
           <Alert tone="danger" urgent={false}>
             {t('test.qcHeld')}{' '}
@@ -239,8 +246,10 @@ function ParameterTable({ results, entering, onEnter }: ParameterTableProps) {
                   value.reportedValue
                 )}
               </TableCell>
-              <TableCell>{parameter.unit ?? '—'}</TableCell>
-              <TableCell className="tabular-nums">{formatRange(value?.range) ?? '—'}</TableCell>
+              <TableCell>{parameter.unit === undefined ? '—' : formatUnit(parameter.unit)}</TableCell>
+              <TableCell className="tabular-nums">
+                {formatRange(value === undefined ? parameter.range : value.range) ?? '—'}
+              </TableCell>
               <TableCell>
                 {value?.flag === undefined ? null : (
                   <Badge tone={FLAG_TONES[value.flag]}>{t(`flags.${value.flag}`)}</Badge>
@@ -255,12 +264,44 @@ function ParameterTable({ results, entering, onEnter }: ParameterTableProps) {
                     <span className="block text-sm text-muted-foreground">
                       {t(value.delta.previousMigrated ? 'test.deltaLastMigrated' : 'test.deltaLast', {
                         value: value.delta.previousValue,
-                        unit: parameter.unit ?? '',
+                        unit: formatUnit(parameter.unit ?? ''),
                         at: formatDateTime(value.delta.previousCollectedAt, clock),
                       })}
                     </span>
                   </>
                 ) : null}
+                {parameter.afterHandEntry === true ? (
+                  <>
+                    {' '}
+                    <Badge tone="warning">{t('test.afterHandEntry')}</Badge>
+                    <span className="block text-sm text-muted-foreground">{t('test.afterHandEntryHint')}</span>
+                  </>
+                ) : null}
+                {parameter.analyzerRepeated === true ? (
+                  <>
+                    {' '}
+                    <Badge tone="warning">{t('test.analyzerRepeated')}</Badge>
+                    <span className="block text-sm text-muted-foreground">{t('test.analyzerRepeatedHint')}</span>
+                  </>
+                ) : null}
+                {value?.analyzerUnsettled === true ? (
+                  <>
+                    {' '}
+                    <Badge tone="warning">{t('test.analyzerUnsettled')}</Badge>
+                    <span className="block text-sm text-muted-foreground">
+                      {t('test.analyzerUnsettledHint', { status: value.analyzerStatus ?? '' })}
+                    </span>
+                  </>
+                ) : null}
+                {(parameter.lateValues ?? []).map((late) => (
+                  <span key={late.receivedAt + late.value} className="block text-sm text-warning-foreground">
+                    {t('test.lateValue', {
+                      value: late.value,
+                      unit: late.analyzerUnits,
+                      at: formatDateTime(late.receivedAt, clock),
+                    })}
+                  </span>
+                ))}
               </TableCell>
               <TableCell>
                 {value === undefined ? null : <Source revision={value} />}
@@ -347,7 +388,7 @@ function History({ parameter }: { parameter: ParameterResult }) {
               <span className="text-sm">
                 {t(revision.delta.previousMigrated ? 'test.deltaFailedMigrated' : 'test.deltaFailed', {
                   value: revision.delta.previousValue,
-                  unit: parameter.unit ?? '',
+                  unit: formatUnit(parameter.unit ?? ''),
                   at: formatDateTime(revision.delta.previousCollectedAt, clock),
                 })}
               </span>
@@ -361,7 +402,7 @@ function History({ parameter }: { parameter: ParameterResult }) {
                 {t('test.dilution', {
                   factor: revision.dilutionFactor,
                   reading: revision.value,
-                  unit: parameter.unit ?? '',
+                  unit: formatUnit(parameter.unit ?? ''),
                 })}
               </span>
             ) : null}

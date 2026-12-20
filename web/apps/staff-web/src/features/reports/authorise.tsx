@@ -32,6 +32,8 @@ interface AuthoriseProps {
   disabled?: boolean;
   /** Sign the single report chosen as an interim, its other tests still to come (ADR-076). */
   interim?: boolean;
+  /** The colleagues who co-sign the departments outside the signatory's subjects (ADR-106). */
+  coSignatories?: string[];
   /** The batch closed: the reports have changed, so whoever shows them should read them again. */
   onClosed: (batch: SignBatch) => void;
 }
@@ -42,7 +44,13 @@ interface AuthoriseProps {
  * here too, so the signatory can see the batch they sign is the one they chose. Then it follows the
  * batch until it closes.
  */
-export function Authorise({ reports, disabled = false, interim = false, onClosed }: AuthoriseProps) {
+export function Authorise({
+  reports,
+  disabled = false,
+  interim = false,
+  coSignatories = [],
+  onClosed,
+}: AuthoriseProps) {
   const { t } = useTranslation('reporting');
   const [batch, setBatch] = useState<SignBatch>();
   const authorise = useAuthoriseReports({
@@ -73,7 +81,11 @@ export function Authorise({ reports, disabled = false, interim = false, onClosed
         disabled={disabled || reports.length === 0 || authorise.isPending}
         onClick={() => {
           authorise.mutate({
-            data: interim ? { reports, interim } : { reports },
+            data: {
+              reports,
+              ...(interim ? { interim } : {}),
+              ...(coSignatories.length === 0 ? {} : { coSignatories }),
+            },
             headers: { 'Idempotency-Key': newIdempotencyKey() },
           });
         }}
@@ -129,11 +141,16 @@ function BatchProgress({ batch: made, onClosed, onAgain }: BatchProgressProps) {
         {batch.authorised.length === 0 ? null : (
           <Alert tone="success">{t('authorise.completed', { count: batch.authorised.length })}</Alert>
         )}
+        {batch.awaitingCoSignature.length === 0 ? null : (
+          <Alert tone="info">{t('authorise.awaitingCoSignature', { count: batch.awaitingCoSignature.length })}</Alert>
+        )}
         {batch.changed.length === 0 ? null : (
           <Alert tone="warning">{t('authorise.changed', { count: batch.changed.length })}</Alert>
         )}
         <Button variant="secondary" className="w-fit" onClick={onAgain}>
-          {batch.authorised.length === 0 ? t('authorise.again') : t('authorise.more')}
+          {batch.authorised.length + batch.awaitingCoSignature.length === 0
+            ? t('authorise.again')
+            : t('authorise.more')}
         </Button>
       </div>
     );

@@ -16,7 +16,8 @@ internal class OrdersConfiguration {
      * Who makes and sees visits (implementation guide §8.4). Whoever registers patients makes
      * their visits and attaches their prescriptions (ADR-058); everyone on staff sees them, for
      * care, billing and quality. The bench sends tests out, to the reference labs the lab admin
-     * keeps (ADR-066). The desk and the lab admin correct a visit's referring doctor (ADR-074).
+     * keeps (ADR-066). The desk and the lab admin correct a visit's referring doctor (ADR-074),
+     * and cancel its tests; one with all its values only the lab admin or a signatory (ADR-100).
      */
     @Bean
     fun ordersPermissions(): PermissionSet =
@@ -43,6 +44,17 @@ internal class OrdersConfiguration {
                     OrdersPermissions.CORRECT_VISITS,
                     setOf(Purpose.CARE),
                     setOf(StandardRole.FRONT_DESK, StandardRole.LAB_ADMIN),
+                ),
+                // A test with all its values is cancelled only with approval, which this permission is (ADR-100).
+                PermissionDefinition(
+                    OrdersPermissions.CANCEL_TESTS,
+                    setOf(Purpose.CARE),
+                    setOf(StandardRole.FRONT_DESK, StandardRole.LAB_ADMIN, StandardRole.SIGNATORY),
+                ),
+                PermissionDefinition(
+                    OrdersPermissions.CANCEL_RESULTED_TESTS,
+                    setOf(Purpose.CARE),
+                    setOf(StandardRole.LAB_ADMIN, StandardRole.SIGNATORY),
                 ),
                 PermissionDefinition(
                     OrdersPermissions.ATTACH_PRESCRIPTIONS,
@@ -86,6 +98,8 @@ internal object OrdersFeatures {
 internal object OrdersPermissions {
     const val CREATE_VISITS = "orders.visit.create"
     const val CORRECT_VISITS = "orders.visit.correct"
+    const val CANCEL_TESTS = "orders.visit.cancel-tests"
+    const val CANCEL_RESULTED_TESTS = "orders.visit.cancel-resulted-tests"
     const val BACK_ENTER = "orders.visit.back-enter"
     const val REVIEW_BACK_ENTRIES = "orders.back-entry.review"
     const val VIEW_VISITS = "orders.visit.view"

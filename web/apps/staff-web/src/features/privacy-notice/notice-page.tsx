@@ -152,18 +152,13 @@ function VersionHistory({ versions, shown, onShow }: VersionHistoryProps) {
               size="sm"
               variant={version.number === shown ? 'secondary' : 'ghost'}
               aria-pressed={version.number === shown}
-              className="h-auto w-full justify-start py-1.5 text-left"
+              className="h-auto w-full flex-wrap justify-start gap-y-1 py-1.5 text-left whitespace-normal"
               onClick={() => {
                 onShow(version.number);
               }}
             >
               {t('history.item', { number: version.number, date: formatDateTime(version.publishedAt, clock) })}
-              {index === 0 ? (
-                <>
-                  {' '}
-                  <Badge>{t('history.latest')}</Badge>
-                </>
-              ) : null}
+              {index === 0 ? <Badge>{t('history.latest')}</Badge> : null}
             </Button>
           </li>
         ))}

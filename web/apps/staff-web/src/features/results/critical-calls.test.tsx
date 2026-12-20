@@ -46,6 +46,45 @@ describe('the critical-calls board', () => {
     expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument();
   });
 
+  it('says an alert asks for a call back, and whom the corrected value was told to [REQ-RSLT-023]', async () => {
+    const earlier = criticalAlertOf('called', [criticalCall(true)]);
+    const callBack = {
+      ...criticalAlertOf('open'),
+      id: '7de4f5a6-b7c8-4d9e-8fa0-b1c2d3e4f5a6',
+      criticalValues: [],
+      callBack: { alertId: earlier.id, calls: earlier.calls },
+    };
+    fakeApi({
+      ...signedIn(technologistSession),
+      ...board([callBack], [{ ...callBack, status: 'called', calls: earlier.calls }]),
+    });
+    renderApp('/critical-calls');
+
+    const alert = within(await screen.findByRole('region', { name: 'Asha Verma, Complete blood count' }));
+    expect(
+      alert.getByText(/the value has since been corrected: it is no longer critical\. Call them back/),
+    ).toBeVisible();
+    expect(
+      within(alert.getByRole('list', { name: 'Calls about the value since corrected' })).getByText(
+        /Dr Invented \(doctor\)/,
+      ),
+    ).toBeInTheDocument();
+    expect(alert.queryByText('Its critical value was replaced.')).not.toBeInTheDocument();
+    expect(alert.getByRole('button', { name: /^Log a call/ })).toBeInTheDocument();
+    expect(await screen.findByText('Called Dr Invented (doctor) back with the correction')).toBeInTheDocument();
+  });
+
+  it("shows no value of a sensitive test's alert, only how to see it", async () => {
+    const sensitive = { ...ALERT, test: { ...ALERT.test, sensitive: true }, criticalValues: [] };
+    fakeApi({ ...signedIn(technologistSession), ...board([sensitive]) });
+    renderApp('/critical-calls');
+
+    const alert = within(await screen.findByRole('region', { name: 'Asha Verma, Complete blood count' }));
+    expect(alert.getByText('A sensitive test: open the test to see its value.')).toBeInTheDocument();
+    expect(alert.queryByRole('list', { name: 'Critical values' })).not.toBeInTheDocument();
+    expect(alert.getByRole('link', { name: 'Open the test' })).toBeInTheDocument();
+  });
+
   it('logs a call once, asks for the read-back of one that reached someone, and closes the alert', async () => {
     const api = fakeApi({
       ...signedIn(technologistSession),
@@ -155,7 +194,9 @@ describe('the critical-calls board', () => {
     });
     const { user } = renderApp('/critical-calls');
 
-    expect(await screen.findByText('Overdue alerts go to no one by SMS.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Overdue alerts go to no one by SMS. The lab admin sets an escalation contact here.'),
+    ).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Change' }));
     const form = within(screen.getByRole('form', { name: 'Call time and escalation' }));
     await user.type(form.getByRole('textbox', { name: 'Name' }), 'Dr On Call');

@@ -69,4 +69,14 @@ data class StaffProfile(
 interface StaffRegistry {
     /** [user]'s profile in the current lab, or null when the lab has recorded none. */
     fun profile(user: UserId): StaffProfile?
+
+    /**
+     * The profiles of the active staff who hold [permission] at [site], by a grant for it or for
+     * every site, in the order of their registered names: those the lab has recorded no profile for
+     * are left out.
+     */
+    fun holding(
+        permission: String,
+        site: SiteId,
+    ): List<StaffProfile>
 }

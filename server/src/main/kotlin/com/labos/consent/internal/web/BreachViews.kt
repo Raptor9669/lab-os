@@ -99,6 +99,7 @@ internal fun ShownBreach.toView(): BreachView =
             BreachPatients(
                 total = patients.total,
                 told = patients.told,
+                toldOtherwise = patients.toldOtherwise,
                 waiting = patients.waiting,
                 unreachable = patients.unreachable,
                 held = patients.held,

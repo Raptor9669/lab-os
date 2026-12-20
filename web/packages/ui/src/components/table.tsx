@@ -1,9 +1,14 @@
 import type { ComponentProps } from 'react';
 import { cn } from '../cn';
 
+/**
+ * A table that scrolls sideways inside its own box when it is wider than the page. The box is
+ * positioned, so absolutely positioned content such as `sr-only` header text stays inside it
+ * instead of widening the page.
+ */
 export function Table({ className, ...props }: ComponentProps<'table'>) {
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className={cn('w-full border-collapse text-sm', className)} {...props} />
     </div>
   );

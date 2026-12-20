@@ -245,6 +245,9 @@ describe('sample receipt', () => {
     expect(await screen.findByText("This isn't a sample ID: a digit may be mistyped.")).toBeInTheDocument();
     expect(field).toHaveFocus();
     expect(screen.queryByText('Enter a sample ID: the 10 digits under its barcode.')).not.toBeInTheDocument();
+    // The refused ID is selected, so the next scan replaces it.
+    await user.keyboard('0000000013');
+    expect(field).toHaveValue('0000000013');
   });
 
   it("isn't offered to the desk", async () => {

@@ -19,6 +19,7 @@ import { PatientRightsRequests } from '../rights-requests/patient-rights-request
 import { ConsentPermissions } from '../privacy-notice/permissions';
 import { PatientVisits } from '../visits/patient-visits';
 import { VISITS_FEATURE, VisitPermissions } from '../visits/permissions';
+import { CorrectPatient } from './correct-patient';
 import { formatMobile, languageOfScript, usePatientFormat } from './format';
 import { PATIENTS_FEATURE, PatientPermissions } from './permissions';
 
@@ -63,6 +64,7 @@ function PatientRecord({ patientId }: { patientId: string }) {
         <>
           {patient.data.mergedInto === undefined ? null : <MergedNotice mergedInto={patient.data.mergedInto} />}
           <PatientDetails patient={patient.data} />
+          <CorrectPatient patient={patient.data} />
           {canViewVisits ? (
             <PatientVisits patientId={patient.data.id} merged={patient.data.mergedInto !== undefined} />
           ) : null}

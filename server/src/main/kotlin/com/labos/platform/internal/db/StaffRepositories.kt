@@ -274,6 +274,22 @@ internal class RoleGrantRepository(
             }.groupBy({ it.first }, { it.second })
             .mapValues { (_, grants) -> grants.toMap(LinkedHashMap()) }
 
+    /** The active users who hold one of [roles] for [site], or for every site. */
+    fun activeHoldersOf(
+        roles: Collection<StandardRole>,
+        site: SiteId,
+    ): Set<UserId> =
+        dsl
+            .selectDistinct(ROLE_GRANT.USER_ID)
+            .from(ROLE_GRANT)
+            .join(APP_USER)
+            .on(APP_USER.TENANT_ID.eq(ROLE_GRANT.TENANT_ID).and(APP_USER.ID.eq(ROLE_GRANT.USER_ID)))
+            .where(ROLE_GRANT.ROLE.`in`(roles.map { it.code }))
+            .and(ROLE_GRANT.SITE_ID.isNull.or(ROLE_GRANT.SITE_ID.eq(site.value)))
+            .and(ROLE_GRANT.REVOKED_AT.isNull)
+            .and(APP_USER.STATUS.eq(UserStatus.ACTIVE.code))
+            .fetchSet { UserId(it.value1()) }
+
     /** The active grants of an active user. A deactivated user has none. */
     fun activeGrantsOf(userId: UserId): List<ActiveGrant> =
         dsl

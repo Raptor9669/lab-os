@@ -1,3 +1,4 @@
+import { formatUnit } from '@labos/i18n';
 import { ApiProblem } from '@labos/api-client';
 import {
   type EnteredValue,
@@ -29,8 +30,11 @@ interface ValueFormProps {
   onCancel: () => void;
 }
 
+/** A measurement as the server takes it by hand (ADR-099): a number, or one behind a limit sign such as <0.1. */
+const MEASUREMENT = /^([<>]=?\s?)?[+-]?(\d+(\.\d*)?|\.\d+)$/;
+
 interface Problems {
-  value?: 'valueRequired' | 'answer' | 'readingNumber';
+  value?: 'valueRequired' | 'answer' | 'readingNumber' | 'measurement';
   reason?: 'reasonRequired';
   dilutionFactor?: 'factorRange';
 }
@@ -38,7 +42,8 @@ interface Problems {
 /** The server's reason for a field, as the form's own key. */
 function problemsOf(error: ApiProblem): Problems {
   const fields = new Set(error.errors.map((each) => each.field));
-  const value = error.errorFor('value') === 'Answer' ? 'answer' : 'valueRequired';
+  const code = error.errorFor('value');
+  const value = code === 'Answer' ? 'answer' : code === 'NotNumeric' ? 'measurement' : 'valueRequired';
   return {
     ...(fields.has('value') ? { value } : {}),
     ...(fields.has('reason') ? { reason: 'reasonRequired' } : {}),
@@ -65,10 +70,11 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
     (answers.length > 0 ? answerSelect : narrative ? narrativeBox : valueInput).current?.focus();
   };
   const replaces = parameter.value !== undefined;
-  const dilutable = parameter.unit !== undefined && answers.length === 0 && !narrative;
+  // A measurement: a value in a unit, which may be read on a diluted sample.
+  const measured = parameter.unit !== undefined && answers.length === 0 && !narrative;
   const kinds: Kind[] = [
     ...(replaces ? (['entry', 'rerun'] as const) : (['entry'] as const)),
-    ...(dilutable ? (['dilution'] as const) : []),
+    ...(measured ? (['dilution'] as const) : []),
   ];
   const [kind, setKind] = useState<Kind>('entry');
   const [value, setValue] = useState('');
@@ -104,7 +110,9 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
             ? { value: 'valueRequired' as const }
             : diluted && !/^-?\d+(\.\d+)?$/.test(typed.value)
               ? { value: 'readingNumber' as const }
-              : {}),
+              : measured && !MEASUREMENT.test(typed.value)
+                ? { value: 'measurement' as const }
+                : {}),
           ...(replaces && typed.reason === '' ? { reason: 'reasonRequired' as const } : {}),
           ...(diluted &&
           !(Number.isInteger(typed.factor) && typed.factor >= MIN_DILUTION && typed.factor <= MAX_DILUTION)
@@ -135,7 +143,7 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
       </h2>
       {replaces && parameter.value !== undefined ? (
         <p className="text-sm text-muted-foreground">
-          {t('entry.current', { value: parameter.value.reportedValue, unit: parameter.unit ?? '' })}
+          {t('entry.current', { value: parameter.value.reportedValue, unit: formatUnit(parameter.unit ?? '') })}
         </p>
       ) : null}
       {kinds.length > 1 ? (
@@ -177,8 +185,8 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
             : parameter.unit === undefined
               ? t('entry.value')
               : diluted
-                ? t('entry.readingIn', { unit: parameter.unit })
-                : t('entry.valueIn', { unit: parameter.unit })
+                ? t('entry.readingIn', { unit: formatUnit(parameter.unit) })
+                : t('entry.valueIn', { unit: formatUnit(parameter.unit) })
         }
         hint={
           answers.length > 0

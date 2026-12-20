@@ -346,7 +346,7 @@ paths:
         (REQ-QUAL-005). QUALITY_RESOLUTION_INVALID when `correctiveAction` is blank or longer than
         2000 characters (Size); QUALITY_VIOLATION_RESOLVED when it is resolved;
         QUALITY_PASSING_RUN_MISSING until a later run of the test on the analyzer failed no
-        rejection rule.
+        rejection rule and ran every parameter that failed, at the control level it failed at.
       x-permission: quality.violation.resolve
       parameters:
         - $ref: '#/components/parameters/ViolationId'

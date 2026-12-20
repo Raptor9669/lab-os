@@ -15,9 +15,12 @@ analyzers and printers to it.
 
 ## Status
 
-Phases 0 and 1 of the plan are built: the core LIS for the pilot lab (plan §9.4). Phase 2, the
-SaaS launch and the network (plan §9.5), comes next. The decisions since ADR-068 are still
-Proposed.
+The code of Phases 0 and 1 of the plan is written and tested: the core LIS for the pilot lab
+(plan §9.4). It is not yet ready for a pilot. Most of the decisions it rests on are still Proposed
+(see the [index](docs/adr/README.md)) and wait for the owner's, a pathologist's, a chartered
+accountant's or counsel's approval; and the production services, such as the SMS, WhatsApp and
+payment providers, are test doubles. Phase 2, the SaaS launch and the network (plan §9.5), comes
+after that.
 
 What a lab can do today:
 
@@ -64,7 +67,10 @@ Every demo account has that password and that authenticator: `admin`, `desk`, `p
 `technologist`, `signatory`, `quality` and `accounts`, one per standard role. `newcomer` has no
 authenticator yet, so signing in as them shows a first sign-in: set one up, then sign in again
 with it. The demo lab, Demo Diagnostics, has two sites and 500 synthetic patients, and is on the
-Lab plan.
+Lab plan. It has three tests of its own to order, result and report, `DEMO-CBC`, `DEMO-GLUF` and
+`DEMO-CREA`, each with a walk-in price, and two referring doctors. Their ranges and critical limits
+are placeholders that no pathologist has reviewed. The end-to-end tests add their own tests, rate
+cards and doctors to the same lab, coded `E2E…`; `./dev reset` starts again from empty.
 
 Plans are data, in `server/src/main/resources/saas/plans.yaml`: each version lists the features it
 includes and the limits it sets (ADR-008). Code asks whether a lab's plan includes a feature,

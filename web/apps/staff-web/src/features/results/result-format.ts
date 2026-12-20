@@ -24,6 +24,8 @@ export const STATUS_TONES: Record<TestResultStatus, Tone> = {
   'in-process': 'neutral',
   'to-validate': 'info',
   validated: 'success',
+  cancelled: 'neutral',
+  'sample-rejected': 'neutral',
 };
 
 const DAY_MS = 86_400_000;

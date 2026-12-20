@@ -51,7 +51,7 @@ describe("a visit's discount", () => {
     const form = within(card.getByRole('form', { name: 'Discount on ₹450' }));
     await user.click(form.getByRole('button', { name: 'Ask for discount' }));
     expect(form.getByRole('textbox', { name: 'Percent' })).toHaveAccessibleDescription(
-      "1 to 100, of the visit's total. Rounded down to the paisa. Enter the percent.",
+      "1 to 100, of the visit's total. The total to pay is rounded up to the rupee, so the discount is never more than asked. Enter the percent.",
     );
     expect(form.getByRole('textbox', { name: 'Percent' })).toHaveFocus();
     expect(api.sentTo(`POST ${DISCOUNTS_PATH}`)).toHaveLength(0);

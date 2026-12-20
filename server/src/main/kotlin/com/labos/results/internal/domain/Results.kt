@@ -17,14 +17,51 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
 
-/** Where a test's result is: waiting for values, waiting for validation, or validated (ADR-044). */
+/**
+ * A validated test reopened, before its report is signed (ADR-101) or for its amendment (ADR-073):
+ * why, who asked and when, and who had validated it.
+ */
+data class TestReopening(
+    val reason: String,
+    val reopenedBy: UserId,
+    val reopenedAt: Instant,
+    val validatedBy: UserId,
+    val validatedAt: Instant,
+) {
+    init {
+        require(reason.isNotBlank() && reason.length <= MAX_REASON) { "A reopening has a reason" }
+    }
+
+    override fun toString(): String = "TestReopening($reopenedAt)"
+
+    companion object {
+        const val MAX_REASON = 500
+    }
+}
+
+/** Where a test's result is: waiting for values, waiting for validation, validated, or cancelled (ADR-044, ADR-100). */
 enum class TestResultStatus(
     val code: String,
 ) {
     IN_PROCESS("in-process"),
     TO_VALIDATE("to-validate"),
     VALIDATED("validated"),
+
+    /** Its test was cancelled at the visit (ADR-100): it keeps what it had and never changes again. */
+    CANCELLED("cancelled"),
+
+    /**
+     * Its sample was rejected after acceptance (ADR-102): it keeps what it had, and the recollected
+     * sample gets a new test result for the test.
+     */
+    SAMPLE_REJECTED("sample-rejected"),
     ;
+
+    /** Whether the work was dropped unfinished, so no report counts or prints it: cancelled, or its sample rejected. */
+    val dropped: Boolean get() = this == CANCELLED || this == SAMPLE_REJECTED
+
+    /** Whether the test's work is over, so it takes no more values: validated, or dropped. */
+    val closed: Boolean get() = this == VALIDATED || dropped
 
     companion object {
         fun fromCode(code: String): TestResultStatus = entries.first { it.code == code }
@@ -45,10 +82,10 @@ enum class Flag(
     /** Above the range's critical high: it opens a critical alert (ADR-068). */
     CRITICAL_HIGH("critical-high"),
 
-    /** No range of the version applies to the patient. */
+    /** No one range of the version applies to the patient, and the value is beyond no critical limit that might (ADR-104). */
     NO_RANGE("no-range"),
 
-    /** The value isn't a plain number, such as `<0.1` or `***`, so it isn't compared. */
+    /** The value isn't a plain number, such as `***`, or is one behind a limit sign that settles nothing, such as `>5` (ADR-104). */
     NOT_NUMERIC("not-numeric"),
 
     /** The analyzer sent it in a unit that isn't the parameter's, so it isn't compared. */
@@ -85,7 +122,10 @@ enum class ValueSource(
     }
 }
 
-/** The limits a value was flagged against; either may be open. */
+/**
+ * The limits a value was flagged against; either may be open. Both are, with critical limits only,
+ * for a patient no one range applies to (ADR-104).
+ */
 data class RangeUsed(
     val low: BigDecimal?,
     val high: BigDecimal?,
@@ -94,18 +134,29 @@ data class RangeUsed(
     val criticalHigh: BigDecimal? = null,
 )
 
-/** The analyzer result a value came from, with the unit and flags the analyzer sent, as their exact text. */
+/** The analyzer result a value came from, with the unit, flags and status the analyzer sent, as their exact text. */
 data class AnalyzerSource(
     val instrumentResultId: InstrumentResultId,
     val analyzerId: AnalyzerId,
     val units: String,
     val flags: String,
+    /** The analyzer's status of the result; blank when it sent none. */
+    val status: String = "",
 ) {
     /** Whether the analyzer flagged the value: anything but nothing or N, for normal. */
     val flagged: Boolean get() = flags.isNotBlank() && flags.trim() != NORMAL
 
+    /**
+     * Whether the analyzer sent the value as anything but settled (REQ-RSLT-025): a status other
+     * than final or a correction of one, such as preliminary, pending or of questionable validity
+     * (the result status of CLSI LIS2-A2 and of HL7 v2 table 0085). One sent with no status is
+     * taken as the analyzer's result.
+     */
+    val unsettled: Boolean get() = status.trim().uppercase() !in SETTLED
+
     private companion object {
         const val NORMAL = "N"
+        val SETTLED = setOf("", "F", "C")
     }
 }
 
@@ -150,12 +201,15 @@ data class Revision(
     val delta: DeltaCheck? = null,
     /** The formula a calculated value came from, as the test result's version has it (ADR-071). */
     val formula: String? = null,
+    /** Whether it is the value before it, read again against a corrected sex or age (ADR-103). */
+    val reassessed: Boolean = false,
 ) {
     /**
      * Whether a technologist must look at it on its own (REQ-RSLT-006): anything but a normal value
-     * no analyzer flagged and no delta check failed.
+     * no analyzer flagged or sent as less than final, and no delta check failed.
      */
-    val needsReview: Boolean get() = evaluation.flag != Flag.NORMAL || analyzer?.flagged == true || delta?.failed == true
+    val needsReview: Boolean
+        get() = evaluation.flag != Flag.NORMAL || analyzer?.flagged == true || analyzer?.unsettled == true || delta?.failed == true
 }
 
 /**
@@ -217,13 +271,42 @@ data class PreviousValue(
     val migrated: Boolean = false,
 )
 
-/** A parameter of a test's result, with its revisions, oldest first. */
+/** A value an analyzer sent after its test was validated: kept beside the result, never applied (REQ-RSLT-019). */
+data class LateValue(
+    val instrumentResultId: InstrumentResultId,
+    val value: String,
+    val analyzerId: AnalyzerId,
+    val units: String,
+    val flags: String,
+    val receivedAt: Instant,
+)
+
+/** A parameter of a test's result, with its revisions, oldest first, and the values that came too late to be one. */
 data class ParameterResult(
     val id: UUID,
     val code: String,
     val revisions: List<Revision>,
+    val lateValues: List<LateValue> = emptyList(),
 ) {
     val current: Revision? get() = revisions.lastOrNull()
+
+    /**
+     * Whether the value is an analyzer's that came after one a person entered (REQ-RSLT-006): the
+     * analyzer may have sent the reading a correction or a dilution replaced, so it is never taken
+     * unseen, however normal it looks.
+     */
+    val afterHandEntry: Boolean
+        get() = current?.source == ValueSource.ANALYZER && revisions.any { it.source == ValueSource.MANUAL }
+
+    /**
+     * Whether analyzers sent the parameter more than one value (REQ-RSLT-025): their results are
+     * heard in no promised order, so a person confirms that the one that stands is the last run.
+     */
+    val analyzerRepeated: Boolean
+        get() = current?.source == ValueSource.ANALYZER && revisions.count { it.source == ValueSource.ANALYZER } > 1
+
+    /** Whether a technologist must look at the value on its own; a parameter with no value yet always. */
+    val needsReview: Boolean get() = current?.let { it.needsReview || afterHandEntry || analyzerRepeated } ?: true
 }
 
 /** A test an accepted sample carries, at the version ordered, and its parameters' results (ADR-044). */
@@ -248,14 +331,33 @@ data class TestResult(
     val validatedBy: UserId?,
     val version: Int,
     val parameters: List<ParameterResult>,
+    /** Each time it was reopened after validation, the earliest first (ADR-101). */
+    val reopenings: List<TestReopening> = emptyList(),
+    /** Whether it was validated against a sex or age the lab has since corrected, and not read again yet (ADR-103). */
+    val patientCorrected: Boolean = false,
+    /** Whether its visit is urgent: the worklist lists it first. */
+    val urgent: Boolean = false,
 ) {
     /** Whether any value needs looking at on its own, so the test can't be validated in a batch. */
-    val needsReview: Boolean get() = parameters.any { it.current?.needsReview ?: true }
+    val needsReview: Boolean get() = parameters.any { it.needsReview }
 
-    /** The status once every parameter has a value or not: validated stays so. */
+    /**
+     * Refuses a test whose work is over, which takes no more values: validated (REQ-RSLT-005),
+     * cancelled (ADR-100), or on a rejected sample (ADR-102).
+     */
+    fun checkOpen() {
+        when (status) {
+            TestResultStatus.VALIDATED -> throw TestValidated()
+            TestResultStatus.CANCELLED -> throw TestCancelled()
+            TestResultStatus.SAMPLE_REJECTED -> throw TestSampleRejected()
+            TestResultStatus.IN_PROCESS, TestResultStatus.TO_VALIDATE -> Unit
+        }
+    }
+
+    /** The status once every parameter has a value or not: validated or cancelled stays so. */
     fun statusWith(values: Int): TestResultStatus =
         when {
-            status == TestResultStatus.VALIDATED -> status
+            status.closed -> status
             values == parameters.size -> TestResultStatus.TO_VALIDATE
             else -> TestResultStatus.IN_PROCESS
         }

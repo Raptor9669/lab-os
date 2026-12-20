@@ -15,8 +15,10 @@ import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.app.DeliverReports
 import com.labos.reporting.internal.app.DeliveryOptions
 import com.labos.reporting.internal.app.DeliveryRequest
+import com.labos.reporting.internal.app.FindUnsentVersions
 import com.labos.reporting.internal.app.PrintReports
 import com.labos.reporting.internal.app.Stationery
+import com.labos.reporting.internal.app.WithdrawReportLink
 import com.labos.reporting.internal.domain.Delivery
 import com.labos.reporting.internal.domain.DeliverySettings
 import com.labos.reporting.internal.web.api.DeliveryApi
@@ -30,26 +32,59 @@ import com.labos.reporting.internal.web.api.model.NewDelivery
 import com.labos.reporting.internal.web.api.model.NewDoctorDelivery
 import com.labos.reporting.internal.web.api.model.NewReportPrint
 import com.labos.reporting.internal.web.api.model.ReportDeliveries
+import com.labos.reporting.internal.web.api.model.ReportHold
 import com.labos.reporting.internal.web.api.model.ReportPrint
 import com.labos.reporting.internal.web.api.model.ReportPrinter
 import com.labos.reporting.internal.web.api.model.ReportStatus
+import com.labos.reporting.internal.web.api.model.UnsentVersionList
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 import com.labos.reporting.internal.web.api.model.Delivery as DeliveryView
 import com.labos.reporting.internal.web.api.model.DeliverySettings as DeliverySettingsView
+import com.labos.reporting.internal.web.api.model.UnsentVersion as UnsentVersionView
 
 /** Sending signed reports to patients as links (contract: contracts/openapi/reporting/reporting.yaml, ADR-050). */
 @RestController
 internal class DeliveriesController(
     private val deliver: DeliverReports,
     private val prints: PrintReports,
+    private val withdraw: WithdrawReportLink,
+    private val unsent: FindUnsentVersions,
     private val idempotency: Idempotency,
 ) : DeliveryApi {
+    @Requires(ReportingPermissions.DELIVER, Purpose.CARE)
+    override fun listUnsentVersions(): ResponseEntity<UnsentVersionList> =
+        ResponseEntity.ok(
+            UnsentVersionList(
+                items =
+                    unsent.list().map {
+                        UnsentVersionView(
+                            reportId = it.unsent.reportId.value,
+                            visitId = it.visit.id.value,
+                            visitNumber = it.visit.number,
+                            patientName = it.visit.patientName,
+                            patientNumber = it.visit.patientNumber,
+                            versionNumber = it.unsent.number,
+                            signedAt = it.unsent.signedAt.atUtc(),
+                        )
+                    },
+            ),
+        )
+
     @Requires(ReportingPermissions.DELIVER, Purpose.CARE)
     override fun listDeliveries(
         visitId: UUID,
     ): ResponseEntity<ReportDeliveries> = ResponseEntity.ok(deliver.options(VisitId(visitId)).toView())
+
+    @Requires(ReportingPermissions.DELIVER, Purpose.CARE)
+    override fun withdrawDelivery(
+        visitId: UUID,
+        deliveryId: UUID,
+    ): ResponseEntity<ReportDeliveries> {
+        withdraw.withdraw(VisitId(visitId), deliveryId)
+        return ResponseEntity.ok(deliver.options(VisitId(visitId)).toView())
+    }
 
     @Requires(ReportingPermissions.DELIVER, Purpose.CARE)
     override fun deliverReport(
@@ -135,9 +170,11 @@ internal class DeliveriesController(
             siteId = report?.siteId?.value,
             reportStatus = report?.let { ReportStatus.forValue(it.status.code) },
             sensitive = sensitive,
-            heldForDuesPaise = heldForDues?.value,
+            heldFor = heldForDues?.let { ReportHold.forValue(it.reason.code) },
+            heldForDuesPaise = heldForDues?.due?.value,
             beingAmended = beingAmended,
             interim = interim,
+            versionUnsent = versionUnsent,
             mobiles = mobiles.mapIndexed { index, mobile -> DeliveryMobile(index, mobile.lastFour, mobile.relationship) },
             email = email?.let(EmailAddresses::masked),
             channels = channels.map { DeliveryChannel.forValue(it.code) },
@@ -178,6 +215,7 @@ internal class DeliveriesController(
             sentAt = sentAt?.atUtc(),
             failedAt = failedAt?.atUtc(),
             openedAt = openedAt?.atUtc(),
+            withdrawnAt = withdrawnAt?.atUtc(),
         )
 
     private companion object {

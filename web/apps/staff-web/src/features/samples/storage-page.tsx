@@ -16,6 +16,7 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { SAMPLES_FEATURE, SamplePermissions } from './permissions';
 import { RackGrid } from './rack-grid';
+import { readyForNextScan } from './scan-field';
 
 /** A sample ID as a scanner or a person types it: 10 digits; the server checks the last one. */
 const SAMPLE_ID = /^[0-9]{10}$/;
@@ -79,7 +80,7 @@ function Storage() {
       void queryClient.invalidateQueries({ queryKey: getListRacksQueryKey() });
     },
     onSettled: () => {
-      input.current?.focus();
+      readyForNextScan(input.current);
     },
   });
 
@@ -106,7 +107,7 @@ function Storage() {
               const sampleId = typed.trim();
               if (!SAMPLE_ID.test(sampleId)) {
                 setInvalid(true);
-                input.current?.focus();
+                readyForNextScan(input.current);
                 return;
               }
               setInvalid(false);

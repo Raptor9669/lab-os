@@ -32,6 +32,7 @@ interface UpiQrPanelProps {
 /**
  * A UPI QR for the exact amount, through the lab's own payment gateway (ADR-062): made for what is
  * due, shown until the gateway confirms it was paid, and cancelled to take the payment another way.
+ * A lab with no gateway connected is offered none; a QR made before it disconnected still shows.
  */
 export function UpiQrPanel({ bill, onPaid, onPrint }: UpiQrPanelProps) {
   const [notice, setNotice] = useState<string>();
@@ -48,6 +49,7 @@ export function UpiQrPanel({ bill, onPaid, onPrint }: UpiQrPanelProps) {
       />
     );
   }
+  if (!bill.upiQrAvailable) return null;
   // Keyed by what is due, so each QR starts a fresh form with its own idempotency key.
   return <MakeQr key={bill.duePaise} bill={bill} notice={notice} />;
 }

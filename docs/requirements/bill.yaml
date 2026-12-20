@@ -76,7 +76,8 @@
   title: A discount above the requester's limit waits for someone else whose limit covers it
   statement: >
     The desk asks for a discount on a visit before billing it, as a percent or an amount up to the
-    visit's total, with a reason. Within the requester's limit it is approved at once; above it, it
+    visit's total, with a reason. A percent leaves a total in whole rupees, rounded up, so the
+    discount is never more than asked. Within the requester's limit it is approved at once; above it, it
     waits until a staff member with approval permission, other than the requester, whose limit
     covers it, approves or refuses it with a note. A visit has at most one discount waiting or
     approved, and one that has a bill takes none.
@@ -152,7 +153,8 @@
   title: The desk shows a UPI QR for the exact amount, and the gateway's notice marks the bill paid
   statement: >
     The desk can show and print a UPI QR, through the lab's connected gateway, for an amount up to
-    what is due on an issued bill. A bill has at most one QR waiting: another cancels it, and while
+    what is due on an issued bill. The bill says whether the lab has a gateway connected, and the
+    desk is offered a QR only then. A bill has at most one QR waiting: another cancels it, and while
     one waits no other payment or cancellation of the bill is taken. When the gateway confirms the
     QR was paid, the payment is recorded once on the bill, with the gateway's UPI reference, as
     received by whoever made the QR, and its due falls; money that can no longer be applied is

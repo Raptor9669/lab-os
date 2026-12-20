@@ -18,6 +18,7 @@ import { DeliverySettingsPage } from '../features/reports/delivery-settings-page
 import { ReportSettingsPage } from '../features/reports/report-settings-page';
 import { ReportPage } from '../features/reports/report-page';
 import { ReportQueuePage } from '../features/reports/report-queue-page';
+import { UnsentVersionsPage } from '../features/reports/unsent-versions-page';
 import { RecordRightsRequestPage } from '../features/rights-requests/record-request-page';
 import { RightsRequestPage } from '../features/rights-requests/request-page';
 import { RightsRequestQueuePage } from '../features/rights-requests/request-queue-page';
@@ -414,6 +415,12 @@ const reportQueueRoute = createRoute({
   component: ReportQueuePage,
 });
 
+const unsentVersionsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/unsent-reports',
+  component: UnsentVersionsPage,
+});
+
 export const reportRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/reports/$reportId',
@@ -656,6 +663,7 @@ const routeTree = rootRoute.addChildren([
   tatBoardRoute,
   misRoute,
   reportQueueRoute,
+  unsentVersionsRoute,
   reportRoute,
   analyzersRoute,
   unmatchedRoute,

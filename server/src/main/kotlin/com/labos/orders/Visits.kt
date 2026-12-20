@@ -39,7 +39,7 @@ data class VisitSummary(
     val patientSex: Sex,
     val patientBirthDate: LocalDate,
     val patientBirthDateApproximate: Boolean,
-    /** Every test ordered, on its own or in a package, by line. */
+    /** Every test ordered and still to be done, on its own or in a package, by line: a cancelled test isn't among them (ADR-100). */
     val items: List<Item>,
     /** The rate card the visit was priced on; null at the walk-in rate. */
     val rateCard: VisitRateCard? = null,
@@ -49,6 +49,8 @@ data class VisitSummary(
     val referringDoctor: ReferringPractitioner? = null,
     /** When a visit registered on paper during an outage really happened; null for one registered as it happened (ADR-092). */
     val backEnteredOccurredAt: Instant? = null,
+    /** Whether the visit was registered as urgent; its priority never changes. */
+    val urgent: Boolean = false,
 ) {
     data class Item(
         val id: OrderItemId,
@@ -87,4 +89,7 @@ interface Visits {
 
     /** Of [visits], those the lab has, by ID. */
     fun find(visits: Collection<VisitId>): Map<VisitId, VisitSummary>
+
+    /** The visit numbered [number], as its slip prints it, or null when the lab has no such visit. */
+    fun findByNumber(number: String): VisitSummary?
 }

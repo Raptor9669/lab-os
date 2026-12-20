@@ -1,6 +1,7 @@
 package com.labos.results.internal.app
 
 import com.labos.catalog.Tests
+import com.labos.orders.OrderItems
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -47,6 +48,7 @@ internal class ValidateResults(
     private val results: TestResultRepository,
     private val tests: Tests,
     private val qcHolds: QcHolds,
+    private val orderItems: OrderItems,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -59,6 +61,7 @@ internal class ValidateResults(
             results.lockAndFind(seen.id)?.takeIf { policy.allows(ResultsPermissions.VALIDATE, it.siteId) }
                 ?: throw ResourceNotFound("test-result")
         if (test.status == TestResultStatus.VALIDATED) return test
+        test.checkOpen()
         if (test.version != seen.version) throw StaleVersion()
         test.checkValidatable()
         checkReleasable(listOf(test))
@@ -78,6 +81,7 @@ internal class ValidateResults(
                     locked[item.id]?.takeIf { policy.allows(ResultsPermissions.VALIDATE, it.siteId) }
                         ?: throw ResourceNotFound("test-result")
                 if (test.status != TestResultStatus.VALIDATED) {
+                    test.checkOpen()
                     if (test.version != item.version) throw StaleVersion()
                     test.checkValidatable()
                     if (test.needsReview) throw ReviewNeeded()
@@ -107,6 +111,7 @@ internal class ValidateResults(
                     mapOf("batch" to batch),
             ),
         )
+        orderItems.technicallyValidated(listOf(test.orderItemId))
         events.publishEvent(
             ResultValidated(Ids.new(), TenantContext.current(), at, test.id, test.orderItemId, test.specimenId, test.visitId),
         )

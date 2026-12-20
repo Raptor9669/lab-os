@@ -9,6 +9,7 @@ import com.labos.platform.TenantContext
 import com.labos.platform.TenantId
 import com.labos.platform.UserId
 import com.labos.reporting.internal.domain.ReportContentFixture
+import com.labos.reporting.internal.domain.SignatoryEngine
 import com.labos.reporting.internal.domain.SigningCertificate
 import com.labos.reporting.internal.signing.LocalSigningPki
 import com.labos.reporting.internal.signing.PadesSigner
@@ -78,8 +79,9 @@ internal class SignBatchSpeedTest
         private fun signed(reports: Int): Duration {
             val content = ReportContentFixture.content()
             val signingTime = Instant.now().truncatedTo(ChronoUnit.SECONDS)
-            val (items, preparing) =
-                measureTimedValue { documents.prepare(List(reports) { content to 1 }, profile, certificate, signingTime, emptyMap()) }
+            val plan = checkNotNull(SignatoryEngine.plan(content, profile, emptyList(), LocalDate.now()))
+            val chosen = List(reports) { ChosenReport.Afresh(content, 1, plan) }
+            val (items, preparing) = measureTimedValue { documents.prepare(chosen, certificate, signingTime, emptyMap()) }
             val signatures = items.map { sign(it.toBeSigned) }
             val (pdfs, embedding) =
                 measureTimedValue {

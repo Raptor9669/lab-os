@@ -5,6 +5,7 @@
 - **Changes:** implementation guide §22.7 (what `merge_record` holds, and `Patients.records`),
   §22.11 and §22.12 (visits and money read a person's records together). Builds on ADR-036
   (matching)
+- **Changed by:** ADR-103, which refuses a merge of two records that differ in sex or birth date
 
 ## Context
 
@@ -34,7 +35,10 @@ into it.
   either, and the cash limit of plan §4.5 counts the cash from all of them on the day. Payments for
   the person take one lock, the kept record's.
 - A merged record takes no new visit or advance: the desk works on the kept one.
-- Consent stays with the record it was captured on.
+- Consent stays with the record it was captured on. A withdrawal counts for the person: a record's
+  consent to a purpose doesn't hold once another record of the same person has withdrawn that
+  purpose after it was given, so nothing is sent on an old consent to someone who has since said
+  no. Asking again on the record kept gives a consent later than the withdrawal, which holds.
 
 **Finding.** Search by name or mobile number, and the duplicate warning, leave merged records
 out. Search by patient ID still finds one, and shows the record it was merged into, so an old slip

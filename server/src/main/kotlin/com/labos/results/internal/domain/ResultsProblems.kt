@@ -17,6 +17,13 @@ class InvalidBatch(
 /** The test's result is validated, so it takes no more values (REQ-RSLT-005). */
 class TestValidated : BusinessRuleViolation("RESULTS_TEST_VALIDATED", "The test is validated, so its values don't change")
 
+/** The test was cancelled at its visit, so its result takes no values and isn't validated (ADR-100). */
+class TestCancelled : BusinessRuleViolation("RESULTS_TEST_CANCELLED", "The test was cancelled, so its result doesn't change")
+
+/** The test's sample was rejected, so this result is set aside: the recollected sample has the test's result (ADR-102). */
+class TestSampleRejected :
+    BusinessRuleViolation("RESULTS_SAMPLE_REJECTED", "The sample was rejected, so this result is set aside and doesn't change")
+
 /** A parameter has no value yet, so the test can't be validated (REQ-RSLT-005). */
 class ValuesMissing : BusinessRuleViolation("RESULTS_VALUES_MISSING", "Every parameter needs a value before the test is validated")
 
@@ -37,7 +44,7 @@ class QcGateClosed :
 
 /** A test in a batch has a value that needs looking at on its own (REQ-RSLT-006). */
 class ReviewNeeded :
-    BusinessRuleViolation("RESULTS_REVIEW_NEEDED", "A test has a value that isn't normal: validate it on its own after looking at it")
+    BusinessRuleViolation("RESULTS_REVIEW_NEEDED", "A test has a value that must be looked at: validate it on its own after looking at it")
 
 /** A call about a critical value breaks a rule: whom, the number, or the read-back (ADR-068). */
 class InvalidCriticalCall(

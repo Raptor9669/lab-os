@@ -65,6 +65,12 @@ data class Report(
     /** Whether it has a signed version in force: it is authorised, or follows an interim version (ADR-076). */
     val signed: Boolean get() = status == ReportStatus.AUTHORISED || interimVersion != null
 
+    /**
+     * Whether its validated tests may go back to the bench without an amendment (ADR-101): nothing
+     * signed is in force, or the amendment is already under way.
+     */
+    val testsReturnable: Boolean get() = !signed || amendment != null
+
     /** Whether a signatory may sign it now as an interim: a draft with a test validated, not being amended (ADR-076). */
     val interimSignable: Boolean get() = status == ReportStatus.DRAFT && progress.validated > 0 && amendment == null
 }
@@ -90,7 +96,10 @@ data class Amendment(
     }
 }
 
-/** How many of a visit's tests are validated, and how many of their values lie outside their ranges. */
+/**
+ * How many of a visit's tests are validated, and how many of their values are flagged: outside
+ * their ranges, or compared with no range, so that nothing says they are normal (ADR-104).
+ */
 data class ReportProgress(
     val tests: Int,
     val validated: Int,
@@ -113,7 +122,7 @@ data class ReportProgress(
             return ReportProgress(
                 tests = items.size,
                 validated = validated.size,
-                flagged = validated.sumOf { result -> result.values.count { it.flag?.marked == true } },
+                flagged = validated.sumOf { result -> result.values.count { it.flag?.marked == true || it.flag?.unchecked == true } },
             )
         }
     }
@@ -189,6 +198,15 @@ class LetterheadCopyUnavailable :
 /** Only a signed report, not already being amended, can be amended (ADR-073). */
 class ReportNotAmendable :
     StateConflict("REPORTING_REPORT_NOT_AMENDABLE", "Only a signed report, not already being amended, can be amended")
+
+/** A signed report's tests go back to the bench only by amending it (ADR-101). */
+class ReportSigned :
+    StateConflict("REPORTING_REPORT_SIGNED", "The report has a signed version: amend it to send a test back to the bench")
+
+/** Sending tests back to the bench: the reason is missing or too long, or a test named isn't one of the report's validated tests. */
+class InvalidTestReturn(
+    errors: List<FieldError>,
+) : InvalidInput("REPORTING_TEST_RETURN_INVALID", "The tests can't be sent back as asked", errors)
 
 /** The amendment's reason is missing or too long, or a test named isn't one of the report's validated tests. */
 class InvalidAmendment(

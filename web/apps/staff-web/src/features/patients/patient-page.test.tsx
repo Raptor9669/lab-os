@@ -1,6 +1,14 @@
 import { screen, within } from '@testing-library/react';
-import { fakeApi, problem } from '../../test/fake-api';
-import { consentCapture, deskSession, patient, patientConsents, patientRecord, signedIn } from '../../test/fixtures';
+import { fakeApi, json, problem } from '../../test/fake-api';
+import {
+  consentCapture,
+  deskSession,
+  patient,
+  patientConsents,
+  patientRecord,
+  signedIn,
+  technologistSession,
+} from '../../test/fixtures';
 import { renderApp } from '../../test/render-app';
 
 describe('a patient record', () => {
@@ -37,6 +45,74 @@ describe('a patient record', () => {
     renderApp(`/patients/${patient.id}`);
 
     expect(await screen.findByRole('alert')).toHaveTextContent("It doesn't exist, or you can't see it.");
+  });
+});
+
+describe('correcting a record', () => {
+  const path = `PUT /api/v1/identity/patients/${patient.id}/identity`;
+
+  it('takes the name, sex and a birth date only if it changes, with a reason [REQ-IDEN-014]', async () => {
+    const corrected = { ...patient, fullName: 'Asha Varma', sex: 'male' as const, version: 2 };
+    const api = fakeApi({
+      ...signedIn(),
+      ...patientRecord(),
+      // The record is read again once it is corrected.
+      [`GET /api/v1/identity/patients/${patient.id}`]: [json(patient), json(corrected)],
+      [path]: json(corrected),
+    });
+    const { user } = renderApp(`/patients/${patient.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Correct name, sex or birth date' }));
+    const form = within(screen.getByRole('form', { name: 'Correct this record' }));
+    expect(form.getByText(/A signed report keeps what was signed until a signatory amends it\./)).toBeInTheDocument();
+    expect(form.getByRole('radio', { name: 'Keep: Born 04-02-1990' })).toBeChecked();
+
+    await user.click(form.getByRole('button', { name: 'Correct record' }));
+    expect(await form.findByText('Say why the record is corrected.')).toBeInTheDocument();
+    expect(api.sentTo(path)).toHaveLength(0);
+
+    const name = form.getByRole('textbox', { name: /Full name/ });
+    await user.clear(name);
+    await user.type(name, ' Asha  Varma ');
+    await user.click(form.getByRole('radio', { name: 'Male' }));
+    await user.type(form.getByRole('textbox', { name: /Why was the record wrong/ }), ' Sex chosen wrongly ');
+    await user.click(form.getByRole('button', { name: 'Correct record' }));
+
+    expect(await screen.findByText('Record corrected.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Asha Varma' })).toBeInTheDocument();
+    expect(api.sentTo(path)[0]?.body).toEqual({ fullName: 'Asha Varma', sex: 'male', reason: 'Sex chosen wrongly' });
+  });
+
+  it('checks a new birth date before sending it', async () => {
+    const api = fakeApi({ ...signedIn(), ...patientRecord(), [path]: json({ ...patient, version: 2 }) });
+    const { user } = renderApp(`/patients/${patient.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Correct name, sex or birth date' }));
+    const form = within(screen.getByRole('form', { name: 'Correct this record' }));
+    await user.click(form.getByRole('radio', { name: 'Date of birth' }));
+    await user.type(form.getByRole('textbox', { name: /Why was the record wrong/ }), 'Wrong date taken down');
+    await user.type(form.getByRole('textbox', { name: /Date of birth/ }), '31-02-1984');
+    await user.click(form.getByRole('button', { name: 'Correct record' }));
+    expect(await form.findByText('Enter a real date as DD-MM-YYYY.')).toBeInTheDocument();
+
+    await user.clear(form.getByRole('textbox', { name: /Date of birth/ }));
+    await user.type(form.getByRole('textbox', { name: /Date of birth/ }), '09-03-1984');
+    await user.click(form.getByRole('button', { name: 'Correct record' }));
+    expect(await screen.findByText('Record corrected.')).toBeInTheDocument();
+    expect(api.sentTo(path)[0]?.body).toEqual({
+      fullName: patient.fullName,
+      sex: patient.sex,
+      birth: { dateOfBirth: '1984-03-09' },
+      reason: 'Wrong date taken down',
+    });
+  });
+
+  it("isn't offered to staff who may not correct records", async () => {
+    fakeApi({ ...signedIn(technologistSession), ...patientRecord() });
+    renderApp(`/patients/${patient.id}`);
+
+    await screen.findByRole('heading', { name: patient.fullName });
+    expect(screen.queryByRole('button', { name: 'Correct name, sex or birth date' })).not.toBeInTheDocument();
   });
 });
 

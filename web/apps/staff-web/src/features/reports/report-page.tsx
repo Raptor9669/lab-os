@@ -9,7 +9,7 @@ import {
   type SigningBlock,
   useGetReport,
 } from '@labos/api-client/reporting';
-import { formatDateTime, todayInIst } from '@labos/i18n';
+import { formatDateTime, formatUnit, todayInIst } from '@labos/i18n';
 import {
   Alert,
   Badge,
@@ -25,7 +25,7 @@ import {
   TableRow,
 } from '@labos/ui';
 import { Link, useParams } from '@tanstack/react-router';
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
@@ -39,7 +39,9 @@ import { SitePermissions } from '../sites/permissions';
 import { VisitPermissions } from '../visits/permissions';
 import { ageOn } from '../visits/visit-format';
 import { AmendReport } from './amend';
+import { ReturnTests } from './return-tests';
 import { Authorise } from './authorise';
+import { CancelCoSigning, CoSignatoryChooser, CoSigningProgress } from './co-signing';
 import { REPORTS_FEATURE, ReportPermissions } from './permissions';
 import { ReportDelivery } from './report-delivery';
 import { REPORT_STATUS_TONES } from './report-format';
@@ -86,6 +88,9 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
   const canViewVisit = useCan(VisitPermissions.view);
   const canDeliver = useCan(ReportPermissions.deliver);
   const canAmend = useCan(ReportPermissions.amend);
+  const canReturnTests = useCan(ReportPermissions.returnTests);
+  // With a signed interim in force and no amendment under way, a test goes back only by amending (ADR-101).
+  const testsReturnable = report.interimVersion === undefined || report.amendment !== undefined;
   const firstCollected = report.tests
     .flatMap((test) => (test.collectedAt === undefined ? [] : [test.collectedAt]))
     .sort()
@@ -158,7 +163,14 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
             {report.interimVersion !== undefined && canDeliver ? <DeliverySection visitId={report.visitId} /> : null}
             {report.interimVersion !== undefined && canAmend ? <AmendReport report={report} /> : null}
             <MissingDetails report={report} />
+            {report.coSigning === undefined ? null : (
+              <Alert tone="info" className="flex flex-col gap-2">
+                <p className="font-medium">{t('coSigning.underway')}</p>
+                <CoSigningProgress coSigning={report.coSigning} />
+              </Alert>
+            )}
             <SigningCheck report={report} signing={report.signing} onSigned={onSigned} />
+            {canReturnTests && testsReturnable ? <ReturnTests report={report} /> : null}
             {report.restricted ? null : (
               <div className="flex flex-col gap-1">
                 <Button asChild variant="secondary" className="w-fit">
@@ -318,7 +330,26 @@ function SigningCheck({
 }) {
   const { t } = useTranslation(['reporting', 'catalog']);
   const headingId = useId();
+  const [coSignatories, setCoSignatories] = useState<string[]>([]);
   if (signing === undefined) return null;
+  if (report.coSigning !== undefined) {
+    return (
+      <section aria-labelledby={headingId} className="flex flex-col gap-2">
+        <h2 id={headingId} className="font-medium">
+          {t('report.signing.title')}
+        </h2>
+        {report.coSigning.mine ? (
+          <>
+            <Alert tone="info">{t('coSigning.mine')}</Alert>
+            <HelperCheck signing={signing} />
+            <Authorise reports={[report.id]} disabled={!readyToSign(signing)} onClosed={onSigned} />
+          </>
+        ) : null}
+        <CancelCoSigning report={report} />
+      </section>
+    );
+  }
+  const coSignable = !signing.eligible && signing.coSignatureFor.length > 0;
   const names = new Map(report.tests.map((test) => [test.testCode, test.name]));
   const describe = (block: SigningBlock) => {
     const test = block.testCode === undefined ? '' : (names.get(block.testCode) ?? block.testCode);
@@ -336,6 +367,24 @@ function SigningCheck({
           <HelperCheck signing={signing} />
           <Authorise reports={[report.id]} disabled={!readyToSign(signing)} onClosed={onSigned} />
         </>
+      ) : coSignable ? (
+        <>
+          <Alert tone="info">
+            {t('coSigning.needed', {
+              departments: signing.coSignatureFor
+                .map((department) => t(`catalog:tests.departments.${department}`))
+                .join(', '),
+            })}
+          </Alert>
+          <CoSignatoryChooser value={coSignatories} onChange={setCoSignatories} explainNone />
+          <HelperCheck signing={signing} />
+          <Authorise
+            reports={[report.id]}
+            coSignatories={coSignatories}
+            disabled={!readyToSign(signing) || coSignatories.length === 0}
+            onClosed={onSigned}
+          />
+        </>
       ) : (
         <Alert tone="warning" className="flex flex-col gap-2">
           <p className="font-medium">{t('report.signing.blocked')}</p>
@@ -350,7 +399,13 @@ function SigningCheck({
         <div className="flex flex-col gap-2">
           <p className="max-w-prose text-sm text-muted-foreground">{t('interim.intro')}</p>
           <HelperCheck signing={signing} />
-          <Authorise reports={[report.id]} interim disabled={!readyToSign(signing)} onClosed={onSigned} />
+          <Authorise
+            reports={[report.id]}
+            interim
+            coSignatories={coSignatories}
+            disabled={!readyToSign(signing)}
+            onClosed={onSigned}
+          />
         </div>
       ) : null}
     </section>
@@ -449,7 +504,7 @@ function TestSection({ test, withheld }: { test: ReportTest; withheld: boolean }
                       <Badge tone={FLAG_TONES[value.flag]}>{t(`results:flags.${value.flag}`)}</Badge>
                     )}
                   </TableCell>
-                  <TableCell>{value.unit ?? ''}</TableCell>
+                  <TableCell>{formatUnit(value.unit ?? '')}</TableCell>
                   <TableCell className="tabular-nums">{formatRange(value.range) ?? ''}</TableCell>
                 </TableRow>
               ))}

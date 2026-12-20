@@ -34,8 +34,11 @@ each view, were left.
   refusal is in the access log.
 - **Not yet.** Field-level encryption of these values under per-tenant keys (plan §6.5, ADR-005)
   waits for KMS on AWS; the `hiv` and `pcpndt` flags will imply `sensitive` when they come (ADR-050);
-  counselling before release (plan §4.4) is a Phase 2 workflow. Critical calls about a sensitive
-  value still show it to the bench member making the call: the call is itself recorded (ADR-068).
+  counselling before release (plan §4.4) is a Phase 2 workflow.
+- **Critical calls.** The critical-calls board lists a sensitive test's alert, so the call is still
+  made in time, but never its values: the board is open to everyone who sees results, the lab admin
+  and support sessions among them. The staff member making the call opens the test to read the
+  value, which checks the permission and is audited like any other opening.
 
 ## Consequences
 

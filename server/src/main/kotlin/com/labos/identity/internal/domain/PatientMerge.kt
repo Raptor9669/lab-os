@@ -5,6 +5,7 @@ import com.labos.platform.FieldError
 import com.labos.platform.UserId
 import java.time.Instant
 import java.util.UUID
+import kotlin.math.abs
 
 /** One duplicate record merged into the record kept (ADR-059). */
 @JvmInline
@@ -62,4 +63,29 @@ internal object MergeTerms {
     }
 
     const val REASON = "reason"
+}
+
+/**
+ * Whether two records could be of one person (ADR-103): a merge shows one person's results beside
+ * the other's, so records that disagree on sex or birth date aren't merged until one is corrected.
+ */
+internal object MergeGuard {
+    /** How far apart two birth years may be when either date was worked out from an age or a year. */
+    private const val YEARS_APART = 1
+
+    fun sameSexAndBirth(
+        kept: PatientDetails,
+        merged: PatientDetails,
+    ): Boolean = kept.sex == merged.sex && sameBirth(kept.birthDate, merged.birthDate)
+
+    /** The same date when both patients knew it; otherwise years at most one apart, since an age is given in whole years. */
+    private fun sameBirth(
+        one: BirthDate,
+        other: BirthDate,
+    ): Boolean =
+        if (one.precision == BirthDatePrecision.EXACT && other.precision == BirthDatePrecision.EXACT) {
+            one.date == other.date
+        } else {
+            abs(one.date.year - other.date.year) <= YEARS_APART
+        }
 }

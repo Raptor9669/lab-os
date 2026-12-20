@@ -77,7 +77,7 @@ internal class DueRepository(
         dsl.update(BILL_DUE).set(BILL_DUE.DUE_PAISE, 0L).where(BILL_DUE.BILL_ID.eq(bill.value)).execute()
     }
 
-    /** What is still due on [visit]'s bill; zero when it is paid or the visit has no bill (ADR-072). */
+    /** What is still due on [visit]'s bill; zero when it is paid, or cancelled, or the visit has no bill. */
     fun dueOn(visit: VisitId): Paise =
         dsl
             .select(BILL_DUE.DUE_PAISE)

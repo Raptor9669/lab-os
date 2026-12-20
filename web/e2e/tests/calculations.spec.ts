@@ -64,7 +64,7 @@ test.describe('Calculated parameters', () => {
     await result.getByRole('button', { name: 'Save the value' }).click();
     await expect(result.getByText('Haemoglobin recorded.')).toBeVisible();
     await result.getByRole('button', { name: 'Enter Total leucocyte count' }).click();
-    await result.getByRole('textbox', { name: 'Value in 10*3/uL' }).fill('4.00');
+    await result.getByRole('textbox', { name: 'Value in 10³/µL' }).fill('4.00');
     await result.getByRole('button', { name: 'Save the value' }).click();
 
     const row = result.getByRole('row', {

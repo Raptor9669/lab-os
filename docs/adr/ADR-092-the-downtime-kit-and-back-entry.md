@@ -30,6 +30,8 @@ number, the label stuck on each tube, and the times of collection and receipt.
 **Back-entering a visit.** Staff who may back-enter (`orders.visit.back-enter`: the front desk and
 the lab admin) register the visit as any other, marked as back-entry with when it really happened,
 at most 7 days ago and not in the future, and the paper form's bill number as its paper reference.
+A number is entered once at a site: a second visit with it is refused, so a form entered twice
+doesn't become two visits (REQ-ORDR-017).
 The visit takes today's number, today's prices and the bill that any visit gets: what the patient
 paid on paper is collected against it as usual. Whether the pre-printed paper bills stand as the tax
 invoices, and how the two numbers are kept side by side, is for the lab's CA to confirm.

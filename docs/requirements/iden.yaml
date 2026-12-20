@@ -139,3 +139,27 @@
   source: [plan §3.5, guide §12.4, ADR-081]
   risk: low
   verify: automated
+
+- id: REQ-IDEN-014
+  title: The desk corrects a patient's name, sex or birth date, with a reason
+  statement: >
+    The desk or the lab admin corrects a record that was taken down wrong: the name and sex as
+    they should be, a birth date only to change it, and a reason of up to 500 characters. The
+    record keeps what it said before each correction, with the reason, who and when, and is found
+    by its new name and still by the earlier one. A correction that says what the record already says changes nothing. A
+    record merged into another isn't corrected. The correction is audited by which of the three
+    changed, never by value, and other modules hear of it by the patient's ID and whether the sex
+    or birth date changed.
+  source: [plan §3.1, guide §22.7, ADR-103]
+  risk: high
+  verify: automated
+
+- id: REQ-IDEN-015
+  title: Records that differ in sex or birth date aren't merged
+  statement: >
+    A merge is refused when the two records differ in sex, or in birth date: the same date when
+    both patients knew it, otherwise years of birth more than one apart. The supervisor corrects
+    the record taken down wrong, then merges.
+  source: [plan §3.1, guide §22.7, ADR-059, ADR-103]
+  risk: high
+  verify: automated

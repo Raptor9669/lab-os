@@ -75,6 +75,32 @@ describe('rejecting a sample', () => {
   });
 });
 
+describe('rejecting an accepted sample', () => {
+  it('warns that its recorded values are set aside, and shows why the server refuses [REQ-SPEC-016]', async () => {
+    const api = fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [sampleAt(cbcSample, 'accepted')] }),
+      [`PUT ${SAMPLE}/rejection`]: [problem(422, 'ORDERS_TESTS_PAST_BENCH'), json(rejected)],
+    });
+    const { user } = renderApp('/samples');
+
+    await user.type(await screen.findByRole('textbox', { name: /Sample ID/ }), '0000000013{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Reject sample 0000000013' }));
+    const form = within(screen.getByRole('form', { name: 'Reject sample 0000000013' }));
+    expect(
+      form.getByText(/^This sample was accepted\. Values already recorded on it are set aside/),
+    ).toBeInTheDocument();
+
+    await user.click(form.getByRole('radio', { name: 'Clotted' }));
+    await user.click(form.getByRole('button', { name: 'Reject sample' }));
+    expect(await form.findByText(/Send a validated test back to the bench first\.$/)).toBeInTheDocument();
+
+    await user.click(form.getByRole('button', { name: 'Reject sample' }));
+    expect(await screen.findByText('Sample 0000000013 rejected. The desk will recollect it.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${SAMPLE}/rejection`)).toHaveLength(2);
+  });
+});
+
 describe('recollecting a rejected sample', () => {
   it("labels a new sample from the visit, whose label prints like the visit's others", async () => {
     const api = fakeApi({

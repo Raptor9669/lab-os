@@ -39,6 +39,26 @@ class PresenceNotShown :
 class SigningBlocked :
     BusinessRuleViolation("REPORTING_SIGNING_BLOCKED", "A chosen report can't be signed: open it to see why")
 
+/** A chosen report waits for other signatories' co-signatures: the signatory has signed it, or isn't one of them (ADR-106). */
+class AwaitingCoSignature :
+    StateConflict("REPORTING_AWAITING_CO_SIGNATURE", "A chosen report is waiting for a co-signature from someone else")
+
+/** The report no longer prints what its first signatory signed: its co-signing is cancelled, and it is signed afresh (ADR-106). */
+class CoSigningOutdated :
+    StateConflict(
+        "REPORTING_CO_SIGNING_OUTDATED",
+        "The report changed after it was first signed: cancel the co-signing and sign it again",
+    )
+
+/** The report has no co-signing under way to cancel. */
+class NoCoSigning :
+    StateConflict("REPORTING_NO_CO_SIGNING", "This report isn't waiting for a co-signature")
+
+/** A co-signing is cancelled for a reason, of 1 to 500 characters. */
+class InvalidCoSigningCancellation(
+    errors: List<FieldError>,
+) : InvalidInput("REPORTING_CO_SIGNING_CANCELLATION_INVALID", "Say why the co-signing is cancelled", errors)
+
 /** A chosen report is a draft, or signed already. */
 class ReportNotReady :
     StateConflict("REPORTING_REPORT_NOT_READY", "A chosen report isn't ready to sign")
@@ -63,3 +83,13 @@ class SignatureInvalid :
 class InvalidSignBatch(
     errors: List<FieldError>,
 ) : InvalidInput("REPORTING_SIGN_BATCH_INVALID", "Choose between one report and a batch's worth, each once", errors)
+
+/**
+ * A test on the report was validated against a sex or age the lab has since corrected (ADR-103):
+ * its flags and ranges are the earlier ones until the bench reads it again.
+ */
+class PatientCorrectedSinceValidation :
+    BusinessRuleViolation(
+        "REPORTING_PATIENT_CORRECTED",
+        "The patient's sex or birth date was corrected after tests on a chosen report were validated: send them back to the bench first",
+    )

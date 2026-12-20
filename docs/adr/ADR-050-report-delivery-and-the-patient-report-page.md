@@ -35,7 +35,10 @@ until it expires.
 registered by age alone asks for a six-digit code sent by the delivery's channel to the delivery's
 number, which works for 10 minutes and for five tries (the platform's `OneTimeCode`, which consent's
 mobile check also uses). A link sends at most five codes an hour. Five failed checks in a row lock
-the link for an hour; a code's failures count towards it. Every check, code, opening and download is
+the link for an hour; a code's failures count towards it. The third lock since the link last
+opened closes it for good (added 2026-12-20: an hour's lock alone left five guesses an hour for
+the link's whole life), and the lab sends the report again. The desk can also withdraw a link it
+sent, one that went to a wrong number, say: it opens nothing from then on. Every check, code, opening and download is
 audited under `reporting.report-link`.
 
 **The opening.** Patient pages set no cookie (ADR-031), so a passed check returns a 15-minute

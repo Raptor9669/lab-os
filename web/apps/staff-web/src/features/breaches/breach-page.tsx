@@ -446,6 +446,8 @@ function TimelineEntry({ event }: { event: BreachEvent }) {
         });
       case 'patients_added':
         return t('breaches.timeline.kinds.patients_added', { count: event.count ?? 0 });
+      case 'patients_told_otherwise':
+        return t('breaches.timeline.kinds.patients_told_otherwise', { count: event.count ?? 0, how: event.text ?? '' });
       case 'reported':
       case 'cert_in_reported':
       case 'board_intimated':

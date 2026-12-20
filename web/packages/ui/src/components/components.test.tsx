@@ -6,6 +6,7 @@ import { ChoiceGroup } from './choice-group';
 import { Field } from './field';
 import { Input } from './input';
 import { Alert } from './surfaces';
+import { Table } from './table';
 
 describe('Field', () => {
   it('labels the control and describes it with its hint and error', () => {
@@ -131,5 +132,21 @@ describe('Alert', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Could not save');
     expect(screen.getByRole('status')).toHaveTextContent('Saved');
+  });
+});
+
+describe('Table', () => {
+  it('scrolls in its own positioned box, so hidden header text cannot widen the page', () => {
+    render(
+      <Table aria-label="Samples">
+        <tbody>
+          <tr>
+            <td>0000000001</td>
+          </tr>
+        </tbody>
+      </Table>,
+    );
+    const box = screen.getByRole('table', { name: 'Samples' }).parentElement;
+    expect(box).toHaveClass('overflow-x-auto', 'relative');
   });
 });

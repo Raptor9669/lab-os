@@ -143,6 +143,8 @@ internal class SignBatchRepository(
                         .set(SIGN_BATCH_ITEM.TO_BE_SIGNED, item.toBeSigned)
                         .set(SIGN_BATCH_ITEM.PRESENCE_AGENT_ID, item.presence?.agentId?.value)
                         .set(SIGN_BATCH_ITEM.PRESENCE_ADDRESS, item.presence?.address)
+                        .set(SIGN_BATCH_ITEM.SHARES, item.shares?.let(Departments::writeShares))
+                        .set(SIGN_BATCH_ITEM.CO_SIGNING_ID, item.coSigningId)
                 },
             ).execute()
     }
@@ -202,6 +204,8 @@ internal class SignBatchRepository(
                         toBeSigned = item.toBeSigned,
                         presence = item.presenceAgentId?.let { PresenceShown(DeviceId(it), checkNotNull(item.presenceAddress)) },
                         model = item.model?.data(),
+                        shares = item.shares?.let(Departments::readShares),
+                        coSigningId = item.coSigningId,
                     )
                 }
         return SignBatch(
@@ -257,6 +261,7 @@ internal class ReportVersionRepository(
             .set(REPORT_VERSION.PATIENT_SEX, version.summary.patientSex)
             .set(REPORT_VERSION.TEST_NAMES, version.summary.testNames.toTypedArray())
             .set(REPORT_VERSION.SIGNATORY_NAME, version.summary.signatoryName)
+            .set(REPORT_VERSION.CO_SIGNATORY_NAMES, version.summary.coSignatoryNames.toTypedArray())
             .set(REPORT_VERSION.HELPER_ID, version.evidence?.helperId?.value)
             .set(REPORT_VERSION.PRESENCE_RULE, version.evidence?.presenceRule?.code)
             .set(REPORT_VERSION.PRESENCE_AGENT_ID, version.evidence?.presence?.agentId?.value)
@@ -387,6 +392,7 @@ internal class ReportVersionRepository(
                     patientSex = record.patientSex,
                     testNames = record.testNames.toList(),
                     signatoryName = record.signatoryName,
+                    coSignatoryNames = record.coSignatoryNames.filterNotNull(),
                 ),
             evidence =
                 record.helperId?.let { helper ->

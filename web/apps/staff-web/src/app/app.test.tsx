@@ -140,6 +140,27 @@ describe('the shell', () => {
     expect(window.location.pathname).toBe('/patients');
   });
 
+  it('groups the navigation by the work it belongs to, and opens it from a menu on a narrow screen', async () => {
+    fakeApi(signedIn(adminSession));
+
+    const { user } = renderApp('/patients');
+
+    const navigation = within(await screen.findByRole('navigation', { name: 'Main' }));
+    expect(
+      within(navigation.getByRole('list', { name: 'Front desk' })).getByRole('link', { name: /Patients/ }),
+    ).toBeVisible();
+    expect(
+      within(navigation.getByRole('list', { name: 'Lab setup' })).getByRole('link', { name: 'Staff' }),
+    ).toBeVisible();
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await user.click(menu);
+    expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await user.click(navigation.getByRole('link', { name: 'Staff' }));
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    expect(navigation.getByRole('link', { name: 'Staff' })).toHaveAttribute('aria-current', 'page');
+  });
+
   it('opens screens from the keyboard', async () => {
     fakeApi(signedIn());
 

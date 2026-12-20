@@ -105,6 +105,7 @@
     "past-stability": "Past its stability limit"
   },
   "reject": {
+    "accepted": "This sample was accepted. Values already recorded on it are set aside, and its tests wait for the recollected sample. A validated test must be sent back to the bench first.",
     "action": "Reject",
     "actionLabel": "Reject sample {{sampleId}}",
     "title": "Reject sample {{sampleId}}",

@@ -10,6 +10,7 @@ export {
   formatRupees,
   formatSignedRupees,
   formatShare,
+  formatUnit,
   parseDate,
   parseDateTime,
   parseRupees,

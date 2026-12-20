@@ -43,6 +43,11 @@ data class SigningBlock(
 /** Whether a signatory may sign a report now, and if not, every block in the way. */
 data class SigningEligibility(
     val blocks: List<SigningBlock>,
+    /**
+     * The departments a colleague must co-sign for (ADR-106): those outside the signatory's subjects,
+     * when they cover the rest of the report and nothing else is in the way. Empty otherwise.
+     */
+    val coSignatureFor: Set<Department> = emptySet(),
 ) {
     val eligible: Boolean get() = blocks.isEmpty()
 }
@@ -87,6 +92,74 @@ object SignatoryEngine {
                 blocks += SigningBlock(SigningBlockReason.OUTSIDE_SUBJECT, code, department)
             }
         }
-        return SigningEligibility(blocks)
+        return SigningEligibility(blocks, coSignatureFor(content, blocks, covered))
+    }
+
+    /** The departments [blocks] leave to a co-signatory: every block is one, and the signatory covers a test themselves. */
+    private fun coSignatureFor(
+        content: ReportContent,
+        blocks: List<SigningBlock>,
+        covered: Set<Department>?,
+    ): Set<Department> {
+        val outside = blocks.filter { it.reason == SigningBlockReason.OUTSIDE_SUBJECT }
+        val leads = covered != null && content.tests.any { it.version.department in covered }
+        return if (outside.isEmpty() || outside.size < blocks.size ||
+            !leads
+        ) {
+            emptySet()
+        } else {
+            outside.mapNotNullTo(LinkedHashSet()) { it.department }
+        }
+    }
+
+    /**
+     * Who signs [content] when [profile] starts it and names [colleagues] to co-sign (ADR-106), or
+     * null when it can't be signed so. [profile] signs every department within their subjects. Each
+     * colleague, in the order named, signs those still left that are within theirs, if their council
+     * registration is valid [today]; one left with none isn't needed, and signs nothing. Every
+     * department must find a signatory.
+     */
+    fun plan(
+        content: ReportContent,
+        profile: StaffProfile,
+        colleagues: List<StaffProfile>,
+        today: LocalDate,
+        interim: Boolean = false,
+    ): SigningPlan? {
+        val eligibility = check(content, profile, today, interim)
+        val rules = content.rules.signatories
+        val departments = content.tests.mapNotNullTo(LinkedHashSet()) { it.version.department }
+        if (eligibility.eligible) return SigningPlan(profile, departments, emptyList())
+        if (eligibility.coSignatureFor.isEmpty() || rules == null) return null
+        val left = eligibility.coSignatureFor.toMutableSet()
+        val coSignatories =
+            colleagues
+                .filter { it.userId != profile.userId && it.councilRegistration?.validOn(today) == true }
+                .distinctBy { it.userId }
+                .mapNotNull { colleague ->
+                    val theirs = left.intersect(rules.departmentsFor(colleague.qualifications))
+                    left -= theirs
+                    (colleague to theirs).takeIf { theirs.isNotEmpty() }
+                }
+        return SigningPlan(profile, departments - eligibility.coSignatureFor, coSignatories).takeIf { left.isEmpty() }
+    }
+
+    /**
+     * Whether [profile] may still co-sign [content] for [departments] [today] (ADR-106): their council
+     * registration is valid, the departments are still within their subjects by the site's rule-pack,
+     * and the site's details are given.
+     */
+    fun mayCoSign(
+        content: ReportContent,
+        profile: StaffProfile?,
+        departments: Set<Department>,
+        today: LocalDate,
+    ): Boolean {
+        val rules = content.rules.signatories
+        return profile != null &&
+            rules != null &&
+            content.missing.isEmpty() &&
+            profile.councilRegistration?.validOn(today) == true &&
+            rules.departmentsFor(profile.qualifications).containsAll(departments)
     }
 }

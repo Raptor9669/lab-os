@@ -9,7 +9,9 @@ import java.math.RoundingMode
 
 /**
  * How a value is reported and flagged (REQ-RSLT-003, REQ-RSLT-004, ADR-044). The ranges, units and
- * decimals are the test version's, which a pathologist approved; these rules only apply them.
+ * decimals are the test version's, which a pathologist approved; these rules only apply them. A
+ * value behind a limit sign, and a patient no one range applies to, are compared as far as the
+ * limits settle it (ADR-104).
  */
 object ResultRules {
     /** The longest value staff may enter. */
@@ -27,6 +29,10 @@ object ResultRules {
     const val MAX_DILUTION = 10_000
 
     private val NUMBER = Regex("""^[+-]?(\d+(\.\d*)?|\.\d+)$""")
+
+    /** A measurement as staff may type it (ADR-099): a plain number, or one behind a limit sign, such as `<0.1` or `>= 1000`. */
+    private val MEASUREMENT = Regex("""^([<>]=?\s?)?[+-]?(\d+(\.\d*)?|\.\d+)$""")
+    private val LIMIT_SIGN = Regex("""^[<>]=?""")
     private val CONTROL = Regex("""\p{Cntrl}""")
 
     /** A narrative keeps its line breaks, and nothing else of the control characters. */
@@ -50,17 +56,23 @@ object ResultRules {
         if (parameter.answers.isNotEmpty()) return answer(text, parameter.answers)
         val unit = parameter.unit ?: return Evaluation(text, null, null, null)
         if (!analyzerUnits.isNullOrBlank() && analyzerUnits.trim() != unit) return Evaluation(text, unit, Flag.UNIT_MISMATCH, null)
-        val range = range(parameter, sex, ageDays)?.let { RangeUsed(it.low, it.high, it.criticalLow, it.criticalHigh) }
-        if (!NUMBER.matches(text)) return Evaluation(text, unit, Flag.NOT_NUMERIC, range)
-        val reported =
-            BigDecimal(text).setScale(
-                checkNotNull(parameter.decimals) {
-                    "A parameter with a unit has decimals"
-                },
-                RoundingMode.HALF_UP,
-            )
-        return Evaluation(reported.toPlainString(), unit, flag(reported, range), range)
+        val range = rangeUsed(parameter, sex, ageDays)
+        val limits = range ?: criticalLimits(parameter, ageDays)
+        val decimals = checkNotNull(parameter.decimals) { "A parameter with a unit has decimals" }
+        val reading = reading(text, decimals) ?: return Evaluation(text, unit, Flag.NOT_NUMERIC, limits)
+        val reported = if (reading.exact) reading.number.toPlainString() else text
+        return Evaluation(reported, unit, flag(reading, limits, oneRange = range != null), limits)
     }
+
+    /**
+     * The limits a value of [parameter] is flagged against for a patient of [sex] aged [ageDays], or
+     * null when no range applies: what the bench sees before a value is in, and what a value keeps.
+     */
+    fun rangeUsed(
+        parameter: TestVersionDetails.Parameter,
+        sex: Sex,
+        ageDays: Int,
+    ): RangeUsed? = range(parameter, sex, ageDays)?.let { RangeUsed(it.low, it.high, it.criticalLow, it.criticalHigh) }
 
     /** The one range of [parameter] for a patient of [sex] aged [ageDays], or null when none applies. */
     fun range(
@@ -75,7 +87,8 @@ object ResultRules {
     /**
      * [entered] as staff typed it for [parameter], checked, and [reason], which a value that replaces
      * another needs: one of the answers of an answer list, or a narrative of several lines (ADR-067);
-     * a rerun, which replaces a value, or a dilution with its factor (ADR-069).
+     * a number, or one behind a limit sign, for a parameter with a unit (ADR-099); a rerun, which
+     * replaces a value, or a dilution with its factor (ADR-069).
      */
     fun checkEntry(
         entered: String,
@@ -109,7 +122,11 @@ object ResultRules {
         factor: Int,
     ): String = BigDecimal(reading).multiply(BigDecimal(factor)).toPlainString()
 
-    /** What is wrong with the kind of a value: a rerun of nothing, or a dilution without a factor, of a value that can't be. */
+    /**
+     * What is wrong with the kind of a value: a rerun of nothing, or a dilution without a factor, of a
+     * value that can't be, or of a reading behind a limit sign, such as `>20`, which can't be
+     * multiplied; any other text is refused as a value already.
+     */
     private fun repeatErrors(
         value: String,
         replaces: Boolean,
@@ -127,11 +144,14 @@ object ResultRules {
                 parameter.unit == null || parameter.answers.isNotEmpty() -> add(FieldError("dilutionFactor", "NotAllowed"))
                 dilutionFactor == null -> add(FieldError("dilutionFactor", "Required"))
                 dilutionFactor !in MIN_DILUTION..MAX_DILUTION -> add(FieldError("dilutionFactor", "Range"))
-                value.isNotEmpty() && !NUMBER.matches(value) -> add(FieldError("value", "Format"))
+                MEASUREMENT.matches(value) && !NUMBER.matches(value) -> add(FieldError("value", "Format"))
             }
         }
 
-    /** What is wrong with [value] for [parameter], if anything: its length or characters, or not being one of its answers. */
+    /**
+     * What is wrong with [value] for [parameter], if anything: its length or characters, not being one
+     * of its answers, or, for a parameter with a unit, not being a measurement (ADR-099).
+     */
     private fun valueError(
         value: String,
         parameter: TestVersionDetails.Parameter,
@@ -145,6 +165,10 @@ object ResultRules {
 
             parameter.answers.isNotEmpty() && parameter.answers.none { it.label.equals(value, ignoreCase = true) } -> {
                 FieldError("value", "Answer")
+            }
+
+            parameter.answers.isEmpty() && parameter.unit != null && !MEASUREMENT.matches(value) -> {
+                FieldError("value", "NotNumeric")
             }
 
             else -> {
@@ -163,17 +187,81 @@ object ResultRules {
         return Evaluation(answer.label, null, if (answer.abnormal) Flag.ABNORMAL else Flag.NORMAL, null)
     }
 
+    /**
+     * What a measurement says of the true value: that it is [number], rounded to the parameter's
+     * decimals, or, behind a limit sign, only that it lies beyond [number] (ADR-104).
+     */
+    private data class Reading(
+        val number: BigDecimal,
+        val sign: String,
+    ) {
+        val exact: Boolean get() = sign.isEmpty()
+
+        /** Whether the true value is below [limit] whatever it is. */
+        fun below(limit: BigDecimal): Boolean =
+            when (sign) {
+                "" -> number < limit
+                "<" -> number <= limit
+                "<=" -> number < limit
+                else -> false
+            }
+
+        /** Whether the true value is above [limit] whatever it is. */
+        fun above(limit: BigDecimal): Boolean =
+            when (sign) {
+                "" -> number > limit
+                ">" -> number >= limit
+                ">=" -> number > limit
+                else -> false
+            }
+    }
+
+    /** [text] as a reading, or null when it is no measurement, such as `***`. */
+    private fun reading(
+        text: String,
+        decimals: Int,
+    ): Reading? {
+        if (NUMBER.matches(text)) return Reading(BigDecimal(text).setScale(decimals, RoundingMode.HALF_UP), "")
+        if (!MEASUREMENT.matches(text)) return null
+        val sign = checkNotNull(LIMIT_SIGN.find(text)) { "A measurement that is no plain number has a limit sign" }.value
+        return Reading(BigDecimal(text.removePrefix(sign).trim()), sign)
+    }
+
+    /**
+     * The critical limits a value is still held to when no one range applies to the patient
+     * (ADR-104): the tightest of the ranges for the patient's age, whatever the sex, or of every
+     * range when none is for that age. Null when none of them has a critical limit.
+     */
+    private fun criticalLimits(
+        parameter: TestVersionDetails.Parameter,
+        ageDays: Int,
+    ): RangeUsed? {
+        val ofAge = parameter.ranges.filter { ageDays >= it.ageFromDays && ageDays < (it.ageToDays ?: Int.MAX_VALUE) }
+        val candidates = ofAge.ifEmpty { parameter.ranges }
+        val low = candidates.mapNotNull { it.criticalLow }.maxOrNull()
+        val high = candidates.mapNotNull { it.criticalHigh }.minOrNull()
+        return if (low == null && high == null) null else RangeUsed(null, null, low, high)
+    }
+
+    /**
+     * How [reading] compares with [limits]: the range used when [oneRange] applies to the patient,
+     * and otherwise critical limits only, which can say a value is critical and never that it is
+     * normal. A reading behind a limit sign is flagged where the sign settles it, and is not numeric
+     * where it doesn't (ADR-104).
+     */
     private fun flag(
-        reported: BigDecimal,
-        range: RangeUsed?,
+        reading: Reading,
+        limits: RangeUsed?,
+        oneRange: Boolean,
     ): Flag =
         when {
-            range == null -> Flag.NO_RANGE
-            range.criticalLow != null && reported < range.criticalLow -> Flag.CRITICAL_LOW
-            range.criticalHigh != null && reported > range.criticalHigh -> Flag.CRITICAL_HIGH
-            range.low != null && reported < range.low -> Flag.LOW
-            range.high != null && reported > range.high -> Flag.HIGH
-            else -> Flag.NORMAL
+            limits?.criticalLow != null && reading.below(limits.criticalLow) -> Flag.CRITICAL_LOW
+            limits?.criticalHigh != null && reading.above(limits.criticalHigh) -> Flag.CRITICAL_HIGH
+            limits?.low != null && reading.below(limits.low) -> Flag.LOW
+            limits?.high != null && reading.above(limits.high) -> Flag.HIGH
+            !reading.exact -> Flag.NOT_NUMERIC
+            oneRange -> Flag.NORMAL
+            else -> Flag.NO_RANGE
         }
 
     private fun covers(

@@ -48,9 +48,9 @@ internal class DiscountApiTest
                     jsonPath("$.status") { value("approved") }
                     jsonPath("$.visit.id") { value(visit.toString()) }
                     jsonPath("$.visit.number") { exists() }
-                    // 15% of ₹600.50 is ₹90.075, rounded down to the paisa.
+                    // 15% of ₹600.50 is ₹90.075; the total is rounded up to the rupee, ₹511, so ₹89.50 comes off.
                     jsonPath("$.subtotalPaise") { value(60_050) }
-                    jsonPath("$.amountPaise") { value(9_007) }
+                    jsonPath("$.amountPaise") { value(8_950) }
                     jsonPath("$.percent") { value(15) }
                     jsonPath("$.reason") { value("Senior citizen") }
                     jsonPath("$.requestedBy") { exists() }
@@ -62,10 +62,10 @@ internal class DiscountApiTest
             createBill(desk, visit).andExpect {
                 status { isCreated() }
                 jsonPath("$.subtotalPaise") { value(60_050) }
-                jsonPath("$.discount.amountPaise") { value(9_007) }
+                jsonPath("$.discount.amountPaise") { value(8_950) }
                 jsonPath("$.discount.reason") { value("Senior citizen") }
-                jsonPath("$.totalPaise") { value(51_043) }
-                jsonPath("$.duePaise") { value(51_043) }
+                jsonPath("$.totalPaise") { value(51_100) }
+                jsonPath("$.duePaise") { value(51_100) }
             }
             withdraw(desk, discount, 1).andExpect { refused("BILLING_VISIT_BILLED") }
             ask(desk, visit, amountPaise = 100).andExpect { refused("BILLING_VISIT_BILLED") }

@@ -17,8 +17,12 @@ import java.util.UUID
 internal class DiscountTermsTest {
     @Test
     @Verifies("REQ-BILL-008")
-    fun `a percent is rounded down to the paisa, so the discount is never more than asked`() {
-        DiscountTerms.checked(DiscountForm(15, null, " Staff family "), Paise(60_050)) shouldBe (Paise(9_007) to "Staff family")
+    fun `a percent leaves a total in whole rupees, rounded up, so the discount is never more than asked`() {
+        // 15% of ₹600.50 is ₹90.075: the total, ₹510.425, is rounded up to ₹511, so ₹89.50 comes off.
+        DiscountTerms.checked(DiscountForm(15, null, " Staff family "), Paise(60_050)) shouldBe (Paise(8_950) to "Staff family")
+        // 5% of ₹299 is ₹14.95, which would leave ₹284.05 to pay: ₹14 comes off, and ₹285 is left.
+        DiscountTerms.checked(DiscountForm(5, null, "Camp"), Paise(29_900)) shouldBe (Paise(1_400) to "Camp")
+        DiscountTerms.checked(DiscountForm(10, null, "Camp"), Paise(60_000)) shouldBe (Paise(6_000) to "Camp")
         DiscountTerms.checked(DiscountForm(100, null, "Camp"), Paise(60_050)) shouldBe (Paise(60_050) to "Camp")
         DiscountTerms.checked(DiscountForm(null, Paise(1), "Round off"), Paise(60_050)) shouldBe (Paise(1) to "Round off")
     }

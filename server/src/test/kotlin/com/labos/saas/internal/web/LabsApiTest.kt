@@ -153,6 +153,29 @@ internal class LabsApiTest
         }
 
         @Test
+        @Verifies("REQ-SAAS-012")
+        fun `an operator records a lab's renewal, which moves the end of its term on`() {
+            val lab = newLab()
+            val labId = idOf(setUp(lab).andReturn().response.contentAsString)
+            val next = lab.renewsOn.plusYears(1)
+
+            renew(labId, lab.renewsOn.toString()).andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("SAAS_RENEWAL_NOT_LATER") }
+            }
+            renew(labId, next.toString()).andExpect {
+                status { isOk() }
+                jsonPath("$.plan.renewsOn") { value(next.toString()) }
+                jsonPath("$.plan.next") { doesNotExist() }
+            }
+            mvc.put("$LABS/$labId/renewal") {
+                with(csrfToken())
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"renewsOn": "$next"}"""
+            }.andExpect { status { isUnauthorized() } }
+        }
+
+        @Test
         fun `the plans on offer are the latest version of each, lowest tier first`() {
             val plans = mvc.get(PLANS) { with(signIn.asOperator()) }.andExpect { status { isOk() } }.andReturn().response.contentAsString
 
@@ -232,6 +255,17 @@ internal class LabsApiTest
                       "renewsOn": "${lab.renewsOn}"
                     }
                     """.trimIndent()
+            }
+
+        private fun renew(
+            labId: String,
+            renewsOn: String,
+        ): ResultActionsDsl =
+            mvc.put("$LABS/$labId/renewal") {
+                with(signIn.asOperator())
+                with(csrfToken())
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"renewsOn": "$renewsOn"}"""
             }
 
         private fun changePlan(

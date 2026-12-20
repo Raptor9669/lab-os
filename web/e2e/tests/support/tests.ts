@@ -59,11 +59,20 @@ export async function approveFirstVersion(browser: Browser, code: string): Promi
   await pathologistBrowser.close();
 }
 
+/**
+ * Finds [code] on a rate card's screen. A card lists a page of tests at a time, and the demo
+ * tenant's list grows with every run, so a test is found by searching for it.
+ */
+export async function findRate(page: Page, code: string): Promise<void> {
+  await page.getByRole('searchbox', { name: 'Find a test or package' }).fill(code);
+}
+
 /** The admin sets [code]'s walk-in price to [rupees], from now. */
 export async function priceWalkIn(browser: Browser, code: string, rupees: string): Promise<void> {
   const adminBrowser = await browser.newContext();
   const admin = await adminBrowser.newPage();
   await signIn(admin, 'admin', '/rates');
+  await findRate(admin, code);
   await admin
     .getByRole('row', { name: code })
     .getByRole('button', { name: `Change price of ${code}` })

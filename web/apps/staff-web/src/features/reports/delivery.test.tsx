@@ -22,6 +22,7 @@ import { renderApp } from '../../test/render-app';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const SETTINGS = '/api/v1/reporting/delivery-settings';
+const UNSENT = '/api/v1/reporting/unsent-versions';
 const deliveriesPath = (visitId: string) => `/api/v1/reporting/visits/${visitId}/deliveries`;
 const PATIENT_ID = '6071829a-3b4c-4d5e-8f60-718293a4b5c6';
 
@@ -124,6 +125,69 @@ describe("a signed report's delivery", () => {
     ).toBeInTheDocument();
   });
 
+  it('withdraws a link, after asking, and then offers nothing more for it [REQ-REPT-029]', async () => {
+    const withdrawn: Delivery = { ...automatic, withdrawnAt: '2026-12-14T07:00:00Z' };
+    const withdrawal = `PUT ${deliveriesPath(signedReport.visitId)}/${automatic.id}/withdrawal`;
+    const api = fakeApi({
+      ...signedIn(signatory),
+      [`GET ${REPORTS_PATH}/${signedReport.id}`]: json(signedReport),
+      [`GET ${deliveriesPath(signedReport.visitId)}`]: json(deliveries),
+      [withdrawal]: json({ ...deliveries, items: [withdrawn] }),
+    });
+    const { user } = renderApp(`/reports/${signedReport.id}`);
+    const delivery = await screen.findByRole('region', { name: 'Sending to the patient' });
+
+    await user.click(await within(delivery).findByRole('button', { name: 'Withdraw link' }));
+    expect(api.sentTo(withdrawal)).toHaveLength(0);
+    await user.click(within(delivery).getByRole('button', { name: 'Withdraw: the link stops opening' }));
+
+    expect(await within(delivery).findByText(/^Withdrawn .*: the link no longer opens$/)).toBeInTheDocument();
+    expect(api.sentTo(withdrawal)).toHaveLength(1);
+    expect(within(delivery).queryByRole('button', { name: 'Withdraw link' })).not.toBeInTheDocument();
+  });
+
+  it('lists the amended reports no one was sent for the desk, each opening its visit [REQ-REPT-030]', async () => {
+    fakeApi({
+      ...signedIn(desk),
+      [`GET ${UNSENT}`]: json({
+        items: [
+          {
+            reportId: signedReport.id,
+            visitId: signedReport.visitId,
+            visitNumber: signedReport.visitNumber,
+            patientName: signedReport.patientName,
+            patientNumber: signedReport.patientNumber,
+            versionNumber: 2,
+            signedAt: '2026-12-14T06:10:00Z',
+          },
+        ],
+      }),
+    });
+    const { user } = renderApp('/');
+
+    await user.click(await screen.findByRole('link', { name: 'Reports to send again' }));
+
+    const row = await screen.findByRole('row', {
+      name: new RegExp(`^${signedReport.patientName} .* 2 14-12-2026 11:40 AM$`),
+    });
+    expect(within(row).getByRole('link', { name: signedReport.visitNumber })).toHaveAttribute(
+      'href',
+      `/visits/${signedReport.visitId}`,
+    );
+  });
+
+  it('says at the report that its amended version has gone to no one [REQ-REPT-030]', async () => {
+    fakeApi({
+      ...signedIn(signatory),
+      [`GET ${REPORTS_PATH}/${signedReport.id}`]: json(signedReport),
+      [`GET ${deliveriesPath(signedReport.visitId)}`]: json({ ...deliveries, sensitive: true, versionUnsent: true }),
+    });
+    renderApp(`/reports/${signedReport.id}`);
+
+    const delivery = await screen.findByRole('region', { name: 'Sending to the patient' });
+    expect(await within(delivery).findByText(/the new version has gone to no one/)).toBeInTheDocument();
+  });
+
   it('says why nothing can be sent: no consent to either channel, or a sensitive test', async () => {
     fakeApi({
       ...signedIn(signatory),
@@ -209,12 +273,30 @@ describe("a signed report's delivery", () => {
     fakeApi({
       ...signedIn(signatory),
       [`GET ${REPORTS_PATH}/${signedReport.id}`]: json(signedReport),
-      [`GET ${deliveriesPath(signedReport.visitId)}`]: json({ ...deliveries, items: [], heldForDuesPaise: 45_000 }),
+      [`GET ${deliveriesPath(signedReport.visitId)}`]: json({
+        ...deliveries,
+        items: [],
+        heldFor: 'dues',
+        heldForDuesPaise: 45_000,
+      }),
     });
     renderApp(`/reports/${signedReport.id}`);
 
     const delivery = await screen.findByRole('region', { name: 'Sending to the patient' });
     expect(await within(delivery).findByText(/₹450 is due on this visit/)).toBeInTheDocument();
+    expect(within(delivery).queryByRole('button', { name: 'Send the link' })).toBeNull();
+  });
+
+  it('says a report of a visit not billed yet is held until it is billed and paid [REQ-REPT-014]', async () => {
+    fakeApi({
+      ...signedIn(signatory),
+      [`GET ${REPORTS_PATH}/${signedReport.id}`]: json(signedReport),
+      [`GET ${deliveriesPath(signedReport.visitId)}`]: json({ ...deliveries, items: [], heldFor: 'not-billed' }),
+    });
+    renderApp(`/reports/${signedReport.id}`);
+
+    const delivery = await screen.findByRole('region', { name: 'Sending to the patient' });
+    expect(await within(delivery).findByText(/this visit has no bill yet/)).toBeInTheDocument();
     expect(within(delivery).queryByRole('button', { name: 'Send the link' })).toBeNull();
   });
 
@@ -253,6 +335,23 @@ describe("the visit's report, for the desk", () => {
     const report = await screen.findByRole('region', { name: 'Report' });
     expect(await within(report).findByRole('row', { name: /WhatsApp to the number ending 3210/ })).toBeInTheDocument();
     expect(within(report).getByRole('button', { name: 'Send the link' })).toBeEnabled();
+    // The desk sends reports but doesn't read them: the link to the report is for those who may.
+    expect(within(report).queryByRole('link', { name: 'Open the report' })).toBeNull();
+  });
+
+  it('links the visit to its report for staff who may see reports [REQ-REPT-031]', async () => {
+    fakeApi({
+      ...signedIn({ ...desk, permissions: [...desk.permissions, 'reporting.report.view'] }),
+      ...visitReplies,
+      [`GET ${deliveriesPath(cbcVisit.id)}`]: json(deliveries),
+    });
+    renderApp(`/visits/${cbcVisit.id}`);
+
+    const report = await screen.findByRole('region', { name: 'Report' });
+    expect(await within(report).findByRole('link', { name: 'Open the report' })).toHaveAttribute(
+      'href',
+      `/reports/${signedReport.id}`,
+    );
   });
 
   it("gives the referring doctor's number, then sends the doctor a copy [REQ-REPT-022]", async () => {

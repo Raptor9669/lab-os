@@ -2,7 +2,8 @@
   "nav": {
     "reports": "Reports",
     "delivery": "Report delivery",
-    "settings": "Report settings"
+    "settings": "Report settings",
+    "unsent": "Reports to send again"
   },
   "status": {
     "draft": "Draft",
@@ -11,17 +12,19 @@
   },
   "queue": {
     "title": "Reports",
-    "intro": "Each visit's report at your sites. A report is a draft from its first validated test, ready once every test of the visit is validated, and authorised once a signatory signs it.",
+    "intro": "Each visit's report at your sites, urgent visits first, then those waiting longest. A report is a draft from its first validated test, ready once every test of the visit is validated, and authorised once a signatory signs it.",
     "show": "Show",
     "views": {
       "ready": "Ready",
       "draft": "Drafts",
-      "authorised": "Authorised"
+      "authorised": "Authorised",
+      "coSign": "For my co-signature"
     },
     "empty": {
       "ready": "No reports are ready.",
       "draft": "No draft reports.",
-      "authorised": "No authorised reports yet."
+      "authorised": "No authorised reports yet.",
+      "coSign": "No reports wait for your co-signature."
     },
     "columns": {
       "patient": "Patient",
@@ -37,7 +40,21 @@
     "chooseLabel": "Choose the report for {{patient}}, visit {{visit}}",
     "authoriseHint": "Choose the reports to authorise together. A report with flagged results is authorised on its own, from its page.",
     "amendment": "Amendment",
-    "interim": "Interim signed"
+    "interim": "Interim signed",
+    "urgent": "Urgent",
+    "more_one": "More reports wait than the {{count}} listed here. Find any other by its visit number.",
+    "more_other": "More reports wait than the {{count}} listed here. Find any other by its visit number.",
+    "search": {
+      "label": "Find a visit's report",
+      "visitNumber": "Visit number",
+      "hint": "As the visit's slip prints it, such as MAIN-261220-0084.",
+      "invalid": "Enter the visit's number, such as MAIN-261220-0084.",
+      "find": "Find",
+      "showAll": "Show the queue",
+      "none": "Visit {{visitNumber}} has no report at your sites."
+    },
+    "coSignMine": "Your co-signature",
+    "coSignWaiting": "Waiting for co-signature"
   },
   "report": {
     "title": "Report",
@@ -138,7 +155,9 @@
       "token_failed": "The token failed while signing.",
       "expired": "The time to sign ran out."
     },
-    "interim": "Sign as an interim report"
+    "interim": "Sign as an interim report",
+    "awaitingCoSignature_one": "You signed the report. It now waits for a co-signature.",
+    "awaitingCoSignature_other": "You signed {{count}} reports. They now wait for a co-signature."
   },
   "amend": {
     "title": "Amend the report",
@@ -154,6 +173,18 @@
     "submitting": "Reopening…",
     "underway": "Being amended: it will replace version {{number}}. Reason: {{reason}}. Reopened on {{at}}."
   },
+  "returnTests": {
+    "title": "Send tests back to the bench",
+    "intro": "Before the report is signed, send a validated test back to correct a value. It waits for validation again, and the report waits for it.",
+    "start": "Send tests back",
+    "tests": "Tests to send back",
+    "testsRequired": "Choose at least one test.",
+    "reason": "Why they go back",
+    "reasonHint": "The bench sees this. It isn't printed. Up to 500 characters.",
+    "reasonRequired": "Enter why the tests go back.",
+    "submit": "Send back to the bench",
+    "submitting": "Sending back…"
+  },
   "delivery": {
     "title": "Sending to the patient",
     "visitTitle": "Report",
@@ -161,7 +192,11 @@
     "notSigned": "The report isn't signed yet. Its link can be sent to the patient once it is.",
     "beingAmended": "A signatory is amending the report. Nothing can be sent until its new version is signed; that version then goes to everyone who had the old one.",
     "sensitive": "A test of this visit is sensitive, so the report doesn't go out on its own. Send it only if the patient asks for it this way.",
-    "heldForDues": "The lab holds reports until the bill is paid: {{amount}} is due on this visit. The report goes to the patient once it is paid, and the desk can send it from then on.",
+    "held": {
+      "dues": "The lab holds reports until the bill is paid: {{amount}} is due on this visit. The report goes to the patient once it is paid, and the desk can send it from then on.",
+      "not-billed": "The lab holds reports until the bill is paid, and this visit has no bill yet. Bill the visit and take its payment; the report can be sent from then on.",
+      "bill-cancelled": "The lab holds reports until the bill is paid, and this visit's bill was cancelled. The report can't be sent or printed."
+    },
     "none": "The report's link hasn't been sent yet.",
     "noMobile": "The patient's record has no mobile number, so the report can't be sent. Add one to the record first.",
     "noConsent": "The patient hasn't agreed to receive reports by WhatsApp or SMS. Ask for their consent from their record first.",
@@ -170,7 +205,8 @@
       "to": "To",
       "status": "Status",
       "opened": "Opened",
-      "by": "By"
+      "by": "By",
+      "actions": "Actions"
     },
     "version": "Version {{number}}",
     "to": "{{channel}} to the number ending {{lastFour}} ({{relationship}})",
@@ -207,7 +243,12 @@
       "label": "Patient's email address",
       "invalid": "Enter one email address, such as name@example.com.",
       "save": "Save the address"
-    }
+    },
+    "withdraw": "Withdraw link",
+    "withdrawConfirm": "Withdraw: the link stops opening",
+    "withdrawn": "Withdrawn {{at}}: the link no longer opens",
+    "versionUnsent": "This report was amended, or its final version signed, after it was sent, and the new version has gone to no one. Send it below, or withdraw the earlier links.",
+    "openReport": "Open the report"
   },
   "deliverySettings": {
     "title": "Report delivery",
@@ -290,5 +331,36 @@
     "printed": "Version {{number}} printed on {{printer}}.",
     "failed": "{{printer}} didn't print it: {{reason}}",
     "expired": "The print expired before the site's PC took it. Check that the PC is on and connected, then print again."
+  },
+  "unsent": {
+    "title": "Reports to send again",
+    "intro": "A report amended, or made final, after it was sent goes on its own to everyone who had it. These didn't: the bill is due, a test is sensitive, or no one who had the earlier version can be sent it now. Open the visit to send the report, or to withdraw the earlier links.",
+    "empty": "No amended or final report is waiting to be sent.",
+    "columns": {
+      "patient": "Patient",
+      "visit": "Visit",
+      "version": "Version",
+      "signed": "Signed"
+    }
+  },
+  "coSigning": {
+    "underway": "This report is being co-signed. It is authorised once everyone below has signed.",
+    "waiting": "Waiting",
+    "signedAt": "Signed {{time}}",
+    "mine": "This report waits for your co-signature. You sign for the departments beside your name.",
+    "needed": "Tests in {{departments}} are outside your subjects. Choose who co-signs them: you sign the rest, and the report is authorised once they have signed.",
+    "chooser": {
+      "legend": "Co-signatories",
+      "hint": "For reports with tests outside your subjects. Each colleague signs the departments within theirs; one a report does not need signs nothing of it. Choose up to two.",
+      "none": "No other signatory at your sites has a profile in the staff registry, so no one can co-sign."
+    },
+    "cancel": {
+      "start": "Cancel the co-signing",
+      "warning": "The signatures given so far are discarded, and the report is signed again from the start.",
+      "reason": "Why it is cancelled",
+      "reasonRequired": "Say why the co-signing is cancelled.",
+      "submit": "Cancel the co-signing",
+      "submitting": "Cancelling…"
+    }
   }
 }

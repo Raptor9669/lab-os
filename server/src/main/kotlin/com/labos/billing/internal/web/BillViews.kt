@@ -63,6 +63,7 @@ internal fun BillDetails.toView(): BillView =
         duePaise = due.value,
         status = if (cancelled) BillStatus.CANCELLED else BillStatus.ISSUED,
         payments = payments.map { it.toView(staffNames, advanceNumbers) },
+        upiQrAvailable = upiQrAvailable,
         upiWaiting = upiWaiting?.toView(UpiRequestState.WAITING),
         rateCard =
             bill.rateCard?.let {

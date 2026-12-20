@@ -1,5 +1,5 @@
 import type { LeveyJennings, LeveyJenningsPoint } from '@labos/api-client/quality';
-import { formatDate, formatDateTime } from '@labos/i18n';
+import { formatDate, formatDateTime, formatUnit } from '@labos/i18n';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@labos/ui';
 import { useTranslation } from 'react-i18next';
 import { CartesianGrid, Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
@@ -42,7 +42,7 @@ export function LeveyJenningsChart({ chart }: { chart: LeveyJennings }) {
 
   const points: Plotted[] = chart.points.map((point, index) => ({ ...point, index, failed: point.rules.length > 0 }));
   const reach = Math.max(MIN_REACH, Math.ceil(Math.max(...points.map((point) => Math.abs(point.z)))));
-  const unit = chart.unit ?? '';
+  const unit = formatUnit(chart.unit ?? '');
 
   return (
     <figure className="flex flex-col gap-4">

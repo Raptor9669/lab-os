@@ -156,7 +156,15 @@ describe('working an incident', () => {
       unknownNumbers: ['P00000044'],
       breach: {
         ...intimated,
-        patients: { total: 1, told: 0, waiting: 1, unreachable: 0, held: 0, firstAddedAt: '2026-12-14T07:00:00Z' },
+        patients: {
+          total: 1,
+          told: 0,
+          toldOtherwise: 0,
+          waiting: 1,
+          unreachable: 0,
+          held: 0,
+          firstAddedAt: '2026-12-14T07:00:00Z',
+        },
       },
     };
     const api = fakeApi({
@@ -203,7 +211,7 @@ describe('working an incident', () => {
     await user.click(screen.getByRole('button', { name: 'Add these patients' }));
     expect(await screen.findByText('Added 1 patient.')).toBeInTheDocument();
     expect(screen.getByText('No patient has these numbers: P00000044.')).toBeInTheDocument();
-    expect(screen.getByText('Waiting to be told')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for their message to go')).toBeInTheDocument();
     const [told] = api.sentTo(TELL);
     expect(told?.body).toEqual({ method: 'numbers', numbers: ['P00000043', 'P00000044'] });
     expect(told?.headers.get('Idempotency-Key')).toMatch(UUID);

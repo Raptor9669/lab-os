@@ -2,6 +2,7 @@ import { newIdempotencyKey } from '@labos/api-client';
 import {
   type CallRelation,
   type CriticalAlert,
+  type CriticalCall,
   type CriticalPolicy,
   getGetCriticalPolicyQueryKey,
   getListCriticalAlertsQueryKey,
@@ -10,7 +11,7 @@ import {
   useLogCriticalCall,
   useSetCriticalPolicy,
 } from '@labos/api-client/results';
-import { formatDateTime } from '@labos/i18n';
+import { formatDateTime, formatUnit } from '@labos/i18n';
 import {
   Alert,
   Badge,
@@ -120,11 +121,16 @@ function CallTime() {
     <div className="flex flex-wrap items-center gap-3">
       <p className="flex flex-col">
         <span>{t('critical.callTime', { count: current.callWithinMinutes })}</span>
-        <span className="text-sm text-muted-foreground">
-          {current.escalation === undefined
-            ? t('critical.policy.noEscalation')
-            : t('critical.policy.escalatesTo', { name: current.escalation.name })}
-        </span>
+        {current.escalation === undefined ? (
+          // No one hears of an overdue alert: said as a warning, so the lab sets a contact.
+          <span role="status" className="text-sm font-medium text-warning">
+            {t('critical.policy.noEscalation')}
+          </span>
+        ) : (
+          <span className="text-sm text-muted-foreground">
+            {t('critical.policy.escalatesTo', { name: current.escalation.name })}
+          </span>
+        )}
       </p>
       {canManage ? (
         <Button
@@ -302,14 +308,21 @@ function OpenAlert({ alert, onLogged }: OpenAlertProps) {
           {t('critical.alert.open')}
         </Link>
       </p>
-      <CriticalValues alert={alert} />
+      {alert.callBack === undefined ? (
+        <CriticalValues alert={alert} />
+      ) : (
+        <>
+          <Alert tone="warning">{t('critical.alert.callBack')}</Alert>
+          <Calls label={t('critical.alert.earlierCalls')} calls={alert.callBack.calls} />
+        </>
+      )}
       <p className={overdue ? 'font-medium text-danger' : undefined}>
         {t(overdue ? 'critical.alert.overdueSince' : 'critical.alert.due', {
           due: formatDateTime(alert.dueAt, clock),
           opened: formatDateTime(alert.openedAt, clock),
         })}
       </p>
-      <Calls alert={alert} />
+      <Calls label={t('critical.alert.calls')} calls={alert.calls} />
       {!canLog ? null : logging ? (
         <CallForm
           alert={alert}
@@ -344,6 +357,7 @@ function OpenAlert({ alert, onLogged }: OpenAlertProps) {
 
 function CriticalValues({ alert }: { alert: CriticalAlert }) {
   const { t } = useTranslation('results');
+  if (alert.test.sensitive) return <p className="text-muted-foreground">{t('critical.alert.sensitive')}</p>;
   if (alert.criticalValues.length === 0) return <p className="text-muted-foreground">{t('critical.alert.noValues')}</p>;
   return (
     <ul aria-label={t('critical.alert.values')} className="flex flex-col gap-1">
@@ -351,7 +365,7 @@ function CriticalValues({ alert }: { alert: CriticalAlert }) {
         <li key={value.parameterCode} className="flex flex-wrap items-center gap-2">
           <span>{value.parameterName}</span>{' '}
           <span className="font-semibold tabular-nums">
-            {value.unit === undefined ? value.reportedValue : `${value.reportedValue} ${value.unit}`}
+            {value.unit === undefined ? value.reportedValue : `${value.reportedValue} ${formatUnit(value.unit)}`}
           </span>{' '}
           <Badge tone={FLAG_TONES[value.flag]}>{t(`flags.${value.flag}`)}</Badge>
         </li>
@@ -360,14 +374,14 @@ function CriticalValues({ alert }: { alert: CriticalAlert }) {
   );
 }
 
-/** The calls about an alert, in the order made: whom, when, and what they read back. */
-function Calls({ alert }: { alert: CriticalAlert }) {
+/** Calls about an alert, in the order made: whom, when, and what they read back. */
+function Calls({ label, calls }: { label: string; calls: CriticalCall[] }) {
   const { t } = useTranslation('results');
   const clock = useLabClock();
-  if (alert.calls.length === 0) return null;
+  if (calls.length === 0) return null;
   return (
-    <ol aria-label={t('critical.alert.calls')} className="flex flex-col gap-1 text-sm">
-      {alert.calls.map((call) => (
+    <ol aria-label={label} className="flex flex-col gap-1 text-sm">
+      {calls.map((call) => (
         <li key={call.id}>
           {t(call.reached ? 'critical.call.reachedLine' : 'critical.call.notReachedLine', {
             person: call.person,
@@ -607,7 +621,7 @@ function ClosedAlerts() {
                     <TableCell>
                       {told === undefined
                         ? t(`critical.status.${alert.status}`)
-                        : t('critical.closed.told', {
+                        : t(alert.callBack === undefined ? 'critical.closed.told' : 'critical.closed.calledBack', {
                             person: told.person,
                             relation: t(`critical.relations.${told.relation}`),
                           })}

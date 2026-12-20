@@ -4,7 +4,7 @@ import { expectAccessible } from './support/accessibility';
 import { inventedLabCode } from './support/demo-tenant';
 import { choose } from './support/forms';
 import { signIn } from './support/staff';
-import { addOrderableTest, priceWalkIn } from './support/tests';
+import { addOrderableTest, findRate, priceWalkIn } from './support/tests';
 import { registerWalkIn } from './support/visits';
 
 /* Each run adds a test with a code of its own, and an invented price. */
@@ -19,6 +19,7 @@ test.describe('The walk-in rates', () => {
     const adminBrowser = await browser.newContext();
     const admin = await adminBrowser.newPage();
     await signIn(admin, 'admin', '/rates');
+    await findRate(admin, code);
     const row = admin.getByRole('row', { name: code });
     await expect(row.getByText('Not priced')).toBeVisible();
     await row.getByRole('button', { name: `Change price of ${code}` }).click();
@@ -66,6 +67,7 @@ test.describe('Rate cards', () => {
     await form.getByRole('button', { name: 'Make card' }).click();
 
     await expect(admin.getByRole('heading', { level: 1, name: card })).toBeVisible();
+    await findRate(admin, code);
     const row = admin.getByRole('row', { name: code });
     await expect(row.getByText('Not on this card')).toBeVisible();
     await row.getByRole('button', { name: `Change price of ${code}` }).click();
@@ -144,6 +146,7 @@ test.describe('Packages', () => {
     await expect(admin.getByRole('heading', { level: 1, name })).toBeVisible();
     await expect(admin.getByText(`${pkg} is made. Set its price on each rate card under Rates.`)).toBeVisible();
     await admin.getByRole('link', { name: 'Rates', exact: true }).click();
+    await findRate(admin, pkg);
     const row = admin.getByRole('region', { name: 'Packages' }).getByRole('row', { name: new RegExp(`^${pkg} `) });
     await expect(row.getByText(`${first}, ${second}`)).toBeVisible();
     await row.getByRole('button', { name: `Change price of ${pkg}` }).click();

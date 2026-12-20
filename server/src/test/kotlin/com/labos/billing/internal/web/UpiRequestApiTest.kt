@@ -45,8 +45,10 @@ internal class UpiRequestApiTest
             val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
             val bill = createBill(desk, labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc))
 
+            mvc.get("$BILLS/$bill") { with(desk) }.andExpect { jsonPath("$.upiQrAvailable") { value(false) } }
             makeQr(desk, bill, 45_000).andExpect { refused("INTEGRATION_PAYMENT_GATEWAY_NOT_CONNECTED") }
             val webhook = connect(admin)
+            mvc.get("$BILLS/$bill") { with(desk) }.andExpect { jsonPath("$.upiQrAvailable") { value(true) } }
             makeQr(desk, bill, 45_001).andExpect {
                 status { isBadRequest() }
                 jsonPath("$.code") { value("BILLING_UPI_REQUEST_INVALID") }

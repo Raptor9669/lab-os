@@ -59,8 +59,9 @@ is clinical judgement, so it is theirs and audited.
 the analyzer, naming the rules. While one is open, no result of that test measured on that analyzer
 is validated, alone or in a batch (`RESULTS_QC_GATE_CLOSED`), and the worklist and the test show
 that QC holds them. A signatory or the quality manager resolves it by recording the corrective
-action, once a later run of the test on the analyzer fails no rejection rule: the lab has fixed the
-fault and shown it fixed. A value entered by hand records no analyzer, so the gate doesn't apply to
+action, once a later run of the test on the analyzer fails no rejection rule and ran every parameter
+that failed, at the control level it failed at: the lab has fixed the fault and shown it fixed. A
+run of the test's other parameters, or of another level, shows nothing about what failed. A value entered by hand records no analyzer, so the gate doesn't apply to
 it; nor to a test without targets on the analyzer.
 
 **Levey-Jennings charts.** For a parameter, analyzer and material, the staff web plots each run's

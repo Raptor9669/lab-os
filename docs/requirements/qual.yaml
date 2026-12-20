@@ -48,7 +48,8 @@
   statement: >
     A run that fails a rejection rule raises a violation for its test on its analyzer, naming the
     rules. It stays open until a signatory or the quality manager records the corrective action,
-    which they can do only once a later run of the test on the analyzer failed no rejection rule.
+    which they can do only once a later run of the test on the analyzer failed no rejection rule and
+    ran every parameter that failed, at the control level it failed at.
   source: [plan §3.2, plan §3.4, guide §22.15, ADR-083]
   risk: high
   verify: automated

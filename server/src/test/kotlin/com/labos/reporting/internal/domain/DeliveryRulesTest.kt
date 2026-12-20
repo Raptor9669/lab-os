@@ -28,15 +28,30 @@ internal class DeliveryRulesTest {
         var delivery = delivery()
         repeat(Delivery.MAX_FAILED_CHECKS - 1) { tries ->
             val failure = delivery.failedCheck(now)
-            failure shouldBe Delivery.CheckFailure(tries + 1, null)
+            failure shouldBe Delivery.CheckFailure(tries + 1, null, 0)
             delivery = delivery.copy(failedChecks = failure.failedChecks)
         }
         val locking = delivery.failedCheck(now)
-        locking shouldBe Delivery.CheckFailure(0, now + Duration.ofHours(1))
+        locking shouldBe Delivery.CheckFailure(0, now + Duration.ofHours(1), 1)
 
-        val locked = delivery.copy(failedChecks = 0, lockedUntil = locking.lockedUntil)
+        val locked = delivery.copy(failedChecks = 0, lockedUntil = locking.lockedUntil, locks = locking.locks)
         locked.lockedAt(now + Duration.ofMinutes(59)) shouldBe true
         locked.lockedAt(now + Duration.ofHours(1)) shouldBe false
+        locked.closed shouldBe false
+    }
+
+    @Test
+    fun `the third lock since the link last opened closes it for as long as it lives`() {
+        val twice = delivery().copy(failedChecks = Delivery.MAX_FAILED_CHECKS - 1, locks = Delivery.MAX_LOCKS - 1)
+
+        val closing = twice.failedCheck(now)
+        closing shouldBe Delivery.CheckFailure(0, twice.expiresAt, Delivery.MAX_LOCKS)
+
+        val closed = twice.copy(failedChecks = 0, lockedUntil = closing.lockedUntil, locks = closing.locks)
+        closed.closed shouldBe true
+        closed.lockedAt(twice.expiresAt.minusSeconds(1)) shouldBe true
+        // A wrong try that doesn't lock keeps the count of locks.
+        delivery().copy(locks = 2).failedCheck(now) shouldBe Delivery.CheckFailure(1, null, 2)
     }
 
     @Test

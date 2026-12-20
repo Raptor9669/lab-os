@@ -75,11 +75,15 @@ internal class ResultsApiTest
                 jsonPath("$.results[*].code") { value(contains("HB", "TLC")) }
                 jsonPath("$.results[*].unit") { value(contains("g/dL", "10*3/uL")) }
                 jsonPath("$.results[0].value") { doesNotExist() }
+                // Before a value is in, the bench sees the range it will be flagged against.
+                jsonPath("$.results[0].range.low") { value("12.0") }
+                jsonPath("$.results[0].range.high") { value("15.5") }
                 jsonPath("$.collectedAt") { exists() }
             }
             mvc.get("$TEST_RESULTS/${tests.getValue("ABO")}") { with(labs.staff(lab.tenant, StandardRole.LAB_ADMIN)) }.andExpect {
                 status { isOk() }
                 jsonPath("$.results[0].unit") { doesNotExist() }
+                jsonPath("$.results[0].range") { doesNotExist() }
             }
             mvc.get(TEST_RESULTS) { with(labs.staff(lab.tenant, StandardRole.FRONT_DESK)) }.andExpect { status { isForbidden() } }
             val stranger = labs.tenants.create()
@@ -89,6 +93,24 @@ internal class ResultsApiTest
             mvc.get("$TEST_RESULTS/${tests.getValue("CBC")}") { with(labs.staff(stranger, StandardRole.TECHNOLOGIST)) }.andExpect {
                 status { isNotFound() }
             }
+        }
+
+        @Test
+        @Verifies("REQ-RSLT-024")
+        fun `an urgent visit's test is marked and comes first on the worklist, though accepted later`() {
+            val lab = results.lab()
+            val routine = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val urgent = instruments.acceptedSample(lab.tenant, lab.cbc, priority = "urgent")
+            results.await(lab.bench, routine.sampleId, count = 1)
+            val test = results.await(lab.bench, urgent.sampleId, count = 1).getValue("CBC")
+
+            mvc.get(TEST_RESULTS) { with(lab.bench) }.andExpect {
+                status { isOk() }
+                jsonPath("$.items[*].sampleId") { value(contains(urgent.sampleId, routine.sampleId)) }
+                jsonPath("$.items[0].urgent") { value(true) }
+                jsonPath("$.items[1].urgent") { doesNotExist() }
+            }
+            mvc.get("$TEST_RESULTS/$test") { with(lab.bench) }.andExpect { jsonPath("$.urgent") { value(true) } }
         }
 
         @Test
@@ -246,17 +268,23 @@ internal class ResultsApiTest
         }
 
         @Test
-        @Verifies("REQ-RSLT-005")
+        @Verifies("REQ-RSLT-005", "REQ-ORDR-014")
         fun `a test is validated only with every value in, at the version seen, and then takes no more values`() {
             val lab = results.lab()
             val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
             val cbc = results.await(lab.bench, tube.sampleId, count = 1).getValue("CBC")
+            val visit =
+                UUID.fromString(
+                    JsonPath.read(mvc.get("$TEST_RESULTS/$cbc") { with(lab.bench) }.andReturn().response.contentAsString, "$.visitId"),
+                )
             results.enter(lab.bench, cbc, "HB", version = 1, value = "11.4").andExpect { status { isOk() } }
+            labs.itemStatuses(lab.bench, visit) shouldBe listOf("in_process")
             results.validate(lab.bench, cbc, version = 2).andExpect {
                 status { isUnprocessableContent() }
                 jsonPath("$.code") { value("RESULTS_VALUES_MISSING") }
             }
             results.enter(lab.bench, cbc, "TLC", version = 2, value = "7.50").andExpect { status { isOk() } }
+            labs.itemStatuses(lab.bench, visit) shouldBe listOf("resulted")
             results.validate(labs.staff(lab.tenant, StandardRole.LAB_ADMIN), cbc, version = 3).andExpect { status { isForbidden() } }
 
             results.validate(lab.bench, cbc, version = 2).andExpect { status { isPreconditionFailed() } }
@@ -274,6 +302,7 @@ internal class ResultsApiTest
                 status { isUnprocessableContent() }
                 jsonPath("$.code") { value("RESULTS_TEST_VALIDATED") }
             }
+            labs.itemStatuses(lab.bench, visit) shouldBe listOf("technically_validated")
             mvc.get(TEST_RESULTS) { with(lab.bench) }.andExpect { jsonPath("$.items.length()") { value(0) } }
             mvc.get("$TEST_RESULTS?status=validated") { with(lab.bench) }.andExpect { jsonPath("$.items[0].id") { value(cbc.toString()) } }
             labs.audited(lab.tenant, "results") shouldContainExactly

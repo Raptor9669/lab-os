@@ -13,7 +13,7 @@ import {
   useRecordQcRun,
   useResolveQcViolation,
 } from '@labos/api-client/quality';
-import { formatDateTime, formatDateTimeInput, parseDateTime } from '@labos/i18n';
+import { formatDateTime, formatDateTimeInput, formatUnit, parseDateTime } from '@labos/i18n';
 import {
   Alert,
   Badge,
@@ -249,10 +249,10 @@ function Readings({ readings }: { readings: QcReading[] }) {
             <TableCell>{names.parameter(reading)}</TableCell>
             <TableCell>{names.material(reading.material)}</TableCell>
             <TableCell className="tabular-nums">
-              {reading.value} {reading.unit}
+              {reading.value} {formatUnit(reading.unit)}
             </TableCell>
             <TableCell className="tabular-nums">
-              {t('target', { mean: reading.mean, sd: reading.sd, unit: reading.unit })}
+              {t('target', { mean: reading.mean, sd: reading.sd, unit: formatUnit(reading.unit) })}
             </TableCell>
             <TableCell className="tabular-nums">{formatSds(reading.z)}</TableCell>
             <TableCell>{formatRules(reading.rules)}</TableCell>
@@ -422,7 +422,7 @@ function RecordRun({ targets }: { targets: QcTarget[] }) {
                     parameter: names.parameter(row),
                     material: names.material(row.material),
                   })}
-                  hint={t('target', { mean: row.mean, sd: row.sd, unit: row.unit })}
+                  hint={t('target', { mean: row.mean, sd: row.sd, unit: formatUnit(row.unit) })}
                   error={problems.values[row.id]}
                 >
                   {(control) => (

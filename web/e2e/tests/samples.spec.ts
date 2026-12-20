@@ -178,6 +178,17 @@ test.describe('Samples', () => {
         samples.getByRole('row', { name: new RegExp(`${sampleId} ${code} Stored In ${rack} at A1`) }),
       ).toBeVisible();
 
+      // A sample with a test still to validate is kept (REQ-SPEC-011), so the bench finishes its test first.
+      const name = `Blood count ${code}`;
+      await (await findOnWorklist(bench, sampleId)).getByRole('link', { name }).click();
+      const result = bench.getByRole('region', { name: `${name} ${code}` });
+      await result.getByRole('button', { name: 'Enter Haemoglobin' }).click();
+      await result.getByRole('textbox', { name: 'Value in g/dL' }).fill('13.0');
+      await result.getByRole('button', { name: 'Save the value' }).click();
+      await expect(result.getByText('Haemoglobin recorded.')).toBeVisible();
+      await result.getByRole('button', { name: 'Validate', exact: true }).click();
+      await expect(result.getByText('Test validated.')).toBeVisible();
+
       await bench.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Disposal' }).click();
       await bench.getByRole('textbox', { name: 'Add a sample' }).fill(sampleId);
       await bench.getByRole('button', { name: 'Add', exact: true }).click();

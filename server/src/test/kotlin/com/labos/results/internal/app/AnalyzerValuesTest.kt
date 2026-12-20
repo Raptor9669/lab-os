@@ -29,6 +29,7 @@ import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -38,6 +39,7 @@ import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
@@ -67,7 +69,7 @@ internal class AnalyzerValuesTest
         private lateinit var events: ApplicationEvents
 
         @Test
-        @Verifies("REQ-RSLT-002", "REQ-RSLT-003", "REQ-RSLT-004", "REQ-RSLT-011")
+        @Verifies("REQ-RSLT-002", "REQ-RSLT-003", "REQ-RSLT-004", "REQ-RSLT-011", "REQ-RSLT-019")
         fun `an analyzer's values are revisions, a value in another unit blocks validation, and one after validation is kept out`() {
             val lab = setUp()
             val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
@@ -92,6 +94,7 @@ internal class AnalyzerValuesTest
 
             receive(lab, result(1, tube.sampleId, "HGB", "10.1", "g/dL", "L"))
             body = results.awaitDetails(lab.bench, cbc) { JsonPath.read<List<Any>>(it, "$.results[0].revisions").size == 2 }
+            JsonPath.read<Boolean>(body, "$.results[0].analyzerRepeated") shouldBe true
             JsonPath.read<String>(body, "$.results[0].revisions[1].reason") shouldBe TestResultIntake.REPEATED
             JsonPath.read<String>(body, "$.results[0].revisions[0].kind") shouldBe "entry"
             JsonPath.read<String>(body, "$.results[0].revisions[1].kind") shouldBe "rerun"
@@ -106,8 +109,112 @@ internal class AnalyzerValuesTest
             receive(lab, result(1, tube.sampleId, "HGB", "11.0", "g/dL", "N"))
             val late = events.stream(InstrumentResultReceived::class.java).toList().last()
             lab.tenant.asSystem { intake.received(late) }
-            JsonPath.read<List<String>>(details(lab, cbc), "$.results[0].revisions[*].value") shouldContainExactly listOf("9.8", "10.1")
+            lab.tenant.asSystem { intake.received(late) }
+            body = details(lab, cbc)
+            JsonPath.read<List<String>>(body, "$.results[0].revisions[*].value") shouldContainExactly listOf("9.8", "10.1")
+            // A validated value is never changed: the late one is kept beside it, once, and audited.
+            JsonPath.read<List<String>>(body, "$.results[0].lateValues[*].value") shouldContainExactly listOf("11.0")
+            JsonPath.read<String>(body, "$.results[0].lateValues[0].analyzerUnits") shouldBe "g/dL"
+            JsonPath.read<String>(body, "$.results[0].lateValues[0].analyzerId") shouldBe lab.analyzer.toString()
+            JsonPath.read<Map<String, Any>>(body, "$.results[1]").containsKey("lateValues") shouldBe false
             labs.audited(lab.tenant, "results").filter { it == "results.result.recorded" } shouldHaveSize 3
+            labs.audited(lab.tenant, "results").filter { it == "results.result.late-value-kept" } shouldHaveSize 1
+        }
+
+        @Test
+        @Verifies("REQ-SPEC-016")
+        fun `an analyzer's value for a sample rejected after acceptance is ignored`() {
+            val lab = setUp()
+            val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val cbc = results.await(lab.bench, tube.sampleId, count = 1).getValue("CBC")
+            instruments.awaitAccepted(tube)
+            mvc
+                .put("/api/v1/specimen/specimens/${tube.specimenId}/rejection") {
+                    with(lab.bench)
+                    with(csrfToken())
+                    contentType = MediaType.APPLICATION_JSON
+                    content = """{"reason":"clotted"}"""
+                }.andExpect { status { isOk() } }
+
+            receive(lab, result(1, tube.sampleId, "HGB", "9.8", "g/dL", "L"))
+            val late = events.stream(InstrumentResultReceived::class.java).filter { it.tenantId == lab.tenant.tenantId }.toList().last()
+            lab.tenant.asSystem { intake.received(late) }
+
+            val body = details(lab, cbc)
+            JsonPath.read<String>(body, "$.status") shouldBe "sample-rejected"
+            JsonPath.read<Int>(body, "$.values") shouldBe 0
+            labs.audited(lab.tenant, "results") shouldNotContain "results.result.recorded"
+        }
+
+        @Test
+        @Verifies("REQ-RSLT-025")
+        fun `a normal value an analyzer didn't send as final, or sent twice, is never validated with others`() {
+            val lab = setUp()
+            val preliminary = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val repeated = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val first = results.await(lab.bench, preliminary.sampleId, count = 1).getValue("CBC")
+            val second = results.await(lab.bench, repeated.sampleId, count = 1).getValue("CBC")
+            listOf(preliminary, repeated).forEach(instruments::awaitAccepted)
+
+            receive(
+                lab,
+                result(1, preliminary.sampleId, "HGB", "13.1", "g/dL", "N", status = "P"),
+                result(2, preliminary.sampleId, "WBC", "7.5", "", "N"),
+            )
+            var body = results.awaitDetails(lab.bench, first) { JsonPath.read<Int>(it, "$.values") == 2 }
+            JsonPath.read<String>(body, "$.results[0].value.flag") shouldBe "normal"
+            JsonPath.read<String>(body, "$.results[0].value.analyzerStatus") shouldBe "P"
+            JsonPath.read<Boolean>(body, "$.results[0].value.analyzerUnsettled") shouldBe true
+            JsonPath.read<String>(body, "$.results[1].value.analyzerStatus") shouldBe "F"
+            JsonPath.read<Map<String, Any>>(body, "$.results[1].value").containsKey("analyzerUnsettled") shouldBe false
+            JsonPath.read<Boolean>(body, "$.reviewNeeded") shouldBe true
+
+            receive(lab, result(1, repeated.sampleId, "HGB", "13.0", "g/dL", "N"), result(2, repeated.sampleId, "WBC", "7.4", "", "N"))
+            results.awaitDetails(lab.bench, second) { JsonPath.read<Int>(it, "$.values") == 2 }
+            JsonPath.read<Boolean>(details(lab, second), "$.reviewNeeded") shouldBe false
+            receive(lab, result(1, repeated.sampleId, "HGB", "13.2", "g/dL", "N"))
+            body = results.awaitDetails(lab.bench, second) { JsonPath.read<List<Any>>(it, "$.results[0].revisions").size == 2 }
+            JsonPath.read<String>(body, "$.results[0].value.flag") shouldBe "normal"
+            JsonPath.read<Boolean>(body, "$.results[0].analyzerRepeated") shouldBe true
+            JsonPath.read<Map<String, Any>>(body, "$.results[1]").containsKey("analyzerRepeated") shouldBe false
+            JsonPath.read<Boolean>(body, "$.reviewNeeded") shouldBe true
+        }
+
+        @Test
+        @Verifies("REQ-RSLT-006")
+        fun `an analyzer's value that comes after one entered by hand is never validated unseen, however normal it looks`() {
+            val lab = setUp()
+            val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val cbc = results.await(lab.bench, tube.sampleId, count = 1).getValue("CBC")
+            instruments.awaitAccepted(tube)
+            receive(lab, result(1, tube.sampleId, "HGB", "13.0", "g/dL", "N"))
+            results.awaitDetails(lab.bench, cbc) { JsonPath.read<Int>(it, "$.values") == 1 }
+            results.enter(lab.bench, cbc, "TLC", version = 2, value = "7.50").andExpect { status { isOk() } }
+            results.enter(lab.bench, cbc, "HB", version = 3, value = "13.4", reason = "Clot seen; run again by hand").andExpect {
+                status { isOk() }
+                jsonPath("$.reviewNeeded") { value(false) }
+            }
+
+            // The analyzer sends the sample's value again: it is recorded, and the test now needs a look.
+            receive(lab, result(1, tube.sampleId, "HGB", "13.1", "g/dL", "N"))
+            val body = results.awaitDetails(lab.bench, cbc) { JsonPath.read<List<Any>>(it, "$.results[0].revisions").size == 3 }
+            JsonPath.read<String>(body, "$.results[0].value.flag") shouldBe "normal"
+            JsonPath.read<Boolean>(body, "$.results[0].afterHandEntry") shouldBe true
+            JsonPath.read<Boolean>(body, "$.reviewNeeded") shouldBe true
+            JsonPath.read<Int>(body, "$.flagged") shouldBe 1
+            val version = JsonPath.read<Int>(body, "$.version")
+            mvc.post("/api/v1/results/validations") {
+                with(lab.bench)
+                with(csrfToken())
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"items":[{"testResultId":"$cbc","version":$version}]}"""
+            }.andExpect { jsonPath("$.code") { value("RESULTS_REVIEW_NEEDED") } }
+
+            // Looked at on its own, it can be validated; or the hand entry is made again, and stands.
+            results.enter(lab.bench, cbc, "HB", version = version, value = "13.4", reason = "The hand count stands").andExpect {
+                jsonPath("$.reviewNeeded") { value(false) }
+                jsonPath("$.results[0].afterHandEntry") { doesNotExist() }
+            }
         }
 
         @Test
@@ -247,7 +354,8 @@ internal class AnalyzerValuesTest
             value: String,
             units: String,
             flags: String,
-        ): ResultLine = ResultLine(record, sampleId, code, value, units, "", flags, "F", "20261216093000", "", false)
+            status: String = "F",
+        ): ResultLine = ResultLine(record, sampleId, code, value, units, "", flags, status, "20261216093000", "", false)
 
         private data class AnalyzerLab(
             val tenant: TestTenant,

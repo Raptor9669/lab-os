@@ -19,6 +19,7 @@ import com.labos.consent.internal.domain.BreachNoticeDocument
 import com.labos.consent.internal.domain.BreachObligationsOutstanding
 import com.labos.consent.internal.domain.BreachReported
 import com.labos.consent.internal.domain.InvalidBreach
+import com.labos.consent.internal.domain.NobodyUnreachable
 import com.labos.consent.internal.domain.NoticeDetails
 import com.labos.consent.internal.domain.NoticeNotPublished
 import com.labos.consent.internal.domain.Notified
@@ -88,13 +89,41 @@ internal class BreachRegister(
 ) {
     fun now(): Instant = clock.nowMicros()
 
-    fun show(incident: BreachIncident): ShownBreach =
-        ShownBreach(
+    fun show(incident: BreachIncident): ShownBreach {
+        val patients = recipients.recipientCounts(incident.id)
+        return ShownBreach(
             incident = incident,
-            obligations = incident.obligations(now(), properties.deadlines),
-            patients = recipients.recipientCounts(incident.id),
+            obligations = incident.obligations(now(), properties.deadlines, patientsTold(incident, patients)),
+            patients = patients,
             timeline = breaches.events(incident.id),
         )
+    }
+
+    /** Where each of [incident]'s duties stands at [now]. */
+    fun obligations(
+        incident: BreachIncident,
+        now: Instant,
+    ): List<ObligationStanding> =
+        incident.obligations(now, properties.deadlines, patientsTold(incident, recipients.recipientCounts(incident.id)))
+
+    /** [incident]'s duties still due at [now]; an incident closes only when there are none. */
+    fun outstanding(
+        incident: BreachIncident,
+        now: Instant,
+    ): List<Obligation> =
+        obligations(incident, now)
+            .filter { it.status == ObligationStatus.DUE || it.status == ObligationStatus.OVERDUE }
+            .map { it.obligation }
+
+    /**
+     * When the last of [incident]'s patients was told, once nobody on its list is left to tell;
+     * null until then, and while nobody is listed. A drill tells nobody, so its patients count as
+     * told when its notice was fixed.
+     */
+    private fun patientsTold(
+        incident: BreachIncident,
+        patients: RecipientCounts,
+    ): Instant? = if (patients.everyoneTold) recipients.toldBetween(incident.id).second ?: incident.patientNoticeFixed else null
 
     fun find(id: UUID): BreachIncident = breaches.find(id) ?: throw ResourceNotFound(ENTITY)
 
@@ -296,7 +325,7 @@ internal class WorkBreaches(
         policy.require(ConsentPermissions.MANAGE_BREACHES, Purpose.STATUTORY)
         val incident = register.open(id)
         val now = register.now()
-        val standing = incident.obligations(now, register.deadlines).first { it.obligation == obligation }
+        val standing = register.obligations(incident, now).first { it.obligation == obligation }
         if (standing.doneAt != null) throw ObligationDone()
         if (standing.status == ObligationStatus.NOT_REQUIRED) throw ObligationNotRequired()
         timeProblems("at", at, incident.awareAt, now)?.let { throw InvalidBreach(listOf(it)) }
@@ -368,7 +397,7 @@ internal class WorkBreaches(
         val incident = register.open(id)
         if (incident.assessment == null) throw BreachNotAssessed()
         val now = register.now()
-        if (incident.outstanding(now, register.deadlines).isNotEmpty()) throw BreachObligationsOutstanding()
+        if (register.outstanding(incident, now).isNotEmpty()) throw BreachObligationsOutstanding()
         if (lessons.isBlank()) throw InvalidBreach(listOf(FieldError("lessons", "Required")))
         val closure = BreachClosure(lessons.trim(), now, register.staff())
         breaches.close(id, closure)
@@ -399,7 +428,8 @@ internal class WorkBreaches(
 /**
  * Telling an incident's affected patients (REQ-CONS-009): the admin chooses them, the notice is
  * fixed as the first are added, and a background task sends each a message with a link to their
- * privacy page. A drill counts them and tells none.
+ * privacy page. Those a message can't reach the lab tells another way, and records that it did. A
+ * drill counts them and tells none.
  */
 @Service
 internal class TellBreachPatients(
@@ -437,6 +467,30 @@ internal class TellBreachPatients(
         )
         if (!incident.drill && added > 0) sender.schedule(id)
         return PatientsAdded(added, chosen.size - added, unknown, register.show(incident.copy(patientNoticeFixed = fixed)))
+    }
+
+    /**
+     * Records that the lab told incident [id]'s unreachable patients another way, and [how]: by
+     * post, by phone, at the counter. Until it does, the duty to tell the patients stays due.
+     */
+    @Transactional
+    fun toldOtherwise(
+        id: UUID,
+        how: String,
+    ): ShownBreach {
+        policy.require(ConsentPermissions.MANAGE_BREACHES, Purpose.STATUTORY)
+        val incident = register.open(id)
+        if (how.isBlank()) throw InvalidBreach(listOf(FieldError("how", "Required")))
+        val now = register.now()
+        val told = recipients.markToldOtherwise(id, now)
+        if (told == 0) throw NobodyUnreachable()
+        register.record(
+            id,
+            BreachEvent(Ids.new(), now, register.staff(), BreachEventKind.PATIENTS_TOLD_OTHERWISE, note = how.trim(), count = told),
+            "consent.breach.patients-told-otherwise",
+            mapOf("told" to told),
+        )
+        return register.show(incident)
     }
 
     /** The patients [selection] names, and the numbers it gave that the lab has no patient for. */

@@ -6,6 +6,7 @@ import {
   formatRupees,
   formatSignedRupees,
   formatShare,
+  formatUnit,
   parseDate,
   parseDateTime,
   parseRupees,
@@ -110,5 +111,22 @@ describe('formats', () => {
   it('writes a time in India as it is typed', () => {
     expect(formatDateTimeInput('2026-12-14T08:05:00Z')).toBe('14-12-2026 13:35');
     expect(parseDateTime(formatDateTimeInput('2026-12-14T19:00:00Z'))).toBe('2026-12-15T00:30:00+05:30');
+  });
+});
+
+describe('units', () => {
+  it.each([
+    ['g/dL', 'g/dL'],
+    ['10*3/uL', '10³/µL'],
+    ['10*12/L', '10¹²/L'],
+    ['fL', 'fL'],
+    ['umol/L', 'µmol/L'],
+    ['U/L', 'U/L'],
+    ['u[IU]/mL', 'µIU/mL'],
+    ['{cells}/uL', 'cells/µL'],
+    ['mm/h', 'mm/h'],
+    ['%', '%'],
+  ])('writes %s as the report prints it', (ucum, printed) => {
+    expect(formatUnit(ucum)).toBe(printed);
   });
 });

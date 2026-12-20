@@ -49,9 +49,76 @@ internal enum class OrderItemStatus(
     RESULT_RECEIVED("result_received"),
     ;
 
+    /**
+     * Whether the test is still at the bench, or not started or called off, so the accepted sample
+     * carrying it can be rejected (ADR-102): not sent out, validated or on a signed report.
+     */
+    val atBench: Boolean get() = this == ORDERED || this == IN_PROCESS || this == RESULTED || this == CANCELLED
+
+    /** Whether the test has all its values, so cancelling it needs approval (ADR-100). */
+    val resulted: Boolean get() = this == RESULTED || this == TECHNICALLY_VALIDATED
+
     companion object {
         fun fromCode(code: String): OrderItemStatus = entries.first { it.code == code }
     }
+}
+
+/**
+ * The moves an ordered test makes (plan §3.2, ADR-098): the status each leads [to], and the
+ * statuses it leads [from]. A move leaves an item in any other status where it is, so a step heard
+ * twice, or one that follows a side path, changes nothing it shouldn't.
+ */
+internal enum class OrderItemMove(
+    val to: OrderItemStatus,
+    val from: Set<OrderItemStatus>,
+) {
+    /** The sample carrying the test was accepted (ADR-041). */
+    START(OrderItemStatus.IN_PROCESS, setOf(OrderItemStatus.ORDERED)),
+
+    /** The test went to a reference lab (ADR-066). */
+    SEND_OUT(OrderItemStatus.SENT_OUT, setOf(OrderItemStatus.IN_PROCESS)),
+
+    /** The reference lab's report came back; its values are then entered as any others. */
+    RECEIVE_RESULT(OrderItemStatus.RESULT_RECEIVED, setOf(OrderItemStatus.SENT_OUT)),
+
+    /**
+     * Every parameter of the test has a value. A sent-out test moves too: its values may be typed from
+     * the reference lab's report before the report's receipt is recorded, and then it has gone past
+     * "result received", which [RECEIVE_RESULT] no longer leads to.
+     */
+    RESULT(
+        OrderItemStatus.RESULTED,
+        setOf(OrderItemStatus.IN_PROCESS, OrderItemStatus.SENT_OUT, OrderItemStatus.RESULT_RECEIVED),
+    ),
+
+    /** A technologist validated the test. */
+    VALIDATE(OrderItemStatus.TECHNICALLY_VALIDATED, RESULT.from + OrderItemStatus.RESULTED),
+
+    /** A signatory signed a report version that carries the test. */
+    AUTHORISE(OrderItemStatus.AUTHORISED, VALIDATE.from + OrderItemStatus.TECHNICALLY_VALIDATED),
+
+    /** The signed report went out: a delivery was queued, or it was printed. */
+    RELEASE(OrderItemStatus.RELEASED, setOf(OrderItemStatus.AUTHORISED)),
+
+    /** A delivery of the signed report was sent. */
+    DELIVER(OrderItemStatus.DELIVERED, RELEASE.from + OrderItemStatus.RELEASED),
+
+    /** The test won't be done (ADR-100): any test no signed report carries. */
+    CANCEL(OrderItemStatus.CANCELLED, AUTHORISE.from + OrderItemStatus.ORDERED),
+
+    /** The accepted sample carrying the test was rejected, so it waits for the recollected one (ADR-102). */
+    RECOLLECT(OrderItemStatus.ORDERED, setOf(OrderItemStatus.IN_PROCESS, OrderItemStatus.RESULTED)),
+
+    /** The test went back to the bench for its report's amendment (ADR-073). */
+    REOPEN(
+        OrderItemStatus.RESULTED,
+        setOf(
+            OrderItemStatus.TECHNICALLY_VALIDATED,
+            OrderItemStatus.AUTHORISED,
+            OrderItemStatus.RELEASED,
+            OrderItemStatus.DELIVERED,
+        ),
+    ),
 }
 
 /**
@@ -85,10 +152,19 @@ internal data class OrderItem(
     val packageLine: Int? = null,
     /** The reference lab it was sent to, as our report names it, once sent out (ADR-066). */
     val sentOutTo: String? = null,
+    /** Why it was cancelled, once it is (ADR-100). */
+    val cancelReason: String? = null,
+    /** Whether a signed report has carried it, even one being amended now (ADR-100). */
+    val reported: Boolean = false,
 ) {
     init {
         require((amount == null) == (packageLine != null)) { "A test is priced on its own or by its package" }
     }
+
+    val cancelled: Boolean get() = status == OrderItemStatus.CANCELLED
+
+    /** Whether it can still be cancelled: no signed report has carried it, and it isn't cancelled already (ADR-100). */
+    val cancellable: Boolean get() = !reported && status in OrderItemMove.CANCEL.from
 }
 
 /** A package ordered at a visit, as it was then, at the price quoted then (ADR-052). */
@@ -120,8 +196,21 @@ internal data class Visit(
     /** How it was registered on paper during an outage, if it was (ADR-092). */
     val backEntry: VisitBackEntry? = null,
 ) {
-    /** What the visit's tests and packages cost, as quoted when they were ordered. */
-    val total: Paise get() = (items.mapNotNull { it.amount } + packages.map { it.amount }).total()
+    /** The tests still to be done: every test but the cancelled ones (ADR-100). */
+    val liveItems: List<OrderItem> get() = items.filterNot { it.cancelled }
+
+    /**
+     * The packages still to be done: one stays, at its whole price, while any of its tests does,
+     * because a package's price isn't split among its tests (ADR-052, ADR-100).
+     */
+    val livePackages: List<VisitPackage>
+        get() {
+            val lines = liveItems.mapNotNull { it.packageLine }.toSet()
+            return packages.filter { it.line in lines }
+        }
+
+    /** What the visit's tests and packages still to be done cost, as quoted when they were ordered. */
+    val total: Paise get() = (liveItems.mapNotNull { it.amount } + livePackages.map { it.amount }).total()
 }
 
 /** The visit number the desk calls out (guide §6.4): the site's code, the day in IST and the visit of the day, `GGN1-271015-0042`. */

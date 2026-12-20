@@ -33,6 +33,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import { useForm, type UseFormRegisterReturn, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { registerOpeningField } from '../../app/forms';
 import { ProblemAlert } from '../../app/problem-alert';
 import {
   emptyPrice,
@@ -93,14 +94,19 @@ interface RateTableProps {
 
 type Editing = { id: string; form: 'price' | 'withdrawal' } | undefined;
 
+/** How many rows the table shows at first, and adds each time more are asked for. */
+const PAGE_SIZE = 50;
+
 /**
  * Every test, or every package, the lab can order, by code, with its price on a card now and the
  * next change scheduled. The admin changes a price in place, from now or from a later day, and
- * takes one off a named card.
+ * takes one off a named card. A lab's list runs to hundreds of rows, so it shows a page at a time;
+ * the search above it finds the rest.
  */
 export function RateTable({ kind, rows, canManage, cardId, onNotice }: RateTableProps) {
-  const { t } = useTranslation('pricing');
+  const { t } = useTranslation(['pricing', 'common']);
   const [editing, setEditing] = useState<Editing>();
+  const [shown, setShown] = useState(PAGE_SIZE);
   const open = (id: string, form: 'price' | 'withdrawal') => {
     setEditing({ id, form });
     onNotice(undefined);
@@ -111,93 +117,109 @@ export function RateTable({ kind, rows, canManage, cardId, onNotice }: RateTable
   };
 
   return (
-    <Table>
-      <TableHead>
-        <tr>
-          <TableHeader>{t('rates.columns.code')}</TableHeader>
-          <TableHeader>{kind === 'test' ? t('rates.columns.name') : t('rates.columns.package')}</TableHeader>
-          <TableHeader>{t('rates.columns.current')}</TableHeader>
-          <TableHeader>{t('rates.columns.next')}</TableHeader>
-          {canManage ? (
-            <TableHeader>
-              <span className="sr-only">{t('rates.columns.actions')}</span>
-            </TableHeader>
-          ) : null}
-        </tr>
-      </TableHead>
-      <TableBody>
-        {rows.map((item) => (
-          <Fragment key={item.id}>
-            <TableRow>
-              <TableCell className="font-medium">{item.code}</TableCell>
-              <TableCell>
-                {item.detail === undefined ? (
-                  item.name
-                ) : (
-                  <span className="flex flex-col">
-                    <span>{item.name}</span> <span className="text-xs text-muted-foreground">{item.detail}</span>
-                  </span>
-                )}
-              </TableCell>
-              <TableCell>
-                {item.current === undefined ? (
-                  <span className="text-muted-foreground">
-                    {cardId === undefined ? t('rates.notPriced') : t('rates.notOnCard')}
-                  </span>
-                ) : (
-                  <span className="flex flex-col">
-                    <span>{formatRupees(item.current.amountPaise)}</span>{' '}
-                    <span className="text-xs text-muted-foreground">
-                      {t('rates.since', { date: effectiveDate(item.current) })}
+    <>
+      <Table>
+        <TableHead>
+          <tr>
+            <TableHeader>{t('rates.columns.code')}</TableHeader>
+            <TableHeader>{kind === 'test' ? t('rates.columns.name') : t('rates.columns.package')}</TableHeader>
+            <TableHeader>{t('rates.columns.current')}</TableHeader>
+            <TableHeader>{t('rates.columns.next')}</TableHeader>
+            {canManage ? (
+              <TableHeader>
+                <span className="sr-only">{t('rates.columns.actions')}</span>
+              </TableHeader>
+            ) : null}
+          </tr>
+        </TableHead>
+        <TableBody>
+          {rows.slice(0, shown).map((item) => (
+            <Fragment key={item.id}>
+              <TableRow>
+                <TableCell className="font-medium">{item.code}</TableCell>
+                <TableCell>
+                  {item.detail === undefined ? (
+                    item.name
+                  ) : (
+                    <span className="flex flex-col">
+                      <span>{item.name}</span> <span className="text-xs text-muted-foreground">{item.detail}</span>
                     </span>
-                  </span>
-                )}
-              </TableCell>
-              <TableCell>{item.next === undefined ? null : <NextChange next={item.next} />}</TableCell>
-              {canManage ? (
-                <TableCell className="text-right">
-                  {editing?.id === item.id ? null : (
-                    <span className="flex justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        aria-label={t('rates.changeOf', { code: item.code })}
-                        onClick={() => {
-                          open(item.id, 'price');
-                        }}
-                      >
-                        {t('rates.change')}
-                      </Button>
-                      {cardId !== undefined && (item.current !== undefined || item.next?.amountPaise !== undefined) ? (
+                  )}
+                </TableCell>
+                <TableCell>
+                  {item.current === undefined ? (
+                    <span className="text-muted-foreground">
+                      {cardId === undefined ? t('rates.notPriced') : t('rates.notOnCard')}
+                    </span>
+                  ) : (
+                    <span className="flex flex-col">
+                      <span>{formatRupees(item.current.amountPaise)}</span>{' '}
+                      <span className="text-xs text-muted-foreground">
+                        {t('rates.since', { date: effectiveDate(item.current) })}
+                      </span>
+                    </span>
+                  )}
+                </TableCell>
+                <TableCell>{item.next === undefined ? null : <NextChange next={item.next} />}</TableCell>
+                {canManage ? (
+                  <TableCell className="text-right">
+                    {editing?.id === item.id ? null : (
+                      <span className="flex justify-end gap-1">
                         <Button
                           variant="ghost"
-                          aria-label={t('rates.withdrawOf', { code: item.code })}
+                          aria-label={t('rates.changeOf', { code: item.code })}
                           onClick={() => {
-                            open(item.id, 'withdrawal');
+                            open(item.id, 'price');
                           }}
                         >
-                          {t('rates.withdraw')}
+                          {t('rates.change')}
                         </Button>
-                      ) : null}
-                    </span>
-                  )}
-                </TableCell>
+                        {cardId !== undefined &&
+                        (item.current !== undefined || item.next?.amountPaise !== undefined) ? (
+                          <Button
+                            variant="ghost"
+                            aria-label={t('rates.withdrawOf', { code: item.code })}
+                            onClick={() => {
+                              open(item.id, 'withdrawal');
+                            }}
+                          >
+                            {t('rates.withdraw')}
+                          </Button>
+                        ) : null}
+                      </span>
+                    )}
+                  </TableCell>
+                ) : null}
+              </TableRow>
+              {editing?.id === item.id ? (
+                <tr>
+                  <TableCell colSpan={5} className="bg-muted/40">
+                    {editing.form === 'price' ? (
+                      <PriceForm kind={kind} item={item} cardId={cardId} onClose={close} />
+                    ) : cardId === undefined ? null : (
+                      <WithdrawalForm kind={kind} item={item} cardId={cardId} onClose={close} />
+                    )}
+                  </TableCell>
+                </tr>
               ) : null}
-            </TableRow>
-            {editing?.id === item.id ? (
-              <tr>
-                <TableCell colSpan={5} className="bg-muted/40">
-                  {editing.form === 'price' ? (
-                    <PriceForm kind={kind} item={item} cardId={cardId} onClose={close} />
-                  ) : cardId === undefined ? null : (
-                    <WithdrawalForm kind={kind} item={item} cardId={cardId} onClose={close} />
-                  )}
-                </TableCell>
-              </tr>
-            ) : null}
-          </Fragment>
-        ))}
-      </TableBody>
-    </Table>
+            </Fragment>
+          ))}
+        </TableBody>
+      </Table>
+      {rows.length > shown ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setShown(shown + PAGE_SIZE);
+            }}
+          >
+            {t('common:actions.showMore')}
+          </Button>
+          <p className="text-sm text-muted-foreground">{t('rates.showing', { shown, total: rows.length })}</p>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -330,7 +352,9 @@ function PriceForm({ kind, item, cardId, onClose }: RowFormProps & { cardId: str
           error={validationMessage(errors.amount?.message, t)}
           required
         >
-          {(control) => <Input {...control} {...form.register('amount')} inputMode="decimal" className="max-w-40" />}
+          {(control) => (
+            <Input {...control} {...registerOpeningField(form, 'amount')} inputMode="decimal" className="max-w-40" />
+          )}
         </Field>
         <TimingFields
           id={id}
@@ -533,14 +557,21 @@ export function PriceTables({ card, canManage, cardId, onNotice }: PriceTablesPr
         </p>
       ) : null}
       {tests.length === 0 ? null : (
-        <RateTable kind="test" rows={tests} canManage={canManage} cardId={cardId} onNotice={onNotice} />
+        <RateTable key={words} kind="test" rows={tests} canManage={canManage} cardId={cardId} onNotice={onNotice} />
       )}
       {packages.length === 0 ? null : (
         <section aria-labelledby={`${id}-packages`} className="flex flex-col gap-2">
           <h2 id={`${id}-packages`} className="text-lg font-semibold">
             {t('rates.packages')}
           </h2>
-          <RateTable kind="package" rows={packages} canManage={canManage} cardId={cardId} onNotice={onNotice} />
+          <RateTable
+            key={words}
+            kind="package"
+            rows={packages}
+            canManage={canManage}
+            cardId={cardId}
+            onNotice={onNotice}
+          />
         </section>
       )}
     </>

@@ -15,6 +15,7 @@ import com.labos.results.internal.domain.CriticalAlertId
 import com.labos.results.internal.domain.CriticalCall
 import com.labos.results.internal.web.api.CriticalAlertsApi
 import com.labos.results.internal.web.api.model.AlertStatus
+import com.labos.results.internal.web.api.model.CallBack
 import com.labos.results.internal.web.api.model.CallRelation
 import com.labos.results.internal.web.api.model.CriticalAlertList
 import com.labos.results.internal.web.api.model.CriticalPolicy
@@ -86,30 +87,34 @@ internal class CriticalAlertController(
     }
 }
 
-private fun AlertRecord.toView(): CriticalAlertView {
-    val definitions = test.version.parameters.associateBy { it.code }
-    return CriticalAlertView(
+private fun AlertRecord.toView(): CriticalAlertView =
+    CriticalAlertView(
         id = alert.id.value,
         status = AlertStatus.forValue(status.name.lowercase()),
         openedAt = alert.openedAt.atUtc(),
         dueAt = alert.dueAt.atUtc(),
         closedAt = alert.closedAt?.atUtc(),
         test = test.toSummary(),
-        criticalValues =
-            test.test.parameters.mapNotNull { parameter ->
-                val current = parameter.current?.takeIf { it.evaluation.flag?.critical == true } ?: return@mapNotNull null
-                val definition = definitions[parameter.code]
-                CriticalValue(
-                    parameterCode = parameter.code,
-                    parameterName = definition?.name ?: parameter.code,
-                    reportedValue = current.evaluation.reported,
-                    flag = Flag.forValue(checkNotNull(current.evaluation.flag).code),
-                    unit = current.evaluation.unit,
-                    range = current.evaluation.range?.toView(definition?.decimals),
-                )
-            },
+        criticalValues = if (valuesShown) criticalValues() else emptyList(),
         calls = alert.calls.map { it.toView() },
+        callBack = corrected?.let { earlier -> CallBack(earlier.id.value, earlier.calls.map { it.toView() }) },
     )
+
+/** The test's current values beyond a critical limit. */
+private fun AlertRecord.criticalValues(): List<CriticalValue> {
+    val definitions = test.version.parameters.associateBy { it.code }
+    return test.test.parameters.mapNotNull { parameter ->
+        val current = parameter.current?.takeIf { it.evaluation.flag?.critical == true } ?: return@mapNotNull null
+        val definition = definitions[parameter.code]
+        CriticalValue(
+            parameterCode = parameter.code,
+            parameterName = definition?.name ?: parameter.code,
+            reportedValue = current.evaluation.reported,
+            flag = Flag.forValue(checkNotNull(current.evaluation.flag).code),
+            unit = current.evaluation.unit,
+            range = current.evaluation.range?.toView(definition?.decimals),
+        )
+    }
 }
 
 private fun CriticalCall.toView(): CriticalCallView =

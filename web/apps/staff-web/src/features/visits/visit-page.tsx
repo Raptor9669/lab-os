@@ -6,6 +6,7 @@ import {
   Card,
   CardContent,
   CardHeader,
+  cn,
   Table,
   TableBody,
   TableCell,
@@ -33,6 +34,7 @@ import { VISITS_FEATURE, VisitPermissions } from './permissions';
 import { doctorName } from '../practitioners/practitioner-form';
 import { VisitPrescriptions } from '../prescriptions/visit-prescriptions';
 import { ReferrerCorrections } from './referrer-corrections';
+import { TestCancellation } from './test-cancellation';
 import { ageOn } from './visit-format';
 
 export function VisitPage() {
@@ -195,6 +197,7 @@ function VisitDetails({ visit }: { visit: Visit }) {
               </TableRow>
             </TableBody>
           </Table>
+          <TestCancellation visit={visit} />
         </section>
       </CardContent>
     </Card>
@@ -213,8 +216,15 @@ function ItemRow({ item, inPackage = false }: { item: OrderItem; inPackage?: boo
         {item.sentOutTo === undefined ? null : (
           <span className="block text-sm text-muted-foreground">{t('visit.sentOutTo', { lab: item.sentOutTo })}</span>
         )}
+        {item.cancelReason === undefined ? null : (
+          <span className="block text-sm text-muted-foreground">
+            {t('cancellation.because', { reason: item.cancelReason })}
+          </span>
+        )}
       </TableCell>
-      <TableCell className="text-right tabular-nums">
+      <TableCell
+        className={cn('text-right tabular-nums', item.status === 'cancelled' && 'text-muted-foreground line-through')}
+      >
         {item.amountPaise === undefined ? (
           <span className="text-muted-foreground">{t('visit.inPackage')}</span>
         ) : (

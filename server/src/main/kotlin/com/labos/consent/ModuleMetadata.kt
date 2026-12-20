@@ -10,10 +10,14 @@ import org.springframework.modulith.PackageInfo
  * purpose, captured against the exact notice version shown, with a one-time code to a mobile
  * number on the patient's record as evidence (ADR-030). Other modules ask [Consents] before they
  * act, and hear of changes through its events. It hears of identity's registrations in turn, to
- * report how many have consent.
+ * report how many have consent, and of integration's sent and failed messages, to know which of a
+ * breach's patients were told (ADR-034).
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */
 @PackageInfo
-@ApplicationModule(displayName = "Consent", allowedDependencies = ["platform", "identity", "identity :: events", "integration"])
+@ApplicationModule(
+    displayName = "Consent",
+    allowedDependencies = ["platform", "identity", "identity :: events", "integration", "integration :: events"],
+)
 class ModuleMetadata

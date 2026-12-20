@@ -135,3 +135,23 @@ export function parseDateTime(text: string): string | undefined {
 export function formatDateTimeInput(instant: string | Date): string {
   return formatDateTime(instant, '24h');
 }
+
+const POWER_OF_TEN = /10\*([0-9]+)/g;
+/** UCUM's micro prefix: a lower-case u that starts a unit symbol, never the U of enzyme units. */
+const MICRO = /(?<![A-Za-z])u(?=[A-Za-z[])/g;
+const SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+
+/**
+ * A UCUM unit as the report prints it (server: ReportFormat.unit), so staff read what the patient
+ * reads: `10*3/uL` as `10³/µL`, `u[IU]/mL` as `µIU/mL`, `{cells}/uL` as `cells/µL`.
+ */
+export function formatUnit(ucum: string): string {
+  return ucum
+    .replace(
+      POWER_OF_TEN,
+      (_, digits: string) => `10${digits.replace(/[0-9]/g, (digit) => SUPERSCRIPTS.charAt(Number(digit)))}`,
+    )
+    .replace(MICRO, 'µ')
+    .replace(/[[\]{}]/g, '')
+    .replaceAll('_', ' ');
+}

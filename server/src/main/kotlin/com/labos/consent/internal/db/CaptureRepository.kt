@@ -113,16 +113,30 @@ internal class CaptureRepository(
             .execute()
     }
 
-    /** Whether [patient] holds an open consent for [purpose]. */
-    fun hasOpen(
+    /** When [patient] gave the consent for [purpose] they hold now; null when they hold none. */
+    fun openGivenAt(
         patient: PatientId,
         purpose: String,
+    ): Instant? =
+        dsl
+            .select(CONSENT_RECORD.GIVEN_AT)
+            .from(CONSENT_RECORD)
+            .where(CONSENT_RECORD.PATIENT_ID.eq(patient.value), CONSENT_RECORD.PURPOSE.eq(purpose), CONSENT_RECORD.ENDED_AT.isNull)
+            .fetchOne(CONSENT_RECORD.GIVEN_AT)
+            ?.toInstant()
+
+    /** Whether any of [patients] withdrew a consent for [purpose] after [since]. */
+    fun withdrewAfter(
+        patients: Collection<PatientId>,
+        purpose: String,
+        since: Instant,
     ): Boolean =
         dsl.fetchExists(
             CONSENT_RECORD,
-            CONSENT_RECORD.PATIENT_ID.eq(patient.value),
+            CONSENT_RECORD.PATIENT_ID.`in`(patients.map { it.value }),
             CONSENT_RECORD.PURPOSE.eq(purpose),
-            CONSENT_RECORD.ENDED_AT.isNull,
+            CONSENT_RECORD.ENDED_REASON.eq(ConsentEnd.WITHDRAWN.code),
+            CONSENT_RECORD.ENDED_AT.gt(since.atUtc()),
         )
 
     /** [patient]'s open consents, each with the notice version it was given under. */

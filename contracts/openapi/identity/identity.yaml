@@ -147,6 +147,49 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/identity/patients/{patientId}/identity:
+    put:
+      tags: [patients]
+      operationId: correctPatient
+      summary: Correct a patient's name, sex or birth date
+      description: >
+        For a record that was taken down wrong (ADR-103). The record keeps what it said before,
+        with the reason. Visits whose report isn't signed take the corrected details, and their
+        values are read against the corrected sex and age; a signed report is corrected by amending
+        it. A correction that says what the record already does changes nothing.
+        IDENTITY_CORRECTION_INVALID without a reason of at most 500 characters;
+        IDENTITY_PATIENT_MERGED for a record merged into another.
+      x-permission: identity.patient.correct
+      parameters:
+        - name: patientId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientCorrection'
+      responses:
+        '200':
+          description: The patient, as corrected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/identity/patients/{patientId}/merges:
     get:
       tags: [merges]
@@ -584,6 +627,25 @@ components:
           description: >
             The patient's own email address, for reports by email if they agree to it (ADR-081).
             IDENTITY_EMAIL_INVALID unless it is one address, such as name@example.com.
+    PatientCorrection:
+      type: object
+      required: [fullName, sex, reason]
+      description: The name and sex as they should be, each as it is if it was right; a birth only to change it.
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        sex:
+          $ref: '#/components/schemas/Sex'
+        birth:
+          allOf:
+            - $ref: '#/components/schemas/BirthInput'
+          description: The birth date as it should be; absent to keep the one on the record.
+        reason:
+          type: string
+          maxLength: 2000
+          description: Why the record was wrong, in at most 500 characters.
     PatientEmail:
       type: object
       properties:

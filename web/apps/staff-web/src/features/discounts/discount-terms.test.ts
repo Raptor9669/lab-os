@@ -1,6 +1,17 @@
-import { serverDiscountProblem, toNewDiscount } from './discount-terms';
+import { percentOf, serverDiscountProblem, toNewDiscount } from './discount-terms';
 
 const VISIT = '9b8c7d6e-5f40-4a3b-9c2d-1e0f9a8b7c6d';
+
+describe('a percent discount', () => {
+  it('leaves a total in whole rupees, rounded up, as the server works it out [REQ-BILL-008]', () => {
+    // 15% of ₹600.50 is ₹90.075: the total is rounded up to ₹511, so ₹89.50 comes off.
+    expect(percentOf(60050, 15)).toBe(8950);
+    expect(percentOf(29900, 5)).toBe(1400);
+    expect(percentOf(60000, 10)).toBe(6000);
+    expect(percentOf(60050, 100)).toBe(60050);
+    expect(percentOf(50, 1)).toBe(0);
+  });
+});
 
 describe('a discount as typed', () => {
   it('is a whole percent from 1 to 100, or rupees up to the total, with a reason', () => {

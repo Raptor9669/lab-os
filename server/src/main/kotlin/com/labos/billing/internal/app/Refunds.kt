@@ -24,6 +24,7 @@ import com.labos.billing.internal.domain.RefundStatus
 import com.labos.billing.internal.domain.RefundTerms
 import com.labos.billing.internal.domain.SeriesFull
 import com.labos.billing.internal.domain.UpiPaymentWaiting
+import com.labos.orders.OrderItems
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -67,6 +68,7 @@ internal class Refunds(
     private val dues: DueRepository,
     private val money: DeskMoney,
     private val upis: UpiRequestRepository,
+    private val orderItems: OrderItems,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -240,6 +242,8 @@ internal class Refunds(
         if (issued.cancelsBill) {
             val bill = checkNotNull(subject.bill)
             dues.clear(bill.id)
+            // A cancelled bill can't be replaced, so the visit is called off: its tests not yet reported are cancelled (ADR-100).
+            orderItems.cancelUnreported(bill.visitId, issued.reason)
             events.publishEvent(BillCancelled(Ids.new(), TenantContext.current(), at, bill.id, bill.visitId, issued.id))
         }
         return issued

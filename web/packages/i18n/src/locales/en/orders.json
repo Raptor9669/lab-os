@@ -56,7 +56,8 @@
       "problems": {
         "occurredAt": "Enter the date and time as DD-MM-YYYY HH:MM.",
         "range": "Enter a time within the last 7 days, and not in the future.",
-        "paperReference": "Use up to 40 letters, digits, slashes or hyphens."
+        "paperReference": "Use up to 40 letters, digits, slashes or hyphens.",
+        "paperReferenceUsed": "A visit was already entered from the paper form with this number at this site. Find that visit, or check the number."
       }
     }
   },
@@ -114,6 +115,17 @@
   "priority": {
     "routine": "Routine",
     "urgent": "Urgent"
+  },
+  "cancellation": {
+    "open": "Cancel tests",
+    "intro": "Choose the tests that won't be done and say why. A cancelled test leaves the worklists and the report, and stays cancelled. A bill already made doesn't change: give the money back with a refund. To add a test, make another visit.",
+    "tests": "Tests to cancel",
+    "testsRequired": "Choose at least one test.",
+    "reason": "Why they are cancelled",
+    "reasonRequired": "Enter why the tests are cancelled.",
+    "save": "Cancel the tests chosen",
+    "saving": "Cancelling…",
+    "because": "Cancelled: {{reason}}"
   },
   "itemStatus": {
     "ordered": "Ordered",

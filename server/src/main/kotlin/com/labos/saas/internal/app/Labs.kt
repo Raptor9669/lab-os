@@ -127,6 +127,17 @@ internal class Labs(
         return withPlan(tenant)
     }
 
+    /** Records that a lab has paid for a term ending on [renewsOn], by the rules of [Subscriptions.renew]. */
+    fun renew(
+        id: TenantId,
+        renewsOn: LocalDate,
+    ): Lab {
+        policy.require(SaasPermissions.CHANGE_PLAN, Purpose.SUPPORT)
+        val tenant = tenants.find(id) ?: throw ResourceNotFound(LAB)
+        subscriptions.renew(tenant.id, renewsOn, ActorContext.current())
+        return withPlan(tenant)
+    }
+
     private fun withPlan(tenant: TenantSummary): Lab =
         TenantContext.runAs(tenant.id) {
             requireNotNull(

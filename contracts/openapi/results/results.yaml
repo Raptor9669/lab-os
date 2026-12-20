@@ -27,7 +27,7 @@ paths:
       summary: List the worklist
       description: >
         The tests at the sites the staff member works at in the status asked for, or else those in
-        process and to validate, oldest accepted first, up to 200. With a sample ID, only that
+        process and to validate, those of urgent visits first, then oldest accepted first, up to 200. With a sample ID, only that
         sample's tests, however many others are older.
       x-permission: results.result.view
       parameters:
@@ -96,7 +96,9 @@ paths:
         A value entered by hand, in the parameter's unit: a new revision, reported and flagged as an
         analyzer's would be. A value that replaces another needs a reason. RESULTS_VALUE_INVALID when
         the value or reason breaks a rule, naming `value` with Answer when it isn't one of the
-        parameter's answers (ADR-067), `repeat` with NothingToRepeat for a rerun of no value, and
+        parameter's answers (ADR-067), `value` with NotNumeric when a parameter with a unit is given
+        anything but a number, or a number behind `<`, `>`, `<=` or `>=` (ADR-099), `repeat` with
+        NothingToRepeat for a rerun of no value, and
         `dilutionFactor` with Required, Range or NotAllowed (ADR-069), and `value` with Calculated for
         a calculated parameter (ADR-071); RESULTS_TEST_VALIDATED when
         the test is validated. A narrative keeps its line breaks, up to 2,000 characters; any other
@@ -184,7 +186,7 @@ paths:
         whose every value is normal and unflagged by the analyzer can be validated together; any
         other is validated on its own. Validated tests in the batch change nothing.
         RESULTS_BATCH_INVALID when the batch is empty, too long or names a test twice;
-        RESULTS_REVIEW_NEEDED when a test has a value that isn't normal; otherwise the problems of
+        RESULTS_REVIEW_NEEDED when a test has a value that must be looked at; otherwise the problems of
         validating one.
       x-permission: results.result.validate
       requestBody:
@@ -458,8 +460,12 @@ components:
             $ref: '#/components/schemas/HistoryImport'
     TestResultStatus:
       type: string
-      enum: [in-process, to-validate, validated]
-      description: In process until every parameter has a value; then to validate, until validated.
+      enum: [in-process, to-validate, validated, cancelled, sample-rejected]
+      description: >
+        In process until every parameter has a value; then to validate, until validated. Cancelled
+        when the test was cancelled at its visit (ADR-100), and sample-rejected when its sample was
+        rejected after acceptance (ADR-102): either keeps its values and never changes, and the
+        recollected sample of a rejected one gets a new test result.
     Flag:
       type: string
       enum: [normal, low, high, critical-low, critical-high, no-range, not-numeric, unit-mismatch, abnormal, not-in-list]
@@ -543,7 +549,9 @@ components:
           description: How many of them have a value.
         flagged:
           type: integer
-          description: How many values are flagged anything but normal, or flagged by the analyzer.
+          description: >
+            How many values must be looked at: flagged anything but normal, flagged by the analyzer,
+            failed their delta check, or an analyzer's that came after one entered by hand.
         reviewNeeded:
           type: boolean
           description: Whether the test must be validated on its own, after its values are looked at.
@@ -557,6 +565,9 @@ components:
           description: >
             The QC gate holds the test: a value of it came from an analyzer whose QC of the test has
             a violation open, so it isn't validated until the violation is resolved (ADR-083).
+        urgent:
+          type: boolean
+          description: Present, and true, when the test's visit is urgent. The worklist lists such tests first.
     TestResultList:
       type: object
       required: [items]
@@ -579,10 +590,34 @@ components:
             validatedBy:
               type: string
               format: uuid
+            reopened:
+              $ref: '#/components/schemas/Reopening'
+            patientCorrected:
+              type: boolean
+              description: >
+                Whether the test was validated against a sex or age the lab has since corrected
+                (ADR-103): its flags and ranges are those of the earlier details until it is sent
+                back to the bench, which reads its values again.
             results:
               type: array
               items:
                 $ref: '#/components/schemas/ParameterResult'
+    Reopening:
+      type: object
+      description: >
+        Why a validated test is back at the bench (ADR-101, ADR-073): its latest reopening, while it
+        waits to be validated again.
+      required: [reason, reopenedAt, reopenedBy]
+      properties:
+        reason:
+          type: string
+          example: Haemoglobin was typed for the wrong sample.
+        reopenedAt:
+          type: string
+          format: date-time
+        reopenedBy:
+          type: string
+          format: uuid
     ParameterResult:
       type: object
       required: [code, name, revisions]
@@ -607,6 +642,13 @@ components:
           description: >
             For a calculated parameter, the formula its version works it out by (ADR-071); it takes
             no value by hand.
+        range:
+          allOf:
+            - $ref: '#/components/schemas/RangeUsed'
+          description: >
+            The limits the version has for the patient's sex and age, which a value entered now would
+            be flagged against; absent when none applies, or the parameter has no unit. A value keeps
+            the range it was flagged against.
         value:
           $ref: '#/components/schemas/Revision'
         revisions:
@@ -614,6 +656,45 @@ components:
           description: Every value the parameter had, oldest first; the last is its value.
           items:
             $ref: '#/components/schemas/Revision'
+        afterHandEntry:
+          type: boolean
+          description: >
+            Present and true when the value is an analyzer's that came after one entered by hand: the
+            analyzer may have sent the reading a correction or a dilution replaced, so the test is
+            validated on its own after the value is looked at.
+        analyzerRepeated:
+          type: boolean
+          description: >
+            Present and true when the value is an analyzer's and analyzers sent the parameter more
+            than one: their results are heard in no promised order, so the test is validated on its
+            own after the value that stands is checked against the last run.
+        lateValues:
+          type: array
+          description: >
+            The values an analyzer sent after the test was validated, oldest first; absent when there
+            are none. A validated value is never changed, so these are kept beside it for a person to
+            act on.
+          items:
+            $ref: '#/components/schemas/LateValue'
+    LateValue:
+      type: object
+      required: [value, analyzerId, analyzerUnits, analyzerFlags, receivedAt]
+      properties:
+        value:
+          type: string
+          description: The value as the analyzer sent it.
+        analyzerId:
+          type: string
+          format: uuid
+        analyzerUnits:
+          type: string
+          description: The unit the analyzer sent, as its exact text.
+        analyzerFlags:
+          type: string
+          description: The flags the analyzer sent, as their exact text.
+        receivedAt:
+          type: string
+          format: date-time
     Answer:
       type: object
       required: [label, abnormal]
@@ -662,6 +743,14 @@ components:
         analyzerFlags:
           type: string
           description: The flags the analyzer sent, as their exact text.
+        analyzerStatus:
+          type: string
+          description: The status the analyzer gave the result, as its exact text; absent when it sent none.
+        analyzerUnsettled:
+          type: boolean
+          description: >
+            Present and true when the analyzer sent the value with a status other than final or a
+            correction, such as preliminary: the test is validated on its own after it is looked at.
         reason:
           type: string
           description: Why it replaced the revision before; absent for the first.
@@ -860,12 +949,34 @@ components:
           $ref: '#/components/schemas/TestResultSummary'
         criticalValues:
           type: array
-          description: The test's current values beyond a critical limit; none once they are all replaced.
+          description: >
+            The test's current values beyond a critical limit; none once they are all replaced, as
+            on an alert for a call back. Never
+            those of a sensitive test (`test.sensitive`): staff allowed to see them open the test,
+            which is audited (ADR-079).
           items:
             $ref: '#/components/schemas/CriticalValue'
         calls:
           type: array
           description: The calls about it, in the order made.
+          items:
+            $ref: '#/components/schemas/CriticalCall'
+        callBack:
+          $ref: '#/components/schemas/CallBack'
+    CallBack:
+      type: object
+      description: >
+        Why an alert asks for a call back (ADR-105): someone was told of a critical value, which the
+        lab then replaced by one that isn't critical. Absent on an alert a critical value opened.
+      required: [alertId, calls]
+      properties:
+        alertId:
+          type: string
+          format: uuid
+          description: The alert whose call this one corrects.
+        calls:
+          type: array
+          description: The calls about that alert, in the order made, which say whom to call back.
           items:
             $ref: '#/components/schemas/CriticalCall'
     CriticalAlertList:

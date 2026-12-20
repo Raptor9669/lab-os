@@ -14,8 +14,10 @@ import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.results.TestResultId
+import com.labos.results.internal.db.jooq.Tables.LATE_VALUE
 import com.labos.results.internal.db.jooq.Tables.RESULT
 import com.labos.results.internal.db.jooq.Tables.RESULT_REVISION
+import com.labos.results.internal.db.jooq.Tables.TEST_REOPENING
 import com.labos.results.internal.db.jooq.Tables.TEST_RESULT
 import com.labos.results.internal.db.jooq.tables.records.ResultRevisionRecord
 import com.labos.results.internal.db.jooq.tables.records.TestResultRecord
@@ -23,11 +25,13 @@ import com.labos.results.internal.domain.AnalyzerSource
 import com.labos.results.internal.domain.DeltaCheck
 import com.labos.results.internal.domain.Evaluation
 import com.labos.results.internal.domain.Flag
+import com.labos.results.internal.domain.LateValue
 import com.labos.results.internal.domain.ParameterResult
 import com.labos.results.internal.domain.PreviousValue
 import com.labos.results.internal.domain.RangeUsed
 import com.labos.results.internal.domain.Revision
 import com.labos.results.internal.domain.RevisionKind
+import com.labos.results.internal.domain.TestReopening
 import com.labos.results.internal.domain.TestResult
 import com.labos.results.internal.domain.TestResultStatus
 import com.labos.results.internal.domain.ValueSource
@@ -56,6 +60,8 @@ internal data class NewTestResult(
     val parameters: List<String>,
     val patientId: PatientId,
     val testId: TestId,
+    /** Whether the visit is urgent. */
+    val urgent: Boolean = false,
 )
 
 /** The lab's test results, their parameters' results and every revision (ADR-044). */
@@ -87,6 +93,7 @@ internal class TestResultRepository(
                 .set(TEST_RESULT.ACCEPTED_AT, test.acceptedAt.atUtc())
                 .set(TEST_RESULT.PATIENT_ID, test.patientId.value)
                 .set(TEST_RESULT.TEST_ID, test.testId.value)
+                .set(TEST_RESULT.URGENT, test.urgent)
                 .set(TEST_RESULT.STATUS, TestResultStatus.IN_PROCESS.code)
                 .set(TEST_RESULT.CREATED_AT, at.atUtc())
                 .set(TEST_RESULT.VERSION, 1)
@@ -125,7 +132,7 @@ internal class TestResultRepository(
     fun lockAndFind(id: TestResultId): TestResult? = locked(TEST_RESULT.ID.eq(id.value))
 
     /** The test result of [orderItem], locked until the transaction ends. */
-    fun lockAndFindByOrderItem(orderItem: OrderItemId): TestResult? = locked(TEST_RESULT.ORDER_ITEM_ID.eq(orderItem.value))
+    fun lockAndFindByOrderItem(orderItem: OrderItemId): TestResult? = locked(TEST_RESULT.ORDER_ITEM_ID.eq(orderItem.value).and(IN_USE))
 
     /** Of [ids], the lab's test results, locked until the transaction ends, by ID. */
     fun lockAndFindAll(ids: Collection<TestResultId>): Map<TestResultId, TestResult> {
@@ -157,7 +164,7 @@ internal class TestResultRepository(
             .set(TEST_RESULT.SPECIMEN_ID, specimen.value)
             .set(TEST_RESULT.SAMPLE_ID, sampleId)
             .set(TEST_RESULT.ACCEPTED_AT, acceptedAt.atUtc())
-            .where(TEST_RESULT.ORDER_ITEM_ID.`in`(items.map { it.value }), TEST_RESULT.ACCEPTED_AT.lt(acceptedAt.atUtc()))
+            .where(TEST_RESULT.ORDER_ITEM_ID.`in`(items.map { it.value }), TEST_RESULT.ACCEPTED_AT.lt(acceptedAt.atUtc()), IN_USE)
             .execute()
     }
 
@@ -168,7 +175,7 @@ internal class TestResultRepository(
     fun hasRevision(instrumentResult: InstrumentResultId): Boolean =
         dsl.fetchExists(RESULT_REVISION, RESULT_REVISION.INSTRUMENT_RESULT_ID.eq(instrumentResult.value))
 
-    /** The test results in [statuses] at [sites], oldest accepted first, at most [limit]. */
+    /** The test results in [statuses] at [sites], those of urgent visits first, then oldest accepted first, at most [limit]. */
     fun withStatus(
         statuses: Collection<TestResultStatus>,
         sites: Collection<SiteId>,
@@ -183,7 +190,7 @@ internal class TestResultRepository(
                     TEST_RESULT.SITE_ID.`in`(sites.map { it.value }),
                     sampleId?.let(TEST_RESULT.SAMPLE_ID::eq) ?: DSL.noCondition(),
                 )
-                .orderBy(TEST_RESULT.ACCEPTED_AT, TEST_RESULT.ID)
+                .orderBy(TEST_RESULT.URGENT.desc(), TEST_RESULT.ACCEPTED_AT, TEST_RESULT.ID)
                 .limit(limit)
                 .fetch(),
         )
@@ -211,6 +218,7 @@ internal class TestResultRepository(
             .set(RESULT_REVISION.ANALYZER_ID, revision.analyzer?.analyzerId?.value)
             .set(RESULT_REVISION.ANALYZER_UNITS, revision.analyzer?.units)
             .set(RESULT_REVISION.ANALYZER_FLAGS, revision.analyzer?.flags)
+            .set(RESULT_REVISION.ANALYZER_STATUS, revision.analyzer?.status)
             .set(RESULT_REVISION.REASON, revision.reason)
             .set(RESULT_REVISION.RECORDED_AT, revision.recordedAt.atUtc())
             .set(RESULT_REVISION.RECORDED_BY, revision.recordedBy?.value)
@@ -225,17 +233,36 @@ internal class TestResultRepository(
             .set(RESULT_REVISION.DELTA_WITHIN_DAYS, revision.delta?.withinDays)
             .set(RESULT_REVISION.DELTA_FAILED, revision.delta?.failed)
             .set(RESULT_REVISION.FORMULA, revision.formula)
+            .set(RESULT_REVISION.REASSESSED, revision.reassessed)
             .execute()
         dsl.update(RESULT).set(RESULT.REVISION, revision.number).where(RESULT.ID.eq(result)).execute()
     }
 
+    /** Keeps [late] beside [result], whose test is validated; false when it is kept already. */
+    fun keepLate(
+        result: UUID,
+        late: LateValue,
+    ): Boolean =
+        dsl
+            .insertInto(LATE_VALUE)
+            .set(LATE_VALUE.TENANT_ID, TenantContext.current().value)
+            .set(LATE_VALUE.INSTRUMENT_RESULT_ID, late.instrumentResultId.value)
+            .set(LATE_VALUE.RESULT_ID, result)
+            .set(LATE_VALUE.VALUE, late.value)
+            .set(LATE_VALUE.ANALYZER_ID, late.analyzerId.value)
+            .set(LATE_VALUE.ANALYZER_UNITS, late.units)
+            .set(LATE_VALUE.ANALYZER_FLAGS, late.flags)
+            .set(LATE_VALUE.RECEIVED_AT, late.receivedAt.atUtc())
+            .onConflictDoNothing()
+            .execute() == 1
+
     /**
-     * [patient]'s last validated value of [parameterCode] of [test], in any version (ADR-070): the
-     * current value of the latest of their other validated test results collected from [from] to
-     * [to], in [unit], when it is a plain number.
+     * The last validated value of [parameterCode] of [test] on any of [patients], one person's
+     * records, in any version (ADR-070): the current value of the latest of their other validated
+     * test results collected from [from] to [to], in [unit], when it is a plain number.
      */
     fun lastValidated(
-        patient: PatientId,
+        patients: Set<PatientId>,
         test: TestId,
         parameterCode: String,
         unit: String,
@@ -251,7 +278,7 @@ internal class TestResultRepository(
             .join(RESULT_REVISION)
             .on(RESULT_REVISION.RESULT_ID.eq(RESULT.ID), RESULT_REVISION.NUMBER.eq(RESULT.REVISION))
             .where(
-                TEST_RESULT.PATIENT_ID.eq(patient.value),
+                TEST_RESULT.PATIENT_ID.`in`(patients.map { it.value }),
                 TEST_RESULT.TEST_ID.eq(test.value),
                 TEST_RESULT.STATUS.eq(TestResultStatus.VALIDATED.code),
                 TEST_RESULT.ID.ne(excluding.value),
@@ -259,6 +286,8 @@ internal class TestResultRepository(
                 RESULT.PARAMETER_CODE.eq(parameterCode),
                 RESULT_REVISION.UNIT.eq(unit),
                 RESULT_REVISION.FLAG.notIn(Flag.NOT_NUMERIC.code, Flag.UNIT_MISMATCH.code),
+                // A value behind a limit sign may be flagged (ADR-104), and is still no number to measure a change from.
+                RESULT_REVISION.REPORTED_VALUE.likeRegex(PLAIN_NUMBER),
             ).orderBy(TEST_RESULT.COLLECTED_AT.desc(), TEST_RESULT.ID)
             .limit(1)
             .fetchOne()
@@ -319,11 +348,26 @@ internal class TestResultRepository(
             .also { check(it == 1) { "A locked test result moves on from the version it was read at" } }
     }
 
-    /** Sends validated [test] back to waiting for validation, its values kept, from [expectedVersion] (ADR-073). */
+    /**
+     * Sends validated [test] back to waiting for validation, its values kept, from [expectedVersion],
+     * and keeps [reopening] (ADR-073, ADR-101).
+     */
     fun reopen(
         test: TestResultId,
         expectedVersion: Int,
+        reopening: TestReopening,
     ) {
+        dsl
+            .insertInto(TEST_REOPENING)
+            .set(TEST_REOPENING.ID, Ids.new())
+            .set(TEST_REOPENING.TENANT_ID, TenantContext.current().value)
+            .set(TEST_REOPENING.TEST_RESULT_ID, test.value)
+            .set(TEST_REOPENING.REASON, reopening.reason)
+            .set(TEST_REOPENING.REOPENED_BY, reopening.reopenedBy.value)
+            .set(TEST_REOPENING.REOPENED_AT, reopening.reopenedAt.atUtc())
+            .set(TEST_REOPENING.VALIDATED_BY, reopening.validatedBy.value)
+            .set(TEST_REOPENING.VALIDATED_AT, reopening.validatedAt.atUtc())
+            .execute()
         dsl
             .update(TEST_RESULT)
             .set(TEST_RESULT.STATUS, TestResultStatus.TO_VALIDATE.code)
@@ -333,6 +377,14 @@ internal class TestResultRepository(
             .where(TEST_RESULT.ID.eq(test.value), TEST_RESULT.VERSION.eq(expectedVersion))
             .execute()
             .also { check(it == 1) { "A locked test result moves on from the version it was read at" } }
+    }
+
+    private companion object {
+        /** A test result in use: not one set aside when its sample was rejected, of which an order item may have several (ADR-102). */
+        val IN_USE: Condition = TEST_RESULT.STATUS.ne(TestResultStatus.SAMPLE_REJECTED.code)
+
+        /** A reported value that is a number, and not one behind a limit sign. */
+        const val PLAIN_NUMBER = """^[+-]?[0-9]+(\.[0-9]+)?$"""
     }
 
     private fun locked(condition: Condition): TestResult? =
@@ -358,9 +410,42 @@ internal class TestResultRepository(
                 .orderBy(RESULT_REVISION.RESULT_ID, RESULT_REVISION.NUMBER)
                 .fetchInto(RESULT_REVISION)
                 .groupBy({ it.resultId }, ::toRevision)
+        val lateValues =
+            dsl
+                .selectFrom(LATE_VALUE)
+                .where(LATE_VALUE.RESULT_ID.`in`(results.map { it.id }))
+                .orderBy(LATE_VALUE.RECEIVED_AT, LATE_VALUE.INSTRUMENT_RESULT_ID)
+                .fetch()
+                .groupBy({ it.resultId }) {
+                    LateValue(
+                        instrumentResultId = InstrumentResultId(it.instrumentResultId),
+                        value = it.value,
+                        analyzerId = AnalyzerId(it.analyzerId),
+                        units = it.analyzerUnits,
+                        flags = it.analyzerFlags,
+                        receivedAt = it.receivedAt.toInstant(),
+                    )
+                }
         val parameters =
-            results.groupBy({ it.testResultId }) { ParameterResult(it.id, it.parameterCode, revisions[it.id].orEmpty()) }
-        return tests.map { toTestResult(it, parameters[it.id].orEmpty()) }
+            results.groupBy({ it.testResultId }) {
+                ParameterResult(it.id, it.parameterCode, revisions[it.id].orEmpty(), lateValues[it.id].orEmpty())
+            }
+        val reopenings =
+            dsl
+                .selectFrom(TEST_REOPENING)
+                .where(TEST_REOPENING.TEST_RESULT_ID.`in`(tests.map { it.id }))
+                .orderBy(TEST_REOPENING.REOPENED_AT, TEST_REOPENING.ID)
+                .fetch()
+                .groupBy({ it.testResultId }) {
+                    TestReopening(
+                        reason = it.reason,
+                        reopenedBy = UserId(it.reopenedBy),
+                        reopenedAt = it.reopenedAt.toInstant(),
+                        validatedBy = UserId(it.validatedBy),
+                        validatedAt = it.validatedAt.toInstant(),
+                    )
+                }
+        return tests.map { toTestResult(it, parameters[it.id].orEmpty()).copy(reopenings = reopenings[it.id].orEmpty()) }
     }
 
     private fun toTestResult(
@@ -387,6 +472,8 @@ internal class TestResultRepository(
             parameters = parameters,
             patientId = record.patientId?.let(::PatientId),
             testId = record.testId?.let(::TestId),
+            patientCorrected = record.patientCorrected,
+            urgent = record.urgent,
         )
 
     private fun deltaOf(record: ResultRevisionRecord): DeltaCheck? {
@@ -426,6 +513,7 @@ internal class TestResultRepository(
                         AnalyzerId(checkNotNull(record.analyzerId)),
                         checkNotNull(record.analyzerUnits),
                         checkNotNull(record.analyzerFlags),
+                        record.analyzerStatus.orEmpty(),
                     )
                 },
             reason = record.reason,
@@ -435,5 +523,6 @@ internal class TestResultRepository(
             dilutionFactor = record.dilutionFactor,
             delta = deltaOf(record),
             formula = record.formula,
+            reassessed = record.reassessed,
         )
 }

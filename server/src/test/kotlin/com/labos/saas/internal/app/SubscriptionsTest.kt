@@ -8,6 +8,7 @@ import com.labos.saas.events.PlanChanged
 import com.labos.saas.internal.domain.AlreadySubscribed
 import com.labos.saas.internal.domain.NotSubscribed
 import com.labos.saas.internal.domain.RenewalNotInFuture
+import com.labos.saas.internal.domain.RenewalNotLater
 import com.labos.saas.internal.domain.UnknownPlan
 import com.labos.test.IntegrationTest
 import com.labos.test.TestTenant
@@ -17,6 +18,8 @@ import com.labos.test.asSystem
 import com.labos.test.probe.ProbeEventListener
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.comparables.shouldBeLessThanOrEqualTo
 import io.kotest.matchers.shouldBe
@@ -93,6 +96,32 @@ internal class SubscriptionsTest
             shouldThrow<RenewalNotInFuture> { subscriptions.start(unsubscribed.tenantId, "solo", clock.todayInIst()) }
             shouldThrow<UnknownPlan> { subscriptions.start(unsubscribed.tenantId, "gold", nextYear) }.code shouldBe "SAAS_PLAN_UNKNOWN"
             shouldThrow<NotSubscribed> { subscriptions.change(unsubscribed.tenantId, "solo") }
+        }
+
+        @Test
+        @Verifies("REQ-SAAS-012")
+        fun `a renewal moves the end of the term on, and a move waiting for it still starts when it was going to`() {
+            val tenant = tenants.create(plan = "lab")
+            val today = clock.todayInIst()
+            shouldThrow<RenewalNotLater> { subscriptions.renew(tenant.tenantId, today.plusYears(1)) }
+            shouldThrow<RenewalNotLater> { subscriptions.renew(tenant.tenantId, today) }
+            shouldThrow<NotSubscribed> { subscriptions.renew(tenants.create(plan = null).tenantId, today.plusYears(2)) }
+
+            subscriptions.change(tenant.tenantId, "solo").effectiveFrom shouldBe renewal
+            val renewed = subscriptions.renew(tenant.tenantId, today.plusYears(2))
+
+            // The downgrade asked for still starts at the end of the term it waited for.
+            renewed.plan shouldBe "solo"
+            renewed.effectiveFrom shouldBe renewal
+            tenant.asAdmin { entitlements.limitOf(USERS) shouldBe 10L }
+            entitlementsAt(tenant, renewal).limits[USERS] shouldBe 3L
+            // A move asked for in the new term waits for its end, not the old one's.
+            val secondTerm = today.plusYears(2).atStartOfDay(IST).toInstant()
+            val plain = tenants.create(plan = "lab")
+            subscriptions.renew(plain.tenantId, today.plusYears(2)).plan shouldBe "lab"
+            subscriptions.change(plain.tenantId, "solo").effectiveFrom shouldBe secondTerm
+            auditedActions(plain) shouldContain "saas.subscription.renewed"
+            auditedActions(tenant) shouldContainAll listOf("saas.subscription.cancelled", "saas.subscription.renewed")
         }
 
         @Test

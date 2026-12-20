@@ -9,8 +9,8 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * The bench rejected a sample (ADR-063), for [reason], one of plan §3.3's codes. Its tests stay
- * ordered, waiting for the sample recollected for it.
+ * The bench rejected a sample, received (ADR-063) or accepted (ADR-102), for [reason], one of plan
+ * §3.3's codes. Its tests are ordered, waiting for the sample recollected for it.
  */
 data class SpecimenRejected(
     override val eventId: UUID,

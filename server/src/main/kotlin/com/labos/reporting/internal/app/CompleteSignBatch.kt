@@ -3,6 +3,8 @@ package com.labos.reporting.internal.app
 import com.github.kagkarlsson.scheduler.task.FailureHandler
 import com.github.kagkarlsson.scheduler.task.helper.OneTimeTask
 import com.github.kagkarlsson.scheduler.task.helper.Tasks
+import com.labos.orders.OrderItemId
+import com.labos.orders.OrderItems
 import com.labos.platform.Actor
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
@@ -27,10 +29,14 @@ import com.labos.reporting.ReportVersionId
 import com.labos.reporting.events.ReportAuthorised
 import com.labos.reporting.internal.ReportingFeatures
 import com.labos.reporting.internal.ReportingPermissions
+import com.labos.reporting.internal.db.CoSigningRepository
 import com.labos.reporting.internal.db.ReportRepository
 import com.labos.reporting.internal.db.ReportVersionRepository
 import com.labos.reporting.internal.db.SignBatchRepository
 import com.labos.reporting.internal.db.SigningCertificateRepository
+import com.labos.reporting.internal.domain.CoSignature
+import com.labos.reporting.internal.domain.CoSigning
+import com.labos.reporting.internal.domain.CoSigningStatus
 import com.labos.reporting.internal.domain.InvalidSignBatch
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
@@ -62,6 +68,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.security.cert.X509Certificate
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.time.ZoneOffset
 import java.util.HexFormat
 import java.util.UUID
@@ -74,10 +81,14 @@ data class ReportSignature(
     override fun toString(): String = "ReportSignature($reportId)"
 }
 
-/** What a completed batch did: the reports it authorised, and those that changed after it was made, to choose again. */
+/**
+ * What a completed batch did: the reports it authorised, those it signed that now wait for a
+ * co-signature (ADR-106), and those that changed after it was made, to choose again.
+ */
 data class CompletedSignBatch(
     val authorised: List<AuthorisedReport>,
     val changed: List<ReportId>,
+    val awaitingCoSignature: List<ReportId> = emptyList(),
 ) {
     data class AuthorisedReport(
         val reportId: ReportId,
@@ -93,8 +104,10 @@ data class CompletedSignBatch(
  * didn't see it, nor one whose site has since come to need presence the batch didn't show; the rest
  * are. Each is then made a PAdES-B-LTA document, with a timestamp and every certificate's revocation
  * data, kept in write-once storage until its retention ends, and the report authorised, with the
- * helper and the evidence of presence recorded on its version. A batch the helper didn't sign, or
- * whose signatures the server refused, closes with the reason.
+ * helper and the evidence of presence recorded on its version. A report others co-sign (ADR-106) is
+ * authorised by the last of their signatures: until then its PDF, with the signatures given so far,
+ * waits in its co-signing. A batch the helper didn't sign, or whose signatures the server refused,
+ * closes with the reason.
  */
 @Service
 internal class CompleteSignBatch(
@@ -104,11 +117,13 @@ internal class CompleteSignBatch(
     private val certificates: SigningCertificateRepository,
     private val reports: ReportRepository,
     private val versions: ReportVersionRepository,
+    private val coSignings: CoSigningRepository,
     private val contents: ReportContents,
     private val signer: PadesSigner,
     private val files: FileStore,
     private val retention: RetentionSchedule,
     private val registry: StaffRegistry,
+    private val orderItems: OrderItems,
     private val events: ApplicationEventPublisher,
     private val auditLog: AuditLog,
     private val clock: Clock,
@@ -134,18 +149,24 @@ internal class CompleteSignBatch(
             checkNotNull(
                 readOnly.execute {
                     val profile = registry.profile(signatory) ?: throw SignatoryNotRegistered()
-                    profile.registeredName to batch.items.associateWith(::unchangedContent)
+                    profile.registeredName to batch.items.associateWith { unchanged(it, signatory) }
                 },
             )
         val by = Signer(registered, name)
         val signed =
-            Parallel.map(unchanged.entries.filter { it.value != null }, PARALLEL_EMBEDDING) { (item, content) ->
-                signedVersion(batch, by, item, checkNotNull(content), byReport.getValue(item.reportId))
+            Parallel.map(unchanged.entries.mapNotNull { (item, found) -> found?.let { item to it } }, PARALLEL_EMBEDDING) { (item, found) ->
+                signed(batch, by, item, found, byReport.getValue(item.reportId))
             }
-        val authorised = checkNotNull(transactions.execute { authorise(batch, signed) })
+        // The tests each signed version carries: those validated in the content that was hashed and signed.
+        val carried =
+            unchanged.entries.associate { (item, found) ->
+                item.reportId to found?.content?.tests.orEmpty().filter { it.validated }.map { it.item.id }
+            }
+        val outcome = checkNotNull(transactions.execute { record(batch, signed, carried) })
         return CompletedSignBatch(
-            authorised = authorised.map { CompletedSignBatch.AuthorisedReport(it.reportId, it.id) },
-            changed = batch.items.map { it.reportId } - authorised.map { it.reportId }.toSet(),
+            authorised = outcome.authorised.map { CompletedSignBatch.AuthorisedReport(it.reportId, it.id) },
+            changed = batch.items.map { it.reportId } - outcome.authorised.map { it.reportId }.toSet() - outcome.awaiting.toSet(),
+            awaitingCoSignature = outcome.awaiting,
         )
     }
 
@@ -227,16 +248,28 @@ internal class CompleteSignBatch(
     }
 
     /**
-     * [item]'s report's content, if it still prints what the signatory signed and is still to sign,
-     * and its site doesn't now need the presence the batch didn't show.
+     * [item]'s report as it stands, if it still prints what [signatory] signed and is still to sign,
+     * its site doesn't now need the presence the batch didn't show, and, where the signature
+     * continues a co-signing, that still stands and waits for them.
      */
-    private fun unchangedContent(item: SignBatchItem): ReportContent? {
+    private fun unchanged(
+        item: SignBatchItem,
+        signatory: UserId,
+    ): Unchanged? {
         val report = checkNotNull(reports.find(item.reportId)) { "A batch's report is the lab's" }
         if (!signable(report) || report.version != item.reportVersion) return null
+        val coSigning = item.coSigningId?.let(coSignings::find)
+        if (item.coSigningId != null && (coSigning?.standsFor(report) != true || coSigning.waitingFor(signatory) == null)) return null
         val content = contents.of(report)
         if (item.presence == null && presenceRuleOf(content) == PresenceRule.ON_SITE) return null
-        return content.takeIf { contents.hash(it).contentEquals(item.contentHash) }
+        return Unchanged(content, coSigning).takeIf { contents.hash(content).contentEquals(item.contentHash) }
     }
+
+    /** A report still as the batch signed it, with the co-signing the signature continues, if it does. */
+    private data class Unchanged(
+        val content: ReportContent,
+        val coSigning: CoSigning?,
+    )
 
     private fun presenceRuleOf(content: ReportContent): PresenceRule = content.rules.signatories?.presenceRule ?: PresenceRule.RECORDED
 
@@ -246,16 +279,52 @@ internal class CompleteSignBatch(
         val registeredName: String,
     )
 
+    /** [item]'s signature embedded in its PDF: a signed version, or a part of a co-signing others have still to sign. */
+    private fun signed(
+        batch: SignBatch,
+        by: Signer,
+        item: SignBatchItem,
+        found: Unchanged,
+        signature: ByteArray,
+    ): Signed {
+        val document = checkNotNull(item.document) { "An open batch keeps its documents" }
+        val pdf = signer.embed(document, by.certificate.chain, batch.signingTime, signature)
+        val evidence =
+            SigningEvidence(checkNotNull(batch.helperId) { "A batch goes to a helper" }, presenceRuleOf(found.content), item.presence)
+        val last = if (found.coSigning == null) item.shares == null else found.coSigning.waiting.size == 1
+        return if (last) Signed.Whole(signedVersion(batch, by, item, found, pdf, evidence)) else Signed.Part(item, pdf, evidence)
+    }
+
+    /** What a signature made of its report. */
+    private sealed interface Signed {
+        val reportId: ReportId
+
+        /** The report's signed version: its only signature, or the last of its co-signing. */
+        data class Whole(
+            val version: ReportVersion,
+        ) : Signed {
+            override val reportId: ReportId get() = version.reportId
+        }
+
+        /** A signature that starts or continues a co-signing, with the PDF as it now stands. */
+        class Part(
+            val item: SignBatchItem,
+            val document: ByteArray,
+            val evidence: SigningEvidence,
+        ) : Signed {
+            override val reportId: ReportId get() = item.reportId
+        }
+    }
+
     private fun signedVersion(
         batch: SignBatch,
         by: Signer,
         item: SignBatchItem,
-        content: ReportContent,
-        signature: ByteArray,
+        found: Unchanged,
+        pdf: ByteArray,
+        evidence: SigningEvidence,
     ): ReportVersion {
-        val document = checkNotNull(item.document) { "An open batch keeps its documents" }
-        val certificate = by.certificate
-        val pdf = signer.embed(document, certificate.chain, batch.signingTime, signature)
+        val content = found.content
         val hash = sha256(pdf)
         val retainUntil = batch.signingTime.atOffset(ZoneOffset.UTC).plus(retention.keptFor(RETENTION_KEY)).toInstant()
         // The timestamp makes each signed PDF unique, so a retry stores its own file beside an earlier attempt's.
@@ -264,6 +333,8 @@ internal class CompleteSignBatch(
         val model = ReportModel.of(content, preview = false)
         val report = content.report
         val amendment = report.amendment
+        // A co-signed version names its first signatory, then the others, as it prints them (ADR-106).
+        val names = found.coSigning?.signatures?.map { it.share.name } ?: listOf(by.registeredName)
         return ReportVersion(
             id = item.versionId,
             reportId = item.reportId,
@@ -277,7 +348,7 @@ internal class CompleteSignBatch(
             sha256 = hash,
             sizeBytes = pdf.size,
             signedBy = batch.signatoryId,
-            certificateId = certificate.id,
+            certificateId = by.certificate.id,
             signedAt = batch.signingTime,
             retainUntil = retainUntil,
             summary =
@@ -288,9 +359,10 @@ internal class CompleteSignBatch(
                     patientAge = model.patient.age,
                     patientSex = model.patient.sex,
                     testNames = model.tests.map { it.name },
-                    signatoryName = by.registeredName,
+                    signatoryName = names.first(),
+                    coSignatoryNames = names.drop(1),
                 ),
-            evidence = SigningEvidence(checkNotNull(batch.helperId) { "A batch goes to a helper" }, presenceRuleOf(content), item.presence),
+            evidence = evidence,
             amendmentReason = amendment?.reason,
             interim = report.status == ReportStatus.DRAFT,
             followsInterim = report.interimVersion != null,
@@ -303,67 +375,181 @@ internal class CompleteSignBatch(
      */
     private fun signable(report: Report): Boolean = report.status == ReportStatus.READY || report.interimSignable
 
-    /** Records [signed] and authorises their reports, each only if it hasn't moved since; then closes [batch]. */
-    private fun authorise(
+    /** What [record] did: the versions it authorised, and the reports now waiting for a co-signature. */
+    private data class Outcome(
+        val authorised: List<ReportVersion>,
+        val awaiting: List<ReportId>,
+    )
+
+    /** Records each of [signed] whose report hasn't moved since, authorising those signed in full; then closes [batch]. */
+    private fun record(
         batch: SignBatch,
-        signed: List<ReportVersion>,
-    ): List<ReportVersion> {
+        signed: List<Signed>,
+        carried: Map<ReportId, List<OrderItemId>>,
+    ): Outcome {
         val open =
             batches.lock(batch.id)?.takeIf { it.status == SignBatchStatus.OPEN && it.version == batch.version } ?: throw SignBatchClosed()
         val now = clock.nowMicros()
         val items = open.items.associateBy { it.reportId }
-        val authorised =
-            signed.filter { version ->
-                val report = checkNotNull(reports.lock(version.reportId)) { "A batch's report is the lab's" }
-                val unmoved = signable(report) && report.version == items.getValue(version.reportId).reportVersion
+        val recorded =
+            signed.filter { part ->
+                val item = items.getValue(part.reportId)
+                val report = checkNotNull(reports.lock(part.reportId)) { "A batch's report is the lab's" }
+                val coSigning = coSignings.lockOpenOf(report.id)
+                val unmoved = signable(report) && report.version == item.reportVersion && continues(item, coSigning, batch.signatoryId)
                 if (unmoved) {
-                    // An amendment's version replaces the one signed before it (ADR-073), and any version an interim (ADR-076).
-                    if (version.number > 1) versions.ofReport(report.id).lastOrNull()?.let { versions.supersede(it.id) }
-                    versions.insert(version, now)
-                    items.getValue(version.reportId).model?.let { versions.insertModel(version.id, it) }
-                    if (version.interim) {
-                        reports.signInterim(report.id, version.number, version.signedAt, report.version)
-                    } else {
-                        reports.authorise(report.id, version.signedAt, report.version)
+                    when (part) {
+                        is Signed.Part -> coSign(batch, part, report, coSigning, now)
+                        is Signed.Whole -> authorise(batch, part.version, report, coSigning, item, carried.getValue(report.id), now)
                     }
-                    auditLog.record(
-                        AuditEntry(
-                            "reporting.report.authorised",
-                            TrackReports.ENTITY,
-                            report.id.value,
-                            Purpose.CARE,
-                            listOfNotNull(
-                                "version" to version.id.value,
-                                "batch" to batch.id,
-                                "certificate" to version.certificateId,
-                                "interim" to version.interim,
-                                version.evidence?.let { "helper" to it.helperId.value },
-                                version.evidence?.let { "presenceRule" to it.presenceRule.code },
-                                version.evidence?.presence?.let { "presenceAgent" to it.agentId.value },
-                            ).toMap(),
-                        ),
-                    )
-                    events.publishEvent(ReportAuthorised(Ids.new(), TenantContext.current(), now, report.id, version.id, report.visitId))
                 }
                 unmoved
             }
         batches.close(open.id, SignBatchStatus.COMPLETED, now, open.version)
+        val outcome =
+            Outcome(
+                recorded.filterIsInstance<Signed.Whole>().map {
+                    it.version
+                },
+                recorded.filterIsInstance<Signed.Part>().map { it.reportId },
+            )
+        val changed = open.items.size - recorded.size
         auditLog.record(
             AuditEntry(
                 "reporting.sign-batch.completed",
                 PrepareSignBatch.ENTITY,
                 open.id,
                 Purpose.CARE,
-                mapOf("authorised" to authorised.size, "changed" to open.items.size - authorised.size),
+                mapOf("authorised" to outcome.authorised.size, "awaitingCoSignature" to outcome.awaiting.size, "changed" to changed),
             ),
         )
-        if (authorised.size <
-            open.items.size
-        ) {
-            log.info("Sign batch {}: {} reports changed after it was made", open.id, open.items.size - authorised.size)
-        }
-        return authorised
+        if (changed > 0) log.info("Sign batch {}: {} reports changed after it was made", open.id, changed)
+        return outcome
     }
+
+    /**
+     * Whether [item]'s signature fits [open], the report's open co-signing, if it has one: a signature
+     * that continues a co-signing needs it open and waiting for [signatory]; any other signs afresh,
+     * and replaces one the report has moved on from.
+     */
+    private fun continues(
+        item: SignBatchItem,
+        open: CoSigning?,
+        signatory: UserId,
+    ): Boolean = item.coSigningId == null || (open?.id == item.coSigningId && open.waitingFor(signatory) != null)
+
+    /** Records [part]: the first signature of a co-signing it starts, or the next of [open], which then waits for the rest. */
+    private fun coSign(
+        batch: SignBatch,
+        part: Signed.Part,
+        report: Report,
+        open: CoSigning?,
+        now: Instant,
+    ) {
+        val item = part.item
+        val shares = item.shares
+        val coSigningId =
+            if (shares == null) {
+                val continued = checkNotNull(open) { "A signature that continues a co-signing has it open" }
+                val mine = checkNotNull(continued.waitingFor(batch.signatoryId))
+                coSignings.sign(continued.id, mine.signedBy(batch, part.evidence), part.document, report.version + 1)
+                continued.id
+            } else {
+                // A co-signing the report moved on from gives way to the one starting now.
+                open?.let { coSignings.close(it.id, CoSigningStatus.CANCELLED, now, CoSignings.CHANGED) }
+                val started =
+                    CoSigning(
+                        id = Ids.new(),
+                        reportId = report.id,
+                        versionId = item.versionId,
+                        reportVersion = report.version + 1,
+                        contentHash = item.contentHash,
+                        document = part.document,
+                        model = item.model,
+                        status = CoSigningStatus.OPEN,
+                        signatures =
+                            shares.mapIndexed { position, share ->
+                                CoSignature(position, share).let { if (position == 0) it.signedBy(batch, part.evidence) else it }
+                            },
+                        startedAt = now,
+                    )
+                coSignings.insert(started)
+                started.id
+            }
+        // The report's row version moves, so a batch made before this signature stops.
+        reports.touch(report.id, report.version)
+        auditLog.record(
+            AuditEntry(
+                if (shares == null) "reporting.report.co-signed" else "reporting.co-signing.started",
+                TrackReports.ENTITY,
+                report.id.value,
+                Purpose.CARE,
+                signingDetail(batch, item.versionId, part.evidence) + ("coSigning" to coSigningId),
+            ),
+        )
+    }
+
+    private fun CoSignature.signedBy(
+        batch: SignBatch,
+        evidence: SigningEvidence,
+    ): CoSignature = copy(certificateId = batch.certificateId, signedAt = batch.signingTime, evidence = evidence)
+
+    /** Records [version] and authorises [report]: signed by one signatory, or by the last of [open]'s (ADR-106). */
+    private fun authorise(
+        batch: SignBatch,
+        version: ReportVersion,
+        report: Report,
+        open: CoSigning?,
+        item: SignBatchItem,
+        carried: List<OrderItemId>,
+        now: Instant,
+    ) {
+        val evidence = checkNotNull(version.evidence) { "A version signed now has its evidence" }
+        val completed = open?.takeIf { it.id == item.coSigningId }
+        if (completed == null) {
+            open?.let { coSignings.close(it.id, CoSigningStatus.CANCELLED, now, CoSignings.CHANGED) }
+        } else {
+            val mine = checkNotNull(completed.waitingFor(batch.signatoryId))
+            coSignings.sign(completed.id, mine.signedBy(batch, evidence), checkNotNull(completed.document), report.version + 1)
+            coSignings.close(completed.id, CoSigningStatus.COMPLETED, now)
+        }
+        // An amendment's version replaces the one signed before it (ADR-073), and any version an interim (ADR-076).
+        if (version.number > 1) versions.ofReport(report.id).lastOrNull()?.let { versions.supersede(it.id) }
+        versions.insert(version, now)
+        (completed?.model ?: item.model)?.let { versions.insertModel(version.id, it) }
+        if (version.interim) {
+            reports.signInterim(report.id, version.number, version.signedAt, report.version)
+        } else {
+            reports.authorise(report.id, version.signedAt, report.version)
+        }
+        auditLog.record(
+            AuditEntry(
+                "reporting.report.authorised",
+                TrackReports.ENTITY,
+                report.id.value,
+                Purpose.CARE,
+                signingDetail(batch, version.id, evidence) +
+                    listOfNotNull("interim" to version.interim, completed?.let { "coSigning" to it.id }),
+            ),
+        )
+        // Only the tests the signed version carries: one validated since is on no signed report yet (ADR-098).
+        orderItems.authorised(carried)
+        events.publishEvent(ReportAuthorised(Ids.new(), TenantContext.current(), now, report.id, version.id, report.visitId))
+    }
+
+    private fun signingDetail(
+        batch: SignBatch,
+        version: ReportVersionId,
+        evidence: SigningEvidence,
+    ): Map<String, Any> =
+        listOfNotNull(
+            "version" to version.value,
+            "batch" to batch.id,
+            "certificate" to batch.certificateId,
+            "helper" to evidence.helperId.value,
+            "presenceRule" to evidence.presenceRule.code,
+            evidence.presence?.let { "presenceAgent" to it.agentId.value },
+        ).toMap()
 
     internal companion object {
         /** How many reports are embedded at once: each waits mostly on the time-stamping service. */

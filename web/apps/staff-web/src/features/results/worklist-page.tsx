@@ -57,7 +57,7 @@ export function WorklistPage() {
 }
 
 /**
- * The bench's worklist (ADR-044): the tests of accepted samples at the user's sites, oldest first.
+ * The bench's worklist (ADR-044): the tests of accepted samples at the user's sites, urgent visits first, then the oldest.
  * Tests whose values are all normal are validated together; any other is opened and validated on its own.
  */
 function Worklist() {
@@ -308,6 +308,7 @@ function WorklistTable({ tests, chosen, onChoose }: WorklistTableProps) {
             </TableCell>
             <TableCell className="tabular-nums">
               {t('worklist.valuesIn', { values: test.values, parameters: test.parameters })}{' '}
+              {test.urgent === true ? <Badge tone="danger">{t('worklist.urgent')}</Badge> : null}
               {test.sensitive ? <Badge tone="warning">{t('worklist.sensitive')}</Badge> : null}
               {test.qcHeld ? <Badge tone="danger">{t('worklist.qcHeld')}</Badge> : null}
               {test.flagged === 0 ? null : (

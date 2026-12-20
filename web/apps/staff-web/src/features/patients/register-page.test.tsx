@@ -80,6 +80,20 @@ describe('registering a patient', () => {
     expect(api.sentTo(REGISTER)).toHaveLength(0);
   });
 
+  it("doesn't call the field it opened on a mistake before anyone types in it", async () => {
+    fakeApi(signedIn());
+
+    const { user } = renderApp('/patients/new');
+    const name = await screen.findByRole('textbox', { name: 'Full name' });
+    expect(name).toHaveFocus();
+    await user.click(screen.getByRole('radio', { name: 'Female' }));
+
+    expect(screen.queryByText("Enter the patient's name, in letters.")).not.toBeInTheDocument();
+    await user.type(name, '7');
+    await user.tab();
+    expect(await screen.findByText("Enter the patient's name, in letters.")).toBeInTheDocument();
+  });
+
   it('refuses a mobile number listed twice', async () => {
     fakeApi({ ...signedIn(), [MATCHES]: json({ items: [] }) });
 

@@ -100,6 +100,65 @@ class SignatoryEngineTest {
         reasons(SignatoryEngine.check(silent, pathologist(), TODAY)) shouldContainExactly listOf(SigningBlockReason.NO_SIGNATORY_RULES)
     }
 
+    @Test
+    @Verifies("REQ-REPT-032")
+    fun `a report with a test outside the signatory's subjects is signed with colleagues who cover the rest`() {
+        val mixed = mixed()
+        val biochemist = biochemist()
+        val alone = SignatoryEngine.check(mixed, pathologist(), TODAY)
+
+        alone.eligible shouldBe false
+        alone.coSignatureFor shouldBe setOf(Department.BIOCHEMISTRY)
+        SignatoryEngine.plan(mixed, pathologist(), emptyList(), TODAY) shouldBe null
+        val lead = pathologist()
+        val plan = checkNotNull(SignatoryEngine.plan(mixed, lead, listOf(pathologist(), lead, biochemist, biochemist()), TODAY))
+        plan.leadDepartments shouldBe setOf(Department.HAEMATOLOGY)
+        // Only the colleague needed signs, once: a second pathologist, the signatory themselves and a second biochemist don't.
+        plan.coSignatories shouldContainExactly listOf(biochemist to setOf(Department.BIOCHEMISTRY))
+        plan.shares.map { it.departments } shouldContainExactly listOf(setOf(Department.HAEMATOLOGY), setOf(Department.BIOCHEMISTRY))
+
+        // Started by the biochemist, the pathologist co-signs the blood count.
+        val reversed = checkNotNull(SignatoryEngine.plan(mixed, biochemist, listOf(lead), TODAY))
+        reversed.coSignatories shouldContainExactly listOf(lead to setOf(Department.HAEMATOLOGY))
+        // A report within the signatory's subjects needs no one else, whoever is named.
+        checkNotNull(SignatoryEngine.plan(content, lead, listOf(biochemist), TODAY)).coSigned shouldBe false
+    }
+
+    @Test
+    @Verifies("REQ-REPT-032")
+    fun `no one co-signs without a valid registration, outside their subjects, or for a signatory who covers nothing or is blocked`() {
+        val mixed = mixed()
+        val lapsed = biochemist(validUntil = TODAY.minusDays(1))
+        val microbiologist = biochemist().copy(qualifications = setOf(Qualification(Degree.MD, Subject.MICROBIOLOGY)))
+
+        SignatoryEngine.plan(mixed, pathologist(), listOf(lapsed), TODAY) shouldBe null
+        SignatoryEngine.plan(mixed, pathologist(), listOf(microbiologist), TODAY) shouldBe null
+        // A signatory none of whose subjects the report touches doesn't start it for others.
+        SignatoryEngine.check(mixed, microbiologist, TODAY).coSignatureFor shouldBe emptySet()
+        SignatoryEngine.plan(mixed, microbiologist, listOf(pathologist(), biochemist()), TODAY) shouldBe null
+        // Another block, such as a lapsed registration, isn't a co-signatory's to lift.
+        val expired = SignatoryEngine.check(mixed, pathologist(validUntil = TODAY.minusDays(1)), TODAY)
+        expired.coSignatureFor shouldBe emptySet()
+        SignatoryEngine.plan(mixed, pathologist(validUntil = TODAY.minusDays(1)), listOf(biochemist()), TODAY) shouldBe null
+
+        val biochemistry = setOf(Department.BIOCHEMISTRY)
+        SignatoryEngine.mayCoSign(mixed, biochemist(), biochemistry, TODAY) shouldBe true
+        SignatoryEngine.mayCoSign(mixed, lapsed, biochemistry, TODAY) shouldBe false
+        SignatoryEngine.mayCoSign(mixed, pathologist(), biochemistry, TODAY) shouldBe false
+        SignatoryEngine.mayCoSign(mixed, null, biochemistry, TODAY) shouldBe false
+        SignatoryEngine.mayCoSign(mixed.copy(site = mixed.site.copy(address = null)), biochemist(), biochemistry, TODAY) shouldBe false
+    }
+
+    /** The fixture's report with a second test, in biochemistry. */
+    private fun mixed(): ReportContent {
+        val test = content.tests.single()
+        val glucose = test.copy(item = test.item.copy(testCode = "GLU"), version = test.version.copy(department = Department.BIOCHEMISTRY))
+        return content.copy(tests = listOf(test, glucose))
+    }
+
+    private fun biochemist(validUntil: LocalDate? = TODAY.plusYears(2)): StaffProfile =
+        pathologist(validUntil).copy(qualifications = setOf(Qualification(Degree.MD, Subject.BIOCHEMISTRY)))
+
     private fun reasons(eligibility: SigningEligibility): List<SigningBlockReason> = eligibility.blocks.map { it.reason }
 
     private fun pathologist(validUntil: LocalDate? = TODAY.plusYears(2)): StaffProfile =

@@ -50,6 +50,7 @@ describe('the staff', () => {
     renderApp('/staff');
 
     expect(await screen.findByText("You don't have permission to do this. Ask your lab admin.")).toBeVisible();
+    expect(document.title).toBe('No permission · Lab OS');
     expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'Staff' })).toBeNull();
   });
 });

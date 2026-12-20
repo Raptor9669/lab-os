@@ -1,6 +1,7 @@
 package com.labos.reporting.internal.web
 
 import com.jayway.jsonpath.JsonPath
+import com.labos.connect.protocol.Ack
 import com.labos.connect.protocol.PrintDocument
 import com.labos.platform.StandardRole
 import com.labos.test.IntegrationTest
@@ -16,6 +17,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -26,6 +28,7 @@ import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import tools.jackson.databind.json.JsonMapper
+import java.time.Duration
 import java.util.UUID
 
 /**
@@ -44,7 +47,7 @@ internal class ReportPrintTest
         private val json: JsonMapper,
     ) {
         @Test
-        @Verifies("REQ-REPT-024", "REQ-CONN-010")
+        @Verifies("REQ-REPT-024", "REQ-CONN-010", "REQ-ORDR-014")
         fun `the desk prints the signed report on a report printer at its site, as signed or on letterhead`() {
             val lab = reports.lab()
             val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
@@ -59,6 +62,7 @@ internal class ReportPrintTest
                 jsonPath("$.code") { value("REPORTING_REPORT_NOT_AUTHORISED") }
             }
             reports.sign(lab, report.id)
+            labs.itemStatuses(desk, report.visitId) shouldBe listOf("authorised")
 
             val key = UUID.randomUUID()
             val printed =
@@ -70,6 +74,8 @@ internal class ReportPrintTest
                     }.read("$.printJobId")
             print(desk, report, printer, copies = 2, key = key).andExpect { jsonPath("$.printJobId") { value(printed) } }
             mvc.get("$PRINT_JOBS/$printed") { with(desk) }.andExpect { jsonPath("$.status") { value("waiting") } }
+            // Queued isn't printed: the tests are Released once the printer's device says a job came out.
+            labs.itemStatuses(desk, report.visitId) shouldBe listOf("authorised")
 
             val signatory = labs.staff(lab.tenant, StandardRole.SIGNATORY)
             val version =
@@ -89,7 +95,11 @@ internal class ReportPrintTest
             deliveries(desk, report).let { JsonPath.read<Boolean>(it, "$.letterhead") shouldBe true }
             print(desk, report, printer, stationery = "letterhead").andExpect { status { isCreated() } }
 
-            receivesBoth(agent, printed, signed)
+            receivesBoth(agent, printed, signed) {
+                await().atMost(WAIT).until { printStatus(desk, printed) == "failed" }
+                labs.itemStatuses(desk, report.visitId) shouldBe listOf("authorised")
+            }
+            await().atMost(WAIT).until { labs.itemStatuses(desk, report.visitId) == listOf("released") }
 
             print(desk, report, labelPrinter).andExpect { status { isNotFound() } }
             print(desk, report, printer, copies = 6).andExpect { status { isBadRequest() } }
@@ -138,11 +148,15 @@ internal class ReportPrintTest
             }
         }
 
-        /** [agent] is sent the plain print [printed] of the [signed] PDF, then the print on letterhead. */
+        /**
+         * [agent] is sent the plain print [printed] of the [signed] PDF, which its printer fails, then
+         * the print on letterhead, which comes out; [afterFailure] runs between the two.
+         */
         private fun receivesBoth(
             agent: TestAgent,
             printed: String,
             signed: ByteArray,
+            afterFailure: () -> Unit,
         ) {
             agent.connect().use { channel ->
                 channel.hello()
@@ -152,12 +166,20 @@ internal class ReportPrintTest
                 plain.tray shouldBe "Tray 2"
                 plain.copies shouldBe 2
                 plain.bytes() shouldBe signed
-                val (_, onLetterhead) = channel.next<PrintDocument>()
+                val (second, onLetterhead) = channel.next<PrintDocument>()
                 onLetterhead.copies shouldBe 1
                 RenderedPdf.of(onLetterhead.bytes()).text shouldContain
                     "Printed on the lab's letterhead from its electronically signed report"
+                channel.send(Ack.failed(first.id, "Paper out"))
+                afterFailure()
+                channel.send(Ack.done(second.id))
             }
         }
+
+        private fun printStatus(
+            staff: RequestPostProcessor,
+            job: String,
+        ): String = JsonPath.read(mvc.get("$PRINT_JOBS/$job") { with(staff) }.andReturn().response.contentAsString, "$.status")
 
         private fun print(
             staff: RequestPostProcessor,
@@ -208,5 +230,6 @@ internal class ReportPrintTest
             const val DELIVERY_SETTINGS = "/api/v1/reporting/delivery-settings"
             const val REPORT_SETTINGS = "/api/v1/reporting/report-settings"
             const val LINK_DAYS = 30
+            val WAIT: Duration = Duration.ofSeconds(10)
         }
     }

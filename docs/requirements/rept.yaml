@@ -111,7 +111,8 @@
   statement: >
     The QR code on a signed report opens a page, with no sign-in, showing the lab and site, when it
     was authorised, the patient's initials with age and sex, the test names, the signatory, and
-    whether the version is valid, amended or superseded, never the patient's name or results. A
+    whether the version is valid, interim, amended, being corrected by the lab or superseded, never
+    the patient's name or results. A
     PDF chosen on the page is hashed in the browser and compared with the version's SHA-256; it is
     never uploaded. The page reads only the lab its reference names, is rate-limited by address,
     sets no cookie, and comes in English and Hindi.
@@ -170,7 +171,8 @@
     The link's page asks for the patient's date of birth when their record has an exact one, and
     otherwise sends a six-digit code, valid ten minutes with five tries, to the number and by the
     channel the link went to; at most five codes an hour. Five wrong dates of birth or codes in a
-    row lock the link for an hour. A passed check shows the lab and site, the patient's initials
+    row lock the link for an hour, and the third lock since the link last opened closes it until
+    it expires. A passed check shows the lab and site, the patient's initials
     with age and sex, the tests, the signatory, when it was authorised and the version, and offers
     the signed PDF exactly as kept, for fifteen minutes, carried in the page's forms since the page
     sets no cookie. An expired link, or one no delivery has, opens nothing. Every opening, wrong
@@ -184,9 +186,10 @@
   title: A signed report may be held for dues, but never one with a critical value
   statement: >
     When the lab holds reports for dues, a signed report whose visit's bill is still due doesn't go
-    out on its own and the desk can't send it, and the visit's screen shows what is due. Once a
-    payment clears the bill it goes out on its own, if the lab sends reports on their own. A report
-    with a critical value is never held.
+    out on its own and the desk can't send or print it, and the visit's screen shows what is due.
+    So is one whose visit has no bill yet, or whose bill was cancelled, and the screen says which.
+    Once a payment clears the bill it goes out on its own, if the lab sends reports on their own.
+    A report with a critical value is never held.
   source: [plan §3.5, guide §20.2, guide §22.17, ADR-072]
   risk: high
   verify: automated
@@ -197,7 +200,9 @@
     A signatory reopens a signed report with a reason, sending back to the bench the tests whose
     values were wrong. The version signed next replaces the old one, which is kept and marked
     superseded; the amended report says which version it replaces and why. It goes to everyone who
-    had an earlier version, and the patient's link opens it. Nothing is sent while it is amended.
+    had an earlier version, and the patient's link opens it. Nothing is sent while it is amended,
+    and in that time the patient's link opens no version and the verification page of the version
+    in force says the lab is correcting it.
   source: [plan §3.5, guide §10.6, guide §22.17, ISO 15189:2022 7.4.1.6, ADR-073]
   risk: high
   verify: automated
@@ -264,7 +269,8 @@
     The values of a test marked sensitive, on its result and on its report's page, preview, signed
     versions and letterhead copies, are seen only by staff allowed to see sensitive results: the
     signatories and the bench who work with them, not the lab admin. Everyone else sees that the
-    report exists and its progress, without the values. Every opening of a sensitive result or of a
+    report exists and its progress, without the values. The critical-calls board lists a sensitive
+    test's alert without its values, for everyone: they are seen by opening the test. Every opening of a sensitive result or of a
     sensitive report's results writes an audit event.
   source: [plan §3.5, plan §4.4, plan §6.5, guide §6.6, ADR-079]
   risk: high
@@ -315,5 +321,85 @@
     among them, with an asterisk and a note that it is not in the scope of the lab's NABL
     accreditation. A report with no test in scope claims nothing and marks nothing.
   source: [plan §2, NABL 133, ADR-046, ADR-084]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-026
+  title: A validated test goes back to the bench before signing, with a reason
+  statement: >
+    Staff who validate results or sign reports send one or more validated tests of a report back
+    to the bench with a reason of up to 500 characters, while the report is a draft or ready with
+    no signed version in force, or is being amended. In the same transaction each test waits for
+    validation again with its values kept, and the report's progress is counted again, so a
+    report that was ready is a draft and a signing under way for it fails. A signed report, or
+    one following a signed interim, is refused: it is amended.
+  source: [plan §3.5, ADR-073, ADR-101]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-027
+  title: A report isn't signed while a test on it was read against details since corrected
+  statement: >
+    A report that carries a validated test whose values were read against a sex or birth date the
+    lab has since corrected is refused for signing, in full or as an interim, until the test is
+    sent back to the bench and validated again.
+  source: [plan §3.5, guide §22.17, ADR-103]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-028
+  title: A report with a value compared with no range is signed on its own
+  statement: >
+    A validated value that is not numeric, or that no range applies to, counts with the flagged
+    values of its report, so the report is never signed in a batch with others.
+  source: [plan §3.5, guide §22.17, ADR-104]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-029
+  title: The lab withdraws a report link it sent, which then opens nothing
+  statement: >
+    Staff who may send a visit's report withdraw one of its links, say because it went to a wrong
+    number. From then on the link opens nothing, whatever date of birth or code is given, and an
+    amended report is no longer sent on to where it went. The withdrawal is audited; withdrawing
+    the link again changes nothing.
+  source: [plan §4.2, guide §10.6, ADR-050]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-030
+  title: The desk finds the amended and final reports no one was sent
+  statement: >
+    A report whose signed version replaced one that went to someone, and has itself gone to no
+    one, because its bill is due, a test of it is sensitive, or no one who had the earlier version
+    can be sent it now, is listed for the staff who send reports at its site, and its visit says
+    so. It leaves the list once the version is sent, or every link of an earlier one is withdrawn.
+  source: [plan §3.5, guide §10.6, ADR-073, ADR-076]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-031
+  title: The report queue lists urgent reports first and finds any report by its visit
+  statement: >
+    The report queue lists the reports of urgent visits first, marked urgent, and then those
+    waiting longest. When more reports wait than it lists, it says so, and a report is found by
+    its visit's number whatever its status. A visit's record links to its report for the staff
+    who send reports and may see them.
+  source: [plan §3.5, guide §10.2, ADR-046]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-032
+  title: A report across signatories' subjects is co-signed
+  statement: >
+    A report with tests outside a signatory's subjects is signed with the colleagues they name:
+    the signatory signs the departments within their own subjects, each colleague those left that
+    are within theirs by the site's rule-pack, and no one signs outside their subjects or without
+    a valid council registration. The one PDF prints every signatory's block with the departments
+    they sign for and carries each one's digital signature. The report is authorised only when
+    the last has signed; until then it shows who has signed and whom it waits for, each of those
+    finds it in their queue, and a signatory at its site may cancel the co-signing with a reason.
+    Signatures given are discarded once the report changes, and it is signed afresh.
+  source: [plan §4.3, plan §11, guide §10.4, ADR-047, ADR-106]
   risk: high
   verify: automated

@@ -107,7 +107,8 @@
   statement: >
     The lab admin sets how many days each tube type is kept. The bench sees the stored samples past
     them, oldest first, and disposes of samples by their biomedical waste category, which frees
-    their positions. A disposal is final and audited.
+    their positions. A sample with a test still to validate isn't disposed of: the bench finishes
+    the test, or rejects the sample. A disposal is final and audited.
   source: [plan §3.6, plan §4.4, guide §22.13, ADR-064]
   risk: medium
   verify: automated
@@ -157,5 +158,19 @@
     back_entry and when they were entered, the bench accepts them as any sample, and each is
     audited.
   source: [plan §3.9, plan §6.4, guide §6.2, ADR-092]
+  risk: high
+  verify: automated
+
+- id: REQ-SPEC-016
+  title: An accepted sample is rejected while its tests are at the bench, and its work is set aside
+  statement: >
+    The bench rejects an accepted sample with a coded reason, as it does a received one, and the
+    rejection opens a recollection task. It is refused while a test of the sample is sent out,
+    validated or on a signed report, and for a stored or disposed sample. In the same transaction
+    the sample's tests go back to Ordered and each unfinished test result of the sample becomes
+    Sample rejected: it keeps its values, leaves the worklists, and is never validated or
+    reported. The recollected sample, once accepted, gets new test results, and an analyzer's
+    value arriving later for the rejected sample is ignored.
+  source: [plan §3.3, ADR-063, ADR-102]
   risk: high
   verify: automated

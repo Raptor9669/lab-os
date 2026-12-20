@@ -25,7 +25,9 @@
   statement: >
     Every table with a tenant_id column has row-level security enabled and the tenant isolation
     policy. Every table without one is on the global-tables list, and every listed table exists.
-  source: [guide §6.3]
+    The server won't start as a database role the policy doesn't hold: a superuser, a role with
+    BYPASSRLS, or the owner of a table with row-level security.
+  source: [guide §6.1, guide §6.3]
   risk: high
   verify: automated
 
@@ -115,7 +117,10 @@
     An event published in a transaction is stored with that transaction and delivered after it
     commits, to each listener on another thread, inside the event's tenant and as the system
     actor. An event from a transaction that rolls back is never delivered. A delivery that
-    finishes is recorded as complete, so only unfinished ones are delivered again.
+    finishes is recorded as complete, so only unfinished ones are delivered again: when the server
+    starts, and by a job every minute while it runs, for a delivery that failed or has been under
+    way for more than ten minutes. A delivery unfinished a day after its event was published is
+    abandoned and reported, not retried.
   source: [guide §5.4]
   risk: high
   verify: automated

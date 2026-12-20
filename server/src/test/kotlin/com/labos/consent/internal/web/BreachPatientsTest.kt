@@ -1,5 +1,6 @@
 package com.labos.consent.internal.web
 
+import com.jayway.jsonpath.JsonPath
 import com.labos.consent.internal.app.SendBreachMessages
 import com.labos.consent.internal.web.BreachScenes.Companion.PERSONAL
 import com.labos.integration.internal.adapters.RenderedMessage
@@ -11,6 +12,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
+import org.awaitility.Awaitility.await
 import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.not
@@ -19,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.request.RequestPostProcessor
+import java.time.Duration
 import java.time.LocalDate
 import java.util.UUID
 
@@ -52,7 +55,7 @@ internal class BreachPatientsTest
                 jsonPath("$.alreadyIncluded") { value(0) }
                 jsonPath("$.unknownNumbers") { value(contains("P99999999")) }
                 jsonPath("$.breach.patients.waiting") { value(3) }
-                jsonPath("$.breach.obligations[2].status") { value("done") }
+                jsonPath("$.breach.obligations[2].status") { value("due") }
             }
             breaches.tell(scene.admin, id, selection, key).andExpect {
                 status { isOk() }
@@ -67,12 +70,15 @@ internal class BreachPatientsTest
             hindi.language shouldBe "hi"
             hindi.parameters.keys shouldBe setOf("labName", "link")
             notices(otherMobile).single().language shouldBe "en"
+            // A patient is told once the provider takes their message; the one without a number keeps the duty due.
+            await().atMost(WAIT).until { count(scene.admin, id, "told") == 2 }
             breaches.get(scene.admin, id).andExpect {
-                jsonPath("$.patients.told") { value(2) }
                 jsonPath("$.patients.unreachable") { value(1) }
                 jsonPath("$.patients.waiting") { value(0) }
+                jsonPath("$.obligations[2].status") { value("due") }
                 jsonPath("$.timeline[*].kind") { value(contains("reported", "assessed", "patients_added")) }
             }
+            breaches.close(scene.admin, id).andExpect { jsonPath("$.code") { value("CONSENT_BREACH_OBLIGATIONS_OUTSTANDING") } }
 
             // Adding them again adds nobody, and nobody is told twice.
             breaches.tell(scene.admin, id, selection).andExpect {
@@ -84,9 +90,66 @@ internal class BreachPatientsTest
             scenes.audited(scene.lab).filter { it.first.startsWith("consent.breach.patient") }.groupingBy { it }.eachCount() shouldBe
                 mapOf(
                     ("consent.breach.patients-added" to "user") to 2,
+                    ("consent.breach.patient-message-queued" to "system") to 2,
                     ("consent.breach.patient-told" to "system") to 2,
                     ("consent.breach.patient-unreachable" to "system") to 1,
                 )
+        }
+
+        @Test
+        fun `a patient whose message fails for good is unreachable, not told`() {
+            val scene = scenes.scene()
+            val id = breaches.assessed(scene.admin)
+            breaches.tell(scene.admin, id, mapOf("method" to "numbers", "numbers" to listOf(numberOf(scene.desk, scene.patient))))
+                .andExpect { status { isOk() } }
+            send.send(scene.lab.tenantId, id)
+            breaches.get(scene.admin, id).andExpect {
+                jsonPath("$.patients.waiting") { value(1) }
+                jsonPath("$.patients.told") { value(0) }
+            }
+
+            messages.failQueued()
+
+            await().atMost(WAIT).until { count(scene.admin, id, "unreachable") == 1 }
+            breaches.get(scene.admin, id).andExpect {
+                jsonPath("$.patients.told") { value(0) }
+                jsonPath("$.obligations[2].status") { value("due") }
+            }
+        }
+
+        @Test
+        fun `a patient no message reaches is told another way, which the lab records, and only then is the duty done`() {
+            val scene = scenes.scene()
+            val noMobile = scenes.register(scene.desk, null)
+            val id = breaches.assessed(scene.admin)
+            breaches.toldOtherwise(scene.admin, id).andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("CONSENT_BREACH_NOBODY_UNREACHABLE") }
+            }
+            breaches.tell(scene.admin, id, mapOf("method" to "numbers", "numbers" to listOf(numberOf(scene.desk, noMobile))))
+                .andExpect { status { isOk() } }
+            send.send(scene.lab.tenantId, id)
+            breaches.get(scene.admin, id).andExpect {
+                jsonPath("$.patients.unreachable") { value(1) }
+                jsonPath("$.obligations[2].status") { value("due") }
+            }
+
+            breaches.toldOtherwise(scene.desk, id).andExpect { status { isForbidden() } }
+            breaches.toldOtherwise(scene.admin, id, how = " ").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].field") { value("how") }
+            }
+            breaches.toldOtherwise(scene.admin, id).andExpect {
+                status { isOk() }
+                jsonPath("$.patients.told") { value(1) }
+                jsonPath("$.patients.toldOtherwise") { value(1) }
+                jsonPath("$.patients.unreachable") { value(0) }
+                jsonPath("$.obligations[2].status") { value("done") }
+                jsonPath("$.timeline[3].kind") { value("patients_told_otherwise") }
+                jsonPath("$.timeline[3].count") { value(1) }
+                jsonPath("$.timeline[3].text") { value("By registered post.") }
+            }
+            scenes.audited(scene.lab).count { it.first == "consent.breach.patients-told-otherwise" } shouldBe 1
         }
 
         @Test
@@ -203,6 +266,13 @@ internal class BreachPatientsTest
             breaches.tell(scene.desk, breaches.assessed(scene.admin), selection).andExpect { status { isForbidden() } }
         }
 
+        /** How many of incident [id]'s patients stand as [standing], such as `told`. */
+        private fun count(
+            admin: RequestPostProcessor,
+            id: UUID,
+            standing: String,
+        ): Int = JsonPath.read(breaches.get(admin, id).andReturn().response.contentAsString, "$.patients.$standing")
+
         private fun notices(mobile: String) = messages.sentTo(mobile).filter { it.template == "consent.breach-notice" }
 
         private fun linkIn(message: RenderedMessage) = message.parameters.getValue("link").removePrefix(BASE_URL)
@@ -214,5 +284,6 @@ internal class BreachPatientsTest
 
         private companion object {
             const val BASE_URL = "https://patient.example.invalid"
+            val WAIT: Duration = Duration.ofSeconds(10)
         }
     }

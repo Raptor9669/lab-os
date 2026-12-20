@@ -95,11 +95,12 @@ internal class HistoryRepository(
             }
 
     /**
-     * [patient]'s latest migrated value of [parameterCode] of [test] in [unit], collected from [from]
-     * to [to], that is a plain number; null when there is none (ADR-070, ADR-093).
+     * The latest migrated value of [parameterCode] of [test] in [unit] on any of [patients], one
+     * person's records, collected from [from] to [to], that is a plain number; null when there is
+     * none (ADR-070, ADR-093).
      */
     fun lastNumber(
-        patient: PatientId,
+        patients: Set<PatientId>,
         test: TestId,
         parameterCode: String,
         unit: String,
@@ -110,7 +111,7 @@ internal class HistoryRepository(
             .select(MIGRATED_RESULT.ID, MIGRATED_RESULT.COLLECTED_AT, MIGRATED_RESULT.REPORTED_VALUE)
             .from(MIGRATED_RESULT)
             .where(
-                MIGRATED_RESULT.PATIENT_ID.eq(patient.value),
+                MIGRATED_RESULT.PATIENT_ID.`in`(patients.map { it.value }),
                 MIGRATED_RESULT.TEST_ID.eq(test.value),
                 MIGRATED_RESULT.PARAMETER_CODE.eq(parameterCode),
                 MIGRATED_RESULT.UNIT.eq(unit),

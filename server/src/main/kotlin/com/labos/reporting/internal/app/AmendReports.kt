@@ -64,7 +64,7 @@ internal class AmendReports(
         val cleaned = reason.trim()
         check(cleaned, tests, validated)
 
-        reopening.reopen(tests)
+        reopening.reopen(tests, cleaned)
         val signed = versions.ofReport(id).last { it.status == ReportVersionStatus.AUTHORISED }
         val now = clock.nowMicros()
         val amendment = Amendment(signed.number, cleaned, now, checkNotNull(ActorContext.current().userId) { "Staff amend reports" })

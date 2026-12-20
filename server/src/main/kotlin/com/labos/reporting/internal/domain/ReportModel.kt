@@ -25,6 +25,12 @@ data class ReportModel(
     val preview: Boolean,
     /** The signatory's block, on a version being signed; a preview has none. */
     val signature: Signature? = null,
+    /**
+     * Those who co-sign it, in the order they are named (ADR-106); left out of the JSON when one
+     * signatory signs it all, so such a report hashes as before.
+     */
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val coSignatories: List<CoSignatory> = emptyList(),
     /** What the report says of the amendment it is, while one is under way (ADR-073). */
     val amendment: Amendment? = null,
     /**
@@ -54,6 +60,7 @@ data class ReportModel(
 ) {
     init {
         require(!(preview && signature != null)) { "A preview is never signed" }
+        require(coSignatories.isEmpty() || signature?.departments != null) { "Co-signatories join a signatory who signs for departments" }
     }
 
     /** The NABL symbol, as a PNG data URI, and the certificate number it prints with (ADR-084). */
@@ -80,6 +87,9 @@ data class ReportModel(
         val registration: String,
         /** When they authorised it, in IST. */
         val authorisedAt: String,
+        /** The departments they sign for, when others co-sign the rest (ADR-106); null when they sign alone. */
+        @get:JsonInclude(JsonInclude.Include.NON_NULL)
+        val departments: String? = null,
         /** The verification page's address, which the QR code carries. */
         val verificationUrl: String,
         /** The QR code, as an SVG data URI. */
@@ -87,6 +97,15 @@ data class ReportModel(
     ) {
         override fun toString(): String = "Signature(authorisedAt=$authorisedAt)"
     }
+
+    /** A colleague who co-signs the departments outside the first signatory's subjects (ADR-106). */
+    data class CoSignatory(
+        val signatory: String,
+        val qualifications: String,
+        val registration: String,
+        /** The departments they sign for. */
+        val departments: String,
+    )
 
     data class Lab(
         /** The name staff and patients know it by. */
@@ -171,11 +190,15 @@ data class ReportModel(
     }
 
     companion object {
-        /** The model of [content], as a [preview] or, being signed, as the report itself with its [signature]. */
+        /**
+         * The model of [content], as a [preview] or, being signed, as the report itself with its
+         * [signature] and those of its [coSignatories] (ADR-106).
+         */
         fun of(
             content: ReportContent,
             preview: Boolean,
             signature: Signature? = null,
+            coSignatories: List<CoSignatory> = emptyList(),
         ): ReportModel {
             val visit = content.visit
             val validated = content.tests.filter { it.validated }
@@ -201,6 +224,7 @@ data class ReportModel(
                 pending = content.tests.filterNot { it.validated }.map { it.version.name },
                 preview = preview,
                 signature = signature,
+                coSignatories = coSignatories,
                 amendment = content.report.amendment?.let { Amendment(it.replaces, it.reason) },
                 // Only signing renders a draft as anything but a preview, and it signs a draft only as an interim.
                 interim = !preview && content.report.status == ReportStatus.DRAFT,
@@ -303,7 +327,8 @@ enum class ReportTemplate(
      * which interim version a report replaces (ADR-076); version 9 prints a copy for the lab's
      * pre-printed letterhead (ADR-077); version 10 lays tests out by department when the lab asks (ADR-078);
      * version 11 prints the NABL symbol and certificate number when a test is in scope, and marks the
-     * tests outside it (ADR-084).
+     * tests outside it (ADR-084); version 12 prints each co-signatory's block, with the departments
+     * each signatory signs for (ADR-106).
      */
-    GENERAL("general", 11),
+    GENERAL("general", 12),
 }

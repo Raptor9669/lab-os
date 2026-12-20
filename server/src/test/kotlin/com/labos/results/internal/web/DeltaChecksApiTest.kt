@@ -82,6 +82,32 @@ internal class DeltaChecksApiTest
             }
         }
 
+        @Test
+        @Verifies("REQ-RSLT-012", "REQ-IDEN-012")
+        fun `the last value of a record merged with the patient's is compared with too`() {
+            val lab = results.lab()
+            val test = labs.pricedTest(lab.tenant, "DLT", DLT_PAISE, parameters = TestCatalog.DELTA_HAEMOGLOBIN)
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val kept = labs.patient(desk)
+            val duplicate = labs.patient(desk)
+
+            fun testResult(of: UUID): UUID {
+                val tube = instruments.acceptedSample(lab.tenant, test, patient = of)
+                return results.await(lab.bench, tube.sampleId, count = 1).getValue("DLT")
+            }
+
+            val earlier = testResult(duplicate)
+            results.enter(lab.bench, earlier, "HB", version = 1, value = "13.0").andExpect { status { isOk() } }
+            results.validate(lab.bench, earlier, version = 2).andExpect { status { isOk() } }
+            labs.merge(labs.staff(lab.tenant, StandardRole.LAB_ADMIN), kept, duplicate)
+
+            results.enter(lab.bench, testResult(kept), "HB", version = 1, value = "9.0").andExpect {
+                status { isOk() }
+                jsonPath("$.results[0].value.delta.previousValue") { value("13.0") }
+                jsonPath("$.results[0].value.delta.failed") { value(true) }
+            }
+        }
+
         private companion object {
             const val DLT_PAISE = 20_000L
         }

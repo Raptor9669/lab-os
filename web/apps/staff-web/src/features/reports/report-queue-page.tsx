@@ -1,11 +1,15 @@
 import { type ReportStatus, type ReportSummary, useListReports } from '@labos/api-client/reporting';
 import { formatDateTime } from '@labos/i18n';
 import {
+  Alert,
   Badge,
+  Button,
   Card,
   CardContent,
   CardHeader,
   ChoiceGroup,
+  Field,
+  Input,
   Table,
   TableBody,
   TableCell,
@@ -22,13 +26,26 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
 import { Authorise } from './authorise';
+import { CoSignatoryChooser } from './co-signing';
 import { REPORTS_FEATURE, ReportPermissions } from './permissions';
 import { REPORT_STATUS_TONES } from './report-format';
 
 /** How often the queue asks again, so a report shows once the bench validates its last test. */
 const REFRESH_MS = 30_000;
 
-const VIEWS: readonly ReportStatus[] = ['ready', 'draft', 'authorised'];
+const STATUS_VIEWS: readonly ReportStatus[] = ['ready', 'draft', 'authorised'];
+/** The reports waiting for the signatory's own co-signature (ADR-106): a view of the queue, for signatories. */
+const CO_SIGN_VIEW = 'coSign';
+type QueueView = ReportStatus | typeof CO_SIGN_VIEW;
+
+/** Whether a signatory may choose [report] to sign from the queue: ready, or waiting for their co-signature, and unflagged. */
+function choosable(report: ReportSummary): boolean {
+  if (report.flaggedCount > 0) return false;
+  return report.coSigning === undefined ? report.status === 'ready' : report.coSigning.mine;
+}
+
+/** A visit's number as its slip prints it (server: the visit's number format), in either case. */
+const VISIT_NUMBER = /^[A-Za-z][A-Za-z0-9]{1,5}-[0-9]{6}-[0-9]{4,}$/;
 
 export function ReportQueuePage() {
   const { t } = useTranslation('reporting');
@@ -43,17 +60,25 @@ export function ReportQueuePage() {
 /**
  * The reports at the user's sites (ADR-046): those ready for a signatory, or the drafts still waiting
  * for tests. A signatory chooses ready reports to authorise together through their signing helper
- * (ADR-049); one with flagged results is authorised on its own, from its page (plan §3.5).
+ * (ADR-049); one with flagged results is authorised on its own, from its page (plan §3.5). Urgent
+ * visits' reports come first, and any report is found by its visit's number, however many wait
+ * (REQ-REPT-031).
  */
 function ReportQueue() {
   const { t } = useTranslation(['reporting', 'common']);
   const id = useId();
-  const [view, setView] = useState<ReportStatus>('ready');
+  const [view, setView] = useState<QueueView>('ready');
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const [coSignatories, setCoSignatories] = useState<string[]>([]);
   const canAuthorise = useCan(ReportPermissions.authorise);
-  const queue = useListReports({ status: view }, { query: { refetchInterval: REFRESH_MS } });
+  const [visitNumber, setVisitNumber] = useState<string>();
+  const queue = useListReports(
+    visitNumber !== undefined ? { visitNumber } : view === CO_SIGN_VIEW ? { forMyCoSignature: true } : { status: view },
+    { query: { refetchInterval: REFRESH_MS } },
+  );
   const reports = queue.data?.items ?? [];
-  const choosing = canAuthorise && view === 'ready';
+  const views: readonly QueueView[] = canAuthorise ? [...STATUS_VIEWS, CO_SIGN_VIEW] : STATUS_VIEWS;
+  const choosing = canAuthorise && reports.some(choosable);
   const stillChosen = reports.filter((report) => chosen.has(report.id)).map((report) => report.id);
 
   return (
@@ -63,13 +88,22 @@ function ReportQueue() {
         <p className="max-w-3xl text-muted-foreground">{t('queue.intro')}</p>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <ChoiceGroup
-          name={`${id}-view`}
-          legend={t('queue.show')}
-          choices={VIEWS.map((each) => ({ value: each, label: t(`queue.views.${each}`) }))}
-          value={view}
-          onChange={(next) => {
-            setView(next);
+        {visitNumber === undefined ? (
+          <ChoiceGroup
+            name={`${id}-view`}
+            legend={t('queue.show')}
+            choices={views.map((each) => ({ value: each, label: t(`queue.views.${each}`) }))}
+            value={view}
+            onChange={(next) => {
+              setView(next);
+              setChosen(new Set());
+            }}
+          />
+        ) : null}
+        <VisitSearch
+          applied={visitNumber}
+          onApply={(next) => {
+            setVisitNumber(next);
             setChosen(new Set());
           }}
         />
@@ -80,7 +114,9 @@ function ReportQueue() {
             {t('common:status.loading')}
           </p>
         ) : reports.length === 0 ? (
-          <p className="text-muted-foreground">{t(`queue.empty.${view}`)}</p>
+          <p className="text-muted-foreground">
+            {visitNumber === undefined ? t(`queue.empty.${view}`) : t('queue.search.none', { visitNumber })}
+          </p>
         ) : (
           <QueueTable
             reports={reports}
@@ -95,11 +131,14 @@ function ReportQueue() {
             }}
           />
         )}
+        {queue.data?.more === true ? <Alert tone="warning">{t('queue.more', { count: reports.length })}</Alert> : null}
         {choosing && reports.length > 0 ? (
           <div className="flex flex-col gap-2">
             <p className="text-sm text-muted-foreground">{t('queue.authoriseHint')}</p>
+            {view === CO_SIGN_VIEW ? null : <CoSignatoryChooser value={coSignatories} onChange={setCoSignatories} />}
             <Authorise
               reports={stillChosen}
+              coSignatories={view === CO_SIGN_VIEW ? [] : coSignatories}
               onClosed={() => {
                 setChosen(new Set());
                 void queue.refetch();
@@ -109,6 +148,73 @@ function ReportQueue() {
         ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * Finds a visit's report by the visit's number, whatever its status and however many reports wait
+ * (REQ-REPT-031); [applied] is the visit shown, until the user shows the queue again.
+ */
+function VisitSearch({
+  applied,
+  onApply,
+}: {
+  applied: string | undefined;
+  onApply: (visitNumber: string | undefined) => void;
+}) {
+  const { t } = useTranslation('reporting');
+  const id = useId();
+  const [typed, setTyped] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  return (
+    <form
+      role="search"
+      aria-label={t('queue.search.label')}
+      noValidate
+      className="flex flex-wrap items-end gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const visitNumber = typed.trim().toUpperCase();
+        const valid = VISIT_NUMBER.test(visitNumber);
+        setInvalid(!valid);
+        if (valid) onApply(visitNumber);
+      }}
+    >
+      <Field
+        id={`${id}-visit`}
+        label={t('queue.search.visitNumber')}
+        hint={t('queue.search.hint')}
+        error={invalid ? t('queue.search.invalid') : undefined}
+      >
+        {(control) => (
+          <Input
+            {...control}
+            className="w-56 font-mono"
+            autoComplete="off"
+            maxLength={40}
+            value={typed}
+            onChange={(event) => {
+              setTyped(event.target.value);
+            }}
+          />
+        )}
+      </Field>
+      <Button type="submit" variant="secondary">
+        {t('queue.search.find')}
+      </Button>
+      {applied === undefined ? null : (
+        <Button
+          variant="ghost"
+          onClick={() => {
+            setTyped('');
+            setInvalid(false);
+            onApply(undefined);
+          }}
+        >
+          {t('queue.search.showAll')}
+        </Button>
+      )}
+    </form>
   );
 }
 
@@ -143,7 +249,7 @@ function QueueTable({ reports, chosen, onChoose }: QueueTableProps) {
           <TableRow key={report.id}>
             {chosen === undefined ? null : (
               <TableCell>
-                {report.flaggedCount === 0 ? (
+                {choosable(report) ? (
                   <input
                     type="checkbox"
                     className="size-5 accent-primary"
@@ -171,8 +277,14 @@ function QueueTable({ reports, chosen, onChoose }: QueueTableProps) {
             </TableCell>
             <TableCell>
               <Badge tone={REPORT_STATUS_TONES[report.status]}>{t(`status.${report.status}`)}</Badge>{' '}
+              {report.urgent === true ? <Badge tone="danger">{t('queue.urgent')}</Badge> : null}{' '}
               {report.amendment === undefined ? null : <Badge tone="warning">{t('queue.amendment')}</Badge>}
-              {report.interimVersion === undefined ? null : <Badge tone="info">{t('queue.interim')}</Badge>}
+              {report.interimVersion === undefined ? null : <Badge tone="info">{t('queue.interim')}</Badge>}{' '}
+              {report.coSigning === undefined ? null : (
+                <Badge tone={report.coSigning.mine ? 'warning' : 'info'}>
+                  {report.coSigning.mine ? t('queue.coSignMine') : t('queue.coSignWaiting')}
+                </Badge>
+              )}
             </TableCell>
             <TableCell>{formatDateTime(report.updatedAt, clock)}</TableCell>
           </TableRow>

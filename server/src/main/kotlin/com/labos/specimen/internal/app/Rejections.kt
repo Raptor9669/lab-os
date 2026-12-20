@@ -1,5 +1,6 @@
 package com.labos.specimen.internal.app
 
+import com.labos.orders.OrderItems
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -10,6 +11,7 @@ import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
 import com.labos.platform.TenantContext
 import com.labos.platform.nowMicros
+import com.labos.specimen.AcceptedSampleWork
 import com.labos.specimen.SpecimenId
 import com.labos.specimen.events.SpecimenRejected
 import com.labos.specimen.internal.SpecimenFeatures
@@ -33,8 +35,9 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 /**
- * Rejects received samples, and settles the recollection task each rejection opens (REQ-SPEC-006,
- * REQ-SPEC-007, ADR-063): by labelling a new sample for it, or by closing it with a note.
+ * Rejects received samples, and accepted ones whose tests are still at the bench (ADR-102), and
+ * settles the recollection task each rejection opens (REQ-SPEC-006, REQ-SPEC-007, ADR-063): by
+ * labelling a new sample for it, or by closing it with a note.
  */
 @Service
 internal class Rejections(
@@ -43,11 +46,17 @@ internal class Rejections(
     private val specimens: SpecimenRepository,
     private val rejections: RejectionRepository,
     private val sampleIds: SampleIdIssuer,
+    private val orderItems: OrderItems,
+    private val acceptedWork: List<AcceptedSampleWork>,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
-    /** Rejects a received sample for [reason], now, by the staff member; a sample already rejected stays as it is. */
+    /**
+     * Rejects a received or accepted sample for [reason], now, by the staff member; a sample already
+     * rejected stays as it is. An accepted sample's tests go back to ordered and the work on it is
+     * set aside, unless a test is past the bench, which refuses it (ADR-102).
+     */
     @Transactional
     fun reject(
         id: SpecimenId,
@@ -59,15 +68,24 @@ internal class Rejections(
         when (specimen.status) {
             SpecimenStatus.REJECTED -> return specimen
             SpecimenStatus.DISPOSED -> if (specimen.rejection != null) return specimen else throw SampleAlreadyAccepted()
-            SpecimenStatus.ACCEPTED, SpecimenStatus.STORED -> throw SampleAlreadyAccepted()
-            SpecimenStatus.RECEIVED -> Unit
+            SpecimenStatus.STORED -> throw SampleAlreadyAccepted()
+            SpecimenStatus.RECEIVED, SpecimenStatus.ACCEPTED -> Unit
             SpecimenStatus.LABELLED, SpecimenStatus.COLLECTED -> throw NotReceived()
+        }
+        val afterAcceptance = specimen.status == SpecimenStatus.ACCEPTED
+        if (afterAcceptance) {
+            orderItems.awaitRecollection(specimen.items)
+            acceptedWork.forEach { it.setAside(specimen.id) }
         }
         val rejection = Rejection(specimen.id, reason, kept, Step(clock.nowMicros(), ActorContext.current().userId))
         rejections.insert(rejection)
         val rejected = specimen.copy(status = SpecimenStatus.REJECTED, rejection = rejection)
         specimens.update(rejected)
-        audit("specimen.sample.rejected", rejected, mapOf("sampleId" to rejected.sampleId.value, "reason" to reason.code))
+        audit(
+            "specimen.sample.rejected",
+            rejected,
+            mapOf("sampleId" to rejected.sampleId.value, "reason" to reason.code, "afterAcceptance" to afterAcceptance),
+        )
         events.publishEvent(
             SpecimenRejected(
                 Ids.new(),

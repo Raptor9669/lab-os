@@ -8,6 +8,7 @@
     "intro": "What a walk-in patient pays for each test, including every charge. Every site of the lab charges these rates.",
     "printList": "Print a site's rate list",
     "empty": "No test can be priced yet: a test needs a version the pathologist has approved.",
+    "showing": "Showing {{shown}} of {{total}}. Search to find one sooner.",
     "columns": {
       "code": "Code",
       "name": "Test",

@@ -36,7 +36,15 @@ internal data class AlertRecord(
     val alert: CriticalAlert,
     val status: AlertStatus,
     val test: TestResultRecord,
-)
+    /** The alert whose call this one corrects, with its calls, when it asks for a call back (ADR-105). */
+    val corrected: CriticalAlert? = null,
+) {
+    /**
+     * Whether the board shows the critical values. Never a sensitive test's (ADR-079): staff allowed
+     * to see them open the test, where the permission is checked and the opening is audited.
+     */
+    val valuesShown: Boolean get() = !test.version.sensitive
+}
 
 /** Which alerts the board shows: those open, or those closed in the last week. */
 internal enum class AlertList {
@@ -168,7 +176,10 @@ internal class CriticalCalls(
     private fun withTests(found: List<CriticalAlert>): List<AlertRecord> {
         val tests = findResults.records(results.findAll(found.map { it.testResultId }).values.toList()).associateBy { it.test.id }
         val now = clock.instant()
-        return found.map { AlertRecord(it, it.status(now), checkNotNull(tests[it.testResultId]) { "An alert's test result is the lab's" }) }
+        return found.map { alert ->
+            val test = checkNotNull(tests[alert.testResultId]) { "An alert's test result is the lab's" }
+            AlertRecord(alert, alert.status(now), test, alert.corrects?.let(alerts::find))
+        }
     }
 
     private companion object {

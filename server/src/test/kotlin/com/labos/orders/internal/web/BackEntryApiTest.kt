@@ -72,6 +72,22 @@ internal class BackEntryApiTest
         }
 
         @Test
+        @Verifies("REQ-ORDR-017")
+        fun `a paper bill number is back-entered once at a site, and a visit with none is never refused for it`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+            val occurredAt = Instant.now().minus(1, ChronoUnit.HOURS)
+            create(desk, lab, patient, occurredAt, "DT-0042").andExpect { status { isCreated() } }
+
+            create(desk, lab, patient, occurredAt, "DT-0042").andExpect { invalid("backEntry.paperReference", "Used") }
+            create(desk, lab, labs.patient(desk), occurredAt, " DT-0042 ").andExpect { invalid("backEntry.paperReference", "Used") }
+            create(desk, lab, patient, occurredAt, "DT-0043").andExpect { status { isCreated() } }
+            create(desk, lab, patient, occurredAt, null).andExpect { status { isCreated() } }
+            create(desk, lab, patient, occurredAt, null).andExpect { status { isCreated() } }
+        }
+
+        @Test
         @Verifies("REQ-ORDR-013")
         fun `the lab admin reviews each back-entered visit once, with a note`() {
             val lab = labs.withPricedTests()

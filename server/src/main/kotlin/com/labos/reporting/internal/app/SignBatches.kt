@@ -25,16 +25,22 @@ import com.labos.platform.todayInIst
 import com.labos.reporting.ReportId
 import com.labos.reporting.internal.ReportingFeatures
 import com.labos.reporting.internal.ReportingPermissions
+import com.labos.reporting.internal.db.CoSigningRepository
 import com.labos.reporting.internal.db.ReportRepository
 import com.labos.reporting.internal.db.SignBatchRepository
 import com.labos.reporting.internal.db.SigningCertificateRepository
+import com.labos.reporting.internal.domain.AwaitingCoSignature
 import com.labos.reporting.internal.domain.CertificateRefused
+import com.labos.reporting.internal.domain.CoSigning
+import com.labos.reporting.internal.domain.CoSigningOutdated
 import com.labos.reporting.internal.domain.FlaggedReportInBatch
 import com.labos.reporting.internal.domain.InterimNotAllowed
 import com.labos.reporting.internal.domain.InvalidSignBatch
 import com.labos.reporting.internal.domain.NoSigningCertificate
+import com.labos.reporting.internal.domain.PatientCorrectedSinceValidation
 import com.labos.reporting.internal.domain.PresenceNotShown
 import com.labos.reporting.internal.domain.PresenceShown
+import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
 import com.labos.reporting.internal.domain.ReportNotReady
 import com.labos.reporting.internal.domain.ReportStatus
@@ -103,6 +109,7 @@ internal class PrepareSignBatch(
     private val contents: ReportContents,
     private val documents: SignedDocuments,
     private val batches: SignBatchRepository,
+    private val coSignings: CoSigningRepository,
     private val signingHelpers: SigningHelpers,
     private val properties: SigningProperties,
     private val auditLog: AuditLog,
@@ -127,24 +134,31 @@ internal class PrepareSignBatch(
     fun prepare(
         reportIds: List<ReportId>,
         interim: Boolean = false,
+        coSignatories: List<UserId> = emptyList(),
     ): PreparedSignBatch {
         entitlements.require(ReportingFeatures.REPORTS)
         policy.require(ReportingPermissions.AUTHORISE, Purpose.CARE)
-        checkSize(reportIds, interim)
+        checkSize(reportIds, interim, coSignatories)
         val signatory = checkNotNull(ActorContext.current().userId) { "Only a person signs reports" }
         val (profile, certificate) = checkNotNull(readOnly.execute { signer(signatory) })
         // The certificate is checked afresh, as it may have been revoked or the registered name changed since it was registered.
         val checked = checks.check(certificate.chain, profile.registeredName, clock.instant())
         if (checked is CertificateChecks.Result.Refused) throw CertificateRefused(checked.problem.code)
 
-        val chosen = checkNotNull(readOnly.execute { reportIds.map { chosen(it, profile, interim) } })
+        val chosen =
+            checkNotNull(
+                readOnly.execute {
+                    val colleagues = Colleagues(coSignatories)
+                    reportIds.map { chosen(it, profile, interim, colleagues) }
+                },
+            )
         // Normal results may be signed in batches; flagged results need individual review (plan §3.5).
-        if (chosen.size > 1 && chosen.any { (content, _) -> content.report.progress.flagged > 0 }) throw FlaggedReportInBatch()
+        if (chosen.size > 1 && chosen.any { it.content.report.progress.flagged > 0 }) throw FlaggedReportInBatch()
         val helper = signingHelpers.connected(signatory) ?: throw SigningHelperNotConnected()
-        val presence = presenceAt(helper, chosen.map { (content, _) -> content })
+        val presence = presenceAt(helper, chosen.map { it.content })
         // A PDF's signing time is to the second, so the batch's is too.
         val signingTime = clock.instant().truncatedTo(ChronoUnit.SECONDS)
-        val items = documents.prepare(chosen, profile, certificate, signingTime, presence)
+        val items = documents.prepare(chosen, certificate, signingTime, presence)
         val batch =
             SignBatch(
                 id = Ids.new(),
@@ -230,29 +244,86 @@ internal class PrepareSignBatch(
         return profile to certificate
     }
 
-    /** [id]'s content, and its row version, if the signatory may sign it today, in full or as an [interim]. */
+    /**
+     * [id] as the signatory may sign it today: the next signature of a co-signing that names them
+     * (ADR-106), or afresh, in full or as an [interim], with those of [colleagues] it needs.
+     */
     private fun chosen(
         id: ReportId,
         profile: StaffProfile,
         interim: Boolean,
-    ): Pair<ReportContent, Int> {
+        colleagues: Colleagues,
+    ): ChosenReport {
         val report =
             reports.find(id)?.takeIf { policy.allows(ReportingPermissions.AUTHORISE, it.siteId) } ?: throw ResourceNotFound("report")
+        val coSigning = coSignings.openOf(id)?.takeIf { it.standsFor(report) }
+        return if (coSigning == null) afresh(report, profile, interim, colleagues) else coSigned(report, coSigning, profile)
+    }
+
+    /** [report] signed from the start, in full or as an [interim], by [profile] and those of [colleagues] it needs. */
+    private fun afresh(
+        report: Report,
+        profile: StaffProfile,
+        interim: Boolean,
+        colleagues: Colleagues,
+    ): ChosenReport {
         when {
             interim && !report.interimSignable -> throw InterimNotAllowed()
             !interim && report.status != ReportStatus.READY -> throw ReportNotReady()
         }
         val content = contents.of(report)
-        if (!SignatoryEngine.check(content, profile, clock.todayInIst(), interim).eligible) throw SigningBlocked()
-        return content to report.version
+        if (content.tests.any { it.result?.patientCorrected == true }) throw PatientCorrectedSinceValidation()
+        val plan =
+            SignatoryEngine.plan(content, profile, colleagues.at(report.siteId), clock.todayInIst(), interim) ?: throw SigningBlocked()
+        return ChosenReport.Afresh(content, report.version, plan)
+    }
+
+    /**
+     * [report]'s [coSigning], for [profile] to sign next: they are one of those it waits for, it
+     * still prints what the first signatory signed, and their standing still covers their share.
+     */
+    private fun coSigned(
+        report: Report,
+        coSigning: CoSigning,
+        profile: StaffProfile,
+    ): ChosenReport {
+        val mine = coSigning.waitingFor(profile.userId) ?: throw AwaitingCoSignature()
+        val content = contents.of(report)
+        when {
+            content.tests.any { it.result?.patientCorrected == true } -> throw PatientCorrectedSinceValidation()
+            !contents.hash(content).contentEquals(coSigning.contentHash) -> throw CoSigningOutdated()
+            !SignatoryEngine.mayCoSign(content, profile, mine.share.departments, clock.todayInIst()) -> throw SigningBlocked()
+        }
+        return ChosenReport.CoSigned(content, report.version, coSigning)
+    }
+
+    /** The colleagues the signatory named to co-sign, in that order, as each site's signatories include them. */
+    private inner class Colleagues(
+        private val named: List<UserId>,
+    ) {
+        private val bySite = HashMap<SiteId, List<StaffProfile>>()
+
+        fun at(site: SiteId): List<StaffProfile> =
+            if (named.isEmpty()) {
+                emptyList()
+            } else {
+                bySite.getOrPut(site) {
+                    val signatories = registry.holding(ReportingPermissions.AUTHORISE, site).associateBy { it.userId }
+                    named.mapNotNull(signatories::get)
+                }
+            }
     }
 
     private fun checkSize(
         reportIds: List<ReportId>,
         interim: Boolean,
+        coSignatories: List<UserId>,
     ) {
         val errors =
             buildList {
+                if (coSignatories.size > CoSigning.MAX_CO_SIGNATORIES) add(FieldError("coSignatories", "Size"))
+                if (coSignatories.toSet().size != coSignatories.size) add(FieldError("coSignatories", "Duplicate"))
+                if (ActorContext.current().userId in coSignatories) add(FieldError("coSignatories", "Self"))
                 if (reportIds.isEmpty() || reportIds.size > properties.batchSize) add(FieldError("reports", "Size"))
                 // An interim report is reviewed on its own: some of its tests are still to come.
                 if (interim && reportIds.size > 1) add(FieldError("reports", "InterimAlone"))

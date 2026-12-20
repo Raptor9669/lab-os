@@ -142,7 +142,7 @@
       "percent": "A percent",
       "amount": "An amount",
       "percentLabel": "Percent",
-      "percentHint": "1 to 100, of the visit's total. Rounded down to the paisa.",
+      "percentHint": "1 to 100, of the visit's total. The total to pay is rounded up to the rupee, so the discount is never more than asked.",
       "amountLabel": "Amount (₹)",
       "amountHint": "Up to the visit's total.",
       "reason": "Reason",

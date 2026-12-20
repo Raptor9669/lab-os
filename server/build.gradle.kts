@@ -27,6 +27,9 @@ dependencies {
     implementation(libs.tink)
     implementation(libs.spring.modulith.starter.core)
     implementation(libs.spring.modulith.starter.jdbc)
+    // The publication registry, for the job that retries unfinished event deliveries, and the
+    // event serializer, which a test checks every event survives.
+    implementation(libs.spring.modulith.events.core)
     implementation(libs.jackson.module.kotlin)
     // The plan catalogue (src/main/resources/saas/plans.yaml).
     implementation(libs.jackson.dataformat.yaml)
@@ -68,8 +71,6 @@ dependencies {
     testImplementation(libs.spring.boot.starter.security.test)
     testImplementation(libs.spring.boot.testcontainers)
     testImplementation(libs.spring.modulith.starter.test)
-    // The event serializer, to check that every event survives the publication table.
-    testImplementation(libs.spring.modulith.events.core)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.springmockk)

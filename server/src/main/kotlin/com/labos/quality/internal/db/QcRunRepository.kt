@@ -243,18 +243,12 @@ internal class QcRunRepository(
             .filterTo(mutableSetOf()) { it in subjects }
     }
 
-    /** [subject]'s latest run after [runAt] that failed no rejection rule, if any. */
+    /** [subject]'s runs after [runAt] that failed no rejection rule, latest first, at most [limit]. */
     fun passedAfter(
         subject: QcSubject,
         runAt: Instant,
-    ): UUID? =
-        dsl
-            .select(QC_RUN.ID)
-            .from(QC_RUN)
-            .where(of(subject), QC_RUN.RUN_AT.gt(runAt.atUtc()), QC_RUN.STATUS.ne(RunStatus.REJECTED.code))
-            .orderBy(QC_RUN.RUN_AT.desc(), QC_RUN.RECORDED_AT.desc())
-            .limit(1)
-            .fetchOne(QC_RUN.ID)
+        limit: Int,
+    ): List<QcRun> = runs(of(subject).and(QC_RUN.RUN_AT.gt(runAt.atUtc())).and(QC_RUN.STATUS.ne(RunStatus.REJECTED.code)), limit)
 
     fun resolve(
         violation: QcViolation,
@@ -293,7 +287,7 @@ internal class QcRunRepository(
     private fun valuesOf(runs: Collection<UUID>): Map<UUID, List<QcValue>> {
         if (runs.isEmpty()) return emptyMap()
         return dsl
-            .select(QC_RESULT.asterisk(), QC_TARGET.asterisk())
+            .select(QC_RESULT.asterisk(), QC_TARGET.asterisk(), QC_MATERIAL.LEVEL)
             .from(QC_RESULT)
             .join(QC_TARGET)
             .on(QC_TARGET.ID.eq(QC_RESULT.TARGET_ID))
@@ -305,6 +299,7 @@ internal class QcRunRepository(
             .groupBy({ it[QC_RESULT.RUN_ID] }) { record ->
                 QcValue(
                     materialId = record[QC_RESULT.MATERIAL_ID],
+                    level = record[QC_MATERIAL.LEVEL].toInt(),
                     parameterCode = record[QC_RESULT.PARAMETER_CODE],
                     value = record[QC_RESULT.VALUE],
                     target = QcSetupRepository.toTarget(record.into(QC_TARGET)),

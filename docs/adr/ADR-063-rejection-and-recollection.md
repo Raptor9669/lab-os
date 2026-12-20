@@ -4,6 +4,8 @@
 - **Date:** 2026-12-19
 - **Changes:** implementation guide §22.13 (what `specimen` owns: `rejection`, and the status
   Rejected). Builds on ADR-041 (samples and their steps) and ADR-042 (labels)
+- **Changed by:** ADR-102, which lets the bench reject an accepted sample too, while its tests
+  are still at the bench
 
 ## Context
 

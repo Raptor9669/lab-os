@@ -45,6 +45,7 @@
     section.signed p { margin: 0 0 0.8mm; }
     section.signed .label { color: #555; font-size: 8.5pt; }
     section.signed .name { font-weight: 700; font-size: 10pt; }
+    section.signed .for { font-size: 8.5pt; }
     section.signed .time { color: #444; font-size: 8.5pt; margin-top: 1.5mm; }
     section.signed .qr { width: 26mm; height: 26mm; display: block; }
     section.signed .verify { font-size: 7.5pt; color: #444; margin-top: 1.5mm; white-space: nowrap; }
@@ -134,7 +135,17 @@
         <p class="name" th:text="${signed.signatory}">Signatory</p>
         <p th:text="${signed.qualifications}">MD (Pathology)</p>
         <p th:text="${signed.registration}">Council, Reg. No.</p>
-        <p class="time" th:text="${'Authorised ' + signed.authorisedAt + ' IST. Digitally signed.'}">Authorised</p>
+        <p class="for" th:if="${signed.departments != null}" th:text="${'For ' + signed.departments}">For Haematology</p>
+        <p class="time" th:if="${report.coSignatories.empty}" th:text="${'Authorised ' + signed.authorisedAt + ' IST. Digitally signed.'}">Authorised</p>
+        <p class="time" th:unless="${report.coSignatories.empty}" th:text="${'Signed ' + signed.authorisedAt + ' IST. Digitally signed.'}">Signed</p>
+      </div>
+      <div th:each="co : ${report.coSignatories}">
+        <p class="label">Co-signed by</p>
+        <p class="name" th:text="${co.signatory}">Co-signatory</p>
+        <p th:text="${co.qualifications}">MD (Biochemistry)</p>
+        <p th:text="${co.registration}">Council, Reg. No.</p>
+        <p class="for" th:text="${'For ' + co.departments}">For Biochemistry</p>
+        <p class="time">Digitally signed. The signature carries its time.</p>
       </div>
       <img class="qr" th:src="${signed.qrCode}" alt="QR code to verify this report">
     </div>

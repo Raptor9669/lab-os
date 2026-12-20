@@ -32,7 +32,7 @@
       </div>
 
       <th:block th:if="${page.found}">
-        <div class="alert stack" th:classappend="${page.status == 'superseded'} ? 'error' : 'success'" role="status">
+        <div class="alert stack" th:classappend="${page.caution} ? 'error' : 'success'" role="status">
           <h2 th:text="#{|reporting.verification.status.${page.status}.title|}">Valid</h2>
           <p th:text="#{|reporting.verification.status.${page.status}.text|}">This is the report the lab signed, and its current version.</p>
           <p th:if="${page.current != null}"><a th:href="${page.current}" th:text="#{reporting.verification.current}">See the current version</a></p>

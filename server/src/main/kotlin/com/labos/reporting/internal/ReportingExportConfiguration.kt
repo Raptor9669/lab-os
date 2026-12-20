@@ -43,6 +43,7 @@ internal class ReportingExportPart(
                 "delivery_code.code_hash",
                 "sign_batch_item.document",
                 "sign_batch_item.to_be_signed",
+                "co_signing.document",
             ),
     ) {
     override fun write(archive: ExportArchive) {

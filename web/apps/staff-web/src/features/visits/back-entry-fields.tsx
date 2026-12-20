@@ -54,10 +54,13 @@ export function BackEntryFields({ draft, onChange, problem, error }: BackEntryFi
       : error?.errorFor('backEntry.occurredAt') === undefined
         ? undefined
         : t('newVisit.backEntry.problems.range');
+  const referenceCode = error?.errorFor('backEntry.paperReference');
   const referenceError =
-    problem === 'paperReference' || error?.errorFor('backEntry.paperReference') !== undefined
-      ? t('newVisit.backEntry.problems.paperReference')
-      : undefined;
+    referenceCode === 'Used'
+      ? t('newVisit.backEntry.problems.paperReferenceUsed')
+      : problem === 'paperReference' || referenceCode !== undefined
+        ? t('newVisit.backEntry.problems.paperReference')
+        : undefined;
   return (
     <fieldset className="flex flex-col gap-3 rounded-md border border-border p-4">
       <legend className="px-1 text-sm font-medium">{t('newVisit.backEntry.legend')}</legend>

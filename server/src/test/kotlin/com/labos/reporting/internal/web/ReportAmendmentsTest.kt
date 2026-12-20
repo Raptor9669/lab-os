@@ -47,12 +47,13 @@ internal class ReportAmendmentsTest
         private val messages: TestMessages,
     ) {
         @Test
-        @Verifies("REQ-REPT-015")
+        @Verifies("REQ-REPT-015", "REQ-ORDR-014")
         fun `a signatory amends a signed report, the bench corrects it, and its next version replaces it for everyone who had it`() {
             val (scene, lab, parent) = patient()
             val report = reports.ready(lab, scene.patient)
             val first = reports.sign(lab, report.id)
             awaitMessage(scene.mobile, READY)
+            awaitItemStatus(scene.desk, report, "delivered")
             deliver(scene.desk, report, mobile = 1).andExpect { status { isCreated() } }
             awaitMessage(parent, READY)
 
@@ -72,15 +73,19 @@ internal class ReportAmendmentsTest
                 jsonPath("$.code") { value("REPORTING_REPORT_NOT_AMENDABLE") }
             }
             JsonPath.read<Boolean>(deliveries(scene.desk, report), "$.beingAmended") shouldBe true
+            verificationPage(details(signatory, report), 0).andExpect { content { string(containsString("Being corrected")) } }
             deliver(scene.desk, report, mobile = 0).andExpect {
                 status { isConflict() }
                 jsonPath("$.code") { value("REPORTING_REPORT_BEING_AMENDED") }
             }
 
+            labs.itemStatuses(scene.desk, report.visitId) shouldBe listOf("resulted")
+
             // The bench replaces the wrong value, with a reason, and validates the test again.
             results.enter(lab.bench, test, "HB", version = REOPENED_VERSION, value = "12.4", reason = "Entered for the wrong sample")
                 .andExpect { status { isOk() } }
             results.validate(lab.bench, test, version = REOPENED_VERSION + 1).andExpect { status { isOk() } }
+            labs.itemStatuses(scene.desk, report.visitId) shouldBe listOf("technically_validated")
             await().atMost(WAIT).until { JsonPath.read<String>(details(signatory, report), "$.status") == "ready" }
             val second = reports.sign(lab, report.id)
 
@@ -94,6 +99,7 @@ internal class ReportAmendmentsTest
                 it shouldContain "12.4"
             }
             listOf(scene.mobile, parent).forEach { awaitMessage(it, AMENDED) }
+            awaitItemStatus(scene.desk, report, "delivered")
             verificationPage(signed, 0).andExpect { content { string(containsString("Superseded")) } }
             verificationPage(signed, 1).andExpect { content { string(containsString("Valid, amended")) } }
             first shouldBe UUID.fromString(JsonPath.read(signed, "$.versions[0].id"))
@@ -126,6 +132,48 @@ internal class ReportAmendmentsTest
                 jsonPath("$.amendment.reason") { value("Referring doctor corrected") }
             }
         }
+
+        @Test
+        @Verifies("REQ-REPT-030")
+        fun `an amended sensitive report that went to no one is listed for the desk until it is sent`() {
+            val (scene, lab) = patient(sensitive = true)
+            val report = reports.ready(lab, scene.patient)
+            reports.sign(lab, report.id)
+            deliver(scene.desk, report, mobile = 0).andExpect { status { isCreated() } }
+            awaitMessage(scene.mobile, READY)
+            unsentVisits(scene.desk) shouldBe emptyList()
+
+            val signatory = labs.staff(lab.tenant, StandardRole.SIGNATORY)
+            amend(signatory, report, "Referring doctor corrected", emptyList()).andExpect { status { isOk() } }
+            unsentVisits(scene.desk) shouldBe emptyList()
+            reports.sign(lab, report.id)
+
+            // A sensitive report never goes on its own, an amended one neither: both signings withheld it.
+            await().atMost(WAIT).until { labs.audited(lab.tenant, "reporting").count { it == "reporting.delivery.withheld" } == 2 }
+            mvc.get(UNSENT) { with(scene.desk) }.andExpect {
+                status { isOk() }
+                jsonPath("$.items.length()") { value(1) }
+                jsonPath("$.items[0].visitId") { value(report.visitId.toString()) }
+                jsonPath("$.items[0].versionNumber") { value(2) }
+            }
+            JsonPath.read<Boolean>(deliveries(scene.desk, report), "$.versionUnsent") shouldBe true
+            mvc.get(UNSENT) { with(labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)) }.andExpect { status { isForbidden() } }
+
+            deliver(scene.desk, report, mobile = 0).andExpect { status { isCreated() } }
+            unsentVisits(scene.desk) shouldBe emptyList()
+            JsonPath.read<Boolean>(deliveries(scene.desk, report), "$.versionUnsent") shouldBe false
+        }
+
+        /** The visits of the reports whose signed version no one was sent, as [staff] are listed them. */
+        private fun unsentVisits(staff: RequestPostProcessor): List<String> =
+            JsonPath.read(
+                mvc
+                    .get(UNSENT) { with(staff) }
+                    .andExpect { status { isOk() } }
+                    .andReturn()
+                    .response.contentAsString,
+                "$.items[*].visitId",
+            )
 
         private fun amend(
             staff: RequestPostProcessor,
@@ -196,6 +244,15 @@ internal class ReportAmendmentsTest
             await().atMost(WAIT).until { messages.sentTo(mobile).any { it.template == template } }
         }
 
+        /** Waits until [report]'s visit shows its one test as [status], as [staff] see it. */
+        private fun awaitItemStatus(
+            staff: RequestPostProcessor,
+            report: ReadyReport,
+            status: String,
+        ) {
+            await().atMost(WAIT).until { labs.itemStatuses(staff, report.visitId) == listOf(status) }
+        }
+
         private data class Scene(
             val consent: ConsentScene,
             val lab: ResultsLab,
@@ -203,9 +260,12 @@ internal class ReportAmendmentsTest
             val parent: String,
         )
 
-        /** A patient with their own number and a parent's, who agreed to reports by WhatsApp, at a lab whose reports sign. */
-        private fun patient(): Scene {
-            val lab = reports.lab()
+        /**
+         * A patient with their own number and a parent's, who agreed to reports by WhatsApp, at a lab
+         * whose reports sign, and whose test is [sensitive] or not.
+         */
+        private fun patient(sensitive: Boolean = false): Scene {
+            val lab = reports.lab(sensitive)
             val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
             scenes.publishNotice(admin, ifMatch = 0)
             val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
@@ -245,6 +305,7 @@ internal class ReportAmendmentsTest
 
         private companion object {
             const val REPORTS = "/api/v1/reporting/reports"
+            const val UNSENT = "/api/v1/reporting/unsent-versions"
             const val VISITS = "/api/v1/reporting/visits"
             const val READY = "reporting.report-ready"
             const val AMENDED = "reporting.report-amended"

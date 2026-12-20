@@ -209,6 +209,23 @@ class ReportModelTest {
     }
 
     @Test
+    @Verifies("REQ-REPT-028")
+    fun `a value compared with no range counts with a report's flagged values, so it is signed on its own`() {
+        val content = ReportContentFixture.content()
+        val result = checkNotNull(content.tests.single().result)
+
+        fun flagged(vararg flags: ValueFlag?): Int {
+            val values = flags.map { ReportedValue("HB", "13.0", "g/dL", it, null, null) }
+            return ReportProgress.of(content.visit, listOf(result.copy(values = values))).flagged
+        }
+
+        flagged(ValueFlag.NORMAL, null) shouldBe 0
+        flagged(ValueFlag.NOT_NUMERIC) shouldBe 1
+        flagged(ValueFlag.NO_RANGE, ValueFlag.NORMAL) shouldBe 1
+        flagged(ValueFlag.LOW, ValueFlag.CRITICAL_HIGH, ValueFlag.ABNORMAL, ValueFlag.NO_RANGE) shouldBe 4
+    }
+
+    @Test
     @Verifies("REQ-REPT-017")
     fun `a signed draft is an interim naming the tests to follow, and the version after it replaces the interim`() {
         val content = ReportContentFixture.content()

@@ -3,7 +3,9 @@ package com.labos.reporting.internal.web
 import com.labos.orders.VisitSummary
 import com.labos.platform.PresenceRule
 import com.labos.platform.RegistrationDocument
+import com.labos.platform.StaffProfile
 import com.labos.platform.atUtc
+import com.labos.reporting.internal.app.CoSigningView
 import com.labos.reporting.internal.app.ReportRow
 import com.labos.reporting.internal.app.ReportView
 import com.labos.reporting.internal.app.SignedVersion
@@ -14,6 +16,7 @@ import com.labos.reporting.internal.domain.ReportFormat
 import com.labos.reporting.internal.domain.ReportStatus
 import com.labos.reporting.internal.domain.ReportTest
 import com.labos.reporting.internal.domain.SigningEligibility
+import com.labos.reporting.internal.web.api.model.CoSignatory
 import com.labos.reporting.internal.web.api.model.Department
 import com.labos.reporting.internal.web.api.model.Flag
 import com.labos.reporting.internal.web.api.model.MissingDetail
@@ -33,15 +36,20 @@ import com.labos.reporting.internal.web.api.model.Tube
 import org.springframework.core.convert.converter.Converter
 import org.springframework.stereotype.Component
 import java.util.HexFormat
+import com.labos.reporting.internal.web.api.model.CoSignature as CoSignatureDto
+import com.labos.reporting.internal.web.api.model.CoSigning as CoSigningDto
 import com.labos.reporting.internal.web.api.model.ReportStatus as ReportStatusView
 import com.labos.reporting.internal.web.api.model.ReportTest as ReportTestView
 import com.labos.reporting.internal.web.api.model.ReportVersion as ReportVersionView
 import com.labos.reporting.internal.web.api.model.ReportVersionStatus as ReportVersionStatusView
 import com.labos.reporting.internal.web.api.model.SigningBlock as SigningBlockView
 
-internal fun ReportRow.toSummary(): ReportSummary = report.toSummary(visit)
+internal fun ReportRow.toSummary(): ReportSummary = report.toSummary(visit, coSigning)
 
-private fun Report.toSummary(visit: VisitSummary): ReportSummary =
+private fun Report.toSummary(
+    visit: VisitSummary,
+    coSigning: CoSigningView?,
+): ReportSummary =
     ReportSummary(
         id = id.value,
         visitId = visitId.value,
@@ -49,6 +57,7 @@ private fun Report.toSummary(visit: VisitSummary): ReportSummary =
         siteId = siteId.value,
         patientName = visit.patientName,
         patientNumber = visit.patientNumber,
+        urgent = visit.urgent.takeIf { it },
         status = status.toView(),
         testCount = progress.tests,
         validatedCount = progress.validated,
@@ -58,10 +67,32 @@ private fun Report.toSummary(visit: VisitSummary): ReportSummary =
         authorisedAt = authorisedAt?.atUtc(),
         amendment = amendment?.let { ReportAmendment(it.replaces, it.reason, it.startedAt.atUtc()) },
         interimVersion = interimVersion,
+        coSigning = coSigning?.toView(),
+    )
+
+private fun CoSigningView.toView(): CoSigningDto =
+    CoSigningDto(
+        signatures =
+            coSigning.signatures.map { signature ->
+                CoSignatureDto(
+                    name = signature.share.name,
+                    departments = signature.share.departments.map { Department.forValue(it.code) },
+                    signedAt = signature.signedAt?.atUtc(),
+                )
+            },
+        mine = mine,
     )
 
 internal fun ReportView.toDetails(): ReportDetails =
-    content.toDetails(signing?.toView(readiness, interimEligible), versions, sensitive, restricted)
+    content.toDetails(signing?.toView(readiness, interimEligible), versions, sensitive, restricted, coSigning)
+
+/** A colleague a signatory may name to co-sign, as a report would print them (ADR-106). */
+internal fun StaffProfile.toCoSignatory(): CoSignatory =
+    CoSignatory(
+        id = userId.value,
+        name = registeredName,
+        qualifications = qualifications.map(ReportFormat::qualification).sorted().joinToString(", "),
+    )
 
 /** [restricted]: a sensitive report whose results the staff member may not see, so its values are left out (ADR-079). */
 private fun ReportContent.toDetails(
@@ -69,8 +100,9 @@ private fun ReportContent.toDetails(
     versions: List<SignedVersion>,
     sensitive: Boolean,
     restricted: Boolean,
+    coSigning: CoSigningView?,
 ): ReportDetails {
-    val summary = report.toSummary(visit)
+    val summary = report.toSummary(visit, coSigning)
     val registration = rules.establishmentRegistration?.takeIf { rules.showsRegistrationOn(RegistrationDocument.REPORT) }
     return ReportDetails(
         id = summary.id,
@@ -88,6 +120,8 @@ private fun ReportContent.toDetails(
         authorisedAt = summary.authorisedAt,
         amendment = summary.amendment,
         interimVersion = summary.interimVersion,
+        urgent = summary.urgent,
+        coSigning = summary.coSigning,
         patient =
             ReportPatient(
                 name = visit.patientName,
@@ -118,7 +152,7 @@ private fun SignedVersion.toView(): ReportVersionView =
         id = version.id.value,
         number = version.number,
         status = ReportVersionStatusView.forValue(version.status.code),
-        signedBy = version.summary.signatoryName,
+        signedBy = version.summary.signatories,
         signedAt = version.signedAt.atUtc(),
         sha256 = HexFormat.of().formatHex(version.sha256),
         verificationUrl = verificationUrl,
@@ -133,6 +167,7 @@ private fun SigningEligibility.toView(
 ): ReportSigning =
     ReportSigning(
         eligible = eligible,
+        coSignatureFor = coSignatureFor.map { Department.forValue(it.code) },
         interimEligible = interimEligible,
         certificateRegistered = readiness?.certificateRegistered == true,
         helper =

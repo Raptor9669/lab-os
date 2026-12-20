@@ -49,9 +49,12 @@ class InvalidResolution(
 /** The violation is already resolved. */
 class ViolationResolved : StateConflict("QUALITY_VIOLATION_RESOLVED", "The violation is already resolved")
 
-/** No run of the test on the analyzer since the violation passed the rejection rules (REQ-QUAL-005). */
+/** No run since the violation both passed the rejection rules and ran what failed (REQ-QUAL-005). */
 class PassingRunMissing :
-    BusinessRuleViolation("QUALITY_PASSING_RUN_MISSING", "Run QC again and pass the rejection rules before resolving the violation")
+    BusinessRuleViolation(
+        "QUALITY_PASSING_RUN_MISSING",
+        "Run QC again for the parameters and levels that failed, and pass the rejection rules, before resolving the violation",
+    )
 
 /** The Levey-Jennings period breaks a rule: backwards, or longer than 93 days (REQ-QUAL-006). */
 class InvalidPeriod(

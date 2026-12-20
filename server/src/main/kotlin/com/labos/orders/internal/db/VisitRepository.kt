@@ -10,6 +10,7 @@ import com.labos.identity.Sex
 import com.labos.orders.OrderItemId
 import com.labos.orders.VisitId
 import com.labos.orders.VisitRateCard
+import com.labos.orders.internal.db.jooq.Tables.ITEM_CANCELLATION
 import com.labos.orders.internal.db.jooq.Tables.ORDER_ITEM
 import com.labos.orders.internal.db.jooq.Tables.REFERENCE_LAB
 import com.labos.orders.internal.db.jooq.Tables.SEND_OUT
@@ -21,7 +22,9 @@ import com.labos.orders.internal.db.jooq.tables.records.OrderItemRecord
 import com.labos.orders.internal.db.jooq.tables.records.VisitBackEntryRecord
 import com.labos.orders.internal.db.jooq.tables.records.VisitPackageRecord
 import com.labos.orders.internal.db.jooq.tables.records.VisitRecord
+import com.labos.orders.internal.domain.ItemCancellation
 import com.labos.orders.internal.domain.OrderItem
+import com.labos.orders.internal.domain.OrderItemMove
 import com.labos.orders.internal.domain.OrderItemStatus
 import com.labos.orders.internal.domain.PatientSnapshot
 import com.labos.orders.internal.domain.Priority
@@ -36,6 +39,7 @@ import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.pricing.RateCardId
 import com.labos.pricing.RateCardKind
+import org.jooq.Condition
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
 import java.time.Instant
@@ -46,6 +50,7 @@ import java.util.UUID
 @Repository
 internal class VisitRepository(
     private val dsl: DSLContext,
+    private val patientCorrections: VisitPatientRepository,
 ) {
     /**
      * The next visit of [day] at [site], from 1. It locks the site's count for the day until the
@@ -100,6 +105,7 @@ internal class VisitRepository(
                 .insertInto(VISIT_BACK_ENTRY)
                 .set(VISIT_BACK_ENTRY.VISIT_ID, visit.id.value)
                 .set(VISIT_BACK_ENTRY.TENANT_ID, tenant)
+                .set(VISIT_BACK_ENTRY.SITE_ID, visit.siteId.value)
                 .set(VISIT_BACK_ENTRY.OCCURRED_AT, backEntry.occurredAt.atUtc())
                 .set(VISIT_BACK_ENTRY.PAPER_REFERENCE, backEntry.paperReference)
                 .set(VISIT_BACK_ENTRY.RECORDED_AT, backEntry.recordedAt.atUtc())
@@ -154,24 +160,83 @@ internal class VisitRepository(
         return ids
     }
 
-    /** Moves those of [items] that are [from] to [to]. */
+    /** Makes [move] with those of [items] it applies to. */
     fun moveItems(
         items: Collection<OrderItemId>,
-        from: OrderItemStatus,
-        to: OrderItemStatus,
+        move: OrderItemMove,
     ) {
-        dsl
-            .update(ORDER_ITEM)
-            .set(ORDER_ITEM.STATUS, to.code)
-            .where(ORDER_ITEM.ID.`in`(items.map { it.value }), ORDER_ITEM.STATUS.eq(from.code))
-            .execute()
+        if (items.isEmpty()) return
+        move(move, ORDER_ITEM.ID.`in`(items.map { it.value }))
+    }
+
+    /** Makes [move] with those of [visit]'s items it applies to. */
+    fun moveItemsOf(
+        visit: VisitId,
+        move: OrderItemMove,
+    ) {
+        move(move, ORDER_ITEM.VISIT_ID.eq(visit.value))
+    }
+
+    private fun move(
+        move: OrderItemMove,
+        items: Condition,
+    ) {
+        val update = dsl.update(ORDER_ITEM).set(ORDER_ITEM.STATUS, move.to.code)
+        // A test a signed report has carried stays so, whatever comes after (ADR-100).
+        if (move == OrderItemMove.AUTHORISE) update.set(ORDER_ITEM.REPORTED, true)
+        update.where(items, ORDER_ITEM.STATUS.`in`(move.from.map { it.code })).execute()
+    }
+
+    /**
+     * Cancels the tests [cancellations] name, each kept with its reason (ADR-100). The caller holds
+     * the visit's lock and has read each test's status under it.
+     */
+    fun cancelItems(cancellations: List<ItemCancellation>) {
+        if (cancellations.isEmpty()) return
+        cancellations.forEach { cancellation ->
+            dsl
+                .insertInto(ITEM_CANCELLATION)
+                .set(ITEM_CANCELLATION.ORDER_ITEM_ID, cancellation.orderItemId.value)
+                .set(ITEM_CANCELLATION.TENANT_ID, TenantContext.current().value)
+                .set(ITEM_CANCELLATION.VISIT_ID, cancellation.visitId.value)
+                .set(ITEM_CANCELLATION.PREVIOUS_STATUS, cancellation.previousStatus.code)
+                .set(ITEM_CANCELLATION.REASON, cancellation.reason)
+                .set(ITEM_CANCELLATION.CANCELLED_BY, cancellation.cancelledBy.value)
+                .set(ITEM_CANCELLATION.CANCELLED_AT, cancellation.cancelledAt.atUtc())
+                .execute()
+        }
+        moveItems(cancellations.map { it.orderItemId }, OrderItemMove.CANCEL)
     }
 
     fun find(id: VisitId): Visit? = dsl.selectFrom(VISIT).where(VISIT.ID.eq(id.value)).fetchOne()?.let { withItems(listOf(it)).single() }
 
-    /** [id], locked until the transaction ends, so its referring doctor is corrected one correction at a time. */
-    fun lock(id: VisitId): Visit? =
-        dsl.selectFrom(VISIT).where(VISIT.ID.eq(id.value)).forUpdate().fetchOne()?.let { withItems(listOf(it)).single() }
+    /** The visit numbered [number]; a lab's visit numbers are unique. */
+    fun findByNumber(number: String): Visit? =
+        dsl.selectFrom(VISIT).where(VISIT.NUMBER.eq(number)).fetchOne()?.let { withItems(listOf(it)).single() }
+
+    /** Whether a visit at [site] was back-entered from the paper form numbered [paperReference] already. */
+    fun paperReferenceUsed(
+        site: SiteId,
+        paperReference: String,
+    ): Boolean =
+        dsl.fetchExists(
+            VISIT_BACK_ENTRY,
+            VISIT_BACK_ENTRY.SITE_ID.eq(site.value),
+            VISIT_BACK_ENTRY.PAPER_REFERENCE.eq(paperReference),
+        )
+
+    /**
+     * [id], locked until the transaction ends, so its referring doctor is corrected one correction
+     * at a time; with [items], its tests are held still too, so none moves on while it is cancelled.
+     */
+    fun lock(
+        id: VisitId,
+        items: Boolean = false,
+    ): Visit? {
+        val visit = dsl.selectFrom(VISIT).where(VISIT.ID.eq(id.value)).forUpdate().fetchOne() ?: return null
+        if (items) dsl.selectFrom(ORDER_ITEM).where(ORDER_ITEM.VISIT_ID.eq(id.value)).orderBy(ORDER_ITEM.ID).forUpdate().fetch()
+        return withItems(listOf(visit)).single()
+    }
 
     /** Names [practitioner] as [id]'s referring doctor, or nobody (ADR-074). */
     fun correctReferrer(
@@ -210,6 +275,7 @@ internal class VisitRepository(
     private fun withItems(visits: List<VisitRecord>): List<Visit> {
         if (visits.isEmpty()) return emptyList()
         val ids = visits.map { it.id }
+        val corrections = patientCorrections.latest(ids)
         val packages = dsl.selectFrom(VISIT_PACKAGE).where(VISIT_PACKAGE.VISIT_ID.`in`(ids)).orderBy(VISIT_PACKAGE.LINE).fetch()
         val packageLines = packages.associate { it.id to it.line.toInt() }
         val items =
@@ -221,10 +287,20 @@ internal class VisitRepository(
                 .groupBy({ it.visitId }) { toItem(it, it.visitPackageId?.let(packageLines::getValue)) }
         val packagesByVisit = packages.groupBy({ it.visitId }, ::toPackage)
         val sentOutTo = sentOutTo(ids)
+        val cancelReasons =
+            dsl
+                .select(ITEM_CANCELLATION.ORDER_ITEM_ID, ITEM_CANCELLATION.REASON)
+                .from(ITEM_CANCELLATION)
+                .where(ITEM_CANCELLATION.VISIT_ID.`in`(ids))
+                .fetch()
+                .associate { it.value1() to it.value2() }
         val backEntries = dsl.selectFrom(VISIT_BACK_ENTRY).where(VISIT_BACK_ENTRY.VISIT_ID.`in`(ids)).fetch().associateBy { it.visitId }
         return visits.map { visit ->
-            val visitItems = items[visit.id].orEmpty().map { item -> sentOutTo[item.id.value]?.let { item.copy(sentOutTo = it) } ?: item }
-            toVisit(visit, visitItems, packagesByVisit[visit.id].orEmpty()).copy(backEntry = backEntries[visit.id]?.let(::toBackEntry))
+            val visitItems =
+                items[visit.id].orEmpty().map { it.copy(sentOutTo = sentOutTo[it.id.value], cancelReason = cancelReasons[it.id.value]) }
+            toVisit(visit, visitItems, packagesByVisit[visit.id].orEmpty())
+                .copy(backEntry = backEntries[visit.id]?.let(::toBackEntry))
+                .correctedBy(corrections[visit.id])
         }
     }
 
@@ -299,6 +375,37 @@ internal class VisitRepository(
                 .associate { OrderItemId(it.value1()) to VisitId(it.value2()) }
         }
 
+    /** Holds [items] still until the transaction ends, and says the status of each the lab has. */
+    fun lockItemStatuses(items: Collection<OrderItemId>): Map<OrderItemId, OrderItemStatus> =
+        if (items.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .select(ORDER_ITEM.ID, ORDER_ITEM.STATUS)
+                .from(ORDER_ITEM)
+                .where(ORDER_ITEM.ID.`in`(items.map { it.value }))
+                .orderBy(ORDER_ITEM.ID)
+                .forUpdate()
+                .fetch()
+                .associate { OrderItemId(it.value1()) to OrderItemStatus.fromCode(it.value2()) }
+        }
+
+    /** The visit going by [correction], the latest to its patient's details, if it has one (ADR-103). */
+    private fun Visit.correctedBy(correction: CorrectedPatient?): Visit =
+        if (correction == null) {
+            this
+        } else {
+            copy(
+                patient =
+                    patient.copy(
+                        fullName = correction.fullName,
+                        sex = correction.sex,
+                        birthDate = correction.birthDate,
+                        birthDateApproximate = correction.birthDateApproximate,
+                    ),
+            )
+        }
+
     private fun toVisit(
         record: VisitRecord,
         items: List<OrderItem>,
@@ -363,5 +470,6 @@ internal class VisitRepository(
             amount = record.amountPaise?.let(::Paise),
             status = OrderItemStatus.fromCode(record.status),
             packageLine = packageLine,
+            reported = record.reported,
         )
 }

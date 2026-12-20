@@ -152,8 +152,11 @@
     were told and when. Each notice is kept exactly as made. The admin chooses the affected
     patients, those registered in a period or by their patient numbers, and may add more later;
     no patient is told twice. Each patient is sent a message with a link to their privacy page,
-    which shows the notice in a language of their choosing, while a patient without a mobile
-    number is counted instead. A drill sends nothing, and each notice it makes says it is a drill.
+    which shows the notice in a language of their choosing, and counts as told once the provider
+    takes the message. A patient without a mobile number, or whose message fails for good, is
+    counted as unreachable until the admin records that the lab told them another way, and how.
+    The duty to tell the patients is done only when nobody on the list waits or is unreachable.
+    A drill sends nothing, and each notice it makes says it is a drill.
   source: [guide §19 1a.4, guide §22.8, DPDP Rules 7(1), DPDP Rules 7(2), ADR-034]
   risk: high
   verify: automated
@@ -182,4 +185,15 @@
     whenever it was taken, and the channel is that of the patient's first capture.
   source: [plan §9.3 exit criteria, guide §19 1a.5, guide §22.8]
   risk: medium
+  verify: automated
+
+- id: REQ-CONS-012
+  title: A withdrawal on any of a person's merged records ends the consents their other records gave before it
+  statement: >
+    A consent stays with the patient record it was given on. Once records are merged as one
+    person's, a record's consent to a purpose holds only if no other record of that person
+    withdrew the purpose after it was given. A consent given after the withdrawal holds, and
+    undoing the merge leaves each record with its own consents again.
+  source: [plan §4.4, guide §22.8, ADR-032, ADR-059]
+  risk: high
   verify: automated

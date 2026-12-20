@@ -94,6 +94,24 @@ describe('the walk-in rates', () => {
     expect(screen.getByText('No test or package matches.')).toBeInTheDocument();
   });
 
+  it('shows a long list a page at a time, and the search still finds every test', async () => {
+    const many = Array.from({ length: 120 }, (_, index) => {
+      const code = `T${String(index + 1).padStart(3, '0')}`;
+      return { ...aboRate, testId: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, code, name: code };
+    });
+    fakeApi({ ...signedIn(deskSession), [CARDS]: json({ items: [] }), [RATES]: json({ items: many, packages: [] }) });
+    const { user } = renderApp('/rates');
+
+    expect(await screen.findByRole('row', { name: /^T050 / })).toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /^T051 / })).not.toBeInTheDocument();
+    expect(screen.getByText('Showing 50 of 120. Search to find one sooner.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(screen.getByRole('row', { name: /^T100 / })).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Find a test or package' }), 't120');
+    expect(screen.getByRole('row', { name: /^T120 / })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+  });
+
   it('lets the admin set a price from now', async () => {
     const api = fakeApi({
       ...signedIn(adminSession),

@@ -1,10 +1,12 @@
 package com.labos.test
 
+import com.labos.integration.MessageId
 import com.labos.integration.internal.adapters.RenderedMessage
 import com.labos.integration.internal.adapters.fake.FakeEmailSender
 import com.labos.integration.internal.adapters.fake.FakeMessageSender
 import com.labos.integration.internal.app.DeliverMessage
 import com.labos.integration.internal.app.DeliveryQueue
+import com.labos.platform.TenantId
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
@@ -21,7 +23,12 @@ internal class TestMessages(
     private val fakeEmail: FakeEmailSender,
 ) {
     /** Delivers every queued message. */
-    fun deliverQueued() {
+    fun deliverQueued() = eachQueued(deliver::deliver)
+
+    /** Gives up on every queued message, as the scheduler does once a message's retries run out. */
+    fun failQueued() = eachQueued(deliver::giveUp)
+
+    private fun eachQueued(settle: (TenantId, MessageId) -> Unit) {
         dsl
             .select(INSTANCE)
             .from(SCHEDULED_TASKS)
@@ -29,7 +36,7 @@ internal class TestMessages(
             .fetch(INSTANCE)
             .forEach { instance ->
                 val (tenant, message) = DeliveryQueue.parse(instance)
-                deliver.deliver(tenant, message)
+                settle(tenant, message)
                 dsl.deleteFrom(SCHEDULED_TASKS).where(TASK.eq(DeliveryQueue.TASK_NAME), INSTANCE.eq(instance)).execute()
             }
     }

@@ -2,6 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-19
+- **Changed by:** ADR-105 (a called critical value that is corrected opens an alert for a call back)
 - **Changes:** implementation guide §22.9 (critical limits sit on each reference range, replacing a
   separate `critical_limit`), §22.16 (`critical_alert` and `critical_call`, and the flags
   critical-low and critical-high) and §10.2 (the general report template's version 5). Builds on

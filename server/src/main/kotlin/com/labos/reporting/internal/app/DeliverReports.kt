@@ -18,6 +18,7 @@ import com.labos.integration.Messaging
 import com.labos.integration.OutboundMessage
 import com.labos.integration.events.MessageFailed
 import com.labos.integration.events.MessageSent
+import com.labos.orders.OrderItems
 import com.labos.orders.VisitId
 import com.labos.orders.VisitSummary
 import com.labos.orders.Visits
@@ -108,12 +109,14 @@ internal data class DeliveryOptions(
     val channels: List<MessageChannel>,
     /** The language the patient read the notice in, to send in unless the desk chooses another. */
     val language: String,
-    /** What is due on the visit's bill while the lab holds reports for dues (ADR-072); null when nothing holds it. */
-    val heldForDues: Paise?,
+    /** What holds the report while the lab holds reports for dues (ADR-072); null when nothing does. */
+    val heldForDues: DuesHold?,
     /** Whether a signatory is amending the signed report, so nothing is sent until its new version is signed (ADR-073). */
     val beingAmended: Boolean,
     /** Whether the signed version in force is an interim, its other tests still to come (ADR-076). */
     val interim: Boolean,
+    /** Whether the signed version in force replaced one that went to someone, and has itself gone to no one (REQ-REPT-030). */
+    val versionUnsent: Boolean,
     /** The visit's referring doctor, for the doctor's copy (ADR-080); null when the patient came on their own. */
     val referrer: Referrer?,
     /** Whether the lab gave its letterhead, so a print may be on it (ADR-077, ADR-082). */
@@ -151,6 +154,7 @@ internal class DeliverReports(
     private val links: ReportLinks,
     private val staffNames: StaffNames,
     private val releases: ReleaseChecks,
+    private val orderItems: OrderItems,
     private val auditLog: AuditLog,
     private val clock: Clock,
 ) {
@@ -177,6 +181,7 @@ internal class DeliverReports(
             heldForDues = heldFor(report.visitId),
             beingAmended = report.amendment != null,
             interim = report.interimVersion != null,
+            versionUnsent = deliveries.hasUnsentVersion(report.id),
             referrer = visit.referringDoctor?.let { Referrer(it, practitioners.mobile(it.id)) },
             letterhead = reportSettings.current().letterhead != null,
             deliveries = found,
@@ -304,8 +309,9 @@ internal class DeliverReports(
         if ((!automatic && !replaces) || deliveries.hasAutomatic(version.id)) return
         val visit = visits.find(report.visitId) ?: return log.warn("Report {}'s visit isn't the lab's", report.id)
         val patient = visit.patientId
+        val hold = heldFor(visit.id)
         when {
-            heldFor(visit.id) != null -> return withhold(report, version, "dues")
+            hold != null -> return withhold(report, version, hold.reason.code)
             sensitive(visit.items.map { it.testVersionId }) -> return withhold(report, version, "sensitive")
         }
         val own = if (automatic) automaticTargets(patient) else null
@@ -366,7 +372,8 @@ internal class DeliverReports(
     /**
      * Everyone an earlier version of [report] reached or is reaching, each once, by the channel and
      * in the language it went in, while the number or address is still on [patient]'s record and
-     * they still agree to reports by that channel (ADR-073).
+     * they still agree to reports by that channel (ADR-073). A link the lab withdrew reached nobody
+     * it should have.
      */
     private fun earlierRecipients(
         report: Report,
@@ -377,7 +384,7 @@ internal class DeliverReports(
         val channels = consentedChannels(patient)
         return deliveries
             .ofReport(report.id)
-            .filter { it.status != DeliveryStatus.FAILED && !it.toDoctor && it.channel in channels }
+            .filter { it.status != DeliveryStatus.FAILED && it.withdrawnAt == null && !it.toDoctor && it.channel in channels }
             .distinctBy { it.channel to it.recipient }
             .mapNotNull { earlier ->
                 if (earlier.channel == MessageChannel.EMAIL) {
@@ -403,15 +410,22 @@ internal class DeliverReports(
         val mobile = practitioners.mobile(doctor.id) ?: return emptyList()
         return deliveries
             .ofReport(report.id)
-            .filter { it.status != DeliveryStatus.FAILED && it.practitionerId == doctor.id && it.recipient == mobile }
+            .filter { it.status != DeliveryStatus.FAILED && it.withdrawnAt == null }
+            .filter { it.practitionerId == doctor.id && it.recipient == mobile }
             .distinctBy { it.channel }
             .map { Recipient(it.channel, mobile, REFERRING_DOCTOR, it.language, doctor.id) }
     }
 
-    /** Hears from integration that a delivery's message was sent, or failed for good. */
+    /**
+     * Hears from integration that a delivery's message was sent, or failed for good. The visit's
+     * tests are Delivered once the patient's own copy is sent: the referring doctor's copy alone
+     * leaves them Released, as the patient has nothing yet (ADR-098).
+     */
     @Transactional
     fun messageSent(event: MessageSent) {
-        if (deliveries.markSent(event.messageId, event.occurredAt)) log.debug("Delivery message {} sent", event.messageId)
+        val sent = deliveries.markSent(event.messageId, event.occurredAt) ?: return
+        if (!sent.doctorsCopy) orderItems.delivered(sent.visitId)
+        log.debug("Delivery message {} sent", event.messageId)
     }
 
     @Transactional
@@ -423,7 +437,7 @@ internal class DeliverReports(
         }
     }
 
-    private fun heldFor(visit: VisitId): Paise? = releases.heldFor(visit)
+    private fun heldFor(visit: VisitId): DuesHold? = releases.heldFor(visit)
 
     /** The lab's delivery settings. */
     @Transactional(readOnly = true)
@@ -522,6 +536,7 @@ internal class DeliverReports(
             check(requester == null) { "A delivery the desk asked for is always new" }
             throw AutomaticDeliveryRaced()
         }
+        orderItems.released(report.visitId)
         auditLog.record(
             AuditEntry(
                 "reporting.delivery.queued",
@@ -614,6 +629,7 @@ internal class DeliverReports(
             heldForDues = null,
             beingAmended = false,
             interim = false,
+            versionUnsent = false,
             referrer = null,
             letterhead = false,
             deliveries = emptyList(),

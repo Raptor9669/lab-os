@@ -241,7 +241,8 @@ data class BreachDeadlines(
 
 /**
  * An incident in the breach register (REQ-CONS-008). It names no patient: [patientNoticeFixed]
- * says when the patients' notice was fixed, as the first affected patients were added.
+ * says when the patients' notice was fixed, as the first affected patients were added, which is
+ * not yet when they were told.
  */
 data class BreachIncident(
     val id: UUID,
@@ -267,28 +268,24 @@ data class BreachIncident(
     /** Whether the latest assessment says it isn't a personal data breach. */
     private val notPersonal: Boolean get() = assessment?.asked?.personalData == false
 
-    /** Where each duty stands at [now], CERT-In's first and the Board's report last. */
+    /**
+     * Where each duty stands at [now], CERT-In's first and the Board's report last. Telling the
+     * patients is done at [patientsTold], when the last on the list was told; it is due while that
+     * is null: nobody is listed yet, or someone still waits for their message or can't be reached.
+     */
     fun obligations(
         now: Instant,
         deadlines: BreachDeadlines,
+        patientsTold: Instant?,
     ): List<ObligationStanding> {
         val boardReportDue = boardExtension?.until ?: (awareAt + deadlines.boardReport)
         return listOf(
             standing(Obligation.CERT_IN, certIn, assessment?.asked?.certIn == false, awareAt + deadlines.certIn, now),
             standing(Obligation.BOARD_INTIMATION, boardIntimation, notPersonal, null, now),
-            standing(Obligation.PATIENTS, patientNoticeFixed?.let { Notified(it, null) }, notPersonal, null, now),
+            standing(Obligation.PATIENTS, patientsTold?.let { Notified(it, null) }, notPersonal, null, now),
             standing(Obligation.BOARD_REPORT, boardReport, notPersonal, boardReportDue, now),
         )
     }
-
-    /** The duties still due at [now]; an incident closes only when there are none. */
-    fun outstanding(
-        now: Instant,
-        deadlines: BreachDeadlines,
-    ): List<Obligation> =
-        obligations(now, deadlines)
-            .filter { it.status == ObligationStatus.DUE || it.status == ObligationStatus.OVERDUE }
-            .map { it.obligation }
 
     private fun standing(
         obligation: Obligation,
@@ -320,6 +317,7 @@ enum class BreachEventKind(
     BOARD_EXTENDED("board_extended"),
     BOARD_REPORTED("board_reported"),
     PATIENTS_ADDED("patients_added"),
+    PATIENTS_TOLD_OTHERWISE("patients_told_otherwise"),
     CLOSED("closed"),
     ;
 
@@ -341,23 +339,45 @@ data class BreachEvent(
     val until: Instant? = null,
 )
 
-/** How an incident's patients stand: told, waiting for their message, without a number, or held by a drill. */
+/**
+ * How an incident's patients stand: told, by message or another way; waiting for their message to
+ * go; unreachable, so the lab tells them another way; or held by a drill.
+ */
 data class RecipientCounts(
+    /** Everyone told: by a message the provider took, or another way. */
     val told: Int,
+    /** Of [told], those the lab told another way. */
+    val toldOtherwise: Int,
     val waiting: Int,
     val unreachable: Int,
     val held: Int,
 ) {
     val total: Int get() = told + waiting + unreachable + held
+
+    /** Whether someone is listed and nobody is left to tell; a drill's patients are held, and never told. */
+    val everyoneTold: Boolean get() = total > 0 && waiting == 0 && unreachable == 0
 }
 
-/** How a patient on an incident's list was told. */
+/** How a patient on an incident's list stands. */
 enum class RecipientStatus(
     val code: String,
 ) {
+    /** Listed; no message written yet. */
     WAITING("waiting"),
+
+    /** Their message is queued with the provider, and not yet taken. */
+    QUEUED("queued"),
+
+    /** The provider took their message. */
     TOLD("told"),
+
+    /** No mobile number on their record, or their message failed for good. */
     UNREACHABLE("unreachable"),
+
+    /** Unreachable by message, and told another way by the lab. */
+    TOLD_OTHERWISE("told_otherwise"),
+
+    /** Counted by a drill, which tells nobody. */
     HELD("held"),
 }
 

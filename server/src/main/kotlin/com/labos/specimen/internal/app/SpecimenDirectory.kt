@@ -23,6 +23,7 @@ internal class SpecimenDirectory(
                 collectedAt = it.collected?.at,
                 receivedAt = it.received?.at,
                 acceptedAt = it.accepted?.at,
+                rejectedAt = it.rejection?.rejected?.at,
             )
         }
 }

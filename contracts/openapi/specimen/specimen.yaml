@@ -457,11 +457,15 @@ paths:
       operationId: rejectSpecimen
       summary: Reject the sample
       description: >
-        Rejects a received sample now, by the staff member, for a coded reason, and opens a task to
-        recollect it. Its tests stay ordered, for the recollected sample. A sample already rejected
-        stays as it is. SPECIMEN_NOT_RECEIVED when its receipt isn't recorded yet;
-        SPECIMEN_ALREADY_ACCEPTED when it was accepted; SPECIMEN_REJECTION_INVALID when the note
-        given is blank (Size).
+        Rejects a received or accepted sample now, by the staff member, for a coded reason, and
+        opens a task to recollect it. Its tests are ordered, for the recollected sample. An
+        accepted sample's unfinished test results are set aside as sample-rejected, with their
+        values, and the recollected sample gets new ones (ADR-102). A sample already rejected stays
+        as it is. SPECIMEN_NOT_RECEIVED when its receipt isn't recorded yet;
+        ORDERS_TESTS_PAST_BENCH when a test of an accepted sample is sent out, validated or on a
+        signed report: a validated test is sent back to the bench first;
+        SPECIMEN_ALREADY_ACCEPTED when it is stored or disposed of; SPECIMEN_REJECTION_INVALID
+        when the note given is blank (Size).
       x-permission: specimen.sample.accept
       parameters:
         - $ref: '#/components/parameters/SpecimenId'
@@ -867,7 +871,8 @@ paths:
         Disposes of the samples, by the waste category they went to, now, by the staff member, and
         frees their positions. A sample already disposed of stays as it is. 404 when one isn't a
         sample of the lab at a site the staff member disposes of samples at; SPECIMEN_NOT_DISPOSABLE
-        when one is neither accepted, stored nor rejected. Either all are disposed of, or none.
+        when one is neither accepted, stored nor rejected; SPECIMEN_TESTS_PENDING when a test on one
+        isn't validated yet. Either all are disposed of, or none.
       x-permission: specimen.sample.dispose
       parameters:
         - $ref: '../common/parameters.yaml#/IdempotencyKey'

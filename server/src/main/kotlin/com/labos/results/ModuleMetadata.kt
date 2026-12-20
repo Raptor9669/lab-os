@@ -26,8 +26,8 @@ import org.springframework.modulith.PackageInfo
 @ApplicationModule(
     displayName = "Results",
     allowedDependencies = [
-        "platform", "integration", "identity", "catalog", "orders", "specimen", "specimen :: events", "instruments",
-        "instruments :: events", "quality",
+        "platform", "integration", "identity", "catalog", "orders", "orders :: events", "specimen", "specimen :: events",
+        "instruments", "instruments :: events", "quality",
     ],
 )
 class ModuleMetadata

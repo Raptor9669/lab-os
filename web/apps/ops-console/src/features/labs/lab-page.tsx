@@ -5,9 +5,10 @@ import {
   useChangeLabPlan,
   useGetLab,
   useListPlans,
+  useRenewLab,
 } from '@labos/api-client/saas';
-import { formatDate, formatDateTime } from '@labos/i18n';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, Field, Select } from '@labos/ui';
+import { formatDate, formatDateTime, parseDate, todayInIst } from '@labos/i18n';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, Field, Input, Select } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
 import { useId, useState } from 'react';
@@ -127,9 +128,13 @@ function Plan({ lab }: { lab: Lab }) {
                 date: formatDateTime(current.effectiveFrom, '24h'),
               })}
             </p>
-            <p className="text-sm text-muted-foreground">
-              {t('lab.plan.renewsOn', { date: formatDate(current.renewsOn) })}
-            </p>
+            {current.renewsOn < todayInIst() ? (
+              <Alert tone="warning">{t('lab.plan.ended', { date: formatDate(current.renewsOn) })}</Alert>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {t('lab.plan.renewsOn', { date: formatDate(current.renewsOn) })}
+              </p>
+            )}
             {current.next === undefined ? null : (
               <p className="text-sm">
                 {t('lab.plan.next', {
@@ -177,7 +182,71 @@ function Plan({ lab }: { lab: Lab }) {
             </Button>
           </form>
         ) : null}
+        {canChange && current !== undefined ? <Renewal lab={lab} renewsOn={current.renewsOn} /> : null}
       </CardContent>
     </Card>
+  );
+}
+
+/** Recording that the lab has paid for another term: the day it ends, after today and after the term it has. */
+function Renewal({ lab, renewsOn }: { lab: Lab; renewsOn: string }) {
+  const { t } = useTranslation('ops');
+  const queryClient = useQueryClient();
+  const [typed, setTyped] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const [renewed, setRenewed] = useState(false);
+  const renew = useRenewLab({
+    mutation: {
+      onSuccess: (updated) => {
+        queryClient.setQueryData(getGetLabQueryKey(updated.id), updated);
+        void queryClient.invalidateQueries({ queryKey: getListLabsQueryKey() });
+        setTyped('');
+        setRenewed(true);
+      },
+    },
+  });
+  return (
+    <form
+      noValidate
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setRenewed(false);
+        const date = parseDate(typed);
+        if (date === undefined || date <= todayInIst() || date <= renewsOn) {
+          setInvalid(true);
+          return;
+        }
+        setInvalid(false);
+        renew.mutate({ labId: lab.id, data: { renewsOn: date } });
+      }}
+    >
+      <Field
+        id="renewal-date"
+        label={t('lab.plan.renew')}
+        hint={t('lab.plan.renewHint')}
+        error={invalid ? t('lab.plan.renewInvalid') : undefined}
+        className="max-w-48"
+      >
+        {(control) => (
+          <Input
+            {...control}
+            value={typed}
+            inputMode="numeric"
+            placeholder="DD-MM-YYYY"
+            autoComplete="off"
+            maxLength={10}
+            onChange={(event) => {
+              setTyped(event.target.value);
+            }}
+          />
+        )}
+      </Field>
+      {renew.error === null ? null : <ProblemAlert problem={renew.error} />}
+      {renewed ? <Alert tone="success">{t('lab.plan.renewed')}</Alert> : null}
+      <Button type="submit" variant="secondary" className="w-fit" disabled={renew.isPending}>
+        {renew.isPending ? t('lab.plan.renewSubmitting') : t('lab.plan.renewSubmit')}
+      </Button>
+    </form>
   );
 }

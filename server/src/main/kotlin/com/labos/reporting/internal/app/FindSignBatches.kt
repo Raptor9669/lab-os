@@ -7,6 +7,7 @@ import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
 import com.labos.reporting.ReportId
 import com.labos.reporting.internal.ReportingPermissions
+import com.labos.reporting.internal.db.CoSigningRepository
 import com.labos.reporting.internal.db.ReportVersionRepository
 import com.labos.reporting.internal.db.SignBatchRepository
 import com.labos.reporting.internal.db.SigningCertificateRepository
@@ -26,6 +27,8 @@ data class SignBatchView(
     val authorised: List<CompletedSignBatch.AuthorisedReport>,
     /** The reports that changed after it was made, and weren't signed, once it completes. */
     val changed: List<ReportId>,
+    /** The reports it signed that then waited for a co-signature (ADR-106). */
+    val awaitingCoSignature: List<ReportId> = emptyList(),
 )
 
 /** What a signatory sees of their own signing: their batches and their certificate (REQ-REPT-007, REQ-REPT-010). */
@@ -34,6 +37,7 @@ internal class FindSignBatches(
     private val policy: Policy,
     private val batches: SignBatchRepository,
     private val versions: ReportVersionRepository,
+    private val coSignings: CoSigningRepository,
     private val certificates: SigningCertificateRepository,
 ) {
     /** The signatory's batch [id]: another's is no batch of theirs. */
@@ -52,13 +56,19 @@ internal class FindSignBatches(
     }
 
     fun view(batch: SignBatch): SignBatchView {
-        val signed = if (batch.status == SignBatchStatus.COMPLETED) versions.existing(batch.items.map { it.versionId }) else emptySet()
-        val (authorised, changed) = batch.items.partition { it.versionId in signed }
+        val completed = batch.status == SignBatchStatus.COMPLETED
+        val ids = batch.items.map { it.versionId }
+        val signed = if (completed) versions.existing(ids) else emptySet()
+        // A version the batch's signature went into, but didn't complete, waited for a co-signature.
+        val coSigned = if (completed) coSignings.signedFor(ids, batch.signatoryId, batch.signingTime) - signed else emptySet()
+        val (authorised, others) = batch.items.partition { it.versionId in signed }
+        val (awaiting, changed) = others.partition { it.versionId in coSigned }
         return SignBatchView(
             batch = batch,
             checksum = SignChecksum.shown(batch.checksum),
             authorised = authorised.map { CompletedSignBatch.AuthorisedReport(it.reportId, it.versionId) },
-            changed = if (batch.status == SignBatchStatus.COMPLETED) changed.map { it.reportId } else emptyList(),
+            changed = if (completed) changed.map { it.reportId } else emptyList(),
+            awaitingCoSignature = awaiting.map { it.reportId },
         )
     }
 }

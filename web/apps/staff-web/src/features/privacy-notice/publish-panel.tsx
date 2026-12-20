@@ -18,6 +18,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { registerOpeningField } from '../../app/forms';
 import { ProblemAlert } from '../../app/problem-alert';
 import {
   initialDetails,
@@ -31,6 +32,8 @@ import { PATIENT_NOTICE } from './permissions';
 
 const PRECONDITION_FAILED = 412;
 const TEMPLATE_SUPERSEDED = 'CONSENT_NOTICE_TEMPLATE_SUPERSEDED';
+/** The field the cursor starts in. */
+const OPENING_FIELD = 'fiduciaryName';
 
 interface PublishPanelProps {
   /** The lab's notice as loaded; the new version follows its latest. */
@@ -140,14 +143,17 @@ function PublishForm({ notice, template, details, onPublished, onStale, onCancel
   });
 
   useEffect(() => {
-    form.setFocus('fiduciaryName');
+    form.setFocus(OPENING_FIELD);
   }, [form]);
 
   const message = (key: string | undefined) => {
     if (key === undefined) return undefined;
     return isValidationKey(key) ? t(`publish.validation.${key}`) : t('common:errors.fallback');
   };
-  const field = (name: keyof NoticeDetailsValues) => form.register(name, { onChange: discardPreview });
+  const field = (name: keyof NoticeDetailsValues) =>
+    name === OPENING_FIELD
+      ? registerOpeningField(form, name, { onChange: discardPreview })
+      : form.register(name, { onChange: discardPreview });
   const submitPreview = form.handleSubmit((data) => {
     publish.reset();
     preview.mutate({ template: template.template, templateVersion: template.version, data });

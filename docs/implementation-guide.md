@@ -142,7 +142,7 @@ lab-os/
 - **Write-once files** go to local folders under `tools/dev/.state/` whose files are never overwritten, not to a container: signed reports, and the audit anchors. MinIO no longer publishes container images, so S3 with Object Lock arrives with the AWS infrastructure (ADR-048).
 
 - **Fakes by default.** The `dev` profile swaps in fake adapters for WhatsApp, SMS, payments and eSign (§12.1), a local signing PKI with its own time-stamping authority (ADR-048), and a local key service for KMS. Integration tests that need real HTTP behaviour use WireMock.
-- **The demo tenant** is "Demo Diagnostics": two sites, a subset of the catalogue, one user per role, and 500 synthetic patients with orders from `libs/testkit` (§13.4).
+- **The demo tenant** is "Demo Diagnostics": two sites, a subset of the catalogue (three tests with placeholder ranges, their walk-in prices and two referring doctors), one user per role, and 500 synthetic patients with orders from `libs/testkit` (§13.4).
 - **Running:** the server from the IDE with the `dev` profile, and the staff web with `pnpm dev`, which proxies `/api` to the server.
 - **Analyzers on your desk.** `tools/replay` plays a recorded analyzer session into a locally running Lab Connect, over TCP or over a virtual serial pair (socat on macOS and Linux, com0com on Windows).
 - **No real patient data on a development machine, ever.** Production data stays in production; everything else uses synthetic data.
@@ -192,7 +192,7 @@ com.labos.billing/
 
 ### 5.4 Events
 
-- Publish with `ApplicationEventPublisher` inside the use case's transaction. Spring Modulith's JDBC event publication registry stores each event in that same transaction, which makes it our outbox, and it redelivers to any listener that didn't finish.
+- Publish with `ApplicationEventPublisher` inside the use case's transaction. Spring Modulith's JDBC event publication registry stores each event in that same transaction, which makes it our outbox, and it redelivers to any listener that didn't finish: at the next start, and every minute while the server runs, for deliveries that failed or have been under way for more than ten minutes. A delivery still unfinished a day after its event was published is abandoned: it stays in the publication table, and every run logs how many there are as an error, for a person to act on.
 - Every event implements `TenantEvent`, which carries `eventId` (UUIDv7), `tenantId` and `occurredAt`. Names are in the past tense (`SampleAccepted`). Payloads carry IDs and the minimum else needed, never patient details, so the shared publication table holds no patient data.
 - Listen with our own `@TenantEventListener` annotation, which combines `@Async` and `@TransactionalEventListener`. It runs after the publishing transaction commits. An aspect sets the tenant from the event, and the listener then calls a use case, which opens its own transaction.
 - Don't use Spring Modulith's `@ApplicationModuleListener` for tenant data. It opens a transaction before your code runs, so the tenant would be set too late and every query would return nothing (§6.3).
@@ -248,7 +248,7 @@ signatories:                       # usually inherited from the national pack (A
 - Reporting reads use views that a module publishes for the purpose, such as `billing.rpt_collection`. `analytics` reads only `rpt_*` views and its own tables. Each view is made `with (security_invoker = true)`, so row-level security applies to whoever reads it, and holds no patient's name, number or contact. jOOQ generates the views into `analytics`' internal package, not the owning module's (ADR-086).
 - **jOOQ code generation** runs one execution per schema (the official jOOQ Gradle plugin supports several). Each writes its schema's classes into that module's `internal.db` package, so Spring Modulith also stops other modules from using them. Generation runs against a throwaway PostgreSQL container with the migrations applied.
 - **Flyway migrations** live in `server/src/main/resources/db/migration/<module>/` and use timestamp versions, so two changes never collide: `V2026_11_16_1030__billing_create_bill.sql`.
-- **Two database roles.** Migrations run as `labos_owner`, in a one-off task before each deployment. The app itself has Flyway turned off and connects as `labos_app`, which owns nothing.
+- **Two database roles.** Migrations run as `labos_owner`, in a one-off task before each deployment. The app itself has Flyway turned off and connects as `labos_app`, which owns nothing. Row-level security is enabled, not forced, so the owner can migrate and backfill; in exchange the server checks its own role at start-up and refuses to run as a superuser, a role with BYPASSRLS, or the owner of a table with row-level security, so a wrong credential can't turn tenant isolation off unnoticed.
 - `labos_app` gets SELECT, INSERT and UPDATE by default, and DELETE only on tables where deleting is part of the design. That makes "no hard deletes" (§6.2) a database rule, not just a habit.
 - **Changes without downtime** go expand, migrate, contract, across releases. Never rename or drop a column in the release that stops using it (§14.3).
 
@@ -442,6 +442,7 @@ create table platform.audit_event (
 ### 8.6 Keeping patient data out of tooling
 
 - No patient data in logs, traces, metric labels, error messages, analytics events or AI-tool prompts. Log IDs, not values.
+- The database driver leaves PostgreSQL's DETAIL line, which repeats a row's values, out of exception messages (`logServerErrorDetail: false`).
 - A Logback filter masks phone numbers, email addresses and 12-digit numbers, as a safety net.
 - **Canary test.** The synthetic data includes marker names and numbers, and integration tests fail if any of them appears in the captured logs.
 
@@ -549,8 +550,8 @@ validated results → render model (JSON) → Thymeleaf template → HTML
 - **The QR code** links to `verify.<domain>/r/<reference>`, where the reference is the lab's ID and the version's ID as 43 base64url characters, so the page sets the lab before it reads (ADR-048). The page needs no sign-in, sets no cookie and is rate-limited. It shows the lab, the report time, the patient's initials with age and sex, the test names, the signatory and the status: Valid, Amended or Superseded.
 - **Checking a file.** Visitors can drop the PDF onto the verification page. The browser hashes it and compares the result, so the file is never uploaded. The page explains that only the original file matches, and that a copy an app has re-saved won't.
 - **Patient links** (`<patient pages>/d/<token>`) use a random 256-bit token, not the report ID, and only the token's hash is stored. Each delivery has its own. Links expire at the end of the day a period each tenant sets has passed, 30 days by default, 1 to 90 (ADR-050).
-- **Opening a link** needs the date of birth, or an OTP sent by the delivery's channel for patients registered with an age only. The doctor's copy, which the desk sends the referring doctor at the patient's asking and never for a sensitive test, opens only with an OTP sent to the doctor (ADR-080). Five failures lock the link for an hour. A passed check opens the report for 15 minutes, carried in the page's forms because patient pages set no cookie (ADR-031, ADR-050).
-- **Amendments.** A signatory reopens a signed report with a reason, sending back to the bench the tests whose values were wrong. The next version signed says which version it replaces and why. The old version's page says "Superseded" and links to the new one, everyone who received the old version is sent the new one, and an old link opens the current version (plan §3.5, ADR-073).
+- **Opening a link** needs the date of birth, or an OTP sent by the delivery's channel for patients registered with an age only. The doctor's copy, which the desk sends the referring doctor at the patient's asking and never for a sensitive test, opens only with an OTP sent to the doctor (ADR-080). Five failures in a row lock the link for an hour, and the third lock since the link last opened closes it for good, so the lab sends the report again: fifteen guesses at most, not five an hour for as long as the link lives. The desk can withdraw a link, one sent to a wrong number, say: it opens nothing from then on, and an amended report no longer follows it. A passed check opens the report for 15 minutes, carried in the page's forms because patient pages set no cookie (ADR-031, ADR-050).
+- **Amendments.** A signatory reopens a signed report with a reason, sending back to the bench the tests whose values were wrong. The next version signed says which version it replaces and why. The old version's page says "Superseded" and links to the new one, everyone who received the old version is sent the new one, and an old link opens the current version (plan §3.5, ADR-073). A new version that is held for dues, has a sensitive test, or has no one left to go to is sent to no one on its own, as the first would not be: the desk's "Reports to send again" lists it, and its visit says so, until it is sent or the earlier links are withdrawn (REQ-REPT-030).
 
 ### 10.7 Labels
 
@@ -1083,7 +1084,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - every command is acknowledged or retried
   - each message from a device is processed at most once
   - the current and previous protocol versions both work
-- **Publishes:** `DeviceEnrolled`, `DeviceOffline`, `DeviceRevoked`, `DeviceMessageReceived`
+- **Publishes:** `DeviceEnrolled`, `DeviceOffline`, `DeviceRevoked`, `DeviceMessageReceived`, `PrintJobPrinted` (a print job came out, ADR-098)
 - **API:** enrol and revoke devices; `Printing.print(printer, commands)` for label printers and `Printing.printDocument(printer, pdf, copies)` for report printers (ADR-082); `DeviceMessages.queue(device, payload)`, and the `AnalyzerMessageReceiver` that `instruments` provides (ADR-043); pairing and revoking signing helpers, and `SigningHelpers` (the signatory's connected helper, presence evidence and sending a sign request) with the `SigningHelperReceiver` that `reporting` provides (ADR-049); device status for the staff web and the ops console
 
 ### 22.7 `identity` (IDEN)
@@ -1091,6 +1092,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 **Purpose.** The patient master index.
 
 - **Owns:** `patient`, `patient_link` (guardians and family), `patient_merge` (each duplicate merged into the record kept, why and by whom, and its undoing; the duplicate is marked, never deleted or rewritten; ADR-059), and `practitioner` (referring doctors: name, qualification, the register and state they are on, their registration number and HPR ID, and the mobile number the doctor's copy goes to; one registration is one practitioner; ADR-057, ADR-080). A patient record holds:
+  - `patient_correction`: what the name, sex and birth date were before each correction, why, by whom and when. The desk corrects a record taken down wrong and other modules hear `PatientCorrected`, by ID; a merge needs the two records to agree on sex and birth date (ADR-103)
   - the patient ID
   - the full name as entered, its script, and a normalised Latin form
   - sex
@@ -1121,11 +1123,12 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 - **Must always hold:**
   - consent is per purpose, and tied to the exact notice version shown
   - withdrawing takes no more steps than giving
+  - a withdrawal counts for the person: after a merge, a record's consent doesn't hold once another record of the same person withdrew the purpose later than it was given (ADR-059)
   - anything that needs consent checks it at the moment it acts; delivery, for example, checks channel consent before sending
   - rights-request deadlines are tracked and escalated
   - an incident's timeline shows the CERT-In 6-hour deadline and the Board deadlines (plan §6.5)
 - **Publishes:** `ConsentGiven`, `ConsentWithdrawn`, `RightsRequestOpened`, `RightsRequestClosed`, `BreachRecorded`
-- **Listens to:** `PatientRegistered`, to count registrations against consent. Patients imported from a lab's LIS are not registrations (ADR-036).
+- **Listens to:** `PatientRegistered`, to count registrations against consent. Patients imported from a lab's LIS are not registrations (ADR-036). `MessageSent` and `MessageFailed`, from `integration`: a breach's patient is told once the provider takes their message, and unreachable when it fails for good (ADR-034).
 - **API:** capture at the desk, by QR code or on the web; `Consents.has(patient, purpose)`; the language the patient last read the notice in; withdraw; rights requests; the breach register; the consent-coverage report (registrations with consent, by day and channel, and who has none)
 
 ### 22.9 `catalog` (CATL)
@@ -1162,14 +1165,17 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
 
 - **Owns:** `visit`, `visit_package` (each package ordered, at its price; ADR-052), `order_item` (tests, with panels and packages expanded: a package's tests carry no amount and point to their package), `prescription` (photos or PDFs of the slip, up to 5 a visit, each kept in write-once storage as long as the report; the record holds its type, size, SHA-256 and who attached it; ADR-058), `reference_lab` (the labs the lab sends tests to: a name used once among those in use, its city and NABL certificate number; retired, never deleted; ADR-066), `send_out` (one a test: the reference lab, the dispatch note, who sent it when, and once it comes back the reference lab's report in write-once storage as long as ours, with its type, size, SHA-256 and report number; ADR-066), `visit_back_entry` (for a visit registered on paper during an outage: when it really happened, at most 7 days before it was entered, the paper bill number, who entered it when, and the lab admin's review; ADR-092). Sending a test out moves its item from In process to Sent out, and recording the report to Result received. A visit holds the patient, site, visit number, priority, the referring practitioner with their name and qualification as they were (ADR-057), the rate card it was priced on (kind, name, reference label and the reference the desk noted; none at the walk-in rate, ADR-051), and a snapshot of the patient at the visit: name, age, sex and pregnancy.
 - **Order item status** (plan §3.2): Ordered → In process → Resulted → Technically validated → Authorised → Released → Delivered. The side paths are Cancelled, and Sent out → Result received.
-- **Status changes.** Downstream modules move an item's status through `OrdersApi`, inside their own transaction. `orders` doesn't listen to their events, because that would create a dependency cycle.
+- **Status changes.** Downstream modules move an item's status through `OrderItems`, inside their own transaction. `orders` doesn't listen to their events, because that would create a dependency cycle. `specimen` moves it to In process as the sample is accepted; `results` to Resulted once every parameter has a value, to Technically validated, and back to Resulted when an amendment reopens the test; `reporting` to Authorised as a version is signed, Released as the signed report is queued for delivery or printed, and Delivered as a delivery is sent. Each move names the statuses it leads from, in one table in the domain, and leaves any other item where it is (ADR-098).
 - **Must always hold:**
+  - a visit's row keeps the patient's details as taken down that day and is never changed; when the patient's record is corrected, the visit gets a `visit_patient_correction`, the details it goes by from then on, and `VisitPatientCorrected` tells the modules that keep their own copy (ADR-103)
   - the patient snapshot is fixed at the visit, and ranges and the report use it
-  - a resulted item can't be cancelled without a recorded reason and approval
+  - a resulted item can't be cancelled without a recorded reason and approval, and one a signed report carries never (ADR-100)
+  - other modules see only a visit's tests still to be done: `Visits` leaves out the cancelled ones
+  - a test goes back to Ordered when the accepted sample carrying it is rejected, unless one of the sample's tests is sent out, validated or on a signed report, which refuses the rejection (ADR-102)
   - the referring doctor is recorded only for report copies and analytics, and there are no commissions (plan §4.3)
   - a prescription's type comes from its bytes, never from what the browser says, and it is never changed or removed
-- **Publishes:** `VisitCreated`, `OrderItemAdded`, `OrderItemCancelled`
-- **API:** create a visit with its items (idempotent), or back-enter one done on paper during an outage, which takes today's number, prices and bill (`orders.visit.back-enter`); add or cancel items; move an item's status; view a visit; correct its referring doctor with a reason, each correction kept in `referrer_correction` with who was named before (ADR-074); list the back-entered visits awaiting review, and mark one reviewed once, with a note (`orders.back-entry.review`; ADR-092)
+- **Publishes:** `VisitCreated`, `OrderItemsCancelled` (ADR-100)
+- **API:** create a visit with its items (idempotent), or back-enter one done on paper during an outage, which takes today's number, prices and bill (`orders.visit.back-enter`); cancel a visit's tests with a reason (`orders.visit.cancel-tests`; one with all its values also needs `orders.visit.cancel-resulted-tests`; one a signed report carries is refused; ADR-100), each kept in `item_cancellation`; a test is added by making another visit; move an item's status; view a visit; correct its referring doctor with a reason, each correction kept in `referrer_correction` with who was named before (ADR-074); list the back-entered visits awaiting review, and mark one reviewed once, with a note (`orders.back-entry.review`; ADR-092)
 - **Metering.** It calls `UsageMeter` for each visit, which feeds the plan limits (plan §5.2).
 
 ### 22.12 `billing` (BILL)
@@ -1207,9 +1213,10 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - each tube gets one label showing its tube type and at least two identifiers (plan §3.3)
   - at receipt, stability and transport limits are checked, and a breach raises a warning (plan §3.3)
   - every rejection has a coded reason and creates a recollection task, and rejections count as a quality indicator
+  - an accepted sample is rejected only while each of its tests is still at the bench; in the same transaction its tests go back to Ordered and the modules that worked on it set that work aside, through `AcceptedSampleWork` (ADR-102). A stored or disposed sample isn't rejected, and a sample isn't disposed of while one of those modules says work on it is unfinished
 - **Publishes:** `SpecimenCollected`, `SpecimenReceived`, `SpecimenAccepted`, `SpecimenRejected`, `SpecimenAliquoted`
 - **Downtime kit** (ADR-092): the lab admin reserves downtime blocks of 50 to 1,000 sample IDs for a site, cut from the lab's serials so they never collide, and never drawn by labelling, and prints their labels, or a run of them, with the word DOWNTIME and room for the patient's name. For a back-entered visit, staff enter each tube it needs with its pre-printed ID, from a downtime block of the visit's site and unused, and its real times of collection and receipt; the samples are recorded as received, and the bench accepts them as any sample.
-- **API:** print labels through `connect`; collect; receive one sample or a batch; accept or reject; the message asking a patient back for a new sample (ADR-087); store and retrieve; reserve, list and print downtime blocks (`specimen.downtime.manage`); back-enter a back-entered visit's samples (`specimen.sample.back-enter`); `Specimens.find`, a sample's site, visit, tests and steps, for the modules that test it
+- **API:** print labels through `connect`; collect; receive one sample or a batch; accept or reject, a received sample or an accepted one (ADR-102); `AcceptedSampleWork`, which a module that tests samples implements to set its unfinished work aside when an accepted sample is rejected; the message asking a patient back for a new sample (ADR-087); store and retrieve; reserve, list and print downtime blocks (`specimen.downtime.manage`); back-enter a back-entered visit's samples (`specimen.sample.back-enter`); `Specimens.find`, a sample's site, visit, tests and steps, for the modules that test it
 
 ### 22.14 `instruments` (INST)
 
@@ -1247,20 +1254,29 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - `test_result`: each test an accepted sample carries, at the version ordered, with the patient's sex and age at collection that chose its ranges, and its technical validation (ADR-044)
   - `result`: each parameter of a test result, and its current revision
   - `result_revision`: every value a result had, never changed: the value as received or entered and as reported, unit, flag and the range used with its critical limits (a value beyond one is flagged critical-low or critical-high, ADR-068; a value of an answer list is flagged abnormal or normal as its answer is marked, and an analyzer's value outside the list not-in-list, which blocks validation; ADR-067); the source, an analyzer's result or a technologist's entry; the reason it replaced the one before; and its kind, an entry, a rerun of the same sample (as is an analyzer's value that replaces one) or a dilution, which keeps the reading and its factor from 2 to 10,000 and reports the reading times the factor (ADR-069). The delta check made, when the parameter has a rule and the patient a last validated value of the test within its days: that value, its test result and when it was collected, the rule used, and whether it failed, which makes the test need review (ADR-070). A calculated value is worked out by its version's formula whenever a value it uses is recorded, from the source calculated, and keeps that formula; inputs that don't give a number record that it can't be calculated (ADR-071)
+  - `test_result`'s status gains Cancelled, when its test is cancelled at the visit: it keeps its values, leaves the worklists and never changes again (ADR-100)
+  - `test_result`'s status gains Sample rejected, when its sample is rejected after acceptance: it keeps its values and is never validated or reported, and the recollected sample gets a new test result, so an order item has one test result in use and any number set aside (ADR-102)
+  - `test_reopening`: each time a validated test was reopened, before its report was signed (ADR-101) or for an amendment (ADR-073): why, who asked, when, and who had validated it; the test's screen shows the latest while it waits
   - `critical_alert`: one a test result's critical value opens, due within the lab's call time, and closed as called or replaced; overdue once past its time (ADR-068), when the escalation contact gets one SMS if the alert is still open (ADR-088)
+  - a `critical_alert` with `corrects` asks for a call back (ADR-105): the alert it names closed with a call that reached someone, and the test's value was then replaced by one that isn't critical. It closes only with a call
   - `critical_call`: each call about an alert: whom, as what, the number, whether they were reached and their read-back; never changed
   - `critical_policy`: the lab's call time, 30 minutes unless the lab admin sets 5 to 240, and its optional escalation contact (ADR-088)
   - `reflex_order`: proposed, then approved
   - `history_import` and `migrated_result`: the lab's earlier results, imported from its old LIS as CSV by the lab admin, each a parameter's value as the old system gave it, with its source reference, its patient found by lab reference, and the import it came in; never changed, and never reported, signed or sent. Delta checks take a migrated value as the patient's last when it is the latest, and the report's earlier results show migrated ones beside Lab OS's (ADR-093)
 - **Must always hold:**
+  - a test result keeps whether its visit is urgent, and the worklist lists urgent tests first
+  - an analyzer's value keeps the result status it was sent with; one not final or a correction, and a parameter analyzers sent more than once, are validated on their own (REQ-RSLT-025)
+  - a value behind a limit sign, such as `>500`, is flagged where every value the sign allows is beyond a limit of the range used, and is not numeric otherwise; a value of a patient no one range applies to is still compared with the tightest critical limits of the ranges that might, and is flagged critical beyond them (ADR-104)
+  - when a visit's sex or birth date is corrected, a test not yet validated is read again at once, each value that reads differently as a new revision of the same value; a validated test is never changed, says so, and is read again when a person reopens it (ADR-103)
   - no value is overwritten; each change is a new revision with a reason (plan §3.4)
+  - a value typed for a parameter with a unit is a number, or one behind `<`, `>`, `<=` or `>=`; an analyzer's value is kept whatever it is (ADR-099)
   - calculations use versioned formulas, and record the version
   - a critical value creates a call task at once, and escalates if the call isn't logged within the lab's time limit (plan §3.5): the alert opens in the transaction that records the value, and shows as overdue on the board past its time, when the lab's escalation contact, if it has one, gets one SMS (ADR-068, ADR-088)
   - validation is blocked while the QC gate is closed
   - reflex tests run only within sample stability, with approval and billing (plan §3.4)
 - **Publishes:** `ResultRecorded`, `ResultValidated`, `CriticalValueDetected`, `CriticalCallLogged`
-- **Listens to:** `InstrumentResultReceived`, `SpecimenAccepted`
-- **API:** worklists; manual entry; reruns; validation, one result or a batch; the critical-call log; `TestResults.ofVisit`, a visit's test results with their reported values, for `reporting` (ADR-046); `quality`'s `VerifiableResults`, the test results LIS verification picks (ADR-085); importing the lab's earlier results and listing the imports (`results.history.import`, ADR-093); `TestResults.earlier`, a patient's earlier results of a test, Lab OS's and migrated ones, for the report (ADR-075, ADR-093)
+- **Listens to:** `InstrumentResultReceived`, `SpecimenAccepted`, `OrderItemsCancelled` (ADR-100)
+- **API:** worklists; manual entry; reruns; validation, one result or a batch; `ResultReopening`, which reopens validated tests for `reporting`, with the reason the bench is shown (ADR-073, ADR-101); the critical-call log; `TestResults.ofVisit`, a visit's test results with their reported values, for `reporting` (ADR-046); `quality`'s `VerifiableResults`, the test results LIS verification picks (ADR-085); importing the lab's earlier results and listing the imports (`results.history.import`, ADR-093); `TestResults.earlier`, a patient's earlier results of a test, Lab OS's and migrated ones, for the report (ADR-075, ADR-093)
 
 ### 22.17 `reporting` (REPT)
 
@@ -1278,16 +1294,21 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - `report_version_model`: the render model each version was signed from, so its copy for letterhead prints exactly what was signed (ADR-077)
 - **Version status:** Draft → Ready → Authorised (signed) → Released → Delivered. An amendment reopens the report as a draft or ready, and its next signing creates a new version and marks the old one Superseded (ADR-073). A draft with a validated test may be signed as an interim; it stays a draft until its next version, which supersedes the interim (ADR-076).
 - **Must always hold:**
+  - a report isn't signed while it carries a test validated against a sex or birth date since corrected (ADR-103)
   - only an eligible signatory signs: their qualification matches the department, their council registration is valid, the presence rule is met, and they use their own DSC or eSign (plan §4.3, plan §11). The signatory engine (ADR-047) checks the qualification, the registration and the report's completeness; the presence rule and the certificate are checked at signing
-  - normal reports can be authorised in batches, but a report with flagged results needs individual review (plan §3.5)
+  - normal reports can be authorised in batches, but a report with flagged results needs individual review (plan §3.5); a value compared with no range, being not numeric or of a patient no range applies to, counts as flagged (ADR-104)
+  - a report with tests outside a signatory's subjects is co-signed (ADR-106): the first signatory names up to two colleagues, each signs the departments within their own subjects on the one PDF, and the report is authorised by the last signature. A `co_signing` holds the PDF as signed so far and stands only while the report's row version is the one it names; its `co_signature` rows say who signs which departments and how each signed
+  - the report queue lists urgent visits' reports first, says when more wait than it lists, and finds any report by its visit's number (REQ-REPT-031)
   - a signed PDF never changes; a correction is a new version with a reason, and everyone who received the earlier version is told (plan §3.5)
   - sensitive tests follow their release policy, with no automatic WhatsApp or SMS (plan §3.5, plan §4.4)
   - a report prints the NABL symbol and certificate number only when the site's accreditation is valid on the day and a test it did is in scope, and then marks every other test (ADR-084)
   - a report goes by WhatsApp or SMS only to a number on the patient's record, and only by a channel they agreed to, checked when it is sent (ADR-050)
+  - before signing, a validated test goes back to the bench only with a reason, under the report's lock, and the report is counted again in the same transaction; with a signed version in force it goes back only by an amendment (ADR-101)
+  - a report counts only the visit's tests still to be done: a cancelled test is neither waited for nor printed (ADR-100)
   - a report may be held for dues, but critical results never are (plan §3.5). The lab admin turns holding on with the delivery settings; a held report isn't sent on its own or by the desk, and goes out on its own once a payment clears the bill (ADR-072)
   - fetal sex never appears in any report, export or API (§10.2, plan §4.4)
 - **Publishes:** `ReportAuthorised`, `ReportReleased`, `ReportDelivered`, `ReportAmended`
-- **Listens to:** `ResultValidated`, to assemble drafts; its own `ReportAuthorised`, to send the link on its own; `MessageSent` and `MessageFailed`, for each delivery's status (ADR-050); billing's `PaymentReceived`, to send a report held for dues once its bill is paid (ADR-072)
+- **Listens to:** `ResultValidated`, to assemble drafts; orders' `OrderItemsCancelled`, to count the report again without the cancelled tests (ADR-100); its own `ReportAuthorised`, to send the link on its own; `MessageSent` and `MessageFailed`, for each delivery's status (ADR-050); billing's `PaymentReceived`, to send a report held for dues once its bill is paid (ADR-072); connect's `PrintJobPrinted`, to mark a visit's tests Released once a print of its report comes out (ADR-098)
 - **API:** the report queue; preview, watermarked on every page and never stored (ADR-046); whether the signatory may sign, in the report's details, for holders of `reporting.report.authorise` (ADR-047); each signed version and its PDF; registering a signatory's certificate, and preparing and completing a sign batch, which the signing helper drives (ADR-048); authorising reports through the signatory's helper, and the batch's progress (ADR-049); reopening a signed report to amend it (ADR-073); signing a draft as an interim (ADR-076); a visit's deliveries, sending a signed report's link, and the delivery settings (ADR-050); the report settings (ADR-075); a signed version's copy for letterhead (ADR-077); the verification page (ADR-048); the patient link page (ADR-050); `quality`'s `PrintedValues`, what each signed version printed, for LIS verification (ADR-085)
 
 ### 22.18 `analytics` (ANLY)

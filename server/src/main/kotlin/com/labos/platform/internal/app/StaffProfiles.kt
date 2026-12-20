@@ -4,10 +4,13 @@ import com.labos.platform.CouncilRegistration
 import com.labos.platform.FieldError
 import com.labos.platform.InvalidInput
 import com.labos.platform.Qualification
+import com.labos.platform.SiteId
 import com.labos.platform.StaffProfile
 import com.labos.platform.StaffRegistry
 import com.labos.platform.UserId
+import com.labos.platform.internal.db.RoleGrantRepository
 import com.labos.platform.internal.db.StaffProfileRepository
+import com.labos.platform.internal.policy.PolicyService
 import org.springframework.stereotype.Service
 import java.time.LocalDate
 
@@ -73,6 +76,20 @@ internal class StaffProfileInvalid(
 @Service
 internal class StaffRegistryService(
     private val profiles: StaffProfileRepository,
+    private val grants: RoleGrantRepository,
+    private val policy: PolicyService,
 ) : StaffRegistry {
     override fun profile(user: UserId): StaffProfile? = profiles.find(user)
+
+    override fun holding(
+        permission: String,
+        site: SiteId,
+    ): List<StaffProfile> {
+        val roles = requireNotNull(policy.definition(permission)) { "No module defines the permission $permission" }.roles
+        return profiles.findAll(grants.activeHoldersOf(roles, site)).values.sortedWith(
+            compareBy({
+                it.registeredName
+            }, { it.userId.value }),
+        )
+    }
 }

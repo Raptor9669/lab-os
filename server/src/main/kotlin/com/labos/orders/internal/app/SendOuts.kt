@@ -8,6 +8,7 @@ import com.labos.orders.internal.db.SendOutRepository
 import com.labos.orders.internal.db.VisitRepository
 import com.labos.orders.internal.domain.InvalidSendOut
 import com.labos.orders.internal.domain.NotInProcess
+import com.labos.orders.internal.domain.OrderItemMove
 import com.labos.orders.internal.domain.OrderItemStatus
 import com.labos.orders.internal.domain.PrescriptionTerms
 import com.labos.orders.internal.domain.ReferenceLabId
@@ -91,7 +92,7 @@ internal class SendOuts(
                 SendOut(SendOutId(Ids.new()), item, visit.id, visit.siteId, referenceLab, kept, now, by)
             }
         sendOuts.insert(sent)
-        visits.moveItems(chosen, OrderItemStatus.IN_PROCESS, OrderItemStatus.SENT_OUT)
+        visits.moveItems(chosen, OrderItemMove.SEND_OUT)
         sent.forEach {
             audit(
                 "orders.send-out.dispatched",
@@ -127,7 +128,7 @@ internal class SendOuts(
         val file = files.store(REPORTS, "${sendOut.visitId}-${sendOut.id}.${type.extension}", content, retainUntil)
         val report = SendOutReport(file, type, content.size, sha256, kept, now, ActorContext.current().userId)
         sendOuts.receive(sendOut.id, report)
-        visits.moveItems(listOf(sendOut.orderItemId), OrderItemStatus.SENT_OUT, OrderItemStatus.RESULT_RECEIVED)
+        visits.moveItems(listOf(sendOut.orderItemId), OrderItemMove.RECEIVE_RESULT)
         audit("orders.send-out.received", sendOut, mapOf("contentType" to type.mediaType, "sizeBytes" to content.size, "sha256" to sha256))
         return details(listOf(checkNotNull(sendOuts.find(sendOut.id)))).single()
     }

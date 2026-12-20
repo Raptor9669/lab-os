@@ -7,6 +7,8 @@ export const ReportPermissions = {
   authorise: 'reporting.report.authorise',
   /** Held by signatories: reopening a signed report to amend it (ADR-073). */
   amend: 'reporting.report.amend',
+  /** Held by signatories and technologists: sending a validated test back to the bench before signing (ADR-101). */
+  returnTests: 'reporting.report.return-tests',
   /** Held by the desk, signatories and the lab admin: sending a signed report's link to the patient (ADR-050). */
   deliver: 'reporting.report.deliver',
   /** Held by the lab admin: whether reports go out on their own, and how long links open. */

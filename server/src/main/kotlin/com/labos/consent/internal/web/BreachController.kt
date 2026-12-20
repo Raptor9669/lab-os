@@ -16,6 +16,7 @@ import com.labos.consent.internal.web.api.model.BreachNoteAdding
 import com.labos.consent.internal.web.api.model.BreachNotice
 import com.labos.consent.internal.web.api.model.BreachNoticeKind
 import com.labos.consent.internal.web.api.model.BreachNotificationRecord
+import com.labos.consent.internal.web.api.model.BreachPatientsToldOtherwise
 import com.labos.consent.internal.web.api.model.BreachReport
 import com.labos.consent.internal.web.api.model.PatientSelection
 import com.labos.consent.internal.web.api.model.PatientsAdded
@@ -124,6 +125,12 @@ internal class BreachController(
                 val added = tell.tell(breachId, patientSelection.toSelection())
                 IdempotentResponse.ok(PatientsAdded(added.added, added.alreadyIncluded, added.unknownNumbers, added.breach.toView()))
             }.toResponseEntity { added -> eTag(ETags.of(added.breach.assessment?.version ?: 0)) }
+
+    @Requires(ConsentPermissions.MANAGE_BREACHES, Purpose.STATUTORY)
+    override fun recordBreachPatientsToldOtherwise(
+        breachId: UUID,
+        breachPatientsToldOtherwise: BreachPatientsToldOtherwise,
+    ): ResponseEntity<Breach> = respond(tell.toldOtherwise(breachId, breachPatientsToldOtherwise.how))
 
     @Requires(ConsentPermissions.MANAGE_BREACHES, Purpose.STATUTORY)
     override fun closeBreach(

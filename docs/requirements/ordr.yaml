@@ -137,3 +137,55 @@
   source: [plan §6.4, ADR-092]
   risk: medium
   verify: automated
+
+- id: REQ-ORDR-014
+  title: An ordered test's status follows its sample, its result and its report
+  statement: >
+    A visit shows each test's status as it stands: In process once its sample is accepted,
+    Resulted once every parameter has a value, Technically validated once a technologist validates
+    it, Authorised once a signatory signs a report version that carries it, Released once the
+    signed report is queued for delivery or a print of it comes out, and Delivered once a delivery
+    of it to the patient is sent: the referring doctor's copy alone, or a print that fails, moves
+    nothing further.
+    A test sent back to the bench for an amendment is Resulted again. A step heard twice, or one
+    that comes after a later step, changes nothing; a cancelled test, and one still out at a
+    reference lab, stay as they are.
+  source: [plan §3.2, guide §22.11, ADR-098]
+  risk: medium
+  verify: automated
+
+- id: REQ-ORDR-015
+  title: A visit's test is cancelled with a reason, a resulted one only with approval, a reported one never
+  statement: >
+    The desk or the lab admin cancels one or more of a visit's tests with a reason of up to 500
+    characters; a test that has all its values is cancelled only by staff who may approve it, the
+    lab admin or a signatory; a test a signed report carries or has carried, even one being
+    amended, or one cancelled already, is refused. Each cancelled test keeps why, by whom, when and the status it had, and shows as
+    Cancelled with its reason. A cancelled test leaves the worklists and takes no more values,
+    the visit's report counts only the tests still to be done, and a bill made afterwards bills
+    only those. Cancelling a visit's bill cancels every test of the visit no signed report
+    carries, with the refund's reason.
+  source: [plan §3.2, guide §22.11, ADR-100]
+  risk: high
+  verify: automated
+
+- id: REQ-ORDR-016
+  title: A visit's copy of its patient's details follows a correction of the record
+  statement: >
+    When the lab corrects a patient's name, sex or birth date, each of that record's visits goes
+    by the corrected details from then on, audited per visit, and other modules hear of each
+    visit changed and whether its sex or birth date did. The visit's own row keeps what the desk
+    took down that day and is never changed. Hearing of a correction twice changes nothing more.
+  source: [guide §22.11, ADR-103]
+  risk: high
+  verify: automated
+
+- id: REQ-ORDR-017
+  title: A paper form's bill number is back-entered once at a site
+  statement: >
+    A back-entered visit whose paper bill number names a visit already back-entered at the same
+    site is refused, at the field, so one paper form doesn't become two visits, bills and sets of
+    samples. A visit entered without a number isn't checked: the lab admin's review is its check.
+  source: [plan §6.4, ADR-092]
+  risk: medium
+  verify: automated

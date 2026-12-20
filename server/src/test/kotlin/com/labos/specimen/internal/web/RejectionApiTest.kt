@@ -81,10 +81,6 @@ internal class RejectionApiTest
                 with(desk)
             }.andExpect { jsonPath("$.items[*].status") { value(contains("ordered")) } }
 
-            val accepted = labelled(desk, labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.abo))
-            listOf("collection", "receipt", "acceptance").forEach { step(if (it == "collection") desk else bench, accepted, it) }
-            reject(bench, accepted, "clotted").andExpect { refused("SPECIMEN_ALREADY_ACCEPTED") }
-
             labs.audited(lab.tenant, "specimen.sample").filter { it == "specimen.sample.rejected" } shouldContainExactly
                 listOf("specimen.sample.rejected")
             val ofLab = { event: TenantEvent -> event.tenantId == lab.tenant.tenantId }

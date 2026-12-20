@@ -22,6 +22,12 @@ internal data class WaitingRecipient(
     val patientId: PatientId,
 )
 
+/** A patient whose message was sent or failed, and the incident it was about. */
+internal data class SettledRecipient(
+    val breachId: UUID,
+    val patientId: PatientId,
+)
+
 /**
  * The patients on each of the current lab's breach incidents, and the queue of those waiting to be
  * told (REQ-CONS-009, ADR-034). Row-level security limits every query to that lab.
@@ -75,8 +81,9 @@ internal class BreachRecipientRepository(
 
         fun count(status: RecipientStatus): Int = byStatus[status.code] ?: 0
         return RecipientCounts(
-            told = count(RecipientStatus.TOLD),
-            waiting = count(RecipientStatus.WAITING),
+            told = count(RecipientStatus.TOLD) + count(RecipientStatus.TOLD_OTHERWISE),
+            toldOtherwise = count(RecipientStatus.TOLD_OTHERWISE),
+            waiting = count(RecipientStatus.WAITING) + count(RecipientStatus.QUEUED),
             unreachable = count(RecipientStatus.UNREACHABLE),
             held = count(RecipientStatus.HELD),
         )
@@ -88,8 +95,10 @@ internal class BreachRecipientRepository(
             dsl
                 .select(DSL.min(BREACH_RECIPIENT.SENT_AT), DSL.max(BREACH_RECIPIENT.SENT_AT))
                 .from(BREACH_RECIPIENT)
-                .where(BREACH_RECIPIENT.BREACH_ID.eq(breachId), BREACH_RECIPIENT.STATUS.eq(RecipientStatus.TOLD.code))
-                .fetchOne()
+                .where(
+                    BREACH_RECIPIENT.BREACH_ID.eq(breachId),
+                    BREACH_RECIPIENT.STATUS.`in`(RecipientStatus.TOLD.code, RecipientStatus.TOLD_OTHERWISE.code),
+                ).fetchOne()
         return record?.value1()?.toInstant() to record?.value2()?.toInstant()
     }
 
@@ -111,19 +120,40 @@ internal class BreachRecipientRepository(
             .skipLocked()
             .fetch { WaitingRecipient(it.value1(), PatientId(it.value2())) }
 
-    fun markTold(
+    /** The recipient's [message] is queued with the provider. */
+    fun markQueued(
         recipientId: UUID,
         message: MessageId,
-        at: Instant,
     ) {
         dsl
             .update(BREACH_RECIPIENT)
-            .set(BREACH_RECIPIENT.STATUS, RecipientStatus.TOLD.code)
+            .set(BREACH_RECIPIENT.STATUS, RecipientStatus.QUEUED.code)
             .set(BREACH_RECIPIENT.MESSAGE_ID, message.value)
-            .set(BREACH_RECIPIENT.SENT_AT, at.atUtc())
             .where(BREACH_RECIPIENT.ID.eq(recipientId))
             .execute()
     }
+
+    /** The provider took [message] at [at]: its patient is told. The incident and patient, if a breach message was waiting on it. */
+    fun markTold(
+        message: MessageId,
+        at: Instant,
+    ): SettledRecipient? =
+        dsl
+            .update(BREACH_RECIPIENT)
+            .set(BREACH_RECIPIENT.STATUS, RecipientStatus.TOLD.code)
+            .set(BREACH_RECIPIENT.SENT_AT, at.atUtc())
+            .where(queued(message))
+            .returning(BREACH_RECIPIENT.BREACH_ID, BREACH_RECIPIENT.PATIENT_ID)
+            .fetchOne { SettledRecipient(it.breachId, PatientId(it.patientId)) }
+
+    /** [message] failed for good: its patient is unreachable. The incident and patient, if a breach message was waiting on it. */
+    fun markFailed(message: MessageId): SettledRecipient? =
+        dsl
+            .update(BREACH_RECIPIENT)
+            .set(BREACH_RECIPIENT.STATUS, RecipientStatus.UNREACHABLE.code)
+            .where(queued(message))
+            .returning(BREACH_RECIPIENT.BREACH_ID, BREACH_RECIPIENT.PATIENT_ID)
+            .fetchOne { SettledRecipient(it.breachId, PatientId(it.patientId)) }
 
     fun markUnreachable(recipientId: UUID) {
         dsl
@@ -132,6 +162,21 @@ internal class BreachRecipientRepository(
             .where(BREACH_RECIPIENT.ID.eq(recipientId))
             .execute()
     }
+
+    /** Incident [breachId]'s unreachable patients were told another way at [at]; how many they were. */
+    fun markToldOtherwise(
+        breachId: UUID,
+        at: Instant,
+    ): Int =
+        dsl
+            .update(BREACH_RECIPIENT)
+            .set(BREACH_RECIPIENT.STATUS, RecipientStatus.TOLD_OTHERWISE.code)
+            .set(BREACH_RECIPIENT.SENT_AT, at.atUtc())
+            .where(BREACH_RECIPIENT.BREACH_ID.eq(breachId), BREACH_RECIPIENT.STATUS.eq(RecipientStatus.UNREACHABLE.code))
+            .execute()
+
+    private fun queued(message: MessageId) =
+        BREACH_RECIPIENT.MESSAGE_ID.eq(message.value).and(BREACH_RECIPIENT.STATUS.eq(RecipientStatus.QUEUED.code))
 
     /** The notices of real incidents [patient] is on, newest first: what their privacy page shows. Drills are never shown. */
     fun noticesFor(patient: PatientId): List<PatientBreachNotice> =

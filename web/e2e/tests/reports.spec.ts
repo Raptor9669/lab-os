@@ -4,7 +4,6 @@ import { type APIRequestContext, type Browser, devices, expect, type Page, test 
 
 import { expectAccessible } from './support/accessibility';
 import { inventedLabCode, inventedMobile } from './support/demo-tenant';
-import { choose } from './support/forms';
 import { Agent, enrolPc, SigningHelper } from './support/lab-connect';
 import { messageTo } from './support/messages';
 import { demoStaff, openStaffMember, signIn } from './support/staff';
@@ -18,7 +17,7 @@ import { acceptAndOpenResult, labelAndCollect, makeVisit, makeWalkInVisit, regis
  * address and registration number, and the signatory's council registration, are demo data.
  */
 test.describe('Reports', () => {
-  test("[REQ-PLAT-022] [REQ-PLAT-023] [REQ-PLAT-024] [REQ-CATL-006] [REQ-REPT-002] [REQ-REPT-003] [REQ-REPT-004] [REQ-REPT-005] [REQ-REPT-006] the admin gives the site the details its reports print and registers the signatory, and a visit's haematology report is ready for the signatory once its test is validated, with a watermarked preview, for them to sign", async ({
+  test("[REQ-PLAT-022] [REQ-PLAT-023] [REQ-PLAT-024] [REQ-CATL-006] [REQ-REPT-002] [REQ-REPT-003] [REQ-REPT-004] [REQ-REPT-005] [REQ-REPT-006] [REQ-REPT-031] the admin gives the site the details its reports print and registers the signatory, and a visit's haematology report is ready for the signatory once its test is validated, with a watermarked preview, for them to sign", async ({
     browser,
   }) => {
     // Four people and a test made for the run: three times a journey's usual time.
@@ -50,12 +49,11 @@ test.describe('Reports', () => {
     const signatoryBrowser = await browser.newContext();
     const signatory = await signatoryBrowser.newPage();
     await signIn(signatory, 'signatory', '/');
-    await signatory.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Reports' }).click();
-    const queued = signatory.getByRole('row', { name: new RegExp(` ${visitNumber} `) });
-    await expect(async () => {
-      await signatory.reload();
-      await expect(queued).toBeVisible({ timeout: 1_000 });
-    }).toPass({ timeout: 30_000 });
+    await signatory
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Reports', exact: true })
+      .click();
+    const queued = await findInQueue(signatory, visitNumber);
     await expect(queued).toContainText('1 of 1 validated');
     await expect(queued).toContainText('1 flagged');
     await expect(queued).toContainText('Ready');
@@ -136,12 +134,11 @@ test.describe('Reports', () => {
       await expectAccessible(signatory);
 
       // The report says the helper is at the site, and the signatory authorises it.
-      await signatory.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Reports' }).click();
-      const queued = signatory.getByRole('row', { name: new RegExp(` ${visitNumber} `) });
-      await expect(async () => {
-        await signatory.reload();
-        await expect(queued).toBeVisible({ timeout: 1_000 });
-      }).toPass({ timeout: 30_000 });
+      await signatory
+        .getByRole('navigation', { name: 'Main' })
+        .getByRole('link', { name: 'Reports', exact: true })
+        .click();
+      const queued = await findInQueue(signatory, visitNumber);
       await queued.getByRole('link').click();
       const signing = signatory.getByRole('region', { name: 'Signing' });
       // Presence rests on the helper's and the PC's heartbeats, so it can take a moment to show.
@@ -216,9 +213,11 @@ test.describe('Reports', () => {
       await expectAccessible(signatory);
       expect(await messageTo(request, mobile, 'reporting.report-amended', 'whatsapp')).toContain('was corrected');
 
-      await signatory.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Reports' }).click();
-      await choose(signatory, 'Show', 'Authorised');
-      await expect(signatory.getByRole('row', { name: new RegExp(` ${visitNumber} `) })).toContainText('Authorised');
+      await signatory
+        .getByRole('navigation', { name: 'Main' })
+        .getByRole('link', { name: 'Reports', exact: true })
+        .click();
+      await expect(await findInQueue(signatory, visitNumber)).toContainText('Authorised');
 
       // The signatory revokes the helper, and the lab admin the PC, as when they leave the lab.
       await signatory.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Signing helper' }).click();
@@ -384,4 +383,19 @@ async function agreeToReportsByWhatsApp(desk: Page, request: APIRequestContext, 
   await desk.getByRole('button', { name: 'Record choices' }).click();
   await expect(desk.getByText(/^Choices recorded on /)).toBeFocused();
   await desk.getByRole('link', { name: 'Back to the record' }).click();
+}
+
+/**
+ * The row of [visitNumber]'s report in the queue, found by the visit's number (REQ-REPT-031): the
+ * queue lists the 200 longest waiting, and the report is drafted a moment after its test is validated.
+ */
+async function findInQueue(page: Page, visitNumber: string) {
+  const row = page.getByRole('row', { name: new RegExp(` ${visitNumber} `) });
+  await expect(async () => {
+    await page.reload();
+    await page.getByRole('textbox', { name: 'Visit number' }).fill(visitNumber);
+    await page.getByRole('button', { name: 'Find', exact: true }).click();
+    await expect(row).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  return row;
 }

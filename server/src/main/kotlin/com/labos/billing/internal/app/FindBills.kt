@@ -11,6 +11,7 @@ import com.labos.billing.internal.db.UpiRequestRepository
 import com.labos.billing.internal.domain.Bill
 import com.labos.billing.internal.domain.Payment
 import com.labos.billing.internal.domain.UpiRequest
+import com.labos.integration.Payments
 import com.labos.orders.VisitId
 import com.labos.platform.Entitlements
 import com.labos.platform.LabDetails
@@ -45,6 +46,8 @@ internal data class BillDetails(
     val cancelled: Boolean = false,
     /** Its UPI QR waiting to be paid, if any (ADR-062). */
     val upiWaiting: UpiRequest? = null,
+    /** Whether the lab has a payment gateway connected, so a UPI QR can be made (ADR-062). */
+    val upiQrAvailable: Boolean = false,
 ) {
     val paid: Paise get() = payments.map { it.amount }.total()
 
@@ -64,6 +67,7 @@ internal class FindBills(
     private val advances: AdvanceRepository,
     private val refunds: RefundRepository,
     private val upis: UpiRequestRepository,
+    private val gateway: Payments,
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
@@ -95,6 +99,7 @@ internal class FindBills(
         val refunded = refunds.refunded(ids)
         val cancelled = refunds.cancelled(ids)
         val waiting = upis.payableAt(ids, clock.nowMicros())
+        val upiQrAvailable = gateway.payee() != null
         return bills.map {
             BillDetails(
                 bill = it,
@@ -106,6 +111,7 @@ internal class FindBills(
                 refunded = refunded[it.id] ?: Paise.ZERO,
                 cancelled = it.id in cancelled,
                 upiWaiting = waiting[it.id],
+                upiQrAvailable = upiQrAvailable,
             )
         }
     }

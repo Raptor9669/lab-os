@@ -21,12 +21,16 @@ import java.time.Instant
 internal class ReportRepository(
     private val dsl: DSLContext,
 ) {
-    /** Starts [visit]'s report as a draft with none of its [tests] validated, unless it has one; whether it started one. */
+    /**
+     * Starts [visit]'s report as a draft with none of its [tests] validated, [urgent] as the visit
+     * is, unless it has one; whether it started one.
+     */
     fun insertIfAbsent(
         id: ReportId,
         visit: VisitId,
         site: SiteId,
         tests: Int,
+        urgent: Boolean,
         at: Instant,
     ): Boolean =
         dsl
@@ -39,6 +43,7 @@ internal class ReportRepository(
             .set(REPORT.TESTS, tests)
             .set(REPORT.VALIDATED, 0)
             .set(REPORT.FLAGGED, 0)
+            .set(REPORT.URGENT, urgent)
             .set(REPORT.CREATED_AT, at.atUtc())
             .set(REPORT.UPDATED_AT, at.atUtc())
             .set(REPORT.VERSION, 1)
@@ -56,6 +61,15 @@ internal class ReportRepository(
             ?.let(::toReport)
 
     fun find(id: ReportId): Report? = dsl.selectFrom(REPORT).where(REPORT.ID.eq(id.value)).fetchOne()?.let(::toReport)
+
+    fun findAll(ids: Collection<ReportId>): List<Report> =
+        dsl.selectFrom(REPORT).where(
+            REPORT.ID.`in`(
+                ids.map {
+                    it.value
+                },
+            ),
+        ).fetch(::toReport)
 
     fun findByVisit(visit: VisitId): Report? = dsl.selectFrom(REPORT).where(REPORT.VISIT_ID.eq(visit.value)).fetchOne()?.let(::toReport)
 
@@ -161,7 +175,21 @@ internal class ReportRepository(
         check(updated == 1) { "Report $id changed while it was locked" }
     }
 
-    /** The reports in [statuses] at [sites], longest waiting first, at most [limit]. */
+    /** Moves [id]'s row version on, if it is still at [expectedVersion], as a co-signature does (ADR-106): a batch made before it stops. */
+    fun touch(
+        id: ReportId,
+        expectedVersion: Int,
+    ) {
+        val updated =
+            dsl
+                .update(REPORT)
+                .set(REPORT.VERSION, expectedVersion + 1)
+                .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
+                .execute()
+        check(updated == 1) { "Report $id changed while it was locked" }
+    }
+
+    /** The reports in [statuses] at [sites]: those of urgent visits first, then the longest waiting, at most [limit]. */
     fun withStatus(
         statuses: Collection<ReportStatus>,
         sites: Collection<SiteId>,
@@ -171,7 +199,7 @@ internal class ReportRepository(
             .selectFrom(REPORT)
             .where(REPORT.STATUS.`in`(statuses.map { it.code }))
             .and(REPORT.SITE_ID.`in`(sites.map { it.value }))
-            .orderBy(REPORT.UPDATED_AT, REPORT.ID)
+            .orderBy(REPORT.URGENT.desc(), REPORT.UPDATED_AT, REPORT.ID)
             .limit(limit)
             .fetch(::toReport)
 

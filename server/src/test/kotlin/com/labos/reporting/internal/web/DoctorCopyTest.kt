@@ -45,7 +45,7 @@ internal class DoctorCopyTest
         private val json: JsonMapper,
     ) {
         @Test
-        @Verifies("REQ-REPT-022")
+        @Verifies("REQ-REPT-022", "REQ-ORDR-014")
         fun `the desk sends the referring doctor a copy, which opens with a code sent to the doctor`() {
             val lab = reports.lab()
             val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
@@ -81,6 +81,9 @@ internal class DoctorCopyTest
             val message = awaitMessage(mobile, "reporting.doctor-report-ready")
             message.text shouldContain "for your patient is ready"
             message.parameters.keys shouldBe setOf("labName", "link")
+            // The doctor's copy alone leaves the tests Released: the patient has nothing yet (ADR-098).
+            await().atMost(WAIT).until { JsonPath.read<List<String>>(deliveries(desk, report), "$.items[*].status") == listOf("sent") }
+            labs.itemStatuses(desk, report.visitId) shouldBe listOf("released")
 
             val path = message.parameters.getValue("link").removePrefix(PATIENT_PAGES)
             mvc.get(path).andExpect {

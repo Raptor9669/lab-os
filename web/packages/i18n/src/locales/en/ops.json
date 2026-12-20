@@ -87,7 +87,14 @@
       "changeHint": "A higher tier starts at once; any other move starts at renewal, and replaces a move still waiting.",
       "submit": "Change the plan",
       "submitting": "Changing…",
-      "changed": "The plan is changed."
+      "changed": "The plan is changed.",
+      "ended": "The paid term ended on {{date}}. Record the renewal once the lab has paid. Until then a move to another plan starts at once.",
+      "renew": "Paid until",
+      "renewHint": "The last day of the term the lab has paid for.",
+      "renewInvalid": "Enter a date after today and after the current term, as DD-MM-YYYY.",
+      "renewSubmit": "Record renewal",
+      "renewSubmitting": "Recording…",
+      "renewed": "The renewal is recorded."
     },
     "support": {
       "title": "Support sessions",

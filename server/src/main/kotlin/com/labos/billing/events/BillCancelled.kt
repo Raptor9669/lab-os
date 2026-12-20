@@ -10,7 +10,8 @@ import java.util.UUID
 
 /**
  * A bill was cancelled by the refund that gave back what was paid on it (ADR-055). It keeps its
- * number and owes nothing, so a listener such as the report's hold for dues no longer waits on it.
+ * number and owes nothing, and its visit is no longer paid for: the tests not yet reported are
+ * cancelled (ADR-100), and a report is held while the lab holds reports for dues (ADR-072).
  */
 data class BillCancelled(
     override val eventId: UUID,

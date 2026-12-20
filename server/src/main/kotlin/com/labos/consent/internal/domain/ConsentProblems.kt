@@ -113,6 +113,12 @@ class BreachReportIncomplete : BusinessRuleViolation(
     "Add the facts and the remedial measures to the assessment first",
 )
 
+/** No patient on the incident's list is unreachable, so there is nobody to record as told another way (REQ-CONS-009). */
+class NobodyUnreachable : BusinessRuleViolation(
+    "CONSENT_BREACH_NOBODY_UNREACHABLE",
+    "No patient on this incident's list is waiting to be told another way",
+)
+
 /** The incident has duties still due, so it can't close yet (ADR-034). */
 class BreachObligationsOutstanding : BusinessRuleViolation(
     "CONSENT_BREACH_OBLIGATIONS_OUTSTANDING",

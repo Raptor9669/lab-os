@@ -2,6 +2,7 @@
 export const PatientPermissions = {
   register: 'identity.patient.register',
   view: 'identity.patient.view',
+  correct: 'identity.patient.correct',
   import: 'identity.patient.import',
 } as const;
 

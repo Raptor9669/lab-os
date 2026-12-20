@@ -113,7 +113,9 @@ describe('the quality control page', () => {
     await user.type(form.getByRole('textbox', { name: /^Corrective action/ }), 'Recalibrated');
     await user.click(form.getByRole('button', { name: 'Resolve' }));
     expect(
-      await form.findByText('Run QC again and pass the rejection rules before resolving the violation.'),
+      await form.findByText(
+        'Run QC again for the parameters and levels that failed, and pass the rejection rules, before resolving the violation.',
+      ),
     ).toBeInTheDocument();
 
     await user.click(form.getByRole('button', { name: 'Resolve' }));

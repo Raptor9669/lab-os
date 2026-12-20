@@ -17,6 +17,7 @@ import com.labos.saas.internal.web.api.LabsApi
 import com.labos.saas.internal.web.api.model.Lab
 import com.labos.saas.internal.web.api.model.LabPage
 import com.labos.saas.internal.web.api.model.LabPlan
+import com.labos.saas.internal.web.api.model.LabRenewal
 import com.labos.saas.internal.web.api.model.LabSetUp
 import com.labos.saas.internal.web.api.model.PlanChoice
 import com.labos.saas.internal.web.api.model.PlanLimit
@@ -65,6 +66,12 @@ internal class LabsController(
         labId: UUID,
         planChoice: PlanChoice,
     ): ResponseEntity<Lab> = ResponseEntity.ok(labs.changePlan(TenantId(labId), planChoice.plan.trim()).toView())
+
+    @Requires(SaasPermissions.CHANGE_PLAN, Purpose.SUPPORT)
+    override fun renewLab(
+        labId: UUID,
+        labRenewal: LabRenewal,
+    ): ResponseEntity<Lab> = ResponseEntity.ok(labs.renew(TenantId(labId), labRenewal.renewsOn).toView())
 
     @Requires(SaasPermissions.VIEW_LABS, Purpose.SUPPORT)
     override fun listPlans(): ResponseEntity<PlanList> = ResponseEntity.ok(PlanList(items = labs.plans().map { it.toOffer() }))

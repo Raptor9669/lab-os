@@ -1,5 +1,5 @@
 import { RejectionReason, type Specimen, useRejectSpecimen } from '@labos/api-client/specimen';
-import { Button, ChoiceGroup, Field, Textarea } from '@labos/ui';
+import { Alert, Button, ChoiceGroup, Field, Textarea } from '@labos/ui';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProblemAlert } from '../../app/problem-alert';
@@ -15,7 +15,10 @@ interface RejectSampleFormProps {
   onCancel: () => void;
 }
 
-/** Rejects a received sample for a coded reason, with an optional note of what the bench saw (ADR-063). */
+/**
+ * Rejects a received sample for a coded reason, with an optional note of what the bench saw (ADR-063);
+ * or an accepted one, whose recorded values are then set aside (ADR-102), which the form says first.
+ */
 export function RejectSampleForm({ sample, onRejected, onCancel }: RejectSampleFormProps) {
   const { t } = useTranslation('specimen');
   const id = useId();
@@ -44,6 +47,7 @@ export function RejectSampleForm({ sample, onRejected, onCancel }: RejectSampleF
       <h3 id={`${id}-title`} className="font-medium">
         {t('reject.title', { sampleId: sample.sampleId })}
       </h3>
+      {sample.status === 'accepted' ? <Alert tone="warning">{t('reject.accepted')}</Alert> : null}
       {reject.error === null ? null : <ProblemAlert problem={reject.error} />}
       <ChoiceGroup<RejectionReason>
         name={`${id}-reason`}

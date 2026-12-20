@@ -503,4 +503,68 @@ describe('a referred visit', () => {
     expect(await screen.findByRole('heading', { name: new RegExp(cbcVisit.number) })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Correct the referring doctor' })).toBeNull();
   });
+
+  it('lets the desk cancel a test with a reason, and shows it cancelled [REQ-ORDR-015]', async () => {
+    const desk = { ...deskSession, permissions: [...deskSession.permissions, 'orders.visit.cancel-tests'] };
+    const cbc = { ...cbcVisit.items[0], cancellable: true };
+    const resulted = {
+      ...cbc,
+      id: 'c9d0e1f2-a3b4-4c5d-8e6f-7a8b9c0d1e27',
+      line: 2,
+      testCode: 'ABO',
+      status: 'resulted',
+    };
+    const reason = 'The patient left before the sample was taken';
+    const cancellations = `${VISITS_PATH}/${cbcVisit.id}/test-cancellations`;
+    const api = fakeApi({
+      ...signedIn(desk),
+      [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json({ ...cbcVisit, items: [cbc, resulted] }),
+      [`POST ${cancellations}`]: json(
+        {
+          ...cbcVisit,
+          items: [{ ...cbc, status: 'cancelled', cancelReason: reason, cancellable: false }, resulted],
+          totalPaise: 0,
+        },
+        201,
+      ),
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+    });
+    const { user } = renderApp(`/visits/${cbcVisit.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Cancel tests' }));
+    const form = screen.getByRole('form', { name: 'Cancel tests' });
+    // A test with all its values needs approval, which the desk doesn't hold.
+    expect(within(form).getAllByRole('checkbox')).toHaveLength(1);
+    await user.click(within(form).getByRole('button', { name: 'Cancel the tests chosen' }));
+    expect(await within(form).findByText('Choose at least one test.')).toBeInTheDocument();
+    expect(within(form).getByText('Enter why the tests are cancelled.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${cancellations}`)).toHaveLength(0);
+
+    await user.click(within(form).getByRole('checkbox', { name: /CBC/ }));
+    await user.type(within(form).getByRole('textbox', { name: /Why they are cancelled/ }), reason);
+    await user.click(within(form).getByRole('button', { name: 'Cancel the tests chosen' }));
+
+    expect(await screen.findByText(`Cancelled: ${reason}`)).toBeInTheDocument();
+    const [sent] = api.sentTo(`POST ${cancellations}`);
+    expect(sent?.body).toEqual({ orderItemIds: [cbc.id], reason });
+    expect(sent?.headers.get('Idempotency-Key')).not.toBeNull();
+    // Nothing the desk may cancel is left.
+    expect(screen.queryByRole('button', { name: 'Cancel tests' })).toBeNull();
+  });
+
+  it("doesn't offer cancelling tests without the permission", async () => {
+    fakeApi({
+      ...signedIn(deskSession),
+      [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+    });
+    renderApp(`/visits/${cbcVisit.id}`);
+
+    expect(await screen.findByRole('heading', { name: new RegExp(cbcVisit.number) })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel tests' })).toBeNull();
+  });
 });

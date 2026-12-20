@@ -35,6 +35,11 @@
       <p th:text="#{reporting.link.locked.text}">There were five wrong tries in a row. Try again in an hour, or ask the lab.</p>
     </section>
 
+    <section th:if="${page.state == 'closed'}" class="alert error stack" role="alert" aria-labelledby="closed-title">
+      <h2 id="closed-title" th:text="#{reporting.link.closed.title}">The link is closed</h2>
+      <p th:text="#{reporting.link.closed.text}">There were too many wrong tries. Ask the lab to send your report again.</p>
+    </section>
+
     <th:block th:if="${page.state == 'check'}">
       <div th:if="${page.error != null or page.alert != null}" class="alert error stack" role="alert" aria-labelledby="problem-title">
         <h2 id="problem-title" th:text="#{reporting.link.errors.title}">There is a problem</h2>
@@ -111,6 +116,11 @@
       </th:block>
       <p class="muted" th:text="#{reporting.link.expires(${page.linkExpires})}">This link works until 16-01-2027.</p>
     </th:block>
+
+    <section th:if="${page.state == 'correcting'}" class="alert error stack" role="status" aria-labelledby="correcting-title">
+      <h2 id="correcting-title" th:text="#{reporting.link.correcting.title}">The lab is correcting this report</h2>
+      <p th:text="#{reporting.link.correcting.text}">It can't be opened for now. A new message will come when the corrected report is ready.</p>
+    </section>
 
     <th:block th:if="${page.state == 'report'}">
       <section class="alert success stack" aria-labelledby="ready-title">

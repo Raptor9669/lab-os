@@ -19,8 +19,11 @@ for dues. It is off unless they turn it on.
 **What is held.** While it is on, a signed report whose visit's bill still has something due is
 held: it doesn't go out on its own, and the desk can't send its link
 (`REPORTING_REPORT_HELD_FOR_DUES`). The visit's screen says it is held and what is due. A report
-with a critical value is never held (ADR-068). Billing says what is due on a visit's bill; a visit
-with no bill has nothing due.
+with a critical value is never held (ADR-068). Billing says how a visit's bill stands: billed with
+something or nothing due, not billed, or cancelled. A visit that isn't billed, or whose bill was
+cancelled, isn't paid for, so its report is held too and the screen says why. (Revised 2026-12-20:
+at first a visit with no bill had nothing due, which made not billing a visit, or cancelling its
+bill, the way round the hold.)
 
 **Release.** When a payment clears the bill, a held report goes out on its own as it would have
 when it was signed, if the lab sends reports on their own and it hasn't gone already. The desk can
@@ -31,6 +34,9 @@ decision.
 
 - A lab that collects on handover can sign reports as soon as they are ready and still collect.
 - A patient with a critical value is told whatever they owe.
+- A lab that holds reports must bill every visit before its report can go out, a free one at ₹0.
+  A lab that bills some payers later, such as a company each month, can't hold reports for dues
+  until credit accounts are built.
 - Reports signed before the lab turned holding on are held too, from then on, until paid.
 
 ## Alternatives considered

@@ -73,6 +73,18 @@ data class QcRun(
     val recordedBy: UserId,
     val values: List<QcValue>,
 ) {
+    /** The parameters, each at the control level it was run at, whose values failed a rejection rule. */
+    private val rejected: Set<Pair<String, Int>>
+        get() = values.filter { value -> value.rules.any { it.rejection } }.mapTo(mutableSetOf()) { it.parameterCode to it.level }
+
+    /**
+     * Whether this run shows [failed]'s fault fixed: it failed no rejection rule, and it ran every
+     * parameter that failed, at the level it failed at. A run of other parameters proves nothing
+     * about the one that failed (REQ-QUAL-005).
+     */
+    fun answers(failed: QcRun): Boolean =
+        status != RunStatus.REJECTED && values.mapTo(mutableSetOf()) { it.parameterCode to it.level }.containsAll(failed.rejected)
+
     companion object {
         /** The most values one run records. */
         const val MAX_VALUES = 60
@@ -82,6 +94,8 @@ data class QcRun(
 /** A value of a run, compared with [target], and the rules it failed. */
 data class QcValue(
     val materialId: UUID,
+    /** The control level of the material. */
+    val level: Int,
     val parameterCode: String,
     val value: BigDecimal,
     val target: QcTarget,

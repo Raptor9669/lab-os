@@ -22,9 +22,11 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.awaitility.Awaitility.await
+import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request.RequestPostProcessor
@@ -68,6 +70,7 @@ internal class InterimReportsTest
                 it shouldContain "13.1"
             }
             awaitMessages(scene.mobile, count = 1)
+            verificationPage(details(signatory, report), 0).andExpect { content { string(containsString("Valid, interim")) } }
 
             results.enter(lab.bench, report.abo, "ABO", version = 1, value = "B").andExpect { status { isOk() } }
             results.validate(lab.bench, report.abo, version = 2).andExpect { status { isOk() } }
@@ -77,6 +80,10 @@ internal class InterimReportsTest
             val signed = details(signatory, report)
             JsonPath.read<List<String>>(signed, "$.versions[*].status") shouldBe listOf("superseded", "authorised")
             JsonPath.read<List<Boolean>>(signed, "$.versions[*].interim") shouldBe listOf(true, false)
+            verificationPage(signed, 0).andExpect { content { string(containsString("Superseded")) } }
+            verificationPage(signed, 1).andExpect {
+                content { string(containsString("The lab signed this report, and it is the current version.")) }
+            }
             JsonPath.read<Map<String, Any>>(signed, "$").containsKey("interimVersion") shouldBe false
             RenderedPdf.of(pdf(signatory, report, final)).text.let {
                 it shouldContain "FINAL REPORT"
@@ -114,6 +121,13 @@ internal class InterimReportsTest
             }
             shouldThrow<InterimNotAllowed> { reports.prepare(lab, listOf(draft.id), interim = true) }
         }
+
+        /** The verification page of the version at [index] of [details]' versions. */
+        private fun verificationPage(
+            details: String,
+            index: Int,
+        ): ResultActionsDsl =
+            mvc.get("/r/" + JsonPath.read<String>(details, "$.versions[$index].verificationUrl").substringAfterLast("/r/"))
 
         private fun details(
             staff: RequestPostProcessor,

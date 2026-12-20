@@ -124,3 +124,15 @@
   source: [plan §5.1, guide §22.4, ADR-091]
   risk: medium
   verify: automated
+
+- id: REQ-SAAS-012
+  title: A renewal moves the end of a lab's paid term on
+  statement: >
+    Our team records that a lab has paid for another term, which ends on a date after today and
+    after the term the lab has. A move to another plan that waits for the renewal still starts
+    when it was going to, on the new term, and a move asked for afterwards waits for the new
+    term's end. A renewal is audited. A term that has ended and isn't renewed stays ended, and
+    the ops console says so; what a lab loses then is not decided here.
+  source: [plan §5.2, guide §22.4]
+  risk: medium
+  verify: automated

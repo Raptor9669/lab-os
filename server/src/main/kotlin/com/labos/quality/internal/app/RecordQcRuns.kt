@@ -74,7 +74,7 @@ internal data class RecordedRun(
  * QC runs and their violations (ADR-083): each run's values are compared with their targets and
  * checked against the Westgard rules the test uses (REQ-QUAL-003); a rejected run raises a
  * violation, which holds the test on the analyzer until its corrective action is recorded after a
- * run that passes (REQ-QUAL-005).
+ * run that passes and ran what failed (REQ-QUAL-005).
  */
 @Service
 internal class RecordQcRuns(
@@ -108,7 +108,15 @@ internal class RecordQcRuns(
                         .sortedWith(compareBy({ it.material.level }, { it.material.name }, { it.material.lot }))
                 val failed = Westgard.check(inRun.map { it.point }, runs.history(subject, parameter, form.runAt, HISTORY), rules)
                 inRun.zip(failed) { each, broken ->
-                    QcValue(each.form.materialId, parameter, each.form.value, each.target, each.point.deviation.z, broken)
+                    QcValue(
+                        materialId = each.form.materialId,
+                        level = each.material.level,
+                        parameterCode = parameter,
+                        value = each.form.value,
+                        target = each.target,
+                        z = each.point.deviation.z,
+                        rules = broken,
+                    )
                 }
             }
         val run = QcRun(Ids.new(), analyzer.id, form.testId, form.runAt, RunStatus.of(values.flatMap { it.rules }), now, actor(), values)
@@ -125,7 +133,7 @@ internal class RecordQcRuns(
         return RecordedRun(checkNotNull(runs.find(run.id)), if (run.status == RunStatus.REJECTED) raise(run) else null)
     }
 
-    /** Records [id]'s corrective action, seen at [version], once a later run of its test on its analyzer passed (REQ-QUAL-005). */
+    /** Records [id]'s corrective action, seen at [version], once a later run showed the fault fixed (REQ-QUAL-005). */
     @Transactional
     fun resolve(
         id: UUID,
@@ -142,7 +150,9 @@ internal class RecordQcRuns(
         if (!violation.open) throw ViolationResolved()
         if (violation.version != version) throw StaleVersion()
         val violated = checkNotNull(runs.find(violation.runId))
-        val passing = runs.passedAfter(subject, violated.runAt) ?: throw PassingRunMissing()
+        val passing =
+            runs.passedAfter(subject, violated.runAt, LATER_RUNS).firstOrNull { it.answers(violated) }?.id
+                ?: throw PassingRunMissing()
         val now = clock.nowMicros()
         runs.resolve(violation, now, actor(), action, passing)
         auditLog.record(AuditEntry("quality.qc-violation.resolved", VIOLATION, id, Purpose.QUALITY, mapOf("resolvingRun" to passing)))
@@ -260,6 +270,9 @@ internal class RecordQcRuns(
 
         /** The values of each material before a run that the rules look at: as many as 10x needs. */
         const val HISTORY = 10
+
+        /** The passing runs after a rejected one that are looked through for one that ran what failed. */
+        const val LATER_RUNS = 50
 
         /** How far ahead of the server's clock a run's time may be, for a PC's clock a little fast. */
         val CLOCK_SKEW: Duration = Duration.ofMinutes(5)

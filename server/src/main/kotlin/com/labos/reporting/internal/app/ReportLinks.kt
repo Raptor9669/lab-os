@@ -21,6 +21,7 @@ import com.labos.platform.nowMicros
 import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.db.DeliveryCodeRepository
 import com.labos.reporting.internal.db.DeliveryRepository
+import com.labos.reporting.internal.db.ReportRepository
 import com.labos.reporting.internal.db.ReportVersionRepository
 import com.labos.reporting.internal.domain.CodeOutcome
 import com.labos.reporting.internal.domain.Delivery
@@ -28,6 +29,7 @@ import com.labos.reporting.internal.domain.DeliveryCode
 import com.labos.reporting.internal.domain.LinkCheck
 import com.labos.reporting.internal.domain.LinkCodeSpent
 import com.labos.reporting.internal.domain.Openings
+import com.labos.reporting.internal.domain.ReportLinkBeingCorrected
 import com.labos.reporting.internal.domain.ReportLinkLocked
 import com.labos.reporting.internal.domain.ReportLinkNotOpened
 import com.labos.reporting.internal.domain.ReportVersion
@@ -72,6 +74,11 @@ internal data class LinkPage(
     val delivery: Delivery,
     /** The report's current version, which may be an amendment of the one the link was sent for (ADR-073). */
     val version: ReportVersion,
+    /**
+     * Whether the lab is correcting the report (ADR-073): the version in force is known to be
+     * wrong, so the page shows and gives nothing of it until the corrected one is signed.
+     */
+    val beingCorrected: Boolean,
     /** How the patient proves the link is theirs. */
     val check: LinkCheck,
     val locked: Boolean,
@@ -97,6 +104,7 @@ internal class OpenReportLink(
     private val deliveries: DeliveryRepository,
     private val codes: DeliveryCodeRepository,
     private val versions: ReportVersionRepository,
+    private val reports: ReportRepository,
     private val patients: Patients,
     private val messaging: Messaging,
     private val files: FileStore,
@@ -217,7 +225,10 @@ internal class OpenReportLink(
         return page(delivery, null, now)
     }
 
-    /** The signed PDF, exactly as kept, while [opening] lets the patient in. The file is read after the transaction ends. */
+    /**
+     * The signed PDF, exactly as kept, while [opening] lets the patient in; never while the lab is
+     * correcting the report. The file is read after the transaction ends.
+     */
     fun pdf(
         token: PatientLinkToken,
         opening: String,
@@ -228,6 +239,7 @@ internal class OpenReportLink(
                 transactions.execute {
                     val delivery = deliveryFor(token)
                     if (!delivery.openedBy(opening, clock.nowMicros())) throw ReportLinkNotOpened()
+                    if (beingCorrected(delivery)) throw ReportLinkBeingCorrected()
                     audit("reporting.report-link.downloaded", delivery)
                     currentVersion(delivery)
                 },
@@ -245,6 +257,7 @@ internal class OpenReportLink(
         LinkPage(
             delivery = delivery,
             version = currentVersion(delivery),
+            beingCorrected = beingCorrected(delivery),
             check = checkFor(delivery),
             locked = delivery.lockedAt(now),
             code = code,
@@ -257,6 +270,9 @@ internal class OpenReportLink(
     private fun currentVersion(delivery: Delivery): ReportVersion =
         versions.ofReport(delivery.reportId).lastOrNull { it.status == ReportVersionStatus.AUTHORISED }
             ?: checkNotNull(versions.find(delivery.versionId)) { "A delivery's version is kept" }
+
+    /** Whether a signatory has reopened [delivery]'s signed report to amend it, and its new version isn't signed yet. */
+    private fun beingCorrected(delivery: Delivery): Boolean = reports.find(delivery.reportId)?.amendment != null
 
     /** Counts a wrong try against [delivery], and throws the lock once there have been five, else what [wrong] makes. */
     private fun failed(

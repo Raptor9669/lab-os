@@ -13,6 +13,7 @@ import com.labos.test.TestDatabase
 import com.labos.test.TestLabs
 import com.labos.test.TestMessages
 import com.labos.test.TestReports
+import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldNotContain
@@ -148,6 +149,36 @@ internal class ReportDeliveryTest
         }
 
         @Test
+        @Verifies("REQ-REPT-013", "REQ-REPT-015")
+        fun `while the lab amends a report, its link shows and gives no version`() {
+            val (scene, lab) = patient(birth = mapOf("birthYear" to BIRTH_YEAR), purposes = listOf(WHATSAPP_PURPOSE))
+            val report = reports.ready(lab, scene.patient)
+            reports.sign(lab, report.id)
+            val phone = Phone(awaitMessage(scene.mobile, READY).parameters.getValue("link").removePrefix(PATIENT_PAGES))
+            val opening = openWithCode(phone, scene.mobile)
+
+            val signatory = labs.staff(lab.tenant, StandardRole.SIGNATORY)
+            val details = mvc.get("$REPORTS/${report.id}") { with(signatory) }.andReturn().response.contentAsString
+            val wrong = listOf(JsonPath.read<String>(details, "$.tests[0].testResultId"))
+            mvc
+                .post("$REPORTS/${report.id}/amendment") {
+                    json(signatory, mapOf("reason" to "Entered for the wrong sample", "testResultIds" to wrong))
+                }.andExpect { status { isOk() } }
+
+            phone.post("/report") { param("opening", opening) }.andExpect {
+                status { isOk() }
+                content { string(containsString("The lab is correcting this report")) }
+                content { string(not(containsString("Download the report"))) }
+                content { string(not(containsString("Dr Fixture Signatory"))) }
+            }
+            phone.post("/report.pdf") { param("opening", opening) }.andExpect {
+                status { isConflict() }
+                content { contentTypeCompatibleWith(MediaType.TEXT_HTML) }
+                content { string(containsString("The lab is correcting this report")) }
+            }
+        }
+
+        @Test
         @Verifies("REQ-REPT-013")
         fun `five wrong dates of birth in a row lock the link for an hour, and then the right one opens it`() {
             val (scene, lab) = patient(birth = mapOf("dateOfBirth" to "1985-03-27"), purposes = listOf(SMS_PURPOSE))
@@ -189,6 +220,15 @@ internal class ReportDeliveryTest
             phone.post("/birth-date") { birthDate("27", "03", "1985") }.andExpect {
                 status { isOk() }
                 content { string(containsString("Your report is ready")) }
+            }
+
+            // The third lock since the link last opened closes it for good.
+            TestDatabase.executeAsOwner("update reporting.delivery set locks = 2 where patient_id = '${scene.patient}'")
+            repeat(MAX_TRIES) { phone.post("/birth-date") { birthDate("28", "3", "1985") } }
+            phone.get().andExpect { content { string(containsString("The link is closed")) } }
+            phone.post("/birth-date") { birthDate("27", "3", "1985") }.andExpect {
+                status { isUnprocessableContent() }
+                content { string(containsString("The link is closed")) }
             }
         }
 
@@ -302,6 +342,7 @@ internal class ReportDeliveryTest
             await().atMost(WAIT).until { "reporting.delivery.withheld" in labs.audited(lab.tenant, "reporting") }
             messages.sentTo(scene.mobile).map { it.template } shouldNotContain READY
             val held = deliveries(scene.desk, report)
+            JsonPath.read<String>(held, "$.heldFor") shouldBe "dues"
             JsonPath.read<Number>(held, "$.heldForDuesPaise").toLong() shouldBe bill.second
             deliver(scene.desk, report, "whatsapp").andExpect {
                 status { isUnprocessableContent() }
@@ -311,7 +352,41 @@ internal class ReportDeliveryTest
             mvc.post("$BILLS/${bill.first}/payments") { json(scene.desk, mapOf("method" to "cash", "amountPaise" to bill.second)) }
                 .andExpect { status { isCreated() } }
             awaitMessage(scene.mobile, READY).channel shouldBe MessageChannel.WHATSAPP
-            JsonPath.read<Map<String, Any>>(deliveries(scene.desk, report), "$").containsKey("heldForDuesPaise") shouldBe false
+            JsonPath.read<Map<String, Any>>(deliveries(scene.desk, report), "$").containsKey("heldFor") shouldBe false
+        }
+
+        @Test
+        @Verifies("REQ-REPT-014")
+        fun `while reports are held for dues, a visit with no bill or a cancelled one is held too`() {
+            val (scene, lab) = patient(birth = mapOf("birthYear" to BIRTH_YEAR), purposes = listOf(WHATSAPP_PURPOSE))
+            val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
+            holdForDues(admin)
+            val report = reports.ready(lab, scene.patient)
+            reports.sign(lab, report.id)
+
+            // Not billing the visit is no way round the hold.
+            await().atMost(WAIT).until { "reporting.delivery.withheld" in labs.audited(lab.tenant, "reporting") }
+            deliveries(scene.desk, report).let {
+                JsonPath.read<String>(it, "$.heldFor") shouldBe "not-billed"
+                JsonPath.read<Map<String, Any>>(it, "$").containsKey("heldForDuesPaise") shouldBe false
+            }
+            deliver(scene.desk, report, "whatsapp").andExpect { jsonPath("$.code") { value("REPORTING_REPORT_HELD_FOR_DUES") } }
+
+            val bill = bill(scene.desk, report)
+            deliveries(scene.desk, report).let {
+                JsonPath.read<String>(it, "$.heldFor") shouldBe "dues"
+                JsonPath.read<Number>(it, "$.heldForDuesPaise").toLong() shouldBe bill.second
+            }
+
+            // Nor is cancelling its bill, which leaves nothing due.
+            mvc.post(REFUNDS) { json(admin, mapOf("billId" to bill.first, "cancelBill" to true, "reason" to "Billed by mistake")) }
+                .andExpect {
+                    status { isCreated() }
+                    jsonPath("$.status") { value("issued") }
+                }
+            JsonPath.read<String>(deliveries(scene.desk, report), "$.heldFor") shouldBe "bill-cancelled"
+            deliver(scene.desk, report, "whatsapp").andExpect { jsonPath("$.code") { value("REPORTING_REPORT_HELD_FOR_DUES") } }
+            messages.sentTo(scene.mobile).map { it.template } shouldNotContain READY
         }
 
         @Test
@@ -370,6 +445,42 @@ internal class ReportDeliveryTest
             mvc
                 .post("$VISITS/$visit/deliveries") { json(desk, mapOf("channel" to "whatsapp", "mobile" to 0, "language" to "en")) }
                 .andExpect { status { isNotFound() } }
+        }
+
+        @Test
+        @Verifies("REQ-REPT-029")
+        fun `a link the desk withdraws opens nothing from then on, and withdrawing it again changes nothing`() {
+            val (scene, lab) = patient(birth = mapOf("dateOfBirth" to "1985-03-27"), purposes = listOf(SMS_PURPOSE))
+            val report = reports.ready(lab, scene.patient)
+            reports.sign(lab, report.id)
+            val phone = Phone(awaitMessage(scene.mobile, READY).parameters.getValue("link").removePrefix(PATIENT_PAGES))
+            phone.post("/birth-date") { birthDate("27", "3", "1985") }.andExpect { status { isOk() } }
+            val delivery = JsonPath.read<String>(awaitDeliveries(scene.desk, report) { true }, "$.items[0].id")
+            val withdrawal = "$VISITS/${report.visitId}/deliveries/$delivery/withdrawal"
+
+            fun withdraw(
+                path: String,
+                staff: RequestPostProcessor = scene.desk,
+            ) = mvc.put(path) {
+                with(staff)
+                with(csrfToken())
+            }
+
+            withdraw(withdrawal, labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)).andExpect { status { isForbidden() } }
+            withdraw("$VISITS/${report.visitId}/deliveries/${UUID.randomUUID()}/withdrawal").andExpect { status { isNotFound() } }
+            repeat(2) {
+                withdraw(withdrawal).andExpect {
+                    status { isOk() }
+                    jsonPath("$.items[0].withdrawnAt") { exists() }
+                }
+            }
+
+            phone.get().andExpect {
+                status { isNotFound() }
+                content { string(containsString("This link doesn&#39;t work")) }
+            }
+            phone.post("/birth-date") { birthDate("27", "3", "1985") }.andExpect { status { isNotFound() } }
+            labs.audited(lab.tenant, "reporting").count { it == "reporting.delivery.withdrawn" } shouldBe 1
         }
 
         @Test
@@ -522,8 +633,10 @@ internal class ReportDeliveryTest
 
         private companion object {
             const val VISITS = "/api/v1/reporting/visits"
+            const val REPORTS = "/api/v1/reporting/reports"
             const val SETTINGS = "/api/v1/reporting/delivery-settings"
             const val BILLS = "/api/v1/billing/bills"
+            const val REFUNDS = "/api/v1/billing/refunds"
             const val CRITICAL_PAISE = 25_000L
             const val PATIENT_PAGES = "https://patient.example.invalid"
             const val READY = "reporting.report-ready"

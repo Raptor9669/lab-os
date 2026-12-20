@@ -9,6 +9,10 @@
 #   safeguards    the security safeguards (DPDP Rule 6)
 #   storage       where the data is kept
 #
+# A safeguard is listed only once the build has it. Not yet built, and so not claimed: encryption at
+# rest with a key for each lab, a record of every reading of personal data, and erasure when a
+# retention period ends.
+#
 # Providers not yet chosen are described, not named; each is named here once it is chosen, and is on
 # the sub-processor list (plan §4.2, implementation guide §12.1).
 confirmed: false
@@ -35,12 +39,12 @@ processors:
     service: Delivers WhatsApp messages from the lab's own WhatsApp Business account
     location: To be confirmed when the provider is chosen
 safeguards:
-  - Data encrypted in transit with TLS, and at rest with keys held for each lab
+  - Data encrypted in transit with TLS; the secrets a lab gives us, such as its payment gateway's keys, sealed with that lab's own keyset
   - Each lab's data kept apart by row-level security in the database
   - Staff see and change only what their role permits, after signing in
-  - Every access to and change of personal data recorded in a tamper-evident audit log, kept for at least one year
+  - Every change of personal data, and every viewing of a restricted result, recorded in a tamper-evident audit log, kept for at least one year
   - Backups replicated to a second Indian region, and restores rehearsed every quarter
-  - Personal data erased once its purpose is served, unless a law requires it to be kept
+  - Personal data kept for the periods of the lab's retention schedule
 storage: >-
   In India, on Amazon Web Services in Mumbai, replicated to Hyderabad for disaster recovery. Where
   the messaging providers keep the messages they deliver is to be confirmed when they are chosen.

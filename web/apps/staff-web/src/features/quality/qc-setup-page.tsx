@@ -16,7 +16,7 @@ import {
   useSetQcRuleSet,
   useSetQcTarget,
 } from '@labos/api-client/quality';
-import { formatDate, formatDateTime, parseDate, todayInIst } from '@labos/i18n';
+import { formatDate, formatDateTime, formatUnit, parseDate, todayInIst } from '@labos/i18n';
 import {
   Alert,
   Badge,
@@ -339,7 +339,7 @@ function Targets() {
                   <TableCell>{names.parameter(target)}</TableCell>
                   <TableCell>{names.material(target.material)}</TableCell>
                   <TableCell className="tabular-nums">
-                    {t('target', { mean: target.mean, sd: target.sd, unit: target.unit })}
+                    {t('target', { mean: target.mean, sd: target.sd, unit: formatUnit(target.unit) })}
                   </TableCell>
                   <TableCell className="max-w-xs">{target.source}</TableCell>
                   <TableCell>{formatDateTime(target.setAt, clock)}</TableCell>

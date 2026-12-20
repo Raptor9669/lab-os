@@ -17,8 +17,12 @@ import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.modulith.events.AbandonedEventPublications
+import org.springframework.modulith.events.FailedEventPublications
+import org.springframework.modulith.events.core.EventPublicationRegistry
 import org.springframework.modulith.events.core.EventSerializer
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -34,6 +38,9 @@ internal class TenantEventsTest
         private val transactions: TransactionTemplate,
         private val listener: ProbeEventListener,
         private val serializer: EventSerializer,
+        private val registry: EventPublicationRegistry,
+        private val failed: FailedEventPublications,
+        private val abandoned: AbandonedEventPublications,
         private val dsl: DSLContext,
     ) {
         private val tenant by lazy { tenants.create() }
@@ -70,6 +77,23 @@ internal class TenantEventsTest
         }
 
         @Test
+        fun `an event its listener failed is delivered again by the retry job, without a restart`() {
+            val event = probeEvent()
+            listener.failNext(event.eventId)
+            tenant.asAdmin { transactions.executeWithoutResult { events.publishEvent(event) } }
+            await().atMost(DELIVERY).until { failed(event.eventId) }
+            listener.deliveriesOf(event.eventId).shouldBeEmpty()
+
+            // A failed delivery is left alone until its event is old enough, and then tried again.
+            retries(retryAfter = Duration.ofHours(1)).retry()
+            await().during(QUIET).atMost(DELIVERY).until { listener.deliveriesOf(event.eventId).isEmpty() }
+            retries(retryAfter = Duration.ZERO).retry()
+
+            await().atMost(DELIVERY).until { listener.deliveriesOf(event.eventId).size == 1 }
+            await().atMost(DELIVERY).until { completed(event.eventId) }
+        }
+
+        @Test
         fun `events survive the trip through the publication table`() {
             val event = probeEvent()
 
@@ -80,6 +104,18 @@ internal class TenantEventsTest
 
         private fun publications(eventId: UUID): Int =
             dsl.fetchCount(dsl.selectOne().from("framework.event_publication").where("serialized_event like ?", "%$eventId%"))
+
+        private fun retries(retryAfter: Duration) =
+            EventRetries(registry, failed, abandoned, EventRetryProperties(retryAfter = retryAfter), Clock.systemUTC())
+
+        private fun failed(eventId: UUID): Boolean =
+            dsl.fetchExists(
+                dsl
+                    .selectOne()
+                    .from("framework.event_publication")
+                    .where("serialized_event like ?", "%$eventId%")
+                    .and("status = 'FAILED'"),
+            )
 
         private fun completed(eventId: UUID): Boolean =
             dsl.fetchExists(

@@ -55,6 +55,7 @@ describe('a visit done on paper during an outage', () => {
       'GET /api/v1/pricing/quote': json(cbcQuote),
       [CREATE]: [
         problem(400, 'ORDERS_VISIT_INVALID', [{ field: 'backEntry.occurredAt', code: 'Range' }]),
+        problem(400, 'ORDERS_VISIT_INVALID', [{ field: 'backEntry.paperReference', code: 'Used' }]),
         json(backEntered, 201),
       ],
       [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(backEntered),
@@ -83,9 +84,15 @@ describe('a visit done on paper during an outage', () => {
     await user.clear(occurred);
     await user.type(occurred, '14-12-2026 09:00');
     await user.click(screen.getByRole('button', { name: 'Make visit' }));
+    // [REQ-ORDR-017] A paper form already entered at the site isn't entered again.
+    expect(
+      await screen.findByText(/A visit was already entered from the paper form with this number/),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Make visit' }));
     expect(await screen.findByText('Done on paper at 14-12-2026 09:00 AM')).toBeInTheDocument();
     expect(screen.getByText('Awaiting review')).toBeInTheDocument();
-    expect(api.sentTo(CREATE)[1]?.body).toMatchObject({
+    expect(api.sentTo(CREATE)[2]?.body).toMatchObject({
       testIds: [cbcRate.testId],
       backEntry: { occurredAt: '2026-12-14T09:00:00+05:30', paperReference: 'DT-0042' },
     });

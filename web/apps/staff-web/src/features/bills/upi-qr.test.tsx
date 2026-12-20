@@ -72,7 +72,18 @@ describe("a bill's UPI QR", () => {
     expect(api.sentTo(`POST ${UPI_REQUESTS}/${waiting.id}/cancellation`)).toHaveLength(1);
   });
 
-  it('says what to do when the lab has no gateway, or the amount is more than due', async () => {
+  it("isn't offered at a lab with no gateway connected, which still takes the payment another way", async () => {
+    fakeApi({
+      ...signedIn(deskSession),
+      [`GET ${BILLS_PATH}/${cbcBill.id}`]: json({ ...cbcBill, upiQrAvailable: false }),
+    });
+    renderApp(BILL);
+
+    expect(await screen.findByRole('button', { name: 'Record payment' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show UPI QR' })).not.toBeInTheDocument();
+  });
+
+  it('says what to do when the gateway was disconnected meanwhile, or the amount is more than due', async () => {
     fakeApi({
       ...signedIn(deskSession),
       [`GET ${BILLS_PATH}/${cbcBill.id}`]: json(cbcBill),

@@ -99,7 +99,16 @@ data class SignBatchItem(
     val presence: PresenceShown? = null,
     /** The render model [document] was made from, as JSON, which its version keeps (ADR-077); cleared with it. */
     val model: String? = null,
-)
+    /** Every signatory's share, when this signature starts a co-signing (ADR-106); null when the signatory signs alone. */
+    val shares: List<SigningShare>? = null,
+    /** The co-signing this signature continues (ADR-106), whose [document] already carries the earlier signatures. */
+    val coSigningId: UUID? = null,
+) {
+    init {
+        require(shares == null || coSigningId == null) { "A signature starts a co-signing or continues one" }
+        require(shares == null || shares.size > 1) { "A co-signing has more than one signatory" }
+    }
+}
 
 /**
  * Evidence that a signatory was at a report's site (plan §11, ADR-049): one of the site's Lab
@@ -175,7 +184,12 @@ data class VerificationSummary(
     val patientSex: String,
     val testNames: List<String>,
     val signatoryName: String,
+    /** Those who co-signed it, in the order the report prints them (ADR-106). */
+    val coSignatoryNames: List<String> = emptyList(),
 ) {
+    /** Everyone who signed it, the first signatory first, as its pages name them. */
+    val signatories: String get() = (listOf(signatoryName) + coSignatoryNames).joinToString(", ")
+
     override fun toString(): String = "VerificationSummary(${testNames.size} tests)"
 }
 

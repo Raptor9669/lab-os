@@ -4,6 +4,7 @@ import {
   type PatientSelection,
   PatientSelectionMethod,
   type PatientsAdded,
+  useRecordBreachPatientsToldOtherwise,
   useTellBreachPatients,
 } from '@labos/api-client/consent';
 import { formatDateTime, formatNumber, parseDate } from '@labos/i18n';
@@ -16,13 +17,15 @@ import { useBreachChanged } from './breach-cache';
 import { PATIENT_NUMBER, patientNumbers } from './format';
 
 const MAX_NUMBERS = 5000;
+const MAX_HOW = 2000;
 
 type SelectionProblems = Partial<Record<'registeredFrom' | 'registeredUntil' | 'numbers', string>>;
 
 /**
  * The incident's affected patients (REQ-CONS-009, ADR-034): how many are on its list and how they
  * stand, and choosing more, by the days they registered or by number. Each is sent a message with a
- * link to the notice on their privacy page; a drill counts them and tells none.
+ * link to the notice on their privacy page; those a message can't reach the lab tells another way,
+ * and records it here. A drill counts them and tells none.
  */
 export function BreachPatients({ breach }: { breach: Breach }) {
   const { t } = useTranslation('consent');
@@ -42,7 +45,7 @@ export function BreachPatients({ breach }: { breach: Breach }) {
           <p className="text-muted-foreground">{t('breaches.patients.none')}</p>
         ) : (
           <dl className="grid w-fit grid-cols-[auto_auto] gap-x-6 gap-y-1">
-            {(['told', 'waiting', 'unreachable', 'held'] as const)
+            {(['told', 'toldOtherwise', 'waiting', 'unreachable', 'held'] as const)
               .filter((status) => status === 'told' || patients[status] > 0)
               .map((status) => (
                 <div key={status} className="contents">
@@ -58,6 +61,7 @@ export function BreachPatients({ breach }: { breach: Breach }) {
           </p>
         )}
         {breach.drill ? <Alert tone="info">{t('breaches.patients.drill')}</Alert> : null}
+        {breach.closure === undefined && patients.unreachable > 0 ? <ToldOtherwiseForm breach={breach} /> : null}
         {canTell ? (
           <TellForm breach={breach} />
         ) : breach.closure === undefined ? (
@@ -67,6 +71,64 @@ export function BreachPatients({ breach }: { breach: Breach }) {
         ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+/** Records that the lab told the patients a message can't reach another way, and how. */
+function ToldOtherwiseForm({ breach }: { breach: Breach }) {
+  const { t } = useTranslation('consent');
+  const changed = useBreachChanged();
+  const [how, setHow] = useState('');
+  const [problem, setProblem] = useState<string>();
+  const howInput = useRef<HTMLTextAreaElement>(null);
+  const record = useRecordBreachPatientsToldOtherwise({
+    mutation: {
+      onSuccess: (updated) => {
+        changed(updated);
+        setHow('');
+      },
+    },
+  });
+  return (
+    <form
+      noValidate
+      className="flex max-w-2xl flex-col gap-3 rounded-lg border border-border p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (how.trim() === '') {
+          setProblem(t('breaches.patients.otherwise.howRequired'));
+          howInput.current?.focus();
+          return;
+        }
+        setProblem(undefined);
+        record.mutate({ breachId: breach.id, data: { how: how.trim() } });
+      }}
+    >
+      <p>{t('breaches.patients.otherwise.explain', { count: breach.patients.unreachable })}</p>
+      <Field
+        id="told-otherwise-how"
+        label={t('breaches.patients.otherwise.how')}
+        hint={t('breaches.patients.otherwise.howHint')}
+        error={problem}
+      >
+        {(control) => (
+          <Textarea
+            {...control}
+            ref={howInput}
+            rows={2}
+            maxLength={MAX_HOW}
+            value={how}
+            onChange={(event) => {
+              setHow(event.target.value);
+            }}
+          />
+        )}
+      </Field>
+      {record.error === null ? null : <ProblemAlert problem={record.error} />}
+      <Button type="submit" variant="secondary" className="w-fit" disabled={record.isPending}>
+        {record.isPending ? t('breaches.patients.otherwise.recording') : t('breaches.patients.otherwise.record')}
+      </Button>
+    </form>
   );
 }
 

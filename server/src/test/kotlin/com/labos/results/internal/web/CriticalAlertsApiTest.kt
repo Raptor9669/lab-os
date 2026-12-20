@@ -12,6 +12,7 @@ import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -146,9 +147,80 @@ internal class CriticalAlertsApiTest
             JsonPath.read<List<Any>>(closed, "$.items[0].criticalValues") shouldBe emptyList()
         }
 
-        private fun criticalLab(): CriticalLab {
+        @Test
+        @Verifies("REQ-RSLT-022")
+        fun `a value behind a limit sign opens an alert when the sign puts it beyond a critical limit, and none when it settles nothing`() {
+            val lab = criticalLab()
+            val id = lab.testResult()
+
+            results.enter(lab.bench, id, "HB", version = 1, value = ">5").andExpect {
+                status { isOk() }
+                jsonPath("$.results[0].value.flag") { value("not-numeric") }
+            }
+            JsonPath.read<List<Any>>(openBoard(lab.bench), "$.items") shouldBe emptyList()
+
+            results.enter(lab.bench, id, "HB", version = 2, value = ">20", reason = "Read again").andExpect {
+                status { isOk() }
+                jsonPath("$.results[0].value.reportedValue") { value(">20") }
+                jsonPath("$.results[0].value.flag") { value("critical-high") }
+            }
+            val board = openBoard(lab.bench)
+            JsonPath.read<List<String>>(board, "$.items[*].test.id") shouldContainExactly listOf(id.toString())
+            JsonPath.read<String>(board, "$.items[0].criticalValues[0].reportedValue") shouldBe ">20"
+        }
+
+        @Test
+        @Verifies("REQ-RSLT-023")
+        fun `a critical value someone was told of, then corrected, opens an alert for a call back, which only a call closes`() {
+            val lab = criticalLab()
+            val id = lab.testResult()
+            val reached = mapOf("person" to "Dr Invented", "relation" to "doctor", "phone" to "9999900001", "reached" to true)
+            results.enter(lab.bench, id, "HB", version = 1, value = "6.0").andExpect { status { isOk() } }
+            val called = JsonPath.read<String>(openBoard(lab.bench), "$.items[0].id")
+            call(lab.bench, called, reached + ("readBack" to "Haemoglobin 6.0, critical low")).andExpect { status { isCreated() } }
+
+            results.enter(lab.bench, id, "HB", version = 2, value = "12.6", reason = "Wrong sample run").andExpect { status { isOk() } }
+
+            val board = openBoard(lab.bench)
+            val callBack = JsonPath.read<String>(board, "$.items[0].id")
+            callBack shouldNotBe called
+            JsonPath.read<String>(board, "$.items[0].callBack.alertId") shouldBe called
+            JsonPath.read<List<String>>(board, "$.items[0].callBack.calls[*].person") shouldContainExactly listOf("Dr Invented")
+            JsonPath.read<List<Any>>(board, "$.items[0].criticalValues") shouldBe emptyList()
+            // Another value that isn't critical doesn't close it as replaced, and opens no second call back.
+            results.enter(lab.bench, id, "HB", version = 3, value = "12.8", reason = "Read again").andExpect { status { isOk() } }
+            JsonPath.read<List<String>>(openBoard(lab.bench), "$.items[*].id") shouldContainExactly listOf(callBack)
+
+            call(lab.bench, callBack, reached + ("readBack" to "Haemoglobin 12.8, corrected")).andExpect {
+                status { isCreated() }
+                jsonPath("$.status") { value("called") }
+            }
+            results.enter(lab.bench, id, "HB", version = 4, value = "12.9", reason = "Read again").andExpect { status { isOk() } }
+            JsonPath.read<List<Any>>(openBoard(lab.bench), "$.items") shouldBe emptyList()
+            labs.audited(lab.tenant, "results").filter { it.startsWith("results.critical-alert") } shouldContainExactly
+                listOf("results.critical-alert.opened", "results.critical-alert.call-back-opened")
+        }
+
+        @Test
+        @Verifies("REQ-RSLT-009", "REQ-REPT-021")
+        fun `the board lists a sensitive test's alert without its values, which are seen by opening the test`() {
+            val lab = criticalLab(sensitive = true)
+            val id = lab.testResult()
+            results.enter(lab.bench, id, "HB", version = 1, value = "6.5").andExpect {
+                jsonPath("$.results[0].value.flag") { value("critical-low") }
+            }
+
+            val board = openBoard(labs.staff(lab.tenant, StandardRole.LAB_ADMIN))
+            JsonPath.read<List<String>>(board, "$.items[*].test.id") shouldContainExactly listOf(id.toString())
+            JsonPath.read<Boolean>(board, "$.items[0].test.sensitive") shouldBe true
+            JsonPath.read<List<Any>>(board, "$.items[0].criticalValues") shouldBe emptyList()
+            JsonPath.read<List<Any>>(openBoard(lab.bench), "$.items[0].criticalValues") shouldBe emptyList()
+        }
+
+        private fun criticalLab(sensitive: Boolean = false): CriticalLab {
             val lab = results.lab()
-            val test = labs.pricedTest(lab.tenant, "CRIT", CRIT_PAISE, parameters = TestCatalog.CRITICAL_HAEMOGLOBIN)
+            val test =
+                labs.pricedTest(lab.tenant, "CRIT", CRIT_PAISE, parameters = TestCatalog.CRITICAL_HAEMOGLOBIN, sensitive = sensitive)
             return CriticalLab(lab.tenant, test, lab.bench)
         }
 

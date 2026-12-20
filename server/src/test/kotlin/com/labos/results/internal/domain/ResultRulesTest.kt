@@ -59,7 +59,7 @@ internal class ResultRulesTest {
     @Test
     @Verifies("REQ-RSLT-004")
     fun `a value that isn't a plain number, or came in another unit, is never flagged normal`() {
-        listOf("<0.1", "***", "12.5.1", "1e3", "13 g/dL").forEach { value ->
+        listOf(">0.1", "***", "12.5.1", "1e3", "13 g/dL").forEach { value ->
             evaluate(value).let {
                 it.flag shouldBe Flag.NOT_NUMERIC
                 it.reported shouldBe value.trim()
@@ -95,6 +95,24 @@ internal class ResultRulesTest {
             listOf("value")
         shouldThrow<InvalidValue> { ResultRules.checkEntry("1".repeat(ResultRules.MAX_ENTERED + 1), null, replaces = false, HAEMOGLOBIN) }
         shouldThrow<InvalidValue> { ResultRules.checkEntry("13\u0007", null, replaces = false, HAEMOGLOBIN) }
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-004")
+    fun `a value typed for a parameter with a unit is a number, or one behind a limit sign, and never other text`() {
+        listOf("13.2", "-2", ".5", "<0.1", ">1000", "<= 5", ">=20.5").forEach { value ->
+            ResultRules.checkEntry(value, null, replaces = false, HAEMOGLOBIN) shouldBe (value to null)
+        }
+        listOf("abc", "***", "12.5.1", "1e3", "13 g/dL", "<", "< abc", "=5", "<<5").forEach { value ->
+            shouldThrow<InvalidValue> { ResultRules.checkEntry(value, null, replaces = false, HAEMOGLOBIN) }
+                .fieldErrors
+                .map { "${it.field} ${it.code}" } shouldContainExactly listOf("value NotNumeric")
+        }
+        shouldThrow<InvalidValue> { ResultRules.checkEntry("abc", null, replaces = false, HAEMOGLOBIN, RevisionKind.DILUTION, 10) }
+            .fieldErrors
+            .map { "${it.field} ${it.code}" } shouldContainExactly listOf("value NotNumeric")
+        // A parameter without a unit still takes its text.
+        ResultRules.checkEntry("B Positive", null, replaces = false, BLOOD_GROUP) shouldBe ("B Positive" to null)
     }
 
     @Test
@@ -162,22 +180,7 @@ internal class ResultRulesTest {
     @Test
     @Verifies("REQ-RSLT-009")
     fun `a value beyond a critical limit is flagged critical, and the limit itself is not, and the limits used are kept`() {
-        val critical =
-            HAEMOGLOBIN.copy(
-                ranges =
-                    listOf(
-                        TestVersionDetails.Range(
-                            RangeSex.ANY,
-                            0,
-                            null,
-                            BigDecimal("12.0"),
-                            BigDecimal("15.5"),
-                            "Placeholder",
-                            BigDecimal("7.0"),
-                            BigDecimal("20.0"),
-                        ),
-                    ),
-            )
+        val critical = WITH_CRITICAL_LIMITS
 
         fun flag(value: String) = ResultRules.evaluate(value, critical, Sex.FEMALE, ADULT).flag
 
@@ -189,6 +192,80 @@ internal class ResultRulesTest {
         ResultRules.evaluate("6.9", critical, Sex.FEMALE, ADULT).range shouldBe
             RangeUsed(BigDecimal("12.0"), BigDecimal("15.5"), BigDecimal("7.0"), BigDecimal("20.0"))
         Flag.entries.filter { it.critical } shouldContainExactly listOf(Flag.CRITICAL_LOW, Flag.CRITICAL_HIGH)
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-022")
+    fun `a value behind a limit sign is flagged where the sign settles it, kept as it came, and not numeric otherwise`() {
+        fun flag(value: String) = ResultRules.evaluate(value, WITH_CRITICAL_LIMITS, Sex.FEMALE, ADULT).flag
+
+        flag(">20") shouldBe Flag.CRITICAL_HIGH
+        flag(">= 20") shouldBe Flag.HIGH
+        flag(">=20.1") shouldBe Flag.CRITICAL_HIGH
+        flag(">15.5") shouldBe Flag.HIGH
+        flag(">=15.5") shouldBe Flag.NOT_NUMERIC
+        flag(">12") shouldBe Flag.NOT_NUMERIC
+        flag("<7") shouldBe Flag.CRITICAL_LOW
+        flag("<=7") shouldBe Flag.LOW
+        flag("<7.5") shouldBe Flag.LOW
+        flag("<12") shouldBe Flag.LOW
+        flag("<=12") shouldBe Flag.NOT_NUMERIC
+        flag("<13") shouldBe Flag.NOT_NUMERIC
+        ResultRules.evaluate(" >= 20.15 ", WITH_CRITICAL_LIMITS, Sex.FEMALE, ADULT).reported shouldBe ">= 20.15"
+        // With no range a sign settles nothing, and a version without critical limits rings at nothing.
+        evaluate(">500", sex = Sex.OTHER).flag shouldBe Flag.NOT_NUMERIC
+        evaluate(">500").flag shouldBe Flag.HIGH
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-022")
+    fun `a patient no one range applies to is held to the tightest critical limits of the ranges that might`() {
+        fun range(
+            sex: RangeSex,
+            from: Int,
+            to: Int?,
+            criticalLow: String,
+            criticalHigh: String,
+        ) = TestVersionDetails.Range(
+            sex,
+            from,
+            to,
+            BigDecimal("12.0"),
+            BigDecimal("15.5"),
+            "Placeholder",
+            BigDecimal(criticalLow),
+            BigDecimal(criticalHigh),
+        )
+        val bySex =
+            HAEMOGLOBIN.copy(
+                ranges =
+                    listOf(
+                        range(RangeSex.FEMALE, CHILD_FROM, null, "7.0", "20.0"),
+                        range(RangeSex.MALE, CHILD_FROM, null, "8.0", "21.0"),
+                        range(RangeSex.ANY, 0, CHILD_FROM, "9.0", "24.0"),
+                    ),
+            )
+
+        fun evaluated(
+            value: String,
+            age: Int = ADULT,
+        ) = ResultRules.evaluate(value, bySex, Sex.OTHER, age)
+
+        evaluated("7.9").flag shouldBe Flag.CRITICAL_LOW
+        evaluated("20.1").flag shouldBe Flag.CRITICAL_HIGH
+        evaluated(">20").flag shouldBe Flag.CRITICAL_HIGH
+        evaluated("8.0").let {
+            it.flag shouldBe Flag.NO_RANGE
+            it.range shouldBe RangeUsed(null, null, BigDecimal("8.0"), BigDecimal("20.0"))
+        }
+        evaluated("13.0").flag shouldBe Flag.NO_RANGE
+        // The one range for the age applies to anyone, so it is used whole.
+        evaluated("8.5", age = NEWBORN).flag shouldBe Flag.CRITICAL_LOW
+        evaluated("13.0", age = NEWBORN).flag shouldBe Flag.NORMAL
+        // With no range for the age, every range's critical limits count.
+        val adultsOnly = bySex.copy(ranges = bySex.ranges.take(2))
+        ResultRules.evaluate("7.5", adultsOnly, Sex.FEMALE, NEWBORN).flag shouldBe Flag.CRITICAL_LOW
+        ResultRules.evaluate("13.0", adultsOnly, Sex.FEMALE, NEWBORN).flag shouldBe Flag.NO_RANGE
     }
 
     @Test
@@ -279,6 +356,23 @@ internal class ResultRulesTest {
                         TestVersionDetails.Range(RangeSex.ANY, 0, CHILD_FROM, BigDecimal("14"), BigDecimal("22"), "Placeholder"),
                         TestVersionDetails.Range(RangeSex.FEMALE, 6570, null, BigDecimal("12"), BigDecimal("15.5"), "Placeholder"),
                         TestVersionDetails.Range(RangeSex.MALE, 6570, null, BigDecimal("13"), BigDecimal("17"), "Placeholder"),
+                    ),
+            )
+
+        val WITH_CRITICAL_LIMITS =
+            HAEMOGLOBIN.copy(
+                ranges =
+                    listOf(
+                        TestVersionDetails.Range(
+                            RangeSex.ANY,
+                            0,
+                            null,
+                            BigDecimal("12.0"),
+                            BigDecimal("15.5"),
+                            "Placeholder",
+                            BigDecimal("7.0"),
+                            BigDecimal("20.0"),
+                        ),
                     ),
             )
 

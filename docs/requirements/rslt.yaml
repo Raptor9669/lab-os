@@ -37,9 +37,12 @@
   title: A value in another unit, or that isn't a number, is never flagged normal
   statement: >
     An analyzer value whose unit differs from the parameter's is flagged as a unit mismatch and
-    never compared with a range; a value that isn't a plain number is flagged as not numeric. A test
-    with a unit mismatch can't be validated until a value is entered by hand.
-  source: [guide §22.16, ADR-044]
+    never compared with a range; a value that isn't a plain number is flagged as not numeric, unless
+    it is a number behind a limit sign that settles how it compares (REQ-RSLT-022). A test
+    with a unit mismatch can't be validated until a value is entered by hand. A value typed by hand
+    for a parameter with a unit is a number, or a number behind `<`, `>`, `<=` or `>=`; any other
+    text is refused.
+  source: [guide §22.16, ADR-044, ADR-099, ADR-104]
   risk: high
   verify: automated
 
@@ -58,7 +61,9 @@
   statement: >
     Up to 100 test results are validated together, all or none, only when every value is flagged
     normal and no analyzer flagged it; a test with any other value is refused and must be validated
-    on its own.
+    on its own. So must a test with an analyzer's value that came after one entered by hand,
+    however normal it looks: the analyzer may have sent the reading a correction or a dilution
+    replaced. REQ-RSLT-025 adds two more.
   source: [plan §3.5, guide §22.16, ADR-044]
   risk: high
   verify: automated
@@ -126,7 +131,8 @@
     within the rule's days before it, in the same unit. A change above the largest change, or above
     the percent of a last value that isn't 0, fails the check. The revision keeps the check, and a
     failed one makes the test need review. Test results made before delta checks are not compared.
-  source: [guide §20.2, guide §22.16, ADR-070]
+    The patient is the person: a value on a record merged with theirs is compared with too.
+  source: [guide §20.2, guide §22.16, ADR-059, ADR-070]
   risk: high
   verify: automated
 
@@ -194,5 +200,83 @@
     one. A report's earlier results include the patient's migrated results of the test, grouped by
     source reference, the latest first, up to the lab's number of earlier results.
   source: [plan §12, guide §22.16, ADR-070, ADR-075, ADR-093]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-019
+  title: An analyzer's value that comes after its test is validated is kept and shown, never applied
+  statement: >
+    A validated value is never changed. A value an analyzer sends for a parameter of a validated
+    test is kept beside the result with its analyzer, unit, flags and when it was received, once
+    however often it is announced, and audited; the test shows it to staff who open it.
+  source: [plan §3.4, guide §22.16, ADR-044]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-020
+  title: A reopened test keeps why, and the bench sees it
+  statement: >
+    Each time a validated test is reopened, before signing or for an amendment, results keeps the
+    reason, who asked and when, and who had validated it. The test's screen shows the latest
+    reopening while the test waits to be validated again.
+  source: [ADR-073, ADR-101]
+  risk: medium
+  verify: automated
+
+- id: REQ-RSLT-021
+  title: Values are read again when the patient's sex or birth date is corrected
+  statement: >
+    When a visit's copy of its patient's sex or birth date is corrected, each of its tests not yet
+    validated goes by the corrected sex and the age on the day of collection, and each value that
+    now reads differently gets a new revision of the same value, with the reason, checked against
+    critical limits and delta rules like any other. A validated test is not changed: it says its
+    values were read against the earlier details, and is read again when it is reopened.
+  source: [plan §3.4, guide §22.16, ADR-044, ADR-103]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-022
+  title: A value behind a limit sign, or of a patient no one range applies to, is still held to the limits that settle it
+  statement: >
+    A number behind `<`, `>`, `<=` or `>=` is flagged low, high or critical where every value the
+    sign allows is beyond that limit of the range used, and is not numeric otherwise; it is kept
+    as it came and is no number for a calculation or a delta check. A value of a patient no one
+    range applies to is compared with the tightest critical limits of the ranges for the patient's
+    age, or of all the parameter's ranges when none is for that age: beyond them it is flagged
+    critical, and otherwise it has no range. Either way a critical flag opens a critical alert.
+  source: [plan §3.4, plan §3.5, guide §22.16, ADR-068, ADR-104]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-023
+  title: A critical value someone was told of, then corrected, opens an alert for a call back
+  statement: >
+    When a test's last critical alert closed with a call that reached someone, and a value is then
+    recorded that leaves the test with no critical value, an alert opens that names the earlier
+    one, due within the lab's call time. The board shows it with the earlier calls. It closes only
+    when a call reaches someone, never as replaced, and each called alert gets one call back at
+    most. An alert nobody was reached for owes none.
+  source: [plan §3.5, guide §22.16, ADR-068, ADR-105]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-024
+  title: An urgent visit's tests are marked, and come first on the worklist
+  statement: >
+    A test of a visit registered as urgent says so on the results worklist and on its own page,
+    and the worklist lists such tests before the others, each group oldest accepted first.
+  source: [plan §3.2, guide §22.16]
+  risk: medium
+  verify: automated
+
+- id: REQ-RSLT-025
+  title: An analyzer's value not sent as final, or sent more than once, is validated on its own
+  statement: >
+    A test is validated on its own, never with others, when a value of it is an analyzer's sent
+    with a result status other than final (F) or correction (C), such as preliminary or of
+    questionable validity, or when analyzers sent the parameter more than one value, since their
+    results are heard in no promised order. The status is kept as the analyzer sent it, and the
+    test's screen says why. A value sent with no status is taken as the analyzer's result.
+  source: [plan §3.4, guide §22.16, ADR-044, ADR-069, CLSI LIS2-A2 result status, HL7 v2 table 0085]
   risk: high
   verify: automated

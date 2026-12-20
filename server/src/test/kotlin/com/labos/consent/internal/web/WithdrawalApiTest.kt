@@ -100,6 +100,30 @@ internal class WithdrawalApiTest
         }
 
         @Test
+        @Verifies("REQ-CONS-012")
+        fun `a withdrawal on one of a person's merged records ends the consent their other record gave before it`() {
+            val kept = scenes.scene()
+            val mobile = scenes.nextPerson().mobile
+            val duplicate = kept.copy(patient = scenes.register(kept.desk, mobile), mobile = mobile)
+            scenes.consent(kept, listOf("testing-and-reporting", "reminders"))
+            scenes.consent(duplicate, listOf("testing-and-reporting", "reminders"))
+            withdraw(duplicate, listOf("reminders")).andExpect { status { isCreated() } }
+            // Two records, not yet known to be one person's.
+            kept.has("reminders") shouldBe true
+
+            val merge = mapOf("keptPatientId" to kept.patient, "mergedPatientId" to duplicate.patient, "reason" to "Same person")
+            mvc.post("/api/v1/identity/patient-merges") { scenes.sendJson(this, kept.admin, merge, UUID.randomUUID()) }.andExpect {
+                status { isCreated() }
+            }
+
+            kept.has("reminders") shouldBe false
+            kept.has("testing-and-reporting") shouldBe true
+            // Asked again on the record kept, the person consents after their withdrawal: that holds.
+            scenes.consent(kept, listOf("testing-and-reporting", "reminders"))
+            kept.has("reminders") shouldBe true
+        }
+
+        @Test
         fun `only purposes the patient consents to now are withdrawn, each once`() {
             val scene = scenes.scene()
             scenes.consent(scene, listOf("testing-and-reporting"))

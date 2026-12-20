@@ -8,7 +8,9 @@ import com.labos.identity.internal.IdentityPermissions
 import com.labos.identity.internal.db.PatientMergeRepository
 import com.labos.identity.internal.db.PatientRepository
 import com.labos.identity.internal.domain.InvalidMerge
+import com.labos.identity.internal.domain.MergeDetailsDiffer
 import com.labos.identity.internal.domain.MergeForm
+import com.labos.identity.internal.domain.MergeGuard
 import com.labos.identity.internal.domain.MergeTerms
 import com.labos.identity.internal.domain.MergeUndoing
 import com.labos.identity.internal.domain.MergeUndone
@@ -119,15 +121,15 @@ internal class PatientMerges(
     private fun checked(form: MergeForm): String {
         val errors = mutableListOf<FieldError>()
         val reason = MergeTerms.reason(form.reason, errors)
+        val kept = patients.findById(form.kept)
+        val merged = patients.findById(form.merged)
         if (form.kept == form.merged) {
             errors += FieldError(MERGED, "Same")
         } else {
-            val kept = patients.findById(form.kept)
             when {
                 kept == null -> errors += FieldError(KEPT, "Unknown")
                 kept.mergedInto != null -> errors += FieldError(KEPT, "Merged")
             }
-            val merged = patients.findById(form.merged)
             when {
                 merged == null -> errors += FieldError(MERGED, "Unknown")
                 merged.mergedInto != null -> errors += FieldError(MERGED, "Merged")
@@ -135,6 +137,8 @@ internal class PatientMerges(
             }
         }
         if (errors.isNotEmpty() || reason == null) throw InvalidMerge(errors)
+        // Records that disagree on who the patient is aren't taken for one person's until one is corrected (ADR-103).
+        if (!MergeGuard.sameSexAndBirth(checkNotNull(kept).details, checkNotNull(merged).details)) throw MergeDetailsDiffer()
         return reason
     }
 

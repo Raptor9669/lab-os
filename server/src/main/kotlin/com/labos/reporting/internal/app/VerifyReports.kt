@@ -1,6 +1,7 @@
 package com.labos.reporting.internal.app
 
 import com.labos.platform.TenantContext
+import com.labos.reporting.internal.db.ReportRepository
 import com.labos.reporting.internal.db.ReportVersionRepository
 import com.labos.reporting.internal.domain.ReportVersion
 import com.labos.reporting.internal.domain.ReportVersionStatus
@@ -12,14 +13,45 @@ import org.springframework.transaction.annotation.Transactional
 enum class VerifiedStatus(
     val code: String,
 ) {
-    /** The report as signed, and still its current version. */
+    /** The report as signed in full, and still its current version. */
     VALID("valid"),
 
-    /** An amendment of an earlier version, and now the current one. */
+    /** The current version, signed while some of the report's tests were still to come (ADR-076). */
+    INTERIM("interim"),
+
+    /** An amendment of an earlier version, signed in full, and now the current one. */
     AMENDED("amended"),
 
-    /** An amendment replaced it: the page leads to the current version. */
+    /** The current version, which the lab is correcting: nobody should rely on it until the new one is signed (ADR-073). */
+    BEING_AMENDED("being-amended"),
+
+    /** A later version replaced it: the page leads to the current version. */
     SUPERSEDED("superseded"),
+    ;
+
+    /** Whether the page warns against relying on the version. */
+    val caution: Boolean get() = this == BEING_AMENDED || this == SUPERSEDED
+
+    companion object {
+        /**
+         * What the page says of a version: [superseded] by a later one, the current one while the lab
+         * is [beingAmended], an [interim], or an [amendment]. An interim says so even when it is an
+         * amendment too: its reader must know that tests are still to come.
+         */
+        fun of(
+            superseded: Boolean,
+            beingAmended: Boolean,
+            interim: Boolean,
+            amendment: Boolean,
+        ): VerifiedStatus =
+            when {
+                superseded -> SUPERSEDED
+                beingAmended -> BEING_AMENDED
+                interim -> INTERIM
+                amendment -> AMENDED
+                else -> VALID
+            }
+    }
 }
 
 /** A signed version as its verification page shows it, and the current version when another replaced it. */
@@ -38,6 +70,7 @@ data class VerifiedVersion(
 @Service
 internal class VerifyReports(
     private val versions: ReportVersionRepository,
+    private val reports: ReportRepository,
 ) {
     @Transactional(readOnly = true)
     fun find(reference: VersionReference): VerifiedVersion? {
@@ -45,11 +78,12 @@ internal class VerifyReports(
         val version = versions.find(reference.versionId) ?: return null
         val current = versions.ofReport(version.reportId).lastOrNull { it.status == ReportVersionStatus.AUTHORISED }
         val status =
-            when {
-                version.status == ReportVersionStatus.SUPERSEDED -> VerifiedStatus.SUPERSEDED
-                version.number > 1 -> VerifiedStatus.AMENDED
-                else -> VerifiedStatus.VALID
-            }
+            VerifiedStatus.of(
+                superseded = version.status == ReportVersionStatus.SUPERSEDED,
+                beingAmended = reports.find(version.reportId)?.amendment != null,
+                interim = version.interim,
+                amendment = version.amendmentReason != null,
+            )
         val newer = current?.takeIf { status == VerifiedStatus.SUPERSEDED }?.let { VersionReference(reference.tenantId, it.id) }
         return VerifiedVersion(version, status, newer)
     }

@@ -21,10 +21,10 @@ enum class ValueFlag(
     CRITICAL_LOW("critical-low"),
     CRITICAL_HIGH("critical-high"),
 
-    /** No range of the test's version applies to the patient. */
+    /** No one range of the test's version applies to the patient, and the value is beyond no critical limit that might (ADR-104). */
     NO_RANGE("no-range"),
 
-    /** The value isn't a plain number, so it isn't compared. */
+    /** The value isn't a number its range could be compared with: other text, or a limit that settles nothing (ADR-104). */
     NOT_NUMERIC("not-numeric"),
 
     /** It came in another unit, so it isn't compared; such a test is never validated. */
@@ -39,6 +39,9 @@ enum class ValueFlag(
 
     /** Whether the report marks the value: outside its range, or an answer the pathologist marked abnormal (ADR-067). */
     val marked: Boolean get() = this == LOW || this == HIGH || critical || this == ABNORMAL
+
+    /** Whether nothing says the value is normal: it was compared with no range (ADR-104). */
+    val unchecked: Boolean get() = this == NO_RANGE || this == NOT_NUMERIC
 
     /** Whether the value is beyond a critical limit (ADR-068): it is never held back from a report. */
     val critical: Boolean get() = this == CRITICAL_LOW || this == CRITICAL_HIGH
@@ -76,6 +79,11 @@ data class VisitTestResult(
     val validatedBy: UserId?,
     /** Each parameter's current value, in report order; a parameter with no value yet is left out. */
     val values: List<ReportedValue>,
+    /**
+     * Whether it was validated against a sex or age the lab has since corrected (ADR-103): its
+     * flags and ranges are those of the earlier details until it is reopened and read again.
+     */
+    val patientCorrected: Boolean = false,
 ) {
     val validated: Boolean get() = validatedAt != null
 
@@ -99,7 +107,10 @@ data class EarlierResult(
  * use case or listener calling it has checked its own.
  */
 interface TestResults {
-    /** Every test result on [visit], validated or not, in no particular order. */
+    /**
+     * Every test result on [visit], validated or not, in no particular order; none dropped, of a
+     * test cancelled at the visit (ADR-100) or on a rejected sample (ADR-102).
+     */
     fun ofVisit(visit: VisitId): List<VisitTestResult>
 
     /**

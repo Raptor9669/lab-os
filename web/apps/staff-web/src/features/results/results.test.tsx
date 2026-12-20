@@ -49,6 +49,21 @@ describe('the results worklist', () => {
     expect(api.sentTo(`GET ${TEST_RESULTS_PATH}`).at(-1)?.query.get('status')).toBe('validated');
   });
 
+  it("marks an urgent visit's test, on the worklist and on its page [REQ-RSLT-024]", async () => {
+    fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${TEST_RESULTS_PATH}`]: json({ items: [{ ...resultSummaryOf(cbcResult), urgent: true }] }),
+      [`GET ${TEST_RESULTS_PATH}/${cbcResult.id}`]: json({ ...cbcResult, urgent: true }),
+    });
+    const { user } = renderApp('/results');
+
+    const row = await screen.findByRole('row', { name: /^0000000013 .* 0 of 2 Urgent In process$/ });
+    await user.click(within(row).getByRole('link', { name: 'Complete blood count' }));
+
+    const page = await screen.findByRole('region', { name: 'Complete blood count CBC' });
+    expect(within(page).getByText('Urgent')).toBeInTheDocument();
+  });
+
   it('validates the normal tests together, and leaves a flagged one to be opened', async () => {
     const other = { ...normal, id: '8e05b6c7-d8e9-4f0a-8b1c-c2d3e4f5a6b7', sampleId: '0000000039' };
     const api = fakeApi({
@@ -152,21 +167,36 @@ describe('a test result', () => {
     };
     const api = fakeApi({
       ...signedIn(technologistSession),
-      [`GET ${CBC}`]: json(cbcResult),
+      // A test with a value missing needs review, though nothing is flagged yet.
+      [`GET ${CBC}`]: json({
+        ...cbcResult,
+        reviewNeeded: true,
+        results: [{ ...haemoglobinResult, range: HB_RANGE }, leucocyteResult],
+      }),
       [`PUT ${CBC}/parameters/HB`]: [json(afterHb), json(replaced)],
       [`PUT ${CBC}/parameters/TLC`]: json(normal),
     });
     const { user } = renderApp(`/results/${cbcResult.id}`);
 
     const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
-    expect(card.getByRole('row', { name: 'Haemoglobin HB No value yet g/dL — Enter' })).toBeInTheDocument();
+    // The range a value will be flagged against shows before one is entered.
+    expect(card.getByRole('row', { name: 'Haemoglobin HB No value yet g/dL 12.0–15.5 Enter' })).toBeInTheDocument();
     expect(card.queryByRole('button', { name: 'Validate' })).not.toBeInTheDocument();
+    expect(
+      card.queryByText('Some values are flagged. Look at each before validating this test.'),
+    ).not.toBeInTheDocument();
 
     await user.click(card.getByRole('button', { name: 'Enter Haemoglobin' }));
     const entry = within(card.getByRole('form', { name: 'Enter Haemoglobin' }));
     expect(entry.getByRole('textbox', { name: 'Value in g/dL' })).toHaveFocus();
     await user.click(entry.getByRole('button', { name: 'Save the value' }));
     expect(entry.getByText('Enter a value.')).toBeInTheDocument();
+    // A measurement is a number, never other text (ADR-099).
+    await user.type(entry.getByRole('textbox', { name: 'Value in g/dL' }), 'abc');
+    await user.click(entry.getByRole('button', { name: 'Save the value' }));
+    expect(entry.getByText('Enter a number, such as 13.5, or a limit, such as <0.1.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${CBC}/parameters/HB`)).toHaveLength(0);
+    await user.clear(entry.getByRole('textbox', { name: 'Value in g/dL' }));
     await user.type(entry.getByRole('textbox', { name: 'Value in g/dL' }), ' 13.0 ');
     await user.click(entry.getByRole('button', { name: 'Save the value' }));
 
@@ -179,7 +209,7 @@ describe('a test result', () => {
     expect(first?.headers.get('If-Match')).toBe('"1"');
 
     await user.click(card.getByRole('button', { name: 'Enter Total leucocyte count' }));
-    await user.type(card.getByRole('textbox', { name: 'Value in 10*3/uL' }), '7.50');
+    await user.type(card.getByRole('textbox', { name: 'Value in 10³/µL' }), '7.50');
     await user.click(card.getByRole('button', { name: 'Save the value' }));
     expect(await card.findByRole('button', { name: 'Validate' })).toBeInTheDocument();
     expect(api.sentTo(`PUT ${CBC}/parameters/TLC`)[0]?.headers.get('If-Match')).toBe('"2"');
@@ -290,6 +320,36 @@ describe('a test result', () => {
     ).toHaveLength(2);
   });
 
+  it('says why an analyzer value must be looked at: sent more than once, or not as final [REQ-RSLT-025]', async () => {
+    const fromAnalyzer = { source: 'analyzer' as const, analyzerUnits: 'g/dL', analyzerFlags: 'N' };
+    const test = {
+      ...cbcResult,
+      version: 3,
+      values: 2,
+      reviewNeeded: true,
+      results: [
+        {
+          ...withValues(haemoglobinResult, { ...enteredValue('13.2', 'normal', HB_RANGE), ...fromAnalyzer }),
+          analyzerRepeated: true,
+        },
+        withValues(leucocyteResult, {
+          ...enteredValue('7.50', 'normal'),
+          ...fromAnalyzer,
+          analyzerStatus: 'P',
+          analyzerUnsettled: true,
+        }),
+      ],
+    };
+    fakeApi({ ...signedIn(technologistSession), [`GET ${CBC}`]: json(test) });
+    renderApp(`/results/${cbcResult.id}`);
+
+    const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
+    expect(card.getByText(/sent this parameter more than one value/)).toBeInTheDocument();
+    expect(
+      card.getByText('The analyzer sent this value with status P, not as final. Check it before validating.'),
+    ).toBeInTheDocument();
+  });
+
   it("says when the last value came from the lab's earlier system (ADR-093)", async () => {
     const delta = {
       previousValue: '13.0',
@@ -370,6 +430,41 @@ describe('a test result', () => {
     expect(api.sentTo(`PUT ${CBC}/validation`)[0]?.headers.get('If-Match')).toBe('"3"');
   });
 
+  it('says when a validated test was read against a sex or age since corrected [REQ-RSLT-021]', async () => {
+    const stale = {
+      ...normal,
+      status: 'validated' as const,
+      validatedAt: '2026-12-14T05:10:00Z',
+      patientCorrected: true,
+    };
+    fakeApi({ ...signedIn(technologistSession), [`GET ${CBC}`]: json(stale) });
+    renderApp(`/results/${cbcResult.id}`);
+
+    const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
+    expect(
+      card.getByText(/^The patient's sex or birth date was corrected after this test was validated\./),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the bench why a validated test came back [REQ-RSLT-020]', async () => {
+    const reopened = {
+      ...normal,
+      reopened: {
+        reason: 'Haemoglobin was typed for the wrong sample',
+        reopenedAt: '2026-12-14T05:20:00Z',
+        reopenedBy: '5d6e7f80-91a2-4b3c-8d4e-5f60718293a4',
+      },
+    };
+    fakeApi({ ...signedIn(technologistSession), [`GET ${CBC}`]: json(reopened) });
+    renderApp(`/results/${cbcResult.id}`);
+
+    const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
+    expect(
+      card.getByText(/^Sent back to the bench on .*: Haemoglobin was typed for the wrong sample$/),
+    ).toBeInTheDocument();
+    expect(card.getByRole('button', { name: 'Validate' })).toBeInTheDocument();
+  });
+
   it('marks a test held by a failed QC run, leaves it out of validating together, and offers no validation (ADR-083)', async () => {
     const held = { ...normal, qcHeld: true };
     fakeApi({
@@ -421,7 +516,7 @@ describe('a test result', () => {
     const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
     expect(
       card.getByRole('row', {
-        name: /^Total leucocyte count TLC 7\.50 10\*3\/uL — Other unit Analyzer ?Sent in 10\^3\/uL/,
+        name: /^Total leucocyte count TLC 7\.50 10³\/µL — Other unit Analyzer ?Sent in 10\^3\/uL/,
       }),
     ).toBeInTheDocument();
     await user.click(card.getByRole('button', { name: 'Validate' }));

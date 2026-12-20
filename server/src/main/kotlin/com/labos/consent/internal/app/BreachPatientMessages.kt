@@ -7,12 +7,16 @@ import com.github.kagkarlsson.scheduler.task.helper.Tasks
 import com.labos.consent.internal.db.BreachRecipientRepository
 import com.labos.consent.internal.db.CaptureRepository
 import com.labos.consent.internal.db.NoticeRepository
+import com.labos.consent.internal.db.SettledRecipient
 import com.labos.consent.internal.domain.PatientNotice
 import com.labos.identity.Patients
 import com.labos.integration.MessageChannel
+import com.labos.integration.MessageId
 import com.labos.integration.MessageNames
 import com.labos.integration.Messaging
 import com.labos.integration.OutboundMessage
+import com.labos.integration.events.MessageFailed
+import com.labos.integration.events.MessageSent
 import com.labos.platform.Actor
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
@@ -20,8 +24,8 @@ import com.labos.platform.AuditLog
 import com.labos.platform.Ids
 import com.labos.platform.Purpose
 import com.labos.platform.TenantContext
+import com.labos.platform.TenantEventListener
 import com.labos.platform.TenantId
-import com.labos.platform.nowMicros
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
@@ -30,6 +34,7 @@ import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
@@ -79,11 +84,12 @@ internal class BreachPatientMessages(
 }
 
 /**
- * Tells an incident's waiting patients, as the system, in its tenant: each gets the breach notice
- * message by SMS to the first number on their record, in the language they last consented in, with
- * a new link to their privacy page. A patient without a number is marked so, for the lab to reach
- * another way. Patients are told in batches, each in a transaction of its own, so a failure loses
- * nothing and nobody is told twice.
+ * Writes an incident's waiting patients their message, as the system, in its tenant: each gets the
+ * breach notice message by SMS to the first number on their record, in the language they last
+ * consented in, with a new link to their privacy page. A patient without a number is marked
+ * unreachable, for the lab to reach another way. A patient counts as told only once the provider
+ * takes their message ([SettleBreachMessages]). Messages are written in batches, each in a
+ * transaction of its own, so a failure loses nothing and nobody is written to twice.
  */
 @Service
 internal class SendBreachMessages(
@@ -95,7 +101,6 @@ internal class SendBreachMessages(
     private val messaging: Messaging,
     private val properties: BreachProperties,
     private val auditLog: AuditLog,
-    private val clock: Clock,
     transactionManager: PlatformTransactionManager,
 ) {
     private val transactions = TransactionTemplate(transactionManager)
@@ -145,8 +150,8 @@ internal class SendBreachMessages(
                             sensitive = true,
                         ),
                     )
-                recipients.markTold(recipient.id, message, clock.nowMicros())
-                audit(breachId, "consent.breach.patient-told", detail + ("messageId" to message.value))
+                recipients.markQueued(recipient.id, message)
+                audit(breachId, "consent.breach.patient-message-queued", detail + ("messageId" to message.value))
             }
         }
         return true
@@ -172,6 +177,56 @@ internal class SendBreachMessages(
         const val TEMPLATE = "consent.breach-notice"
         private const val DEFAULT_LANGUAGE = "en"
     }
+}
+
+/**
+ * What became of a patient's breach message (REQ-CONS-009): once the provider takes it the patient
+ * is told; if it fails for good they are unreachable, and the lab tells them another way.
+ */
+@Service
+internal class SettleBreachMessages(
+    private val recipients: BreachRecipientRepository,
+    private val auditLog: AuditLog,
+) {
+    @Transactional
+    fun sent(event: MessageSent) {
+        val told = recipients.markTold(event.messageId, event.occurredAt) ?: return
+        audit(told, "consent.breach.patient-told", event.messageId)
+    }
+
+    @Transactional
+    fun failed(event: MessageFailed) {
+        val unreachable = recipients.markFailed(event.messageId) ?: return
+        audit(unreachable, "consent.breach.patient-unreachable", event.messageId)
+    }
+
+    private fun audit(
+        recipient: SettledRecipient,
+        action: String,
+        message: MessageId,
+    ) {
+        auditLog.record(
+            AuditEntry(
+                action = action,
+                entityType = BreachRegister.ENTITY,
+                entityId = recipient.breachId,
+                purpose = Purpose.STATUTORY,
+                detail = mapOf("patientId" to recipient.patientId.value, "messageId" to message.value),
+            ),
+        )
+    }
+}
+
+/** Hears from integration that a message was sent, or failed for good; most aren't about a breach. */
+@Component
+internal class BreachMessageListener(
+    private val settle: SettleBreachMessages,
+) {
+    @TenantEventListener
+    fun on(event: MessageSent) = settle.sent(event)
+
+    @TenantEventListener
+    fun on(event: MessageFailed) = settle.failed(event)
 }
 
 /**

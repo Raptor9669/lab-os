@@ -12,6 +12,7 @@ import com.labos.platform.ResourceNotFound
 import com.labos.platform.SiteId
 import com.labos.platform.Sites
 import com.labos.platform.nowMicros
+import com.labos.specimen.AcceptedSampleWork
 import com.labos.specimen.SpecimenId
 import com.labos.specimen.internal.SpecimenFeatures
 import com.labos.specimen.internal.SpecimenPermissions
@@ -23,6 +24,7 @@ import com.labos.specimen.internal.domain.RetentionDays
 import com.labos.specimen.internal.domain.Specimen
 import com.labos.specimen.internal.domain.SpecimenStatus
 import com.labos.specimen.internal.domain.Step
+import com.labos.specimen.internal.domain.TestsPending
 import com.labos.specimen.internal.domain.WasteCategory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -40,6 +42,7 @@ internal class Disposals(
     private val specimens: SpecimenRepository,
     private val storage: StorageRepository,
     private val findSpecimens: FindSpecimens,
+    private val acceptedWork: List<AcceptedSampleWork>,
     private val auditLog: AuditLog,
     private val clock: Clock,
 ) {
@@ -88,7 +91,11 @@ internal class Disposals(
         return findSpecimens.details(due.mapNotNull(found::get))
     }
 
-    /** Disposes of [ids] into [category], all or none; those already disposed of stay as they are. */
+    /**
+     * Disposes of [ids] into [category], all or none; those already disposed of stay as they are.
+     * A sample with a test still to validate is refused: the bench finishes the test, or rejects
+     * the sample.
+     */
     @Transactional
     fun dispose(
         ids: List<SpecimenId>,
@@ -102,6 +109,8 @@ internal class Disposals(
             }
         val toDispose = held.filter { it.status != SpecimenStatus.DISPOSED }
         if (toDispose.any { it.status !in DISPOSABLE }) throw NotDisposable()
+        // A rejected sample's work was set aside with it (ADR-102); any other is kept while a test still needs it.
+        if (toDispose.any { specimen -> acceptedWork.any { it.unfinished(specimen.id) } }) throw TestsPending()
         if (toDispose.isNotEmpty()) {
             storage.dispose(toDispose.map { it.id }, category, Step(clock.nowMicros(), ActorContext.current().userId))
             toDispose.forEach { specimen ->

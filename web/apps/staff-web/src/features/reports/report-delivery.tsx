@@ -10,6 +10,7 @@ import {
   type ReportDeliveries,
   useDeliverReport,
   useListDeliveries,
+  useWithdrawDelivery,
 } from '@labos/api-client/reporting';
 import { formatDateTime, formatRupees } from '@labos/i18n';
 import {
@@ -27,6 +28,7 @@ import {
   TableRow,
 } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
@@ -36,6 +38,7 @@ import { PatientPermissions } from '../patients/permissions';
 import { isEmail } from '../patients/registration-form';
 import { languageName } from '../privacy-notice/notice-document';
 import { DoctorCopy } from './doctor-copy';
+import { ReportPermissions } from './permissions';
 import { DELIVERY_STATUS_TONES } from './report-format';
 import { ReportPrint } from './report-print';
 
@@ -48,11 +51,12 @@ const FOLLOW_MS = 5000;
  * (ADR-081), only by a channel they agreed to.
  * The report goes out on its own once signed, unless the lab turned that off or a test is sensitive;
  * here the desk sends it again, by another channel or to another number. While the lab holds reports
- * for dues and the bill is due, it says what is due and offers no sending (ADR-072). The visit's
+ * for dues and the visit isn't paid for, it says why and offers no sending (ADR-072). The visit's
  * referring doctor can be sent a copy too (ADR-080), and the report printed at its site (ADR-082).
  */
 export function ReportDelivery({ visitId }: { visitId: string }) {
   const { t } = useTranslation(['reporting', 'common']);
+  const canView = useCan(ReportPermissions.view);
   const deliveries = useListDeliveries(visitId, {
     query: {
       refetchInterval: (query) =>
@@ -70,22 +74,46 @@ export function ReportDelivery({ visitId }: { visitId: string }) {
     );
   const data = deliveries.data;
   if (data.reportStatus === undefined) return <p className="text-muted-foreground">{t('delivery.noReport')}</p>;
-  if (data.beingAmended === true) return <p className="text-muted-foreground">{t('delivery.beingAmended')}</p>;
-  if (data.reportStatus !== 'authorised' && data.interim !== true)
-    return <p className="text-muted-foreground">{t('delivery.notSigned')}</p>;
+  const open =
+    canView && data.reportId !== undefined ? (
+      <Link
+        to="/reports/$reportId"
+        params={{ reportId: data.reportId }}
+        className="self-start text-primary hover:underline"
+      >
+        {t('delivery.openReport')}
+      </Link>
+    ) : null;
+  const waiting =
+    data.beingAmended === true
+      ? t('delivery.beingAmended')
+      : data.reportStatus !== 'authorised' && data.interim !== true
+        ? t('delivery.notSigned')
+        : undefined;
+  if (waiting !== undefined)
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-muted-foreground">{waiting}</p>
+        {open}
+      </div>
+    );
   return (
     <div className="flex flex-col gap-4">
+      {open}
       {data.interim === true ? <Alert tone="info">{t('delivery.interim')}</Alert> : null}
+      {data.versionUnsent === true ? <Alert tone="warning">{t('delivery.versionUnsent')}</Alert> : null}
       {data.sensitive ? <Alert tone="warning">{t('delivery.sensitive')}</Alert> : null}
-      {data.heldForDuesPaise === undefined ? null : (
-        <Alert tone="warning">{t('delivery.heldForDues', { amount: formatRupees(data.heldForDuesPaise) })}</Alert>
+      {data.heldFor === undefined ? null : (
+        <Alert tone="warning">
+          {t(`delivery.held.${data.heldFor}`, { amount: formatRupees(data.heldForDuesPaise ?? 0) })}
+        </Alert>
       )}
-      <DeliveryList items={data.items} />
-      {data.heldForDuesPaise === undefined ? <SendForm visitId={visitId} options={data} /> : null}
-      {data.heldForDuesPaise === undefined && data.referrer !== undefined ? (
+      <DeliveryList visitId={visitId} items={data.items} />
+      {data.heldFor === undefined ? <SendForm visitId={visitId} options={data} /> : null}
+      {data.heldFor === undefined && data.referrer !== undefined ? (
         <DoctorCopy visitId={visitId} referrer={data.referrer} sensitive={data.sensitive} language={data.language} />
       ) : null}
-      {data.heldForDuesPaise === undefined && data.siteId !== undefined ? (
+      {data.heldFor === undefined && data.siteId !== undefined ? (
         <ReportPrint
           visitId={visitId}
           siteId={data.siteId}
@@ -97,55 +125,114 @@ export function ReportDelivery({ visitId }: { visitId: string }) {
   );
 }
 
-function DeliveryList({ items }: { items: Delivery[] }) {
-  const { t } = useTranslation(['reporting', 'identity']);
+/**
+ * The report's links, the latest first. One that still opens can be withdrawn, say because it went
+ * to a wrong number (REQ-REPT-029): the press is asked for twice, since the patient loses the link.
+ */
+function DeliveryList({ visitId, items }: { visitId: string; items: Delivery[] }) {
+  const { t } = useTranslation(['reporting', 'identity', 'common']);
   const clock = useLabClock();
+  const queryClient = useQueryClient();
+  const [asking, setAsking] = useState<string>();
+  const withdraw = useWithdrawDelivery({
+    mutation: {
+      onSuccess: (deliveries) => {
+        queryClient.setQueryData(getListDeliveriesQueryKey(visitId), deliveries);
+        setAsking(undefined);
+      },
+    },
+  });
   if (items.length === 0) return <p className="text-muted-foreground">{t('delivery.none')}</p>;
   return (
-    <Table>
-      <TableHead>
-        <tr>
-          <TableHeader>{t('delivery.columns.when')}</TableHeader>
-          <TableHeader>{t('delivery.columns.to')}</TableHeader>
-          <TableHeader>{t('delivery.columns.status')}</TableHeader>
-          <TableHeader>{t('delivery.columns.opened')}</TableHeader>
-          <TableHeader>{t('delivery.columns.by')}</TableHeader>
-        </tr>
-      </TableHead>
-      <TableBody>
-        {[...items].reverse().map((delivery) => (
-          <TableRow key={delivery.id}>
-            <TableCell>
-              {formatDateTime(delivery.queuedAt, clock)}
-              <span className="block text-sm text-muted-foreground">
-                {t('delivery.version', { number: delivery.versionNumber })}
-              </span>
-            </TableCell>
-            <TableCell>
-              {delivery.channel === DeliveryChannel.email
-                ? t('delivery.toEmail', { email: delivery.email })
-                : t('delivery.to', {
-                    channel: t(`delivery.channels.${delivery.channel}`),
-                    lastFour: delivery.lastFour,
-                    relationship: t(`identity:relationship.${delivery.relationship}`, {
-                      defaultValue: delivery.relationship,
-                    }),
-                  })}
-            </TableCell>
-            <TableCell>
-              <Badge tone={DELIVERY_STATUS_TONES[delivery.status]}>{t(`delivery.statuses.${delivery.status}`)}</Badge>
-            </TableCell>
-            <TableCell>
-              {delivery.openedAt === undefined ? t('delivery.notOpened') : formatDateTime(delivery.openedAt, clock)}
-              <span className="block text-sm text-muted-foreground">
-                {t('delivery.expires', { at: formatDateTime(delivery.expiresAt, clock) })}
-              </span>
-            </TableCell>
-            <TableCell>{delivery.automatic ? t('delivery.automatic') : (delivery.sentBy ?? '')}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <div className="flex flex-col gap-3">
+      {withdraw.error === null ? null : <ProblemAlert problem={withdraw.error} />}
+      <Table>
+        <TableHead>
+          <tr>
+            <TableHeader>{t('delivery.columns.when')}</TableHeader>
+            <TableHeader>{t('delivery.columns.to')}</TableHeader>
+            <TableHeader>{t('delivery.columns.status')}</TableHeader>
+            <TableHeader>{t('delivery.columns.opened')}</TableHeader>
+            <TableHeader>{t('delivery.columns.by')}</TableHeader>
+            <TableHeader>
+              <span className="sr-only">{t('delivery.columns.actions')}</span>
+            </TableHeader>
+          </tr>
+        </TableHead>
+        <TableBody>
+          {[...items].reverse().map((delivery) => (
+            <TableRow key={delivery.id}>
+              <TableCell>
+                {formatDateTime(delivery.queuedAt, clock)}
+                <span className="block text-sm text-muted-foreground">
+                  {t('delivery.version', { number: delivery.versionNumber })}
+                </span>
+              </TableCell>
+              <TableCell>
+                {delivery.channel === DeliveryChannel.email
+                  ? t('delivery.toEmail', { email: delivery.email })
+                  : t('delivery.to', {
+                      channel: t(`delivery.channels.${delivery.channel}`),
+                      lastFour: delivery.lastFour,
+                      relationship: t(`identity:relationship.${delivery.relationship}`, {
+                        defaultValue: delivery.relationship,
+                      }),
+                    })}
+              </TableCell>
+              <TableCell>
+                <Badge tone={DELIVERY_STATUS_TONES[delivery.status]}>{t(`delivery.statuses.${delivery.status}`)}</Badge>
+              </TableCell>
+              <TableCell>
+                {delivery.openedAt === undefined ? t('delivery.notOpened') : formatDateTime(delivery.openedAt, clock)}
+                <span className="block text-sm text-muted-foreground">
+                  {delivery.withdrawnAt === undefined
+                    ? t('delivery.expires', { at: formatDateTime(delivery.expiresAt, clock) })
+                    : t('delivery.withdrawn', { at: formatDateTime(delivery.withdrawnAt, clock) })}
+                </span>
+              </TableCell>
+              <TableCell>{delivery.automatic ? t('delivery.automatic') : (delivery.sentBy ?? '')}</TableCell>
+              <TableCell>
+                {delivery.withdrawnAt !== undefined || delivery.status === DeliveryStatus.failed ? null : asking ===
+                  delivery.id ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      disabled={withdraw.isPending}
+                      onClick={() => {
+                        withdraw.mutate({ visitId, deliveryId: delivery.id });
+                      }}
+                    >
+                      {t('delivery.withdrawConfirm')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setAsking(undefined);
+                      }}
+                    >
+                      {t('common:actions.cancel')}
+                    </Button>
+                  </span>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      withdraw.reset();
+                      setAsking(delivery.id);
+                    }}
+                  >
+                    {t('delivery.withdraw')}
+                  </Button>
+                )}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   );
 }
 

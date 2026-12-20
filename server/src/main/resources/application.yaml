@@ -22,6 +22,9 @@ spring:
       data-source-properties:
         ApplicationName: labos-server
         reWriteBatchedInserts: true
+        # A database error names its constraint, never the row's values, which may be a patient's
+        # (guide §8.6): PostgreSQL's DETAIL line stays out of exception messages and so out of logs.
+        logServerErrorDetail: false
   jooq:
     sql-dialect: postgres
   jackson:
@@ -107,6 +110,12 @@ labos:
     idempotency:
       retention: 72h
       cleanup-interval: 1h
+    # An event a listener didn't finish is delivered again without waiting for a restart (guide §5.4).
+    events:
+      retry-interval: 1m
+      retry-after: 1m
+      stale-after: 10m
+      give-up-after: 24h
     sign-in:
       issuer: ${LABOS_KEYCLOAK_ISSUER}
       client-id: ${LABOS_KEYCLOAK_CLIENT_ID:labos-staff-web}

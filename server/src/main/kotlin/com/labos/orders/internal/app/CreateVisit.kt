@@ -35,6 +35,7 @@ import com.labos.platform.Paise
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.SiteDetails
+import com.labos.platform.SiteId
 import com.labos.platform.Sites
 import com.labos.platform.TenantContext
 import com.labos.platform.UsageMeter
@@ -133,7 +134,7 @@ internal class CreateVisit(
         now: Instant,
     ): Checked {
         val errors = mutableListOf<FieldError>()
-        val backEntry = form.backEntry?.let { backEntry(it, now, errors) }
+        val backEntry = form.backEntry?.let { backEntry(it, form.siteId, now, errors) }
         val site = sites.find(form.siteId)
         if (site == null) errors += FieldError("siteId", "Unknown")
         val patient = patients.demographics(form.patientId)
@@ -152,11 +153,12 @@ internal class CreateVisit(
 
     /**
      * [form] as the visit keeps it (ADR-092): it happened at most [BackEntryRules.WINDOW] before
-     * [now], and not after; its paper reference, if any, is a bill number. Null, with the reasons in
-     * [errors], when it isn't.
+     * [now], and not after; its paper reference, if any, is a bill number, and one no visit at [site]
+     * was back-entered from already (REQ-ORDR-017). Null, with the reasons in [errors], when it isn't.
      */
     private fun backEntry(
         form: BackEntryForm,
+        site: SiteId,
         now: Instant,
         errors: MutableList<FieldError>,
     ): VisitBackEntry? {
@@ -167,6 +169,7 @@ internal class CreateVisit(
         val reference = form.paperReference?.takeIf { it.isNotBlank() }
         val paperReference = reference?.let(BackEntryRules::paperReference)
         if (reference != null && paperReference == null) errors += FieldError(PAPER_REFERENCE, "Format")
+        if (paperReference != null && visits.paperReferenceUsed(site, paperReference)) errors += FieldError(PAPER_REFERENCE, "Used")
         if (errors.size > before) return null
         val by = checkNotNull(ActorContext.current().userId) { "Staff back-enter visits" }
         return VisitBackEntry(form.occurredAt, paperReference, now, by)

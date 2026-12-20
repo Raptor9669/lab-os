@@ -131,4 +131,6 @@ private fun OrderItem.toView(): OrderItemView =
         packageLine = packageLine,
         status = OrderItemStatusView.forValue(status.code),
         sentOutTo = sentOutTo,
+        cancelReason = cancelReason,
+        cancellable = cancellable,
     )

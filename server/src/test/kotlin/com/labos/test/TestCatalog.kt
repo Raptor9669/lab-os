@@ -34,8 +34,9 @@ class TestCatalog(
         parameters: List<Map<String, Any>> = listOf(HAEMOGLOBIN),
         sensitive: Boolean = false,
         urgentHours: Int? = null,
+        department: String = HAEMATOLOGY,
     ): UUID {
-        val test = draft(lab, code, name, tube, parameters, sensitive, urgentHours)
+        val test = draft(lab, code, name, tube, parameters, sensitive, urgentHours, department)
         approve(lab, test, testVersion = 1)
         return test
     }
@@ -70,6 +71,7 @@ class TestCatalog(
         parameters: List<Map<String, Any>> = listOf(HAEMOGLOBIN),
         sensitive: Boolean = false,
         urgentHours: Int? = null,
+        department: String = HAEMATOLOGY,
     ): UUID {
         val body =
             mvc
@@ -79,7 +81,12 @@ class TestCatalog(
                     header("Idempotency-Key", UUID.randomUUID())
                     contentType = MediaType.APPLICATION_JSON
                     content =
-                        json.writeValueAsString(mapOf("code" to code, "version" to version(name, tube, parameters, sensitive, urgentHours)))
+                        json.writeValueAsString(
+                            mapOf(
+                                "code" to code,
+                                "version" to version(name, tube, parameters, sensitive, urgentHours, department),
+                            ),
+                        )
                 }.andExpect { status { isCreated() } }
                 .andReturn()
                 .response.contentAsString
@@ -107,10 +114,11 @@ class TestCatalog(
         parameters: List<Map<String, Any>> = listOf(HAEMOGLOBIN),
         sensitive: Boolean = false,
         urgentHours: Int? = null,
+        department: String = HAEMATOLOGY,
     ): Map<String, Any> =
         mapOf(
             "name" to name,
-            "department" to "haematology",
+            "department" to department,
             "tube" to tube,
             "turnaroundHours" to listOfNotNull("routine" to ROUTINE_HOURS, urgentHours?.let { "urgent" to it }).toMap(),
             "parameters" to parameters,
@@ -118,6 +126,8 @@ class TestCatalog(
         )
 
     companion object {
+        const val HAEMATOLOGY = "haematology"
+
         private const val TESTS = "/api/v1/catalog/tests"
 
         /** The routine turnaround target, in hours, of every test made here. */

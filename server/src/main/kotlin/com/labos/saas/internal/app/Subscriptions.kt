@@ -21,6 +21,7 @@ import com.labos.saas.internal.domain.NotSubscribed
 import com.labos.saas.internal.domain.PlanCatalogue
 import com.labos.saas.internal.domain.PlanVersion
 import com.labos.saas.internal.domain.RenewalNotInFuture
+import com.labos.saas.internal.domain.RenewalNotLater
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
@@ -41,6 +42,7 @@ data class PlanChange(
  *
  * A lab moves to a plan's latest version. A move to a higher tier is an upgrade and starts at
  * once; any other move starts at renewal. A move still waiting to start is cancelled by the next.
+ * Each term the lab pays for is recorded as a renewal, which moves the end of its term on.
  * Every change is audited, and a plan change publishes [PlanChanged].
  */
 @Service
@@ -81,9 +83,7 @@ class Subscriptions internal constructor(
             val now = clock.nowMicros()
             val current = subscriptions.inForceAt(now) ?: throw NotSubscribed()
             val target = catalogue.latest(plan)
-            subscriptions.cancelStartingAfter(now).forEach { cancelled ->
-                auditLog.record(AuditEntry("saas.subscription.cancelled", SUBSCRIPTION, cancelled, purpose = null))
-            }
+            cancelWaiting(now)
             if (target.plan == current.plan && target.version == current.version) {
                 PlanChange(current.plan, current.version, current.effectiveFrom)
             } else {
@@ -92,6 +92,26 @@ class Subscriptions internal constructor(
                 val from = if (upgrade || renewal.isBefore(now)) now else renewal
                 subscribe(target, from, current.renewsOn, now, "saas.subscription.changed")
             }
+        }
+
+    /**
+     * Records that a lab has paid for another term, which ends on [renewsOn]: later than today and
+     * than the term it has. A move waiting for the renewal still starts when it was going to, on
+     * the new term. Without it a term that has ended stays ended, and any move starts at once.
+     */
+    fun renew(
+        tenant: TenantId,
+        renewsOn: LocalDate,
+        actor: Actor = Actor.SYSTEM,
+    ): PlanChange =
+        within(tenant, actor) {
+            val now = clock.nowMicros()
+            val current = subscriptions.inForceAt(now) ?: throw NotSubscribed()
+            if (!renewsOn.isAfter(now.atZone(IST).toLocalDate()) || !renewsOn.isAfter(current.renewsOn)) throw RenewalNotLater()
+            val waiting = subscriptions.startingAfter(now)
+            cancelWaiting(now)
+            val next = waiting ?: current
+            subscribe(catalogue.version(next.plan, next.version), waiting?.effectiveFrom ?: now, renewsOn, now, "saas.subscription.renewed")
         }
 
     /** Includes [feature] for a lab, or leaves it out, from now until [until] or for good. */
@@ -145,6 +165,13 @@ class Subscriptions internal constructor(
                     detail = mapOf("entitlement" to entitlement, "included" to included, "limit" to limit, "until" to until?.toString()),
                 ),
             )
+        }
+    }
+
+    /** Cancels the move still waiting to start after [now], if there is one: another takes its place. */
+    private fun cancelWaiting(now: Instant) {
+        subscriptions.cancelStartingAfter(now).forEach { cancelled ->
+            auditLog.record(AuditEntry("saas.subscription.cancelled", SUBSCRIPTION, cancelled, purpose = null))
         }
     }
 

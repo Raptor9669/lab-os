@@ -176,6 +176,44 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '409':
           $ref: '../common/responses.yaml#/Conflict'
+  /ops/v1/saas/labs/{labId}/renewal:
+    put:
+      tags: [labs]
+      operationId: renewLab
+      summary: Record that a lab has paid for another term
+      description: >
+        Moves the end of the lab's paid term to the date given, which is after today and after the
+        term it has. A move to another plan that waits for the renewal still starts when it was
+        going to. SAAS_RENEWAL_NOT_LATER for an earlier date; SAAS_NOT_SUBSCRIBED for a lab on no
+        plan.
+      x-permission: saas.plan.change
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabRenewal'
+      responses:
+        '200':
+          description: The lab, with its plan as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lab'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /ops/v1/saas/labs/{labId}/support-sessions:
     get:
       tags: [ops-support]
@@ -699,6 +737,14 @@ components:
           format: date
         next:
           $ref: '#/components/schemas/PlanMove'
+    LabRenewal:
+      type: object
+      required: [renewsOn]
+      properties:
+        renewsOn:
+          type: string
+          format: date
+          description: The last day of the term the lab has paid for.
     PlanMove:
       type: object
       required: [plan, version, effectiveFrom]

@@ -38,8 +38,10 @@ Pricing uses it for the limit, so a revoked grant lowers the limit at once.
 
 **Billing keeps a visit's discount, settled before its bill.** The desk asks for a discount on a
 visit before billing it, with `billing.discount.request`: a percent of the visit's total from 1 to
-100, or an amount in paise up to the total, and a reason of 1 to 200 characters. A percent is
-rounded down to the paisa, so the discount is never more than asked. The discount keeps the visit's
+100, or an amount in paise up to the total, and a reason of 1 to 200 characters. A percent
+leaves a total in whole rupees: the total is rounded up to the rupee, so the discount is never
+more than asked, and no bill is left with paise that can't be paid in cash (revised 2026-12-20;
+it was rounded down to the paisa). The discount keeps the visit's
 total when asked. It is approved at once when it is within the requester's limit, and otherwise
 waits for approval. A visit has at most one discount that is waiting or approved; to change it, the
 desk withdraws it and asks again. A visit that has a bill takes no discount.

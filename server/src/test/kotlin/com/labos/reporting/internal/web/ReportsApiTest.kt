@@ -104,6 +104,48 @@ internal class ReportsApiTest
         }
 
         @Test
+        @Verifies("REQ-REPT-031")
+        fun `the queue lists an urgent visit's report first, and finds any report by its visit's number`() {
+            val lab = results.lab()
+            val signatory = labs.staff(lab.tenant, StandardRole.SIGNATORY)
+            val routine = instruments.acceptedSample(lab.tenant, lab.cbc)
+            validateCbc(lab, results.await(lab.bench, routine.sampleId, count = 1).getValue("CBC"))
+            awaitReport(signatory, "ready") { true }
+            val urgent = instruments.acceptedSample(lab.tenant, lab.cbc, lab.abo, priority = "urgent")
+            val urgentTests = results.await(lab.bench, urgent.sampleId, count = 2)
+            validateCbc(lab, urgentTests.getValue("CBC"))
+            val draft = awaitReport(signatory, "draft") { true }
+
+            val drafts = mvc.get("$REPORTS?status=draft") { with(signatory) }.andReturn().response.contentAsString
+            val number = JsonPath.read<String>(drafts, "$.items[0].visitNumber")
+            mvc.get("$REPORTS?visitNumber=${number.lowercase()}") { with(signatory) }.andExpect {
+                status { isOk() }
+                jsonPath("$.items.length()") { value(1) }
+                jsonPath("$.items[0].id") { value(draft.toString()) }
+                jsonPath("$.items[0].status") { value("draft") }
+                jsonPath("$.items[0].urgent") { value(true) }
+                jsonPath("$.more") { value(false) }
+            }
+            mvc.get("$REPORTS?visitNumber=MAIN-000000-0000") { with(signatory) }.andExpect { jsonPath("$.items.length()") { value(0) } }
+            val elsewhere = labs.staff(lab.tenant, StandardRole.SIGNATORY, labs.addSite(lab.tenant, "SEC"))
+            mvc.get("$REPORTS?visitNumber=$number") { with(elsewhere) }.andExpect { jsonPath("$.items.length()") { value(0) } }
+            mvc.get("$REPORTS?visitNumber=$number") { with(labs.staff(labs.tenants.create(), StandardRole.SIGNATORY)) }.andExpect {
+                jsonPath("$.items.length()") { value(0) }
+            }
+
+            val abo = urgentTests.getValue("ABO")
+            results.enter(lab.bench, abo, "ABO", version = 1, value = "B").andExpect { status { isOk() } }
+            results.validate(lab.bench, abo, version = 2).andExpect { status { isOk() } }
+            awaitReport(signatory, "ready") { JsonPath.read<Int>(it, "$.items.length()") == 2 }
+            mvc.get(REPORTS) { with(signatory) }.andExpect {
+                jsonPath("$.items[0].id") { value(draft.toString()) }
+                jsonPath("$.items[0].urgent") { value(true) }
+                jsonPath("$.items[1].urgent") { doesNotExist() }
+                jsonPath("$.more") { value(false) }
+            }
+        }
+
+        @Test
         @Verifies("REQ-REPT-003", "REQ-REPT-005")
         fun `a preview renders the report through its template, as it stands, and every page says it is no report`() {
             val lab = results.lab()

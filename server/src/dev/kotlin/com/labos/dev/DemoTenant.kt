@@ -44,8 +44,9 @@ import com.labos.testkit.synthetic.Sex as SyntheticSex
 
 /**
  * Loads the demo tenant into the local database (implementation guide §4): "Demo Diagnostics",
- * on the Lab plan, with two sites, one member of staff per standard role, a newcomer and 500
- * synthetic patients. It leaves an existing demo tenant alone, so `./dev up` runs it every time.
+ * on the Lab plan, with two sites, one member of staff per standard role, a newcomer, 500
+ * synthetic patients and a small catalogue of its own ([DemoCatalogue]). It leaves an existing demo
+ * tenant alone, adding only what it lacks, so `./dev up` runs it every time.
  *
  * Everything goes through the server's own services and repositories, so the demo data keeps
  * every rule real data does: row-level security, patient numbers, audit events and tenant events.
@@ -57,7 +58,8 @@ fun main(args: Array<String>) {
         .run(*LOADING_ONLY, *args)
         .use { context ->
             DemoStaff.requireInKeycloakRealm(context.getBean(JsonMapper::class.java))
-            DemoTenant.from(context).load()
+            val demo = DemoTenant.from(context).load()
+            DemoCatalogue.from(context).load(demo.tenantId, demo.siteId)
         }
 }
 
@@ -77,6 +79,7 @@ private val LOADING_ONLY =
 
 internal class DemoTenant(
     private val tenants: TenantRepository,
+    private val sites: SiteRepository,
     private val provisioning: TenantProvisioning,
     private val directory: StaffDirectory,
     private val subscriptions: Subscriptions,
@@ -85,10 +88,13 @@ internal class DemoTenant(
     private val transactions: TransactionTemplate,
     private val clock: Clock,
 ) {
-    fun load() {
-        if (tenants.existsBySlug(SLUG)) {
+    /** The demo tenant and its first site, loading them unless they are there. */
+    fun load(): Loaded {
+        tenants.findBySlug(SLUG)?.let { existing ->
             log.info("The demo tenant is already loaded")
-            return
+            val tenantId = TenantId(existing.id)
+            val main = TenantContext.runAs(tenantId) { transactions.execute { sites.findAll().first { it.code == MAIN_SITE } } }
+            return Loaded(tenantId, SiteId(checkNotNull(main).id))
         }
         val admin = DemoStaff.ADMIN
         val tenant =
@@ -97,7 +103,7 @@ internal class DemoTenant(
                     slug = SLUG,
                     legalName = "Demo Diagnostics Private Limited",
                     displayName = "Demo Diagnostics",
-                    firstSite = NewSite(code = "MAIN", name = "Demo Diagnostics, Sector 14", stateCode = "IN-HR", pincode = "122001"),
+                    firstSite = NewSite(code = MAIN_SITE, name = "Demo Diagnostics, Sector 14", stateCode = "IN-HR", pincode = "122001"),
                     firstAdmin = NewStaffMember(displayName = admin.displayName, email = admin.email),
                 ),
             )
@@ -116,7 +122,14 @@ internal class DemoTenant(
         val desk = checkNotNull(staff).getValue(DemoStaff.DESK)
         val registered = registerPatients(tenant.tenantId, Actor.user(desk, tenant.siteId))
         log.info("Loaded the demo tenant: {} staff and {} synthetic patients", DemoStaff.entries.size, registered)
+        return Loaded(tenant.tenantId, tenant.siteId)
     }
+
+    /** The demo tenant, with the site its staff work at. */
+    data class Loaded(
+        val tenantId: TenantId,
+        val siteId: SiteId,
+    )
 
     /** Registers the first [PATIENTS] synthetic people, household by household, as the front desk would. */
     private fun registerPatients(
@@ -162,6 +175,7 @@ internal class DemoTenant(
     companion object {
         /** The tenant's slug, and the alias of its Keycloak organization. */
         const val SLUG = "demo-diagnostics"
+        const val MAIN_SITE = "MAIN"
         const val PATIENTS = 500
 
         /** Two sites and eight staff fit the Lab plan's limits (plan §5.2). */
@@ -172,6 +186,7 @@ internal class DemoTenant(
         fun from(context: ApplicationContext) =
             DemoTenant(
                 tenants = context.getBean(TenantRepository::class.java),
+                sites = context.getBean(SiteRepository::class.java),
                 provisioning = context.getBean(TenantProvisioning::class.java),
                 directory = context.getBean(StaffDirectory::class.java),
                 subscriptions = context.getBean(Subscriptions::class.java),

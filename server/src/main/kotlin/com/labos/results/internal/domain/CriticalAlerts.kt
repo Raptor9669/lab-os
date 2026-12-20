@@ -79,8 +79,16 @@ data class CriticalAlert(
     val calls: List<CriticalCall>,
     /** When the escalation contact was sent the alert, still open at its due time (ADR-088). */
     val escalatedAt: Instant? = null,
+    /**
+     * The alert whose call this one corrects (ADR-105): someone was told of a critical value since
+     * replaced by one that isn't, and is owed a call back. Null for an alert a critical value opened.
+     */
+    val corrects: CriticalAlertId? = null,
 ) {
     val open: Boolean get() = closedAt == null
+
+    /** Whether a correction after this alert owes a call back: someone was reached about it, and it is no call back itself. */
+    val owesCallBack: Boolean get() = closedAs == AlertClosure.CALLED && corrects == null
 
     fun status(now: Instant): AlertStatus =
         when (closedAs) {

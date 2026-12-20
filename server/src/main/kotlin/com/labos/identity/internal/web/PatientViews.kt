@@ -7,6 +7,7 @@ import com.labos.identity.internal.domain.AgeUnit
 import com.labos.identity.internal.domain.BirthDate
 import com.labos.identity.internal.domain.BirthInput
 import com.labos.identity.internal.domain.ContactRelationship
+import com.labos.identity.internal.domain.CorrectionForm
 import com.labos.identity.internal.domain.InvalidBirthInput
 import com.labos.identity.internal.domain.Patient
 import com.labos.identity.internal.domain.PatientForm
@@ -21,6 +22,7 @@ import com.labos.identity.internal.web.api.model.BirthInput as BirthInputView
 import com.labos.identity.internal.web.api.model.Contact as ContactView
 import com.labos.identity.internal.web.api.model.MergedInto as MergedIntoView
 import com.labos.identity.internal.web.api.model.Patient as PatientView
+import com.labos.identity.internal.web.api.model.PatientCorrection as PatientCorrectionView
 import com.labos.identity.internal.web.api.model.PatientMatch as PatientMatchView
 import com.labos.identity.internal.web.api.model.PatientSummary as PatientSummaryView
 import com.labos.identity.internal.web.api.model.Sex as SexView
@@ -39,6 +41,9 @@ internal fun PatientRegistration.toForm(): PatientForm =
         labReference = labReference,
         email = email,
     )
+
+internal fun PatientCorrectionView.toForm(): CorrectionForm =
+    CorrectionForm(fullName = fullName, sex = Sex.fromCode(sex.value), birth = birth?.toInput(), reason = reason)
 
 /** Exactly one of the date, the year or the age. */
 private fun BirthInputView.toInput(): BirthInput {
