@@ -230,6 +230,21 @@ describe('disposal', () => {
     expect(sent[0]?.headers.get('Idempotency-Key')).toMatch(UUID);
   });
 
+  it('keeps a sample still needed, saying why, and says when more are due than listed [REQ-SPEC-011]', async () => {
+    const api = fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${DISPOSALS_DUE_PATH}`]: json({ items: [{ ...stored, keptFor: 'report-unsigned' }], more: true }),
+    });
+    const { user } = renderApp('/disposals');
+
+    expect(await screen.findByText("Keep: its report isn't signed yet.")).toBeInTheDocument();
+    expect(screen.getByText(/^There are more than are listed here\./)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Dispose of sample 0000000013' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Dispose of 0 samples' }));
+    expect(await screen.findByText('Choose the samples to dispose of.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${DISPOSALS_PATH}`)).toHaveLength(0);
+  });
+
   it('leaves out the samples unticked', async () => {
     const api = fakeApi({
       ...signedIn(technologistSession),

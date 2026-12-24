@@ -2,12 +2,16 @@ package com.labos.labconnect.agent
 
 import com.labos.connect.protocol.ProtocolCodec
 import com.labos.labconnect.agent.analyzers.AnalyzerFiles
+import com.labos.labconnect.agent.analyzers.KeyProtection
+import com.labos.labconnect.agent.analyzers.OfflineBuffer
+import com.labos.labconnect.agent.analyzers.OrderCacheStore
 import com.labos.labconnect.common.CredentialFiles
 import com.labos.labconnect.common.DeviceCredentials
 import com.labos.labconnect.common.OwnerOnly
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Clock
 import java.time.Instant
 import java.util.UUID
 
@@ -28,6 +32,7 @@ internal data class AgentSettings(
  */
 internal class AgentHome(
     val directory: Path,
+    private val clock: Clock = Clock.systemUTC(),
 ) {
     private val codec = ProtocolCodec()
     private val settingsFile = directory.resolve("agent.json")
@@ -56,7 +61,9 @@ internal class AgentHome(
         credentialFiles.keep(credentials)
         Files.deleteIfExists(handledJobsFile)
         Files.deleteIfExists(analyzerFiles.analyzers)
-        Files.deleteIfExists(analyzerFiles.orderCache)
+        if (Files.exists(analyzerFiles.buffer.database)) {
+            OfflineBuffer.open(analyzerFiles.buffer, KeyProtection.ofThisPc(), clock).use { OrderCacheStore(it, clock).clear() }
+        }
         OwnerOnly.write(settingsFile, codec.write(settings).toByteArray())
     }
 

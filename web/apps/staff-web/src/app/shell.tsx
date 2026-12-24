@@ -3,6 +3,7 @@ import { Button, Kbd, cn, focusRing } from '@labos/ui';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AttentionLink } from '../features/attention/attention-link';
 import { PatientPermissions } from '../features/patients/permissions';
 import { focusPatientSearch } from '../features/patients/search-input';
 import { useLabClock } from './clock';
@@ -21,6 +22,7 @@ const NAMESPACES = [
   'pricing',
   'billing',
   'specimen',
+  'statutory',
   'orders',
   'results',
   'quality',
@@ -44,10 +46,7 @@ export function Shell() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const canView = useCan(PatientPermissions.view);
   const canRegister = useCan(PatientPermissions.register);
-  const groups = useMemo(
-    () => navigationFor(session.permissions, session.features),
-    [session.permissions, session.features],
-  );
+  const groups = useMemo(() => navigationFor(session.permissions, session), [session]);
   const id = useId();
   const [menuOpen, setMenuOpen] = useState(false);
   const clock = useLabClock();
@@ -91,6 +90,7 @@ export function Shell() {
             <span className="text-sm text-muted-foreground">{session.tenant.tenantName}</span>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-3">
+            <AttentionLink key={pathname} />
             <LanguageSelect />
             <span className="text-sm text-muted-foreground">
               {t('session.signedInAs', { name: session.displayName })}

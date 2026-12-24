@@ -1,7 +1,10 @@
 package com.labos.specimen.internal.domain
 
+import com.labos.catalog.CollectionMoment
+import com.labos.catalog.CollectionTiming
 import com.labos.catalog.TestVersionId
 import com.labos.catalog.Tube
+import com.labos.identity.BornBetween
 import com.labos.identity.PatientId
 import com.labos.identity.Sex
 import com.labos.orders.OrderItemId
@@ -34,6 +37,23 @@ internal class LabelsTest {
                 tests = "CBC ESR",
                 visit = "MAIN-261215-0042 2/3",
             )
+    }
+
+    @Test
+    @Verifies("REQ-SPEC-020")
+    fun `a sample taken at a set time says so before its tests`() {
+        fun tests(
+            moment: CollectionMoment,
+            minutes: Int? = null,
+        ) = Labels.tests(listOf("GLU"), Labels.timing(CollectionTiming(moment, minutes)))
+
+        tests(CollectionMoment.FASTING) shouldBe "FASTING GLU"
+        tests(CollectionMoment.BEFORE_DOSE) shouldBe "BEFORE DOSE GLU"
+        tests(CollectionMoment.AFTER_MEAL, 120) shouldBe "2H AFTER MEAL GLU"
+        tests(CollectionMoment.AFTER_DOSE, 90) shouldBe "90M AFTER DOSE GLU"
+        val many = Labels.tests(listOf("GLU", "INSULIN", "CPEPTIDE"), "1440M AFTER DOSE")
+        many shouldBe "1440M AFTER DOSE GLU +2"
+        many shouldHaveMaxLength Labels.TESTS_LENGTH
     }
 
     @Test
@@ -71,6 +91,7 @@ internal class LabelsTest {
             patientSex = Sex.MALE,
             patientBirthDate = LocalDate.of(1990, 7, 1),
             patientBirthDateApproximate = true,
+            patientBorn = BornBetween(LocalDate.of(1990, 1, 1), LocalDate.of(1990, 12, 31)),
             items =
                 tests.mapIndexed { index, code ->
                     VisitSummary.Item(

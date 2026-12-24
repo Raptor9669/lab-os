@@ -44,13 +44,13 @@
   },
   "search": {
     "title": "Find a patient",
-    "label": "Patient ID, mobile number or name",
+    "label": "Patient ID, mobile number, ABHA or name",
     "placeholder": "P00012345, 98765 43210 or Asha Verma",
     "submit": "Search",
     "results_one": "{{count}} patient shown",
     "results_other": "{{count}} patients shown",
     "noResults": "No patient matches “{{query}}”.",
-    "notFoundHint": "Check the spelling, or search by mobile number or patient ID. If the patient is new, register them.",
+    "notFoundHint": "Check the spelling, or search by mobile number, patient ID or ABHA. If the patient is new, register them.",
     "start": "Search to find a registered patient, or register a new one.",
     "columns": {
       "number": "Patient ID",
@@ -111,11 +111,16 @@
       "email": "Enter one email address, such as name@example.com.",
       "addressLength": "Keep the address to {{max}} characters.",
       "labReference": "Enter the ID as your LIS shows it: up to 40 letters, digits and / . _ -",
-      "labReferenceTaken": "Another patient has this ID."
+      "labReferenceTaken": "Another patient has this ID.",
+      "abhaNumber": "An ABHA number has 14 digits.",
+      "abhaAddress": "Enter an ABHA address such as name@abdm."
     },
     "labReference": "Patient's ID in your LIS",
     "labReferenceHint": "As your LIS shows it. The desk finds the patient by it later.",
-    "openLabReference": "Open the patient with this ID"
+    "openLabReference": "Open the patient with this ID",
+    "abhaNumber": "ABHA number",
+    "abhaHint": "Optional: only if the patient wants to give it. 14 digits. Never an Aadhaar number.",
+    "abhaAddress": "ABHA address"
   },
   "matches": {
     "title": "This patient may already be registered",
@@ -157,6 +162,18 @@
     "submit": "Correct record",
     "submitting": "Correcting…",
     "corrected": "Record corrected."
+  },
+  "contacts": {
+    "open": "Change mobile numbers",
+    "title": "Change this patient's mobile numbers",
+    "effect": "Reports, codes and messages go to these numbers from now on. The first number that is the patient's own is used first.",
+    "removes": "Removes {{numbers}}. Report links already sent there will stop opening, and so will the patient's links to their privacy page.",
+    "reason": "Why are the numbers changed?",
+    "reasonHint": "For example: a digit was wrong, or the patient has a new number.",
+    "reasonRequired": "Say why the numbers are changed.",
+    "submit": "Save numbers",
+    "submitting": "Saving…",
+    "changed": "Mobile numbers changed."
   },
   "script": {
     "Latn": "English letters",
@@ -248,7 +265,10 @@
       "hprHint": "14 digits, from ABDM's Health Professional Registry. Optional.",
       "save": "Add doctor",
       "saving": "Adding…",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "correctTitle": "Correct the doctor's details",
+      "correctHint": "Visits already made keep the doctor's name as it was. Correct each one on its own page.",
+      "saveCorrection": "Save details"
     },
     "validation": {
       "nameRequired": "Enter the doctor's name.",
@@ -258,7 +278,8 @@
       "registrationRequired": "Enter the registration number from the slip.",
       "registrationFormat": "Use letters, digits, / . and - only, at most 30.",
       "hprFormat": "An HPR ID has 14 digits."
-    }
+    },
+    "correct": "Correct details"
   },
   "merges": {
     "action": "Merge a duplicate into this record",
@@ -302,5 +323,13 @@
       "HasMerges": "Records are merged into the duplicate. Undo those merges first, or merge them into this record directly.",
       "Unknown": "The lab has no such record."
     }
+  },
+  "abha": {
+    "add": "Add ABHA",
+    "change": "Change ABHA",
+    "title": "ABHA number and address",
+    "clearHint": "Leave a field empty to take it off the record.",
+    "save": "Save the ABHA",
+    "saved": "The ABHA is saved."
   }
 }

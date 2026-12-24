@@ -3,6 +3,7 @@ export const ConnectPermissions = {
   viewDevices: 'connect.device.view',
   enrol: 'connect.device.enrol',
   revoke: 'connect.device.revoke',
+  manageOfflineAlerts: 'connect.offline-alert.manage',
   viewPrinters: 'connect.printer.view',
   managePrinters: 'connect.printer.manage',
   /** Held by signatories: pairing, and revoking, their own signing helpers (ADR-049). */

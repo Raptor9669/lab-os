@@ -59,6 +59,8 @@
     <section id="consents" class="stack" tabindex="-1" aria-labelledby="consents-title">
       <h2 id="consents-title" th:text="#{consent.privacy.consents}">Your consents</h2>
       <p th:text="#{consent.privacy.consents-intro}">You can withdraw any consent at any time.</p>
+      <!--/* No cookie or session to forge a request with: the link is the credential (ADR-031).
+           nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token */-->
       <form class="stack" method="post" th:action="@{${page.withdrawAction}}" novalidate>
         <input type="hidden" name="lang" th:value="${page.language}">
         <ul class="purposes">

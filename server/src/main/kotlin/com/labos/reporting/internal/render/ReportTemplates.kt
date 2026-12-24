@@ -36,8 +36,12 @@ internal class ReportTemplates {
             )
         }
 
-    fun render(model: ReportModel): ReportHtml {
-        val context = Context(Locale.ENGLISH, mapOf("report" to model))
+    /** [model]'s HTML, with the lab's [logo] as a data URI, when it has one. */
+    fun render(
+        model: ReportModel,
+        logo: String? = null,
+    ): ReportHtml {
+        val context = Context(Locale.ENGLISH, mapOf("report" to model, "logo" to logo))
 
         fun page(name: String) = engine.process("${model.template.id}/$name", context).toByteArray(StandardCharsets.UTF_8)
         return ReportHtml(page("index"), page("header"), page("footer"))

@@ -69,7 +69,8 @@ paths:
       operationId: createSpecimens
       summary: Make a visit's labels
       description: >
-        Draws the visit's samples: one for each tube type of its tests, in the order of draw, and
+        Draws the visit's samples: one for each tube type of its tests at each timing, such as
+        fasting, by timing and then in the order of draw (ADR-130), and
         one for each test whose tube is other, each with the next sample ID of the visit's site.
         404 when the lab has no such visit at a site the staff member makes labels at.
         SPECIMEN_VISIT_LABELLED when the visit's labels are already made.
@@ -101,6 +102,39 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/specimen/waiting-specimens:
+    get:
+      tags: [specimens]
+      operationId: listWaitingSpecimens
+      summary: List a site's samples that wait for a step
+      description: >
+        The site's samples labelled in the last 30 days that wait to be collected, received or
+        accepted, with a test still to be done, the longest waiting first, at most 200: for the
+        daily review of samples not received (plan §3.7). A back-entered sample waits for nothing.
+      x-permission: specimen.sample.view
+      parameters:
+        - name: siteId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: step
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/WaitingStep'
+      responses:
+        '200':
+          description: The samples waiting for the step.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecimenList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
   /api/v1/specimen/label-prints:
     post:
       tags: [specimens]
@@ -248,7 +282,8 @@ paths:
       summary: List the tubes a back-entered visit needs
       description: >
         The tubes a visit registered on paper during an outage needs, in the order of draw, for
-        staff to enter the pre-printed sample ID on each (ADR-092). 404 when the lab has no such
+        staff to enter the pre-printed sample ID on each, and the staff who collect at the visit's
+        site, to say who collected them (ADR-092). 404 when the lab has no such
         visit at a site the staff member back-enters at; SPECIMEN_VISIT_NOT_BACK_ENTERED when it
         wasn't back-entered; SPECIMEN_VISIT_LABELLED when its samples are entered already.
       x-permission: specimen.sample.back-enter
@@ -279,8 +314,9 @@ paths:
         accepts them as any sample. SPECIMEN_BACK_ENTRY_INVALID naming `samples` (Tubes: not one
         entry for each tube's position), `samples[i].sampleId` (Format, CheckDigit, NotDowntime: not
         from a downtime block of the visit's site, Used, Duplicate), `samples[i].collectedAt`
-        (Range: before the visit's time or in the future) or `samples[i].receivedAt` (Range: before
-        collection or in the future). SPECIMEN_VISIT_NOT_BACK_ENTERED and SPECIMEN_VISIT_LABELLED as
+        (Range: before the visit's time or in the future), `samples[i].receivedAt` (Range: before
+        collection or in the future) or `samples[i].collectedBy` (Unavailable: not someone who
+        collects at the visit's site). SPECIMEN_VISIT_NOT_BACK_ENTERED and SPECIMEN_VISIT_LABELLED as
         for the tubes.
       x-permission: specimen.sample.back-enter
       parameters:
@@ -356,6 +392,41 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/specimen/specimens/{specimenId}/sending:
+    put:
+      tags: [specimens]
+      operationId: recordSending
+      summary: Record that a collected sample is sent to the lab
+      description: >
+        Records that the sample leaves for the lab now, and what it is kept at on the way (ADR-111).
+        It is in transit until the lab receives it. A sample already sent or received stays as it is.
+        SPECIMEN_NOT_COLLECTED when its collection isn't recorded yet.
+      x-permission: specimen.sample.send
+      parameters:
+        - $ref: '#/components/parameters/SpecimenId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewSending'
+      responses:
+        '200':
+          description: The sample, in transit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Specimen'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/specimen/specimens/{specimenId}/receipt:
     put:
       tags: [specimens]
@@ -364,6 +435,7 @@ paths:
       description: >
         Records the sample's receipt now, by the staff member. A sample already received, accepted
         or rejected stays as it is. SPECIMEN_NOT_COLLECTED when its collection isn't recorded yet.
+        `stabilityWarnings` names the tests whose stability limits it is past.
       x-permission: specimen.sample.receive
       parameters:
         - $ref: '#/components/parameters/SpecimenId'
@@ -389,11 +461,19 @@ paths:
       summary: Accept the sample for testing
       description: >
         Records the sample's acceptance now, by the staff member, and moves its tests from ordered
-        to in process. A sample already accepted stays as it is. SPECIMEN_NOT_RECEIVED when its
-        receipt isn't recorded yet; SPECIMEN_REJECTED when it was rejected.
+        to in process. A poor sample may be accepted with remarks, which whoever validates its tests
+        sees and their report prints (ADR-145); its aliquots carry them too. A sample already accepted
+        stays as it is, with its remarks. SPECIMEN_NOT_RECEIVED when its receipt isn't recorded yet;
+        SPECIMEN_REJECTED when it was rejected.
       x-permission: specimen.sample.accept
       parameters:
         - $ref: '#/components/parameters/SpecimenId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewAcceptance'
       responses:
         '200':
           description: The sample, accepted.
@@ -461,10 +541,12 @@ paths:
         opens a task to recollect it. Its tests are ordered, for the recollected sample. An
         accepted sample's unfinished test results are set aside as sample-rejected, with their
         values, and the recollected sample gets new ones (ADR-102). A sample already rejected stays
-        as it is. SPECIMEN_NOT_RECEIVED when its receipt isn't recorded yet;
+        as it is. A collected sample the lab hasn't received can be rejected only as lost or broken
+        (`lost`), without a receipt (ADR-145); for any other reason, and for one not collected,
+        SPECIMEN_NOT_RECEIVED. Its aliquots are samples of their own, which stay as they are.
         ORDERS_TESTS_PAST_BENCH when a test of an accepted sample is sent out, validated or on a
         signed report: a validated test is sent back to the bench first;
-        SPECIMEN_ALREADY_ACCEPTED when it is stored or disposed of; SPECIMEN_REJECTION_INVALID
+        SPECIMEN_ALREADY_ACCEPTED when it is disposed of; SPECIMEN_REJECTION_INVALID
         when the note given is blank (Size).
       x-permission: specimen.sample.accept
       parameters:
@@ -843,7 +925,7 @@ paths:
       description: >
         The stored samples at the sites the staff member disposes of samples at, or at `siteId`,
         whose tube type's days have passed since they were stored, the longest stored first, at most
-        200.
+        200. `keptFor` says why one must still be kept.
       x-permission: specimen.sample.dispose
       parameters:
         - name: siteId
@@ -872,7 +954,9 @@ paths:
         frees their positions. A sample already disposed of stays as it is. 404 when one isn't a
         sample of the lab at a site the staff member disposes of samples at; SPECIMEN_NOT_DISPOSABLE
         when one is neither accepted, stored nor rejected; SPECIMEN_TESTS_PENDING when a test on one
-        isn't validated yet. Either all are disposed of, or none.
+        isn't validated yet; SPECIMEN_CRITICAL_ALERT_OPEN when nobody was told of a critical value measured
+        on one; SPECIMEN_REPORT_UNSIGNED when the report of one's visit is to be signed or amended. Either
+        all are disposed of, or none.
       x-permission: specimen.sample.dispose
       parameters:
         - $ref: '../common/parameters.yaml#/IdempotencyKey'
@@ -936,7 +1020,7 @@ components:
       description: What the sample is collected in, in the order of draw.
     SpecimenStatus:
       type: string
-      enum: [labelled, collected, received, accepted, rejected, stored, disposed]
+      enum: [labelled, collected, in-transit, received, accepted, rejected, stored, disposed]
       description: The last step recorded for the sample.
     Sex:
       type: string
@@ -1004,6 +1088,12 @@ components:
         by:
           type: string
           description: The staff member's name; absent for a step recorded by no one now on the staff list.
+    WaitingStep:
+      type: string
+      enum: [collection, receipt, acceptance]
+      description: >
+        The step a sample waits for: labelled and not collected; collected, or on its way, and not
+        received; or received and not accepted.
     Specimen:
       type: object
       required: [id, siteId, sampleId, tube, status, visit, patient, tests, labelled, aliquots, entryMode]
@@ -1021,6 +1111,8 @@ components:
           example: '0000012345'
         tube:
           $ref: '#/components/schemas/Tube'
+        timing:
+          $ref: '#/components/schemas/CollectionTiming'
         status:
           $ref: '#/components/schemas/SpecimenStatus'
         visit:
@@ -1035,10 +1127,22 @@ components:
           $ref: '#/components/schemas/SpecimenStep'
         collected:
           $ref: '#/components/schemas/SpecimenStep'
+        sent:
+          $ref: '#/components/schemas/SpecimenSending'
         received:
           $ref: '#/components/schemas/SpecimenStep'
         accepted:
           $ref: '#/components/schemas/SpecimenStep'
+        remarks:
+          type: array
+          description: What was wrong with it when the lab accepted it; absent when nothing was.
+          items:
+            $ref: '#/components/schemas/SampleRemark'
+        stabilityWarnings:
+          type: array
+          description: The tests whose stability limits the sample was past when the lab received it; absent when none.
+          items:
+            $ref: '#/components/schemas/StabilityWarning'
         rejection:
           $ref: '#/components/schemas/SpecimenRejection'
         recollectionOf:
@@ -1047,6 +1151,8 @@ components:
           $ref: '#/components/schemas/SpecimenStorage'
         disposal:
           $ref: '#/components/schemas/SpecimenDisposal'
+        keptFor:
+          $ref: '#/components/schemas/KeepReason'
         aliquotOf:
           $ref: '#/components/schemas/SampleReference'
         aliquots:
@@ -1060,6 +1166,68 @@ components:
           type: string
           format: date-time
           description: When a back-entered sample was entered; absent for one recorded as it happened.
+    CollectionTiming:
+      type: object
+      description: >
+        When the sample is taken, for a test where it matters (ADR-130). Tests at different timings are
+        never collected in one sample.
+      required: [moment]
+      properties:
+        moment:
+          type: string
+          enum: [fasting, before-dose, after-meal, after-dose]
+          description: >
+            `before-dose`: just before the next dose of a medicine. `after-dose`: after one, or after a
+            drink given for the test, such as glucose.
+        minutesAfter:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1440
+          description: Minutes since the meal or the dose; with `after-meal` and `after-dose` only, and always.
+          example: 120
+    SampleTemperature:
+      type: string
+      enum: [room, fridge, frozen]
+      description: What the sample is kept at on the way; the fridge is 2–8 °C.
+    NewSending:
+      type: object
+      required: [temperature]
+      properties:
+        temperature:
+          $ref: '#/components/schemas/SampleTemperature'
+    SpecimenSending:
+      type: object
+      required: [temperature, at]
+      description: When a sample was sent to the lab, by whom and at what temperature.
+      properties:
+        temperature:
+          $ref: '#/components/schemas/SampleTemperature'
+        at:
+          type: string
+          format: date-time
+        by:
+          type: string
+          description: The staff member, by name.
+    StabilityWarning:
+      type: object
+      required: [testCode, elapsedMinutes]
+      description: >
+        A test whose stability limits the sample was past at receipt (ADR-111). Without `limitHours`,
+        the sample was sent at a temperature the test's sample isn't kept at. Without `temperature`,
+        nobody recorded one, and the fewest hours of any hold.
+      properties:
+        testCode:
+          type: string
+        elapsedMinutes:
+          type: integer
+          format: int32
+          description: From its collection to its receipt.
+        temperature:
+          $ref: '#/components/schemas/SampleTemperature'
+        limitHours:
+          type: integer
+          format: int32
     EntryMode:
       type: string
       enum: [live, back_entry]
@@ -1149,13 +1317,25 @@ components:
           description: Its place among the visit's samples, from 1, in the order of draw.
         tube:
           $ref: '#/components/schemas/Tube'
+        timing:
+          $ref: '#/components/schemas/CollectionTiming'
         testNames:
           type: array
           items:
             type: string
+    Collector:
+      type: object
+      description: A staff member who collects samples at a site.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
     BackEntryTubeList:
       type: object
-      required: [occurredAt, items]
+      required: [occurredAt, items, collectors]
       properties:
         occurredAt:
           type: string
@@ -1165,6 +1345,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BackEntryTube'
+        collectors:
+          type: array
+          description: The staff who collect samples at the visit's site, by name.
+          items:
+            $ref: '#/components/schemas/Collector'
     NewBackEntry:
       type: object
       required: [samples]
@@ -1193,6 +1378,10 @@ components:
         receivedAt:
           type: string
           format: date-time
+        collectedBy:
+          type: string
+          format: uuid
+          description: Who collected it, of the visit's collectors; absent when the form doesn't say or names nobody listed.
     NewAliquot:
       type: object
       required: [orderItemIds]
@@ -1389,10 +1578,25 @@ components:
           $ref: '#/components/schemas/WasteCategory'
     RejectionReason:
       type: string
-      enum: [label, haemolysed, clotted, insufficient, wrong-tube, leaked, past-stability]
+      enum: [label, haemolysed, clotted, insufficient, wrong-tube, leaked, past-stability, lost]
       description: >
         Why the sample was rejected (plan §3.3): unlabelled or mislabelled, haemolysed, clotted, too
-        little sample, the wrong tube, leaked, or past its stability limit.
+        little sample, the wrong tube, leaked, past its stability limit, or lost or broken.
+    SampleRemark:
+      type: string
+      enum: [haemolysed, lipaemic, icteric, low-volume, past-stability]
+      description: >
+        What is wrong with a sample the lab tests all the same (ADR-145): haemolysed, lipaemic, icteric,
+        less of it than asked for, or past a stability limit.
+    NewAcceptance:
+      type: object
+      properties:
+        remarks:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/SampleRemark'
     NewRejection:
       type: object
       required: [reason]
@@ -1552,3 +1756,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Specimen'
+        more:
+          type: boolean
+          description: Whether there are more than are listed; absent from a list that is never cut.
+    KeepReason:
+      type: string
+      enum: [test-unfinished, critical-alert-open, report-unsigned]
+      description: >
+        Why the lab must still keep a sample (ADR-147). `test-unfinished`: a test on it isn't validated;
+        `critical-alert-open`: nobody was told of a critical value measured on it; `report-unsigned`: its
+        visit's report is to be signed or amended.

@@ -1,12 +1,15 @@
 package com.labos.identity.internal.web
 
+import com.jayway.jsonpath.JsonPath
 import com.labos.platform.StandardRole
 import com.labos.test.IntegrationTest
 import com.labos.test.TestLabs
 import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
 import org.hamcrest.Matchers.contains
+import org.hamcrest.Matchers.containsInAnyOrder
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -14,6 +17,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import tools.jackson.databind.json.JsonMapper
 import java.util.UUID
@@ -104,6 +108,59 @@ internal class PractitionerApiTest
                 jsonPath("$.items.length()") { value(0) }
             }
         }
+
+        @Test
+        @Verifies("REQ-IDEN-018")
+        fun `the desk corrects a doctor's details, who is then found by the right name`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val doctor = register(desk, mehta(registration = "1111") + ("mobile" to "9999900001")).id()
+            register(desk, mehta(registration = "2222")).andExpect { status { isCreated() } }
+            val right = mehta(registration = "3333") + ("fullName" to "Dr. Anita Fixturemehta")
+
+            correct(desk, doctor, right).andExpect {
+                status { isOk() }
+                jsonPath("$.fullName") { value("Anita Fixturemehta") }
+                jsonPath("$.registrationNumber") { value("3333") }
+                jsonPath("$.mobile") { value("9999900001") }
+            }
+            search(desk, "anita").andExpect { jsonPath("$.items[*].id") { value(contains(doctor)) } }
+            // Old paperwork still leads to the doctor, under the right name.
+            search(desk, "anil").andExpect { jsonPath("$.items[*].registrationNumber") { value(containsInAnyOrder("2222", "3333")) } }
+
+            // Saved again as they are, nothing is recorded; another doctor's registration is refused.
+            correct(desk, doctor, right).andExpect { status { isOk() } }
+            correct(desk, doctor, mehta(registration = "2222")).andExpect { refused() }
+            correct(desk, doctor, right + ("fullName" to "Dr. 1")).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].field") { value("fullName") }
+            }
+            correct(labs.staff(lab.tenant, StandardRole.TECHNOLOGIST), doctor, right).andExpect { status { isForbidden() } }
+            labs.audited(lab.tenant, "identity.practitioner").count { it == "identity.practitioner.corrected" } shouldBe 1
+        }
+
+        @Test
+        @Verifies("REQ-IDEN-011")
+        fun `a phlebotomist names the doctor of a visit made on a round`() {
+            val phlebotomist = labs.staff(labs.withPricedTests().tenant, StandardRole.PHLEBOTOMIST)
+
+            register(phlebotomist, mehta(registration = "4444")).andExpect { status { isCreated() } }
+            search(phlebotomist, "anil").andExpect { jsonPath("$.items.length()") { value(1) } }
+        }
+
+        private fun ResultActionsDsl.id(): String = JsonPath.read(andReturn().response.contentAsString, "$.id")
+
+        private fun correct(
+            staff: RequestPostProcessor,
+            id: String,
+            body: Map<String, String>,
+        ): ResultActionsDsl =
+            mvc.put("$PRACTITIONERS/$id") {
+                with(staff)
+                with(csrfToken())
+                contentType = MediaType.APPLICATION_JSON
+                content = json.writeValueAsString(body)
+            }
 
         private fun mehta(
             registration: String,

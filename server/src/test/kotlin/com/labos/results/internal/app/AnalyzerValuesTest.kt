@@ -28,6 +28,7 @@ import com.labos.test.asSystem
 import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
@@ -42,6 +43,7 @@ import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
@@ -181,6 +183,40 @@ internal class AnalyzerValuesTest
         }
 
         @Test
+        @Verifies("REQ-RSLT-030", "REQ-INST-016")
+        fun `a value sent without a unit is compared with nothing, and entered by hand, unless its approved mapping says its unit`() {
+            val lab = setUp()
+            val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val cbc = results.await(lab.bench, tube.sampleId, count = 1).getValue("CBC")
+            instruments.awaitAccepted(tube)
+
+            receive(lab, result(1, tube.sampleId, "HGB", "13.1", "", "N"), result(2, tube.sampleId, "WBC", "7.5", "", "N"))
+            val body = results.awaitDetails(lab.bench, cbc) { JsonPath.read<Int>(it, "$.values") == 2 }
+            JsonPath.read<List<String>>(body, "$.results[*].value.flag") shouldContainExactly listOf("unit-missing", "normal")
+            JsonPath.read<Map<String, Any>>(body, "$.results[0].value").containsKey("range") shouldBe false
+            JsonPath.read<Boolean>(body, "$.results[0].value.analyzerUnitMissing") shouldBe true
+            JsonPath.read<Map<String, Any>>(body, "$.results[1].value").containsKey("analyzerUnitMissing") shouldBe false
+            JsonPath.read<Int>(body, "$.flagged") shouldBe 1
+            JsonPath.read<Boolean>(body, "$.reviewNeeded") shouldBe true
+            mvc
+                .post(VALIDATIONS) {
+                    with(lab.bench)
+                    with(csrfToken())
+                    contentType = MediaType.APPLICATION_JSON
+                    content = """{"items":[{"testResultId":"$cbc","version":3}]}"""
+                }.andExpect { jsonPath("$.code") { value("RESULTS_UNIT_MISSING") } }
+            results.validate(lab.bench, cbc, version = 3).andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("RESULTS_UNIT_MISSING") }
+            }
+            results.enter(lab.bench, cbc, "HB", version = 3, value = "13.1", reason = "Unit read on the analyzer").andExpect {
+                status { isOk() }
+                jsonPath("$.results[0].value.flag") { value("normal") }
+            }
+            results.validate(lab.bench, cbc, version = 4).andExpect { jsonPath("$.status") { value("validated") } }
+        }
+
+        @Test
         @Verifies("REQ-RSLT-006")
         fun `an analyzer's value that comes after one entered by hand is never validated unseen, however normal it looks`() {
             val lab = setUp()
@@ -310,6 +346,80 @@ internal class AnalyzerValuesTest
             results.validate(lab.bench, cbc, version = 3).andExpect { jsonPath("$.status") { value("validated") } }
         }
 
+        @Test
+        @Verifies("REQ-RSLT-033", "REQ-INST-018")
+        fun `an analyzer's values withdrawn from one sample are given to their own, and one in an approved spelling is compared`() {
+            val lab = setUp()
+            val wrong = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val right = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val mistaken = results.await(lab.bench, wrong.sampleId, count = 1).getValue("CBC")
+            val meant = results.await(lab.bench, right.sampleId, count = 1).getValue("CBC")
+            listOf(wrong, right).forEach(instruments::awaitAccepted)
+            // The analyzer writes the unit its own way, which the signatory approved with the mapping.
+            receive(lab, result(1, wrong.sampleId, "HGB", "13.1", "g/dL", "N"), result(2, wrong.sampleId, "WBC", "7.5", "10^9/L", "N"))
+            var body = results.awaitDetails(lab.bench, mistaken) { JsonPath.read<Int>(it, "$.values") == 2 }
+            JsonPath.read<List<String>>(body, "$.results[*].value.flag") shouldContainExactly listOf("normal", "normal")
+
+            results.withdraw(lab.bench, mistaken, version = 3, reason = "Tubes swapped in the rack").andExpect { status { isOk() } }
+            val queue = mvc.get(UNMATCHED) { with(lab.bench) }.andReturn().response.contentAsString
+            JsonPath.read<List<String>>(queue, "$.items[*].result.code") shouldContainExactlyInAnyOrder listOf("HGB", "WBC")
+            JsonPath.read<Map<String, Any>>(queue, "$.items[0].result").containsKey("takenBackAt") shouldBe true
+            JsonPath.read<List<String>>(queue, "$.items[*].result.id").forEach { id ->
+                mvc
+                    .put("$UNMATCHED/$id/assignment") {
+                        with(lab.bench)
+                        with(csrfToken())
+                        contentType = MediaType.APPLICATION_JSON
+                        content = """{"sampleId":"${right.sampleId}"}"""
+                    }.andExpect { status { isOk() } }
+            }
+            body = results.awaitDetails(lab.bench, meant) { JsonPath.read<Int>(it, "$.values") == 2 }
+            JsonPath.read<List<String>>(body, "$.results[*].value.reportedValue") shouldContainExactly listOf("13.1", "7.50")
+            JsonPath.read<Int>(details(lab, mistaken), "$.values") shouldBe 0
+            // The rerun of the right tube is the test's first value that stands.
+            receive(lab, result(1, wrong.sampleId, "HGB", "12.4", "g/dL", "N"))
+            body = results.awaitDetails(lab.bench, mistaken) { JsonPath.read<Int>(it, "$.values") == 1 }
+            JsonPath.read<Map<String, Any>>(body, "$.results[0]").containsKey("analyzerRepeated") shouldBe false
+            labs.audited(lab.tenant, "instruments").filter { it == "instruments.result.taken-back" } shouldHaveSize 2
+        }
+
+        @Test
+        @Verifies("REQ-QUAL-017")
+        fun `a value measured with no QC that passed in time warns, or waits for one when the lab says so`() {
+            val lab = setUp()
+            val signatory = labs.staff(lab.tenant, StandardRole.SIGNATORY)
+            val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val cbc = results.await(lab.bench, tube.sampleId, count = 1).getValue("CBC")
+            instruments.awaitAccepted(tube)
+            receive(lab, result(1, tube.sampleId, "HGB", "13.1", "g/dL", "N"), result(2, tube.sampleId, "WBC", "7.5", "10*3/uL", "N"))
+            val body = results.awaitDetails(lab.bench, cbc) { JsonPath.read<Int>(it, "$.values") == 2 }
+            JsonPath.read<Boolean>(body, "$.qcMissing") shouldBe true
+            JsonPath.read<Boolean>(body, "$.qcHeld") shouldBe false
+
+            quality.require(signatory, "hold", withinHours = 8).andExpect { status { isOk() } }
+            JsonPath.read<Boolean>(details(lab, cbc), "$.qcHeld") shouldBe true
+            results.validate(lab.bench, cbc, version = 3).andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("RESULTS_QC_MISSING") }
+            }
+            val level = quality.material(signatory, 1)
+            quality.target(signatory, lab.analyzer, lab.cbc, level, mean = "13.0", sd = "0.2").andExpect { status { isCreated() } }
+            val now = Instant.now()
+            quality.run(
+                lab.bench,
+                lab.analyzer,
+                lab.cbc,
+                QcReading(level, "HB", "13.0"),
+                runAt = now.minus(Duration.ofHours(9)),
+            ).andExpect {
+                status { isCreated() }
+            }
+            JsonPath.read<Boolean>(details(lab, cbc), "$.qcHeld") shouldBe true
+            quality.run(lab.bench, lab.analyzer, lab.cbc, QcReading(level, "HB", "13.1")).andExpect { status { isCreated() } }
+            JsonPath.read<Map<String, Any>>(details(lab, cbc), "$").containsKey("qcMissing") shouldBe false
+            results.validate(lab.bench, cbc, version = 3).andExpect { jsonPath("$.status") { value("validated") } }
+        }
+
         private fun setUp(): AnalyzerLab {
             val lab = results.lab()
             val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
@@ -317,7 +427,16 @@ internal class AnalyzerValuesTest
             val agent = devices.agent(lab.tenant, admin)
             val analyzer = instruments.analyzer(admin, agent.deviceId)
             instruments.approvedMapping(admin, signatory, analyzer, "HGB", lab.cbc, parameter = "HB")
-            instruments.approvedMapping(admin, signatory, analyzer, "WBC", lab.cbc, parameter = "TLC")
+            instruments.approvedMapping(
+                admin,
+                signatory,
+                analyzer,
+                "WBC",
+                lab.cbc,
+                parameter = "TLC",
+                unitWhenNone = "10*3/uL",
+                unitSpellings = listOf("10^9/L"),
+            )
             instruments.approveInterface(signatory, analyzer)
             return AnalyzerLab(lab.tenant, agent, analyzer, lab.cbc, lab.abo, lab.bench)
         }
@@ -368,6 +487,7 @@ internal class AnalyzerValuesTest
 
         private companion object {
             const val CARD_PAISE = 30_000L
+            const val UNMATCHED = "/api/v1/instruments/unmatched-results"
             const val VALIDATIONS = "/api/v1/results/validations"
             const val FRAMES = "<ENQ><STX>1H|\\^&|||Synthetic<CR><ETX>3C<CR><LF><EOT>"
         }

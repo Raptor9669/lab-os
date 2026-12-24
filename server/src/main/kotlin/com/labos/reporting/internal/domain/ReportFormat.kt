@@ -1,5 +1,7 @@
 package com.labos.reporting.internal.domain
 
+import com.labos.catalog.CollectionMoment
+import com.labos.catalog.CollectionTiming
 import com.labos.catalog.Tube
 import com.labos.identity.Sex
 import com.labos.platform.CouncilRegistration
@@ -7,8 +9,7 @@ import com.labos.platform.Department
 import com.labos.platform.IST
 import com.labos.platform.Qualification
 import com.labos.results.ValueFlag
-import java.math.BigDecimal
-import java.math.RoundingMode
+import com.labos.specimen.SampleRemark
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Period
@@ -98,6 +99,56 @@ object ReportFormat {
         }
 
     /**
+     * What a test was measured in and when it was taken (ISO 15189:2022 §7.4.1.6, ADR-131), such as
+     * `Plasma specimen (fluoride), 2 h after a meal`: the [specimens] the base catalogue names, with the [tube]
+     * unless a name already says it.
+     */
+    fun sample(
+        specimens: List<String>,
+        tube: Tube,
+        timing: CollectionTiming?,
+    ): String {
+        val container = tube(tube).takeUnless { tube == Tube.OTHER }
+        val measured = specimens.joinToString(" and ")
+        val named =
+            when {
+                measured.isEmpty() -> tube(tube)
+                container == null || measured.contains(container, ignoreCase = true) -> measured
+                else -> "$measured (${if (tube == Tube.EDTA) container else container.lowercase(Locale.ROOT)})"
+            }
+        return listOfNotNull(named, timing?.let(::timing)).joinToString(", ")
+    }
+
+    /** What was wrong with a sample the lab accepted, or null when nothing was; a pathologist approves the words (ADR-145). */
+    fun sampleRemarks(remarks: List<SampleRemark>): String? =
+        remarks
+            .joinToString(", ") {
+                when (it) {
+                    SampleRemark.HAEMOLYSED -> "haemolysed"
+                    SampleRemark.LIPAEMIC -> "lipaemic"
+                    SampleRemark.ICTERIC -> "icteric"
+                    SampleRemark.LOW_VOLUME -> "less sample than required"
+                    SampleRemark.PAST_STABILITY -> "past its stability limit"
+                }
+            }.ifEmpty { null }
+
+    /** When a sample was taken, as a report writes it: `fasting`, `1 h 30 min after a meal`. */
+    fun timing(timing: CollectionTiming): String {
+        val minutes = timing.minutesAfter ?: 0
+        val after =
+            listOfNotNull(
+                (minutes / MINUTES_IN_HOUR).takeIf { it > 0 }?.let { "$it h" },
+                (minutes % MINUTES_IN_HOUR).takeIf { it > 0 }?.let { "$it min" },
+            ).joinToString(" ")
+        return when (timing.moment) {
+            CollectionMoment.FASTING -> "fasting"
+            CollectionMoment.BEFORE_DOSE -> "before the dose"
+            CollectionMoment.AFTER_MEAL -> "$after after a meal"
+            CollectionMoment.AFTER_DOSE -> "$after after the dose"
+        }
+    }
+
+    /**
      * A UCUM unit as print writes it, the same unit in other letters: `10*3/uL` as `10³/µL`,
      * `u[IU]/mL` as `µIU/mL`, `{cells}/uL` as `cells/µL`. Null, for a value reported as text, is empty.
      */
@@ -108,31 +159,17 @@ object ReportFormat {
         return micro.replace(BRACKETS, "").replace('_', ' ')
     }
 
-    /**
-     * The limits a value was flagged against, to its parameter's [decimals] as the bench shows them:
-     * `12.0–15.5`, `≤ 5.0`, `≥ 40`, or empty for none. The catalogue never gives a limit more decimals
-     * than its parameter has, so this only pads.
-     */
+    /** The limits a value was flagged against, each as its line writes it: `12.0–15.5`, `≤ 5.0`, `≥ 40`, or empty for none. */
     fun range(
-        low: BigDecimal?,
-        high: BigDecimal?,
-        decimals: Int?,
-    ): String {
-        val shownLow = low?.let { limit(it, decimals) }
-        val shownHigh = high?.let { limit(it, decimals) }
-        return when {
-            shownLow != null && shownHigh != null -> "$shownLow–$shownHigh"
-            shownHigh != null -> "≤ $shownHigh"
-            shownLow != null -> "≥ $shownLow"
+        low: String?,
+        high: String?,
+    ): String =
+        when {
+            low != null && high != null -> "$low–$high"
+            high != null -> "≤ $high"
+            low != null -> "≥ $low"
             else -> ""
         }
-    }
-
-    /** A range limit to [decimals]; as given when its parameter is reported as text. */
-    fun limit(
-        value: BigDecimal,
-        decimals: Int?,
-    ): String = (if (decimals == null) value else value.setScale(decimals, RoundingMode.UNNECESSARY)).toPlainString()
 
     /** [png]'s bytes as a data URI the template's image takes, so the PDF holds them itself. */
     fun pngDataUri(png: ByteArray): String = "data:image/png;base64," + Base64.getEncoder().encodeToString(png)
@@ -151,10 +188,25 @@ object ReportFormat {
             else -> ""
         }
 
+    /** What each mark of [flags] says, for the key the report prints under its tests (ADR-131), in one order. */
+    fun flagKey(flags: Collection<ValueFlag>): List<String> =
+        FLAG_MEANINGS.filterKeys { it in flags }.map { (flag, meaning) -> "${flag(flag)} $meaning" }
+
     private fun count(
         value: Int,
         unit: String,
     ): String = if (value == 1) "1 $unit" else "$value ${unit}s"
+
+    private const val MINUTES_IN_HOUR = 60
+
+    private val FLAG_MEANINGS =
+        linkedMapOf(
+            ValueFlag.LOW to "below the reference interval",
+            ValueFlag.HIGH to "above the reference interval",
+            ValueFlag.CRITICAL_LOW to "below the critical limit",
+            ValueFlag.CRITICAL_HIGH to "above the critical limit",
+            ValueFlag.ABNORMAL to "abnormal",
+        )
 
     private val POWER_OF_TEN = Regex("10\\*([0-9]+)")
 

@@ -53,6 +53,7 @@ entries:
   - key: biomedical-waste
     aboutPatients: false
     confirmed: false
+    keptFor: P5Y
     record: { en: "Biomedical waste register and handover records", hi: "जैव-चिकित्सा अपशिष्ट रजिस्टर और सौंपने के रिकॉर्ड" }
     period: { en: "for 5 years", hi: "5 साल तक" }
     basis: { en: "the Bio-Medical Waste Management Rules, 2016", hi: "जैव-चिकित्सा अपशिष्ट प्रबंधन नियम, 2016" }
@@ -60,6 +61,9 @@ entries:
   - key: accounts
     aboutPatients: true
     confirmed: false
+    # From the end of the financial year (ADR-115). The GST period ends sooner: 72 months from the
+    # annual return, which is due nine months after the year.
+    keptFor: P8Y
     record: { en: "Bills and books of account", hi: "बिल और खाते" }
     period: { en: "for 8 years, and GST records for 72 months after the annual return is due", hi: "8 साल तक, और GST रिकॉर्ड वार्षिक रिटर्न की नियत तारीख़ के बाद 72 महीने तक" }
     basis: { en: "the Companies Act §128 and the CGST Act §36", hi: "कंपनी अधिनियम §128 और CGST अधिनियम §36" }

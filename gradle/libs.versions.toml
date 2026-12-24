@@ -7,6 +7,8 @@ java = "25"
 kotlin = "2.4.21"
 spring-boot = "4.2.0"
 spring-modulith = "2.2.0"
+# Ahead of Spring Boot's own for CVE-2026-118028. Remove once the BOM manages 11.0.29 or later.
+tomcat = "11.0.29"
 jooq = "3.21.9"
 flyway = "12.11.0"
 postgresql = "42.7.14"
@@ -19,6 +21,11 @@ db-scheduler = "17.3.0"
 bucket4j = "8.23.0"
 qrcodegen = "1.8.0"
 tink = "1.24.0"
+# Lab Connect's encrypted buffer, and Windows' DPAPI for its key (implementation guide §11.4, ADR-122).
+sqlite-jdbc = "3.55.0.0"
+jna = "5.19.1"
+hapi = "2.6.0"
+jserialcomm = "2.11.4"
 java-uuid-generator = "5.2.0"
 icu4j = "79.1"
 json-canonicalization = "1.1"
@@ -91,6 +98,10 @@ java-uuid-generator = { module = "com.fasterxml.uuid:java-uuid-generator", versi
 bucket4j = { module = "com.bucket4j:bucket4j_jdk17-core", version.ref = "bucket4j" }
 qrcodegen = { module = "io.nayuki:qrcodegen", version.ref = "qrcodegen" }
 tink = { module = "com.google.crypto.tink:tink", version.ref = "tink" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
+hapi-base = { module = "ca.uhn.hapi:hapi-base", version.ref = "hapi" }
+jserialcomm = { module = "com.fazecast:jSerialComm", version.ref = "jserialcomm" }
+jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
 icu4j = { module = "com.ibm.icu:icu4j", version.ref = "icu4j" }
 json-canonicalization = { module = "io.github.erdtman:java-json-canonicalization", version.ref = "json-canonicalization" }
 logstash-logback-encoder = { module = "net.logstash.logback:logstash-logback-encoder", version.ref = "logstash-logback-encoder" }

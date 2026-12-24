@@ -22,7 +22,31 @@ tags:
     description: Tests sent to reference labs, and the reports they send back (ADR-066).
   - name: back-entries
     description: Visits registered on paper during an outage, entered later and reviewed (ADR-092).
+  - name: withdrawn-testing
+    description: Visits whose patient withdrew their consent to testing (ADR-133).
+  - name: panels
+    description: The panels the desk picks tests by (ADR-113).
 paths:
+  /api/v1/orders/panels:
+    get:
+      tags: [panels]
+      operationId: listOrderablePanels
+      summary: List the panels a visit can have
+      description: >
+        Every panel in use whose every test the lab can order, by code, for the desk to add its tests
+        together. A panel has no price: each test is charged at its own.
+      x-permission: orders.visit.create
+      responses:
+        '200':
+          description: The panels.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderablePanelList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
   /api/v1/orders/visits:
     get:
       tags: [visits]
@@ -55,7 +79,8 @@ paths:
       description: >
         Makes the patient's visit to the site, with each test at its active version and its price
         in effect now, each package expanded into its tests at the package's price (ADR-052), and
-        gives it the site's next visit number of the day in IST. ORDERS_VISIT_INVALID names each
+        gives it the site's next visit number of the day in IST. The visit keeps each panel it has every
+        test of, however they were chosen (ADR-113). ORDERS_VISIT_INVALID names each
         field it can't accept: `siteId` or `patientId` the lab has no such one (Unknown), a
         `patientId` merged into another record (Merged; ADR-059),
         `testIds` when there is no test or package, or more than 50 tests counting each
@@ -94,6 +119,41 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/orders/day-visits:
+    get:
+      tags: [visits]
+      operationId: listDayVisits
+      summary: List the visits a site registered on a day
+      description: >
+        The visits registered at the site on the day, in India, the latest first, at most 500; one
+        back-entered after an outage is listed on the day it was entered.
+      x-permission: orders.visit.view
+      parameters:
+        - name: siteId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The day's visits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
   /api/v1/orders/visits/{visitId}:
     get:
       tags: [visits]
@@ -132,6 +192,27 @@ paths:
       responses:
         '200':
           description: The visits awaiting review.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/orders/withdrawn-testing:
+    get:
+      tags: [withdrawn-testing]
+      operationId: listWithdrawnTesting
+      summary: List the visits whose patient withdrew their consent to testing
+      description: >
+        The visits at the staff member's sites that had tests still to be done or reported when the
+        patient withdrew, and have some now, the earliest withdrawn first, at most 200 (ADR-133).
+        Nothing is stopped: the desk cancels the tests, or the patient consents again.
+      x-permission: orders.visit.cancel-tests
+      responses:
+        '200':
+          description: The visits with tests to cancel.
           content:
             application/json:
               schema:
@@ -222,6 +303,93 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/orders/visits/{visitId}/rate-card-corrections:
+    post:
+      tags: [visits]
+      operationId: correctRateCard
+      summary: Correct the rate card the visit was priced on
+      description: >
+        Prices the visit's tests and packages still to be done again, at the prices in effect now on another card, on the
+        same card once a price on it was put right, or at the walk-in rate, with a reason (ADR-153). The tests and
+        their results don't change. BILLING_BILL_STANDS while the visit has a bill: cancel it to bill
+        again first. ORDERS_RATE_CARD_CORRECTION_INVALID naming `reason` (Required, Size), `rateCardId` (Unavailable, or
+        Unchanged when neither the card nor a price differs), `rateCardReference` (Required, Format, NotAllowed), or
+        `tests[line]` or `packages[line]` (NotPriced, NotOrderable) for what the card can't price.
+      x-permission: orders.visit.correct
+      parameters:
+        - name: visitId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RateCardCorrectionRequest'
+      responses:
+        '201':
+          description: The visit, as corrected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Visit'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/orders/visits/{visitId}/pregnancy-corrections:
+    post:
+      tags: [visits]
+      operationId: correctPregnancy
+      summary: Correct what the visit says of a pregnancy
+      description: >
+        Records whether the patient was pregnant at the visit, and for how many completed weeks, with
+        a reason, when the desk took it down wrong or didn't ask (ADR-110). Reference ranges by
+        trimester go by it, so the visit's results are read again: a test not yet validated at once,
+        and a validated one when it is sent back. The correction is kept with what the visit said
+        before. ORDERS_PREGNANCY_CORRECTION_INVALID naming `gestationWeeks` (NotAllowed unless
+        pregnant, or Range), `reason` (Required, Size) or `pregnant` (Unchanged when the visit says
+        so already).
+      x-permission: orders.visit.correct
+      parameters:
+        - name: visitId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PregnancyCorrectionRequest'
+      responses:
+        '201':
+          description: The visit, as corrected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Visit'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
   /api/v1/orders/visits/{visitId}/test-cancellations:
     post:
       tags: [visits]
@@ -268,6 +436,49 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/orders/visits/{visitId}/patient-moves:
+    post:
+      tags: [visits]
+      operationId: moveVisit
+      summary: Move the visit to the right patient
+      description: >
+        Moves a visit made on the wrong patient to the right one, with a reason (ADR-141). The visit
+        goes by the right patient's details from then on: its results are theirs and are read again
+        against them, and a validated test must be sent back and validated again. What was paid on a
+        bill since cancelled to be billed again follows the visit. The tubes keep their sample IDs,
+        and their labels are printed again. ORDERS_VISIT_MOVE_INVALID naming `reason` (Required,
+        Size) or `patientId` (Unknown; Unchanged when the visit is that person's already; Merged when
+        the record was joined to another); BILLING_VISIT_STILL_BILLED while the visit has a bill in
+        force; REPORTING_VISIT_REPORT_SIGNED while a signed report names the wrong patient.
+      x-permission: orders.visit.move
+      parameters:
+        - $ref: '#/components/parameters/VisitId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitMoveRequest'
+      responses:
+        '201':
+          description: The visit, on the right patient.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Visit'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/orders/visits/{visitId}/prescriptions:
@@ -465,7 +676,8 @@ paths:
       summary: List send-outs
       description: >
         The send-outs at the sites where the staff member sends tests out: those still out, the
-        oldest dispatch first, or those received, the latest first; at most 200.
+        oldest dispatch first, or those received or returned, the latest first; at most 200. A cancelled test
+        is no longer listed as out.
       x-permission: orders.send-out.manage
       parameters:
         - name: status
@@ -534,7 +746,8 @@ paths:
         ORDERS_SEND_OUT_REPORT_INVALID names `file` when it is empty (Empty), more than 10 MB (Size)
         or of another type (Type), or `reference` longer than 40 characters (Size); a larger request
         is refused with PLATFORM_CONTENT_TOO_LARGE. The same file again changes nothing;
-        ORDERS_SEND_OUT_RECEIVED when another was received already.
+        ORDERS_SEND_OUT_RECEIVED when another was received already, and ORDERS_SEND_OUT_PAST when the test
+        came back undone.
       x-permission: orders.send-out.manage
       parameters:
         - $ref: '#/components/parameters/SendOutId'
@@ -555,6 +768,42 @@ paths:
       responses:
         '200':
           description: The send-out, received.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SendOut'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/orders/send-outs/{sendOutId}/return:
+    put:
+      tags: [send-outs]
+      operationId: returnSendOut
+      summary: Record that a test came back undone
+      description: >
+        The reference lab lost or refused the sample, or the test went to the wrong lab: the test is in
+        process again, to do or to send out. A report received for it is kept. One that came back already
+        changes nothing. ORDERS_SEND_OUT_RETURN_INVALID names `reason`, 3 to 200 characters (Required, Size);
+        ORDERS_SEND_OUT_PAST when the test's values were entered, or it was cancelled.
+      x-permission: orders.send-out.manage
+      parameters:
+        - $ref: '#/components/parameters/SendOutId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewSendOutReturn'
+      responses:
+        '200':
+          description: The send-out, returned.
           content:
             application/json:
               schema:
@@ -679,6 +928,8 @@ components:
         pregnant:
           type: boolean
           description: Whether the patient is pregnant, as she told the desk. Absent when not asked.
+        gestationWeeks:
+          $ref: '#/components/schemas/GestationWeeks'
         rateCardId:
           type: string
           format: uuid
@@ -791,7 +1042,29 @@ components:
           description: Whether the birth date was worked out from a year or an age the patient gave.
         pregnant:
           type: boolean
-          description: As recorded at the visit; absent when it wasn't asked.
+          description: As recorded at the visit, or as corrected since (ADR-110); absent when it wasn't asked.
+        gestationWeeks:
+          $ref: '#/components/schemas/GestationWeeks'
+    CollectionTiming:
+      type: object
+      description: >
+        When the sample is taken, for a test where it matters (ADR-130). Tests at different timings are
+        never collected in one sample.
+      required: [moment]
+      properties:
+        moment:
+          type: string
+          enum: [fasting, before-dose, after-meal, after-dose]
+          description: >
+            `before-dose`: just before the next dose of a medicine. `after-dose`: after one, or after a
+            drink given for the test, such as glucose.
+        minutesAfter:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1440
+          description: Minutes since the meal or the dose; with `after-meal` and `after-dose` only, and always.
+          example: 120
     OrderItem:
       type: object
       required: [id, line, testId, testCode, testName, status]
@@ -812,6 +1085,11 @@ components:
         testName:
           type: string
           description: The name of the version ordered.
+        preparation:
+          type: string
+          description: What the patient does before the sample is taken; absent for nothing.
+        timing:
+          $ref: '#/components/schemas/CollectionTiming'
         amountPaise:
           type: integer
           format: int64
@@ -822,6 +1100,11 @@ components:
           format: int32
           minimum: 1
           description: The line of the visit's package the test is in. Absent for a test ordered on its own.
+        panelLine:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The line of the visit's panel the report heads the test with. Absent for a test in none.
         status:
           $ref: '#/components/schemas/OrderItemStatus'
         sentOutTo:
@@ -835,6 +1118,93 @@ components:
           description: >
             Whether the test can still be cancelled (ADR-100): no signed report has carried it, even
             one being amended now, and it isn't cancelled already.
+        withdrawn:
+          type: boolean
+          description: An amendment took the test off the signed report that carried it (ADR-141).
+    VisitMoveRequest:
+      type: object
+      required: [patientId, reason]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+          description: The patient the visit is really for.
+        reason:
+          type: string
+          maxLength: 500
+          example: Registered on another patient with the same name.
+    VisitPatientMove:
+      type: object
+      description: A move of the visit from the patient it was made on by mistake (ADR-141).
+      required: [fromPatientId, fromPatientNumber, reason, movedAt]
+      properties:
+        fromPatientId:
+          type: string
+          format: uuid
+        fromPatientNumber:
+          type: string
+          example: P00000042
+        reason:
+          type: string
+        movedAt:
+          type: string
+          format: date-time
+        movedBy:
+          type: string
+          description: Who moved it.
+    VisitPanel:
+      type: object
+      description: >
+        A panel the visit has every test of, as it was then: the report prints those tests together
+        under its name (ADR-113).
+      required: [line, panelId, code, name]
+      properties:
+        line:
+          type: integer
+          format: int32
+          minimum: 1
+        panelId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+    OrderablePanel:
+      type: object
+      required: [panelId, code, name, tests]
+      properties:
+        panelId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: LFT
+        name:
+          type: string
+          example: Liver function tests
+        tests:
+          type: array
+          description: In the panel's order.
+          items:
+            $ref: '#/components/schemas/OrderablePanelTest'
+    OrderablePanelTest:
+      type: object
+      required: [testId, code]
+      properties:
+        testId:
+          type: string
+          format: uuid
+        code:
+          type: string
+    OrderablePanelList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderablePanel'
     VisitPackage:
       type: object
       description: A package ordered at the visit, as it was then, at its price (ADR-052).
@@ -881,6 +1251,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VisitPackage'
+        panels:
+          type: array
+          description: The panels it has every test of (ADR-113).
+          items:
+            $ref: '#/components/schemas/VisitPanel'
         totalPaise:
           type: integer
           format: int64
@@ -901,8 +1276,79 @@ components:
           description: The corrections of the referring doctor, the first first; given with a single visit (ADR-074).
           items:
             $ref: '#/components/schemas/ReferrerCorrection'
+        rateCardCorrections:
+          type: array
+          description: The corrections of the rate card, the first first; given with a single visit (ADR-153).
+          items:
+            $ref: '#/components/schemas/RateCardCorrection'
+        pregnancyCorrections:
+          type: array
+          description: The corrections of what the visit says of a pregnancy, the first first; given with a single visit (ADR-110).
+          items:
+            $ref: '#/components/schemas/PregnancyCorrection'
+        patientMoves:
+          type: array
+          description: The visit's moves from a wrong patient, the first first; given with a single visit (ADR-141).
+          items:
+            $ref: '#/components/schemas/VisitPatientMove'
         backEntry:
           $ref: '#/components/schemas/VisitBackEntry'
+        testingWithdrawnAt:
+          type: string
+          format: date-time
+          description: >
+            When the patient withdrew their consent to testing, given while tests of the visit are
+            still to be done or reported (ADR-133).
+    GestationWeeks:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 42
+      description: >
+        The completed weeks of the pregnancy on the day of the visit, which reference ranges by
+        trimester go by (ADR-110). Only with `pregnant` true, or ORDERS_VISIT_INVALID naming it
+        (NotAllowed); absent when they aren't known.
+    PregnancyAnswer:
+      type: object
+      description: What a visit said of a pregnancy.
+      properties:
+        pregnant:
+          type: boolean
+          description: Absent when it wasn't asked.
+        gestationWeeks:
+          $ref: '#/components/schemas/GestationWeeks'
+    PregnancyCorrectionRequest:
+      type: object
+      required: [reason]
+      properties:
+        pregnant:
+          type: boolean
+          description: Whether the patient was pregnant at the visit; absent when it isn't known.
+        gestationWeeks:
+          $ref: '#/components/schemas/GestationWeeks'
+        reason:
+          type: string
+          maxLength: 500
+          example: The desk didn't ask for the weeks.
+    PregnancyCorrection:
+      type: object
+      required: [id, previous, corrected, reason, correctedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        previous:
+          $ref: '#/components/schemas/PregnancyAnswer'
+        corrected:
+          $ref: '#/components/schemas/PregnancyAnswer'
+        reason:
+          type: string
+        correctedAt:
+          type: string
+          format: date-time
+        correctedBy:
+          type: string
+          description: The name of the staff member who corrected it.
     TestCancellationRequest:
       type: object
       required: [orderItemIds, reason]
@@ -931,6 +1377,51 @@ components:
           type: string
           maxLength: 500
           example: The desk chose a doctor of the same name.
+    RateCardCorrectionRequest:
+      type: object
+      required: [reason]
+      properties:
+        rateCardId:
+          type: string
+          format: uuid
+          description: The card to price on; absent for the walk-in rate.
+        rateCardReference:
+          type: string
+          maxLength: 60
+          description: What the card asks the desk for.
+        reason:
+          type: string
+          maxLength: 500
+          example: The patient showed their company card at the counter afterwards.
+    RateCardCorrection:
+      type: object
+      required: [id, previousTotalPaise, totalPaise, reason, correctedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        previousCard:
+          type: string
+          description: The name of the card before; absent at the walk-in rate.
+        previousTotalPaise:
+          type: integer
+          format: int64
+          minimum: 0
+        card:
+          type: string
+          description: The name of the card after; absent at the walk-in rate.
+        totalPaise:
+          type: integer
+          format: int64
+          minimum: 0
+        reason:
+          type: string
+        correctedAt:
+          type: string
+          format: date-time
+        correctedBy:
+          type: string
+          description: The name of the staff member who corrected it.
     ReferrerCorrection:
       type: object
       required: [id, reason, correctedAt]
@@ -992,6 +1483,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Visit'
+        more:
+          type: boolean
+          description: Whether there are more than are listed; absent from a list that is never cut.
     PrescriptionType:
       type: string
       enum: [image/jpeg, image/png, application/pdf]
@@ -1059,7 +1553,26 @@ components:
             $ref: '#/components/schemas/ReferenceLab'
     SendOutStatus:
       type: string
-      enum: [sent, received]
+      enum: [sent, received, returned]
+    NewSendOutReturn:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          description: Why the test wasn't done there, 3 to 200 characters.
+          example: Sample haemolysed
+    SendOutReturn:
+      type: object
+      required: [at, reason]
+      properties:
+        at:
+          type: string
+          format: date-time
+        by:
+          type: string
+        reason:
+          type: string
     NewSendOut:
       type: object
       required: [orderItemIds, referenceLabId]
@@ -1135,6 +1648,8 @@ components:
           type: string
         received:
           $ref: '#/components/schemas/SendOutReceipt'
+        returned:
+          $ref: '#/components/schemas/SendOutReturn'
     SendOutList:
       type: object
       required: [items]
@@ -1143,6 +1658,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SendOut'
+        more:
+          type: boolean
+          description: Whether there are more than are listed; absent from a list that is never cut.
     PrescriptionList:
       type: object
       required: [items, maxFiles]

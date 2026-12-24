@@ -1,6 +1,9 @@
 package com.labos.test.golden
 
+import com.labos.platform.FileKind
+import com.labos.platform.FileStore
 import com.labos.platform.QrCodes
+import com.labos.platform.StoredFile
 import com.labos.reporting.internal.domain.ReportModel
 import com.labos.reporting.internal.domain.ReportTemplate
 import com.labos.reporting.internal.render.GotenbergClient
@@ -16,14 +19,14 @@ import io.kotest.matchers.string.shouldNotContain
 import org.apache.pdfbox.Loader
 import org.junit.jupiter.api.Test
 import java.net.URI
-import java.util.Base64
+import java.time.Instant
 
 /**
  * The general template (ADR-046), rendered by the server's own renderer through our Gotenberg
  * image, against the baseline a person approved (ADR-029). The model is a fixture: invented people,
  * values and placeholder intervals, not a medical report.
  */
-@Verifies("REQ-REPT-001", "REQ-REPT-005")
+@Verifies("REQ-REPT-001", "REQ-REPT-005", "REQ-REPT-037")
 class GeneralReportGoldenTest {
     @Test
     fun `a preview of a report with two tests renders as approved`() {
@@ -61,11 +64,26 @@ class GeneralReportGoldenTest {
         }
     }
 
+    /** These reports have no logo, so nothing is read. */
+    private object NoFiles : FileStore {
+        override fun store(
+            kind: FileKind,
+            name: String,
+            content: ByteArray,
+            retainUntil: Instant,
+        ): StoredFile = error("The golden reports store nothing")
+
+        override fun read(file: StoredFile): ByteArray = error("The golden reports have no logo")
+
+        override fun delete(file: StoredFile) = error("The golden reports delete nothing")
+    }
+
     private companion object {
         val renderer =
             ReportRenderer(
                 ReportTemplates(),
                 GotenbergClient(RendererEndpoint { Gotenberg.url }, RendererProperties(URI.create("http://unused"))),
+                NoFiles,
             )
 
         val model =
@@ -85,7 +103,7 @@ class GeneralReportGoldenTest {
                         ReportModel.Test(
                             name = "Complete blood count",
                             method = "Fixture method",
-                            sample = "EDTA",
+                            sample = "Blood specimen (EDTA)",
                             sampleId = "2612160001",
                             collectedAt = "16-12-2026 09:12",
                             receivedAt = "16-12-2026 09:42",
@@ -95,11 +113,12 @@ class GeneralReportGoldenTest {
                                     ReportModel.Line("Total leucocyte count", "7.50", "10³/µL", "4.0–11.0", ""),
                                     ReportModel.Line("Platelet count", "468", "10³/µL", "150–410", "H"),
                                 ),
+                            comment = "Placeholder comment on the test, as the lab's pathologist approved it.\nIt keeps its line breaks.",
                         ),
                         ReportModel.Test(
                             name = "ABO blood group",
                             method = null,
-                            sample = "EDTA",
+                            sample = "Blood specimen (EDTA)",
                             sampleId = "2612160001",
                             collectedAt = "16-12-2026 09:12",
                             receivedAt = "16-12-2026 09:42",
@@ -108,6 +127,7 @@ class GeneralReportGoldenTest {
                     ),
                 pending = listOf("Erythrocyte sedimentation rate"),
                 preview = true,
+                flagKey = listOf("L below the reference interval", "H above the reference interval"),
             )
 
         val preview: ByteArray by lazy { renderer.pdf(model) }
@@ -127,9 +147,7 @@ class GeneralReportGoldenTest {
                             registration = "Fixture Medical Council, Reg. No. FMC/0001",
                             authorisedAt = "16-12-2026 14:05",
                             verificationUrl = VERIFICATION_URL,
-                            qrCode =
-                                "data:image/svg+xml;base64," +
-                                    Base64.getEncoder().encodeToString(QrCodes.svg(VERIFICATION_URL).toByteArray()),
+                            qrCode = QrCodes.svgDataUri(VERIFICATION_URL),
                         ),
                 ),
             )

@@ -1,6 +1,8 @@
 package com.labos.saas.internal.domain
 
 import com.labos.platform.EntitlementSet
+import com.labos.platform.FeatureDefinition
+import com.labos.platform.LimitDefinition
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.util.HexFormat
@@ -28,6 +30,15 @@ internal data class PlanVersion(
     /** The version's [limit]: what it sets, null for none, or zero when it doesn't mention it. */
     fun limitOf(limit: String): Long? = if (limit in limits) limits[limit] else 0L
 
+    /** Whether a lab moved here from [other] keeps every feature it had, and no limit is lower. */
+    fun keepsAllOf(other: PlanVersion): Boolean =
+        features.containsAll(other.features) &&
+            other.limits.keys.all { limit ->
+                val here = limitOf(limit)
+                val there = other.limitOf(limit)
+                here == null || (there != null && here >= there)
+            }
+
     /** SHA-256 of everything above, in a fixed order, as hex. */
     fun contentHash(): String {
         val content =
@@ -52,14 +63,28 @@ internal data class PlanVersion(
 internal class DeclaredEntitlements(
     sets: List<EntitlementSet>,
 ) {
-    val features: Set<String> = sets.flatMap { set -> set.features.map { it.key } }.toSet()
-    val limits: Set<String> = sets.flatMap { set -> set.limits.map { it.key } }.toSet()
+    val featureDefinitions: List<FeatureDefinition> = sets.flatMap { it.features }.sortedBy { it.key }
+    val limitDefinitions: List<LimitDefinition> = sets.flatMap { it.limits }.sortedBy { it.key }
+    val features: Set<String> = featureDefinitions.map { it.key }.toSet()
+    val limits: Set<String> = limitDefinitions.map { it.key }.toSet()
+
+    /** Each compliance feature, with the one it comes with (REQ-SAAS-005). */
+    private val comesWith: Map<String, String> =
+        featureDefinitions.mapNotNull { feature -> feature.comesWith?.let { feature.key to it } }.toMap()
 
     init {
         val keys = sets.flatMap { set -> set.features.map { it.key } + set.limits.map { it.key } }
         val repeated = keys.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
         check(repeated.isEmpty()) { "Features and limits declared more than once: ${repeated.sorted()}" }
+        val stray = comesWith.values.filter { it !in features || it in comesWith }
+        check(stray.isEmpty()) { "A compliance feature comes with a declared feature that plans include: ${stray.sorted()}" }
     }
+
+    /** Whether [feature] is a compliance feature: in every plan with the feature it comes with, never sold or left out. */
+    fun isCompliance(feature: String): Boolean = feature in comesWith
+
+    /** [included], with the compliance features those come with. */
+    fun withCompliance(included: Set<String>): Set<String> = included + comesWith.filterValues { it in included }.keys
 
     fun requireFeature(feature: String) {
         require(feature in features) { "No module declares the feature $feature; declare it in an EntitlementSet" }

@@ -163,3 +163,38 @@
   source: [plan §3.1, guide §22.7, ADR-059, ADR-103]
   risk: high
   verify: automated
+
+- id: REQ-IDEN-016
+  title: A patient's record takes their ABHA number and address, if they give them
+  statement: >
+    The desk writes down the patient's ABHA number, 14 digits, and ABHA address, such as name@abdm, when it
+    registers them, in an import, or later, and can take either away. Both are optional and neither is
+    checked with ABDM. An Aadhaar number in either field is refused. Registering or changing a record
+    refuses an ABHA another of the lab's records has, unless that one is merged. A search by either
+    finds the patient. A change is audited without the number or address, and a merged record keeps
+    what it had.
+  source: [plan §4.2, plan §8, guide §22.7, ADR-119]
+  risk: medium
+  verify: automated
+
+- id: REQ-IDEN-017
+  title: The desk adds, corrects or removes a patient's mobile numbers, and what was sent to a removed one stops opening
+  statement: >
+    The desk or the lab admin changes the numbers on a record, up to five, each once, with whose each is
+    and a reason of up to 500 characters. The record keeps the numbers it had before each change, with who
+    and when. A change made on an older copy of the record is refused, and a merged record isn't changed.
+    When a number or email address leaves the record, report links sent to it, the patient's privacy page
+    links and an open consent invitation stop opening; links to numbers still on it stay. The change is
+    audited by how many were added and removed, never by number.
+  source: [plan §3.1, plan §4.2, guide §22.7, ADR-140]
+  risk: high
+  verify: automated
+
+- id: REQ-IDEN-018
+  title: The desk corrects a referring doctor's details
+  statement: >
+    Whoever may add a doctor may correct their name, qualification and registration, audited, and the doctor is then
+    found by the right name. A registration another doctor has is refused. Visits already made keep the name they had.
+  source: [plan §3.1, guide §22.6, ADR-148]
+  risk: medium
+  verify: automated

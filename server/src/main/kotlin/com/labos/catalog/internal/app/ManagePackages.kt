@@ -11,9 +11,9 @@ import com.labos.catalog.internal.db.PackageRepository
 import com.labos.catalog.internal.db.TestRepository
 import com.labos.catalog.internal.domain.InvalidPackage
 import com.labos.catalog.internal.domain.LabPackage
-import com.labos.catalog.internal.domain.PackageRules
-import com.labos.catalog.internal.domain.PackageSettings
-import com.labos.catalog.internal.domain.PackageStatus
+import com.labos.catalog.internal.domain.TestSetRules
+import com.labos.catalog.internal.domain.TestSetSettings
+import com.labos.catalog.internal.domain.TestSetStatus
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -30,20 +30,13 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.util.UUID
 
-/** A test of a package, by its code, with its active version's name; null when it has none, so the package can't be ordered. */
-internal data class PackageMember(
-    val id: UUID,
-    val code: String,
-    val activeName: String?,
-)
-
 /** A package with each of its tests as the catalogue has it now. */
 internal data class PackageDetails(
     val labPackage: LabPackage,
-    val tests: List<PackageMember>,
+    val tests: List<TestSetMember>,
 ) {
     /** Active, with every test at an active version. */
-    val orderable: Boolean get() = labPackage.status == PackageStatus.ACTIVE && tests.all { it.activeName != null }
+    val orderable: Boolean get() = labPackage.status == TestSetStatus.ACTIVE && tests.all { it.activeName != null }
 }
 
 /**
@@ -56,7 +49,7 @@ internal class ManagePackages(
     private val entitlements: Entitlements,
     private val policy: Policy,
     private val packages: PackageRepository,
-    private val tests: TestRepository,
+    private val members: TestSetMembers,
     private val auditLog: AuditLog,
     private val clock: Clock,
 ) {
@@ -76,11 +69,11 @@ internal class ManagePackages(
     @Transactional
     fun create(
         code: String,
-        settings: PackageSettings,
+        settings: TestSetSettings,
     ): PackageDetails {
         managing()
-        val checkedCode = PackageRules.code(code) ?: throw InvalidPackage(listOf(FieldError(PackageRules.CODE, "Format")))
-        val checked = checkedSettings(settings)
+        val checkedCode = TestSetRules.code(code) ?: throw InvalidPackage(listOf(FieldError(TestSetRules.CODE, "Format")))
+        val checked = members.checked(settings, ::InvalidPackage)
         val now = clock.nowMicros()
         val made =
             LabPackage(
@@ -88,13 +81,13 @@ internal class ManagePackages(
                 code = checkedCode,
                 name = checked.name,
                 tests = checked.tests,
-                status = PackageStatus.ACTIVE,
+                status = TestSetStatus.ACTIVE,
                 version = 0,
                 createdAt = now,
                 updatedAt = now,
             )
         if (!packages.insert(made, ActorContext.current().userId?.value)) {
-            throw InvalidPackage(listOf(FieldError(PackageRules.CODE, "Taken")))
+            throw InvalidPackage(listOf(FieldError(TestSetRules.CODE, "Taken")))
         }
         recorded("catalog.package.created", made)
         return detailed(listOf(made)).single()
@@ -105,42 +98,29 @@ internal class ManagePackages(
     fun change(
         id: UUID,
         expectedVersion: Int,
-        settings: PackageSettings,
-        status: PackageStatus,
+        settings: TestSetSettings,
+        status: TestSetStatus,
     ): PackageDetails {
         managing()
         val existing = found(id)
-        val checked = checkedSettings(settings)
+        val checked = members.checked(settings, ::InvalidPackage)
         if (existing.version != expectedVersion) throw StaleVersion()
         val now = clock.nowMicros()
         val changed =
             existing.copy(name = checked.name, tests = checked.tests, status = status, version = expectedVersion + 1, updatedAt = now)
         if (!packages.update(changed, expectedVersion, now, ActorContext.current().userId?.value)) throw StaleVersion()
-        val retired = status == PackageStatus.RETIRED && existing.status != PackageStatus.RETIRED
+        val retired = status == TestSetStatus.RETIRED && existing.status != TestSetStatus.RETIRED
         recorded(if (retired) "catalog.package.retired" else "catalog.package.changed", changed)
         return detailed(listOf(changed)).single()
     }
 
-    private fun checkedSettings(settings: PackageSettings): PackageSettings {
-        val orderable = if (settings.tests.isEmpty()) emptySet() else tests.activeVersions(settings.tests.distinct()).map { it.id.value }
-        return PackageRules.checked(settings, orderable.toSet())
-    }
-
     private fun detailed(found: List<LabPackage>): List<PackageDetails> {
-        val ids = found.flatMap { it.tests }.distinct()
-        if (ids.isEmpty()) return found.map { PackageDetails(it, emptyList()) }
-        val codes = tests.codes(ids)
-        val active = tests.activeVersions(ids).associateBy { it.id.value }
-        return found.map { labPackage ->
-            PackageDetails(
-                labPackage,
-                labPackage.tests.map { id -> PackageMember(id, codes[id].orEmpty(), active[id]?.name) },
-            )
-        }
+        val byId = members.of(found.flatMap { it.tests })
+        return found.map { labPackage -> PackageDetails(labPackage, labPackage.tests.map(byId::getValue)) }
     }
 
     private fun viewing() {
-        entitlements.require(CatalogFeatures.TESTS)
+        entitlements.requireReadable(CatalogFeatures.TESTS)
         policy.require(CatalogPermissions.VIEW_TESTS, Purpose.QUALITY)
     }
 
@@ -180,7 +160,7 @@ internal class PackageDirectory(
     private val tests: TestRepository,
 ) : Packages {
     @Transactional(readOnly = true)
-    override fun orderable(): List<OrderablePackage> = orderableOf(packages.findAll(PackageStatus.ACTIVE)).sortedBy { it.code }
+    override fun orderable(): List<OrderablePackage> = orderableOf(packages.findAll(TestSetStatus.ACTIVE)).sortedBy { it.code }
 
     @Transactional(readOnly = true)
     override fun orderable(ids: Collection<PackageId>): Map<PackageId, OrderablePackage> =

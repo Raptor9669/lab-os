@@ -15,14 +15,23 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 @Configuration(proxyBeanMethods = false)
 internal class WebConfiguration(
     private val policy: Policy,
+    private val supportViews: SupportViews,
     private val patientLinks: List<PatientLinkKind>,
 ) : WebMvcConfigurer {
     /** The API, and the pages patients open from the lab's links, which check permissions alike. */
     override fun addInterceptors(registry: InterceptorRegistry) {
         val patientPages = patientLinks.map { "/${it.prefix}/**" }
         registry.addInterceptor(PermissionInterceptor(policy)).addPathPatterns(listOf("/api/**") + patientPages)
+        registry.addInterceptor(SupportViewInterceptor(supportViews)).addPathPatterns("/api/**")
     }
+}
 
+/**
+ * The parts of the web layer that need nothing of ours. They are apart from [WebConfiguration], whose
+ * audit log needs the JSON mapper that [problemDetailJson] shapes.
+ */
+@Configuration(proxyBeanMethods = false)
+internal class HttpConfiguration {
     /** First of all filters, so even a request the security filters refuse has an ID. */
     @Bean
     fun requestIdFilter(): FilterRegistrationBean<RequestIdFilter> =

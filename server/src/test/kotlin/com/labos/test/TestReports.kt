@@ -74,8 +74,9 @@ internal class TestReports(
         test: UUID = lab.cbc,
         code: String = "CBC",
         values: List<Pair<String, String>> = listOf("HB" to "13.1", "TLC" to "7.50"),
+        rateCard: UUID? = null,
     ): ReadyReport {
-        val tube = instruments.acceptedSample(lab.tenant, test, patient = patient)
+        val tube = instruments.acceptedSample(lab.tenant, test, patient = patient, rateCard = rateCard)
         val result = results.await(lab.bench, tube.sampleId, count = 1).getValue(code)
         values.forEachIndexed { index, (parameter, value) ->
             results.enter(lab.bench, result, parameter, version = index + 1, value = value).andExpect { status { isOk() } }

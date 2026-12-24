@@ -15,30 +15,50 @@ analyzers and printers to it.
 
 ## Status
 
-The code of Phases 0 and 1 of the plan is written and tested: the core LIS for the pilot lab
-(plan §9.4). It is not yet ready for a pilot. Most of the decisions it rests on are still Proposed
-(see the [index](docs/adr/README.md)) and wait for the owner's, a pathologist's, a chartered
-accountant's or counsel's approval; and the production services, such as the SMS, WhatsApp and
-payment providers, are test doubles. Phase 2, the SaaS launch and the network (plan §9.5), comes
-after that.
+The core LIS of Phases 0 and 1 (plan §9.4) is written and tested, except for what waits for a
+decision, a contract or a machine we don't have. It is not ready for a pilot:
+
+- **Approvals.** 117 of the 138 decisions it rests on are still Proposed (see the
+  [index](docs/adr/README.md)) and wait for the owner, a pathologist, a chartered accountant or counsel.
+- **Outside services.** SMS, WhatsApp and the payment gateway are test doubles. Files, keys and the
+  audit anchor are local folders, and there is no production infrastructure code or monitoring.
+- **Analyzers.** ASTM and HL7 v2 work over the network and a serial port with synthetic analyzers. No
+  real model has a driver yet.
+- **Lab Connect on Windows.** It has no installer, service or automatic update, and nothing of it has
+  been tested on Windows.
+- **Not built.** Tax invoices for anything taxable, and running accounts for credit payers. Nothing is
+  deleted at the end of its retention period until counsel confirms the periods.
+
+The [release record](docs/validation/release.yaml) lists the open defects, with what staff do
+meanwhile. Phase 2, the SaaS launch and the network (plan §9.5), comes after the pilot.
 
 What a lab can do today:
 
 - **Front desk:** registration, with the DPDP notice, consent and patients' rights; visits,
-  referring doctors and prescriptions; billing on Bills of Supply, with rate cards, packages,
-  discounts with approval, advances, dues, refunds, UPI, the cash cap and the day's close; sample
-  labels printed through Lab Connect.
-- **Samples and results:** collection, acceptance, rejection and recollection, aliquots, storage and
-  send-outs; worklists; analyzer results over ASTM through Lab Connect, and manual entry;
-  calculations, versioned reference ranges, delta checks, and critical values with the call log
-  and escalation.
+  referring doctors and prescriptions; ABHA numbers, for patients who give them; billing on Bills of
+  Supply, with rate cards, packages, discounts with approval, advances, dues, refunds, UPI, card and
+  bank transfer, the cash cap and the day's close; a payer's cheque or transfer for many bills, with
+  the tax it deducted; the accountant's registers; a parent's or guardian's consent for a child;
+  sample labels printed through Lab Connect.
+- **Samples and results:** collection, samples in transit and stability limits, acceptance, rejection
+  and recollection, aliquots, storage and send-outs; worklists; analyzer results over ASTM and HL7
+  through Lab Connect, and manual entry; calculations, versioned reference ranges, by trimester too,
+  delta checks, reflex tests a signatory approves, and critical values with the call log and
+  escalation.
 - **Reports:** two-level validation; the signatory engine; templates rendered with Chromium,
-  letterhead mode, interim, cumulative and amended reports; PAdES signing on the signatory's DSC
+  letterhead mode, panels, display units, interim, cumulative and amended reports; PAdES signing on the signatory's DSC
   token, in batches; QR verification; holding for dues.
 - **Delivery:** WhatsApp, SMS and email, the doctor's copy, printing through Lab Connect, the
   release policy for sensitive tests, and the patient report page behind a DOB or OTP check.
-- **Quality:** internal QC with Levey-Jennings charts and Westgard rules, the QC gate, NABL symbol
-  control, the LIS verification report, turnaround boards and basic MIS.
+- **Quality:** internal QC, typed or read from analyzers, with Levey-Jennings charts and Westgard
+  rules, the QC gate, NABL symbol control, the LIS verification report, turnaround boards and basic
+  MIS.
+- **Statutory and compliance:** the biomedical-waste register, with each bag and its handover to the
+  treatment facility; legal holds and the count of records past their period; emergency access to
+  restricted results, with its review; technologists' registrations and training; and the data for an
+  evidence certificate of a signed report.
+- **Lab Connect:** labels, reports, analyzers and signing on the lab's own PC, with an encrypted
+  buffer while the internet is down and an email when the PC stays offline.
 - **For our team:** the ops console, to set up labs, assign plans and see their devices and failed
   messages; support sessions the lab approves; the tenant export.
 - **Going live:** the downtime kit and back-entry, migration of earlier results, the parallel-run
@@ -262,6 +282,7 @@ The [`Dockerfile`](Dockerfile) explains how to configure it, how to run the migr
 | `web/` | The pnpm workspace: the staff web, the ops console, their packages and the end-to-end tests |
 | `libs/testkit/` | Synthetic Indian test data. Real patient data never leaves production |
 | `libs/astm/` | ASTM for analyzers: LIS01-A2 framing, LIS02-A2 records, and each model's dialect as data |
+| `libs/hl7/` | HL7 v2 for analyzers: MLLP framing, result messages, acknowledgements, and each dialect as data |
 | `libs/connect-protocol/` | The messages the server and Lab Connect exchange, and how they are encoded |
 | `lab-connect/agent/` | Lab Connect, the agent on a lab's PC that prints labels and talks to analyzers |
 | `lab-connect/signer/` | The signing helper, which signs reports on a signatory's DSC token |

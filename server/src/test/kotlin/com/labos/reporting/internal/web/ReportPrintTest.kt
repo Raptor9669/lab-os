@@ -47,7 +47,7 @@ internal class ReportPrintTest
         private val json: JsonMapper,
     ) {
         @Test
-        @Verifies("REQ-REPT-024", "REQ-CONN-010", "REQ-ORDR-014")
+        @Verifies("REQ-REPT-024", "REQ-REPT-030", "REQ-CONN-010", "REQ-ORDR-014")
         fun `the desk prints the signed report on a report printer at its site, as signed or on letterhead`() {
             val lab = reports.lab()
             val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
@@ -100,6 +100,8 @@ internal class ReportPrintTest
                 labs.itemStatuses(desk, report.visitId) shouldBe listOf("authorised")
             }
             await().atMost(WAIT).until { labs.itemStatuses(desk, report.visitId) == listOf("released") }
+            // On paper, the patient has it: the desk has no one left to give it to.
+            JsonPath.read<List<Any>>(deliveries(desk, report), "$.handovers") shouldBe emptyList()
 
             print(desk, report, labelPrinter).andExpect { status { isNotFound() } }
             print(desk, report, printer, copies = 6).andExpect { status { isBadRequest() } }

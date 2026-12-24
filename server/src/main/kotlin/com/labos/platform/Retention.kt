@@ -4,7 +4,7 @@ import java.time.Period
 
 /**
  * The retention schedule of plan §4.7: how long each kind of record is kept, and the law or need
- * behind it (ADR-033). The retention engine will apply it; for now it tells a patient asking for
+ * behind it (ADR-033). The retention engine applies it (ADR-115), and it tells a patient asking for
  * erasure why a record is kept. Each text comes in the patients' languages, English always.
  */
 interface RetentionSchedule {

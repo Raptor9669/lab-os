@@ -16,7 +16,9 @@ internal class BillingConfiguration {
      * payments, see bills and ask for discounts: the desk, accounts and the admin. Accounts and the
      * admin approve discounts above others' limits, within their own. Billers ask for refunds;
      * accounts and the admin approve them (ADR-055). Whoever takes payments closes their own day;
-     * accounts and the admin see every close (ADR-056). Only the admin sets bill prefixes.
+     * accounts and the admin see every close (ADR-056), and record payers' cheques, transfers and the
+     * tax deducted from them (ADR-136), and work from the registers (ADR-137). Only the admin sets bill prefixes and what bills
+     * say of the lab (ADR-135).
      */
     @Bean
     fun billingPermissions(): PermissionSet {
@@ -28,6 +30,7 @@ internal class BillingConfiguration {
                 PermissionDefinition(BillingPermissions.VIEW_BILLS, setOf(Purpose.BILLING), billers, support = true),
                 PermissionDefinition(BillingPermissions.TAKE_PAYMENTS, setOf(Purpose.BILLING), billers),
                 PermissionDefinition(BillingPermissions.MANAGE_PREFIXES, setOf(Purpose.BILLING), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(BillingPermissions.MANAGE_WORDING, setOf(Purpose.BILLING), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(BillingPermissions.REQUEST_DISCOUNTS, setOf(Purpose.BILLING), billers),
                 PermissionDefinition(
                     BillingPermissions.APPROVE_DISCOUNTS,
@@ -40,6 +43,21 @@ internal class BillingConfiguration {
                     setOf(Purpose.BILLING),
                     setOf(StandardRole.ACCOUNTS, StandardRole.LAB_ADMIN),
                     support = true,
+                ),
+                PermissionDefinition(
+                    BillingPermissions.CLOSE_FOR_OTHERS,
+                    setOf(Purpose.BILLING),
+                    setOf(StandardRole.ACCOUNTS, StandardRole.LAB_ADMIN),
+                ),
+                PermissionDefinition(
+                    BillingPermissions.VIEW_REGISTERS,
+                    setOf(Purpose.BILLING),
+                    setOf(StandardRole.ACCOUNTS, StandardRole.LAB_ADMIN),
+                ),
+                PermissionDefinition(
+                    BillingPermissions.MANAGE_RECEIPTS,
+                    setOf(Purpose.BILLING),
+                    setOf(StandardRole.ACCOUNTS, StandardRole.LAB_ADMIN),
                 ),
                 PermissionDefinition(
                     BillingPermissions.APPROVE_REFUNDS,
@@ -55,7 +73,13 @@ internal class BillingConfiguration {
     fun billingEntitlements(): EntitlementSet =
         EntitlementSet(
             "billing",
-            features = listOf(FeatureDefinition(BillingFeatures.BILLS, "Bills of Supply for visits, and payments by cash and UPI")),
+            features =
+                listOf(
+                    FeatureDefinition(
+                        BillingFeatures.BILLS,
+                        "Bills of Supply for visits, and payments by cash, UPI, card, bank transfer and cheque",
+                    ),
+                ),
         )
 }
 
@@ -69,9 +93,13 @@ internal object BillingPermissions {
     const val VIEW_BILLS = "billing.bill.view"
     const val TAKE_PAYMENTS = "billing.payment.create"
     const val MANAGE_PREFIXES = "billing.prefix.manage"
+    const val MANAGE_WORDING = "billing.wording.manage"
     const val REQUEST_DISCOUNTS = "billing.discount.request"
     const val APPROVE_DISCOUNTS = "billing.discount.approve"
     const val REQUEST_REFUNDS = "billing.refund.request"
     const val APPROVE_REFUNDS = "billing.refund.approve"
+    const val MANAGE_RECEIPTS = "billing.payer-receipt.manage"
+    const val VIEW_REGISTERS = "billing.register.view"
     const val VIEW_CLOSES = "billing.close.view"
+    const val CLOSE_FOR_OTHERS = "billing.close.manage"
 }

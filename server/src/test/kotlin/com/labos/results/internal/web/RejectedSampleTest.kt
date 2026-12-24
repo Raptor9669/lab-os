@@ -15,6 +15,7 @@ import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.awaitility.Awaitility.await
+import org.hamcrest.Matchers.contains
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -105,6 +106,45 @@ internal class RejectedSampleTest
             labs.audited(lab.tenant, "results").filter { it == "results.test-result.sample-rejected" } shouldHaveSize 2
             labs.audited(lab.tenant, "specimen") shouldContain "specimen.sample.rejected"
         }
+
+        @Test
+        @Verifies("REQ-SPEC-022")
+        fun `a sample accepted with remarks shows them on its tests and its aliquots', which are never validated in a batch`() {
+            val lab = results.lab()
+            val tube = instruments.receivedSample(lab.tenant, lab.cbc, lab.abo)
+            acceptWith(lab.bench, tube.specimenId, "unknown").andExpect { status { isBadRequest() } }
+            acceptWith(lab.bench, tube.specimenId, "low-volume", "haemolysed").andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("accepted") }
+                jsonPath("$.remarks") { value(contains("haemolysed", "low-volume")) }
+            }
+            // Remarks belong to the acceptance: accepting again changes nothing.
+            acceptWith(lab.bench, tube.specimenId, "icteric").andExpect {
+                jsonPath("$.remarks") { value(contains("haemolysed", "low-volume")) }
+            }
+
+            val tests = results.await(lab.bench, tube.sampleId, count = 2)
+            val abo = details(lab.bench, tests.getValue("ABO"))
+            JsonPath.read<List<String>>(abo, "$.sampleRemarks") shouldBe listOf("haemolysed", "low-volume")
+            JsonPath.read<Boolean>(abo, "$.reviewNeeded") shouldBe true
+
+            val sample = mvc.get("$SPECIMENS/${tube.specimenId}") { with(lab.bench) }.andReturn().response.contentAsString
+            val item = JsonPath.read<String>(sample, "$.tests[0].orderItemId")
+            mvc
+                .post("$SPECIMENS/${tube.specimenId}/aliquots") {
+                    send(lab.bench, mapOf("orderItemIds" to listOf(item)))
+                    header("Idempotency-Key", UUID.randomUUID())
+                }.andExpect {
+                    status { isCreated() }
+                    jsonPath("$.aliquot.remarks") { value(contains("haemolysed", "low-volume")) }
+                }
+        }
+
+        private fun acceptWith(
+            staff: RequestPostProcessor,
+            specimen: UUID,
+            vararg remarks: String,
+        ): ResultActionsDsl = mvc.put("$SPECIMENS/$specimen/acceptance") { send(staff, mapOf("remarks" to remarks)) }
 
         private fun reject(
             staff: RequestPostProcessor,

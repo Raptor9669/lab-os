@@ -5,6 +5,12 @@ spring:
     # Stands in for LABOS_DB_URL and is never used: TestDatabaseConfiguration supplies the connection.
     url: jdbc:postgresql://set-by-test-database-configuration/labos
 
+# Tests over HTTP connect from this machine, as the load balancer would.
+server:
+  tomcat:
+    remoteip:
+      internal-proxies: 127.0.0.0/8, ::1/128
+
 # Tests run jobs directly, so the scheduler stays off and timing never makes a test flaky.
 db-scheduler:
   enabled: false

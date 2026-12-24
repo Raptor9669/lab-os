@@ -7,6 +7,10 @@ import com.labos.platform.InvalidInput
 /** The site is closed, so it takes no new devices. */
 class SiteClosed : BusinessRuleViolation("CONNECT_SITE_CLOSED", "The site is closed")
 
+/** The address the alerts go to isn't an email address. */
+class InvalidOfflineAlerts :
+    InvalidInput("CONNECT_OFFLINE_ALERTS_INVALID", "Alerts go to one email address", listOf(FieldError("alert.email", "Format")))
+
 /** The device is revoked, so it takes no new printers. */
 class DeviceRevoked : BusinessRuleViolation("CONNECT_DEVICE_REVOKED", "The device is revoked")
 

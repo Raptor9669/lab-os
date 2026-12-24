@@ -5,7 +5,7 @@ import { inventedLabCode } from './support/demo-tenant';
 import { choose } from './support/forms';
 import { signIn } from './support/staff';
 import { addOrderableTest, priceWalkIn } from './support/tests';
-import { findOnWorklist, makeWalkInVisit } from './support/visits';
+import { findOnWorklist, labelAndCollect, makeWalkInVisit } from './support/visits';
 
 /* Each run labels a visit of its own invented patient, for a test with a code of its own. */
 test.describe('Samples', () => {
@@ -49,6 +49,43 @@ test.describe('Samples', () => {
     await desk.goto(visit);
     await expect(desk.getByRole('row', { name: new RegExp(`^${code} Blood count ${code} In process`) })).toBeVisible();
     await deskBrowser.close();
+  });
+
+  test('[REQ-SPEC-017] [REQ-SPEC-018] the desk sends a sample in the fridge, and the bench is warned at receipt that its test keeps only at room temperature', async ({
+    browser,
+  }) => {
+    const code = inventedLabCode();
+    await addOrderableTest(browser, code, `Blood count ${code}`, async (admin) => {
+      await admin.getByRole('textbox', { name: 'Room temperature (hours)' }).fill('8');
+      await admin.getByRole('textbox', { name: 'Source of the limits' }).fill('Placeholder source, not reviewed');
+    });
+    await priceWalkIn(browser, code, '450');
+    const deskBrowser = await browser.newContext();
+    const desk = await deskBrowser.newPage();
+    await signIn(desk, 'desk', '/');
+    await makeWalkInVisit(desk, code);
+    const sampleId = await labelAndCollect(desk);
+    await desk.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Send samples' }).click();
+    await desk.getByRole('combobox', { name: 'Kept at' }).selectOption({ label: 'Fridge (2–8 °C)' });
+    const sending = desk.getByRole('textbox', { name: 'Sample ID' });
+    await sending.fill(sampleId);
+    await sending.press('Enter');
+    await expect(desk.getByText(`Sample ${sampleId} sent.`)).toBeVisible();
+    await expectAccessible(desk);
+    await deskBrowser.close();
+
+    const benchBrowser = await browser.newContext();
+    const bench = await benchBrowser.newPage();
+    await signIn(bench, 'technologist', '/samples');
+    const field = bench.getByRole('textbox', { name: 'Sample ID' });
+    await field.fill(sampleId);
+    await field.press('Enter');
+    await expect(bench.getByRole('status')).toContainText(
+      `${code}: sent at Fridge (2–8 °C), which its sample isn't kept at.`,
+    );
+    await expect(bench.getByRole('button', { name: `Accept sample ${sampleId}` })).toBeVisible();
+    await expectAccessible(bench);
+    await benchBrowser.close();
   });
 
   test('[REQ-SPEC-006] [REQ-SPEC-007] [REQ-SPEC-008] the bench rejects a clotted sample, and the desk recollects it under a new sample ID, which the bench accepts', async ({
@@ -178,7 +215,7 @@ test.describe('Samples', () => {
         samples.getByRole('row', { name: new RegExp(`${sampleId} ${code} Stored In ${rack} at A1`) }),
       ).toBeVisible();
 
-      // A sample with a test still to validate is kept (REQ-SPEC-011), so the bench finishes its test first.
+      // A sample is kept while its test is still to validate or its report to sign (REQ-SPEC-011).
       const name = `Blood count ${code}`;
       await (await findOnWorklist(bench, sampleId)).getByRole('link', { name }).click();
       const result = bench.getByRole('region', { name: `${name} ${code}` });
@@ -199,12 +236,25 @@ test.describe('Samples', () => {
       }
       await choose(bench, 'Waste category', 'Red');
       await bench.getByRole('button', { name: 'Dispose of 1 sample' }).click();
+      await expect(bench.getByText(/^The report of one of these samples isn't signed yet/)).toBeVisible();
+
+      // The lab admin calls the test off, so no report waits for the sample.
+      const calledOff = await adminBrowser.newPage();
+      await calledOff.goto(visit);
+      await calledOff.getByRole('button', { name: 'Cancel tests' }).click();
+      await calledOff.getByRole('checkbox', { name: new RegExp(name) }).check();
+      await calledOff.getByRole('textbox', { name: 'Why they are cancelled' }).fill('Ordered by mistake');
+      await calledOff.getByRole('button', { name: 'Cancel the tests chosen' }).click();
+      await expect(calledOff.getByText('Cancelled: Ordered by mistake')).toBeVisible();
+
+      await bench.getByRole('button', { name: 'Dispose of 1 sample' }).click();
       await expect(bench.getByText('1 sample disposed of: Red.')).toBeVisible();
       await expectAccessible(bench);
 
+      // The test called off is no longer among the sample's.
       await desk.goto(visit);
       await expect(
-        samples.getByRole('row', { name: new RegExp(`${sampleId} ${code} Disposed Disposed of: Red`) }),
+        samples.getByRole('row', { name: new RegExp(`${sampleId} Disposed Disposed of: Red`) }),
       ).toBeVisible();
     } finally {
       await admin.reload();

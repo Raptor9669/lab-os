@@ -128,7 +128,10 @@ function CallTime() {
           </span>
         ) : (
           <span className="text-sm text-muted-foreground">
-            {t('critical.policy.escalatesTo', { name: current.escalation.name })}
+            {t('critical.policy.escalatesTo', { name: current.escalation.name })}{' '}
+            {current.secondEscalation === undefined
+              ? null
+              : t('critical.policy.thenTo', { name: current.secondEscalation.name })}
           </span>
         )}
       </p>
@@ -157,14 +160,27 @@ interface CallTimeFormProps {
   onDone: () => void;
 }
 
-/** Changes the call time, and names the escalation contact or leaves the lab without one: both fields or neither. */
+interface ContactFields {
+  name: string;
+  mobile: string;
+}
+
+const contactOf = (contact: CriticalPolicy['escalation']): ContactFields => ({
+  name: contact?.name ?? '',
+  mobile: contact?.mobile ?? '',
+});
+
+/**
+ * Changes the call time, and names the escalation contact and a second one, or neither (ADR-088, ADR-146):
+ * each with both fields or none, and a second only after a first.
+ */
 function CallTimeForm({ policy, onDone }: CallTimeFormProps) {
   const { t } = useTranslation(['results', 'common']);
   const id = useId();
   const queryClient = useQueryClient();
   const [minutes, setMinutes] = useState(String(policy.callWithinMinutes));
-  const [name, setName] = useState(policy.escalation?.name ?? '');
-  const [mobile, setMobile] = useState(policy.escalation?.mobile ?? '');
+  const [first, setFirst] = useState(() => contactOf(policy.escalation));
+  const [second, setSecond] = useState(() => contactOf(policy.secondEscalation));
   const [checked, setChecked] = useState(false);
   const save = useSetCriticalPolicy({
     mutation: {
@@ -176,22 +192,30 @@ function CallTimeForm({ policy, onDone }: CallTimeFormProps) {
   });
   const typed = minutes.trim();
   const minutesValid = /^\d{1,3}$/.test(typed) && Number(typed) >= 5 && Number(typed) <= 240;
-  const contactName = name.trim();
-  const contactMobile = mobile.trim();
-  const nameMissing = contactName === '' && contactMobile !== '';
-  const mobileInvalid = contactMobile === '' ? contactName !== '' : !MOBILE.test(contactMobile);
-  const minutesError =
-    (checked && !minutesValid) || save.error?.errorFor('callWithinMinutes') !== undefined
-      ? t('critical.policy.invalid')
-      : undefined;
-  const nameError =
-    (checked && nameMissing) || save.error?.errorFor('escalation.name') !== undefined
-      ? t('critical.policy.nameRequired')
-      : undefined;
-  const mobileError =
-    (checked && mobileInvalid) || save.error?.errorFor('escalation.mobile') !== undefined
-      ? t('critical.policy.mobileInvalid')
-      : undefined;
+  const problemsOf = (contact: ContactFields, field: 'escalation' | 'secondEscalation') => {
+    const name = contact.name.trim();
+    const mobile = contact.mobile.trim();
+    const refused = (part: 'name' | 'mobile') => save.error?.errorFor(`${field}.${part}`) !== undefined;
+    const nameMissing = name === '' && mobile !== '';
+    const mobileInvalid = mobile === '' ? name !== '' : !MOBILE.test(mobile);
+    return {
+      name: nameMissing || refused('name') ? t('critical.policy.nameRequired') : undefined,
+      mobile: mobileInvalid || refused('mobile') ? t('critical.policy.mobileInvalid') : undefined,
+    };
+  };
+  const firstProblems = problemsOf(first, 'escalation');
+  const secondProblems = problemsOf(second, 'secondEscalation');
+  const secondNamed = second.name.trim() !== '' || second.mobile.trim() !== '';
+  if (secondNamed && first.name.trim() === '') firstProblems.name = t('critical.policy.firstRequired');
+  if (secondNamed && second.mobile.trim() === first.mobile.trim()) {
+    secondProblems.mobile = t('critical.policy.secondDuplicate');
+  }
+  const valid =
+    minutesValid &&
+    [firstProblems, secondProblems].every(({ name, mobile }) => name === undefined && mobile === undefined);
+  const shown = checked || save.error !== null;
+  const contact = ({ name, mobile }: ContactFields) =>
+    name.trim() === '' ? undefined : { name: name.trim(), mobile: mobile.trim() };
   return (
     <form
       noValidate
@@ -200,12 +224,10 @@ function CallTimeForm({ policy, onDone }: CallTimeFormProps) {
       onSubmit={(event) => {
         event.preventDefault();
         setChecked(true);
-        if (!minutesValid || nameMissing || mobileInvalid) return;
+        save.reset();
+        if (!valid) return;
         save.mutate({
-          data: {
-            callWithinMinutes: Number(typed),
-            escalation: contactName === '' ? undefined : { name: contactName, mobile: contactMobile },
-          },
+          data: { callWithinMinutes: Number(typed), escalation: contact(first), secondEscalation: contact(second) },
         });
       }}
     >
@@ -214,7 +236,7 @@ function CallTimeForm({ policy, onDone }: CallTimeFormProps) {
         id={`${id}-minutes`}
         label={t('critical.policy.minutes')}
         hint={t('critical.policy.hint')}
-        error={minutesError}
+        error={shown && !minutesValid ? t('critical.policy.invalid') : undefined}
         className="w-56"
       >
         {(control) => (
@@ -229,39 +251,20 @@ function CallTimeForm({ policy, onDone }: CallTimeFormProps) {
           />
         )}
       </Field>
-      <fieldset className="flex flex-col gap-3">
-        <legend className="font-medium">{t('critical.policy.escalation')}</legend>
-        <p className="max-w-prose text-sm text-muted-foreground">{t('critical.policy.escalationHint')}</p>
-        <div className="flex flex-wrap gap-3">
-          <Field id={`${id}-name`} label={t('critical.policy.contactName')} error={nameError} className="w-64">
-            {(control) => (
-              <Input
-                {...control}
-                value={name}
-                maxLength={CONTACT_NAME_MAX}
-                autoComplete="off"
-                onChange={(event) => {
-                  setName(event.target.value);
-                }}
-              />
-            )}
-          </Field>
-          <Field id={`${id}-mobile`} label={t('critical.policy.contactMobile')} error={mobileError} className="w-56">
-            {(control) => (
-              <Input
-                {...control}
-                value={mobile}
-                inputMode="numeric"
-                maxLength={10}
-                autoComplete="off"
-                onChange={(event) => {
-                  setMobile(event.target.value);
-                }}
-              />
-            )}
-          </Field>
-        </div>
-      </fieldset>
+      <ContactFieldset
+        legend={t('critical.policy.escalation')}
+        hint={t('critical.policy.escalationHint')}
+        contact={first}
+        problems={shown ? firstProblems : {}}
+        onChange={setFirst}
+      />
+      <ContactFieldset
+        legend={t('critical.policy.secondEscalation')}
+        hint={t('critical.policy.secondEscalationHint')}
+        contact={second}
+        problems={shown ? secondProblems : {}}
+        onChange={setSecond}
+      />
       <div className="flex gap-2">
         <Button type="submit" disabled={save.isPending}>
           {t('critical.policy.save')}
@@ -271,6 +274,90 @@ function CallTimeForm({ policy, onDone }: CallTimeFormProps) {
         </Button>
       </div>
     </form>
+  );
+}
+
+interface ContactFieldsetProps {
+  legend: string;
+  hint: string;
+  contact: ContactFields;
+  problems: { name?: string | undefined; mobile?: string | undefined };
+  onChange: (contact: ContactFields) => void;
+}
+
+function ContactFieldset({ legend, hint, contact, problems, onChange }: ContactFieldsetProps) {
+  const { t } = useTranslation('results');
+  const id = useId();
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="font-medium">{legend}</legend>
+      <p className="max-w-prose text-sm text-muted-foreground">{hint}</p>
+      <div className="flex flex-wrap gap-3">
+        <Field id={`${id}-name`} label={t('critical.policy.contactName')} error={problems.name} className="w-64">
+          {(control) => (
+            <Input
+              {...control}
+              value={contact.name}
+              maxLength={CONTACT_NAME_MAX}
+              autoComplete="off"
+              onChange={(event) => {
+                onChange({ ...contact, name: event.target.value });
+              }}
+            />
+          )}
+        </Field>
+        <Field id={`${id}-mobile`} label={t('critical.policy.contactMobile')} error={problems.mobile} className="w-56">
+          {(control) => (
+            <Input
+              {...control}
+              value={contact.mobile}
+              inputMode="numeric"
+              maxLength={10}
+              autoComplete="off"
+              onChange={(event) => {
+                onChange({ ...contact, mobile: event.target.value });
+              }}
+            />
+          )}
+        </Field>
+      </div>
+    </fieldset>
+  );
+}
+
+/** What became of an overdue alert's messages, and a warning when none of them got through (REQ-RSLT-036). */
+function Escalations({ alert }: { alert: CriticalAlert }) {
+  const { t } = useTranslation('results');
+  const clock = useLabClock();
+  if (alert.escalations.length === 0) return null;
+  return (
+    <>
+      <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
+        {alert.escalations.map(({ contact, sentAt, failedAt }) => (
+          <li key={contact}>
+            {failedAt === undefined
+              ? t(`critical.alert.escalatedTo.${contact}`, { when: formatDateTime(sentAt, clock) })
+              : t(`critical.alert.escalationFailed.${contact}`, { when: formatDateTime(failedAt, clock) })}
+          </li>
+        ))}
+      </ul>
+      {alert.escalations.every(({ failedAt }) => failedAt !== undefined) ? (
+        <Alert tone="danger">{t('critical.alert.nobodyTold')}</Alert>
+      ) : null}
+    </>
+  );
+}
+
+/** Whom to phone first: the doctor who referred the patient, with the number the lab has. */
+function Doctor({ alert: { doctor } }: { alert: CriticalAlert }) {
+  const { t } = useTranslation('results');
+  if (doctor === undefined) return null;
+  return (
+    <p>
+      {doctor.mobile === undefined
+        ? t('critical.alert.doctorNoMobile', { name: doctor.fullName })
+        : t('critical.alert.doctor', { name: doctor.fullName, mobile: doctor.mobile })}
+    </p>
   );
 }
 
@@ -322,6 +409,8 @@ function OpenAlert({ alert, onLogged }: OpenAlertProps) {
           opened: formatDateTime(alert.openedAt, clock),
         })}
       </p>
+      <Escalations alert={alert} />
+      <Doctor alert={alert} />
       <Calls label={t('critical.alert.calls')} calls={alert.calls} />
       {!canLog ? null : logging ? (
         <CallForm
@@ -367,6 +456,11 @@ function CriticalValues({ alert }: { alert: CriticalAlert }) {
           <span className="font-semibold tabular-nums">
             {value.unit === undefined ? value.reportedValue : `${value.reportedValue} ${formatUnit(value.unit)}`}
           </span>{' '}
+          {value.printed === undefined ? null : (
+            <span className="text-sm text-muted-foreground">
+              {t('printed', { value: value.printed.value, unit: value.printed.unit })}{' '}
+            </span>
+          )}
           <Badge tone={FLAG_TONES[value.flag]}>{t(`flags.${value.flag}`)}</Badge>
         </li>
       ))}
@@ -597,14 +691,14 @@ function ClosedAlerts() {
           <p className="text-muted-foreground">{t('critical.closed.empty')}</p>
         ) : (
           <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('critical.closed.patient')}</TableHead>
-                <TableHead>{t('critical.closed.test')}</TableHead>
-                <TableHead>{t('critical.closed.closedAt')}</TableHead>
-                <TableHead>{t('critical.closed.outcome')}</TableHead>
-              </TableRow>
-            </TableHeader>
+            <TableHead>
+              <tr>
+                <TableHeader>{t('critical.closed.patient')}</TableHeader>
+                <TableHeader>{t('critical.closed.test')}</TableHeader>
+                <TableHeader>{t('critical.closed.closedAt')}</TableHeader>
+                <TableHeader>{t('critical.closed.outcome')}</TableHeader>
+              </tr>
+            </TableHead>
             <TableBody>
               {list.data.items.map((alert) => {
                 const told = alert.calls.find((call) => call.reached);

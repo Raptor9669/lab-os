@@ -1,5 +1,7 @@
 package com.labos.specimen.internal.db
 
+import com.labos.catalog.CollectionTiming
+import com.labos.catalog.SampleTemperature
 import com.labos.catalog.Tube
 import com.labos.orders.OrderItemId
 import com.labos.orders.VisitId
@@ -7,6 +9,7 @@ import com.labos.platform.SiteId
 import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
+import com.labos.specimen.SampleRemark
 import com.labos.specimen.SpecimenId
 import com.labos.specimen.internal.db.jooq.Tables.DISPOSAL
 import com.labos.specimen.internal.db.jooq.Tables.REJECTION
@@ -26,6 +29,7 @@ import com.labos.specimen.internal.domain.Rejection
 import com.labos.specimen.internal.domain.RejectionReason
 import com.labos.specimen.internal.domain.SampleId
 import com.labos.specimen.internal.domain.SampleRef
+import com.labos.specimen.internal.domain.Sending
 import com.labos.specimen.internal.domain.Specimen
 import com.labos.specimen.internal.domain.SpecimenStatus
 import com.labos.specimen.internal.domain.Step
@@ -35,6 +39,7 @@ import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Repository
+import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.UUID
 import com.labos.specimen.internal.db.jooq.Tables.SPECIMEN_ as SPECIMEN
@@ -80,6 +85,19 @@ internal class SpecimenRepository(
             ).execute()
     }
 
+    /** Puts [item], a test added to the visit, on [specimen], held by the caller (ADR-112). */
+    fun addItem(
+        specimen: SpecimenId,
+        item: OrderItemId,
+    ) {
+        dsl
+            .insertInto(SPECIMEN_ITEM)
+            .set(SPECIMEN_ITEM.TENANT_ID, TenantContext.current().value)
+            .set(SPECIMEN_ITEM.SPECIMEN_ID, specimen.value)
+            .set(SPECIMEN_ITEM.ORDER_ITEM_ID, item.value)
+            .execute()
+    }
+
     /**
      * Records [aliquot], which takes its tests from the sample it is poured from: they move to it, so
      * each is carried by one of the samples the lab tests (ADR-065).
@@ -109,15 +127,21 @@ internal class SpecimenRepository(
                         visitId = it.visitId.value
                         position = it.position.toShort()
                         tube = it.tube.code
+                        collectionMoment = it.timing?.moment?.code
+                        collectionMinutes = it.timing?.minutesAfter
                         status = it.status.code
                         labelledAt = it.labelled.at.atUtc()
                         labelledBy = it.labelled.by?.value
                         collectedAt = it.collected?.at?.atUtc()
                         collectedBy = it.collected?.by?.value
+                        sentAt = it.sending?.sent?.at?.atUtc()
+                        sentBy = it.sending?.sent?.by?.value
+                        sentTemperature = it.sending?.temperature?.code
                         receivedAt = it.received?.at?.atUtc()
                         receivedBy = it.received?.by?.value
                         acceptedAt = it.accepted?.at?.atUtc()
                         acceptedBy = it.accepted?.by?.value
+                        acceptedRemarks = it.remarks.map { remark -> remark.code }.toTypedArray()
                         aliquotOf = it.aliquotOf?.id?.value
                         entryMode = it.entryMode.code
                         recordedAt = it.recordedAt?.atUtc()
@@ -137,6 +161,30 @@ internal class SpecimenRepository(
 
     /** [visit]'s samples, in the order of draw. */
     fun ofVisit(visit: VisitId): List<Specimen> = all(SPECIMEN.VISIT_ID.eq(visit.value))
+
+    /** The samples at [site] labelled [since] that are at one of [statuses], the longest there first, at most [limit]. */
+    fun withStatus(
+        statuses: Set<SpecimenStatus>,
+        site: SiteId,
+        since: Instant,
+        limit: Int,
+    ): List<Specimen> =
+        withItems(
+            dsl
+                .selectFrom(SPECIMEN)
+                .where(
+                    SPECIMEN.SITE_ID.eq(site.value),
+                    SPECIMEN.STATUS.`in`(
+                        statuses.map {
+                            it.code
+                        },
+                    ),
+                    SPECIMEN.LABELLED_AT.ge(since.atUtc()),
+                )
+                .orderBy(DSL.coalesce(SPECIMEN.RECEIVED_AT, SPECIMEN.COLLECTED_AT, SPECIMEN.LABELLED_AT), SPECIMEN.ID)
+                .limit(limit)
+                .fetch(),
+        )
 
     /** The rejected samples at [sites] whose recollection task is open, the oldest rejection first, at most [limit]. */
     fun toRecollect(
@@ -162,10 +210,14 @@ internal class SpecimenRepository(
             .set(SPECIMEN.STATUS, specimen.status.code)
             .set(SPECIMEN.COLLECTED_AT, specimen.collected?.at?.atUtc())
             .set(SPECIMEN.COLLECTED_BY, specimen.collected?.by?.value)
+            .set(SPECIMEN.SENT_AT, specimen.sending?.sent?.at?.atUtc())
+            .set(SPECIMEN.SENT_BY, specimen.sending?.sent?.by?.value)
+            .set(SPECIMEN.SENT_TEMPERATURE, specimen.sending?.temperature?.code)
             .set(SPECIMEN.RECEIVED_AT, specimen.received?.at?.atUtc())
             .set(SPECIMEN.RECEIVED_BY, specimen.received?.by?.value)
             .set(SPECIMEN.ACCEPTED_AT, specimen.accepted?.at?.atUtc())
             .set(SPECIMEN.ACCEPTED_BY, specimen.accepted?.by?.value)
+            .set(SPECIMEN.ACCEPTED_REMARKS, specimen.remarks.map { it.code }.toTypedArray())
             .where(SPECIMEN.ID.eq(specimen.id.value))
             .execute()
     }
@@ -281,12 +333,18 @@ internal class SpecimenRepository(
             visitId = VisitId(record.visitId),
             position = record.position.toInt(),
             tube = checkNotNull(Tube.fromCode(record.tube)),
+            timing = CollectionTiming.stored(record.collectionMoment, record.collectionMinutes),
             items = items,
             status = SpecimenStatus.fromCode(record.status),
             labelled = checkNotNull(step(record.labelledAt, record.labelledBy)),
             collected = step(record.collectedAt, record.collectedBy),
+            sending =
+                step(record.sentAt, record.sentBy)?.let { sent ->
+                    Sending(sent, checkNotNull(record.sentTemperature?.let(SampleTemperature::fromCode)))
+                },
             received = step(record.receivedAt, record.receivedBy),
             accepted = step(record.acceptedAt, record.acceptedBy),
+            remarks = record.acceptedRemarks.orEmpty().filterNotNull().map(SampleRemark::fromCode),
             entryMode = EntryMode.fromCode(record.entryMode),
             recordedAt = record.recordedAt?.toInstant(),
         )

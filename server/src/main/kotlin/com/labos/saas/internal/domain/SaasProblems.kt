@@ -27,5 +27,18 @@ internal class InvalidOverride(
     message: String,
 ) : InvalidInput("SAAS_OVERRIDE_INVALID", message)
 
+/** A move at once takes away something the lab has paid for until its renewal (ADR-146). */
+internal class PlanMoveLosesFeatures :
+    BusinessRuleViolation("SAAS_PLAN_MOVE_LOSES", "At once, a lab moves only to a plan with everything it has now")
+
+/** A compliance feature is in every LIS plan: it is neither added for a lab nor left out (REQ-SAAS-005). */
+internal class ComplianceNotForSale :
+    BusinessRuleViolation("SAAS_FEATURE_IN_EVERY_PLAN", "Every LIS plan includes this feature; it can't be changed for one lab")
+
+/** No module declares a feature or limit with this key. */
+internal class UnknownEntitlement(
+    key: String,
+) : InvalidInput("SAAS_ENTITLEMENT_UNKNOWN", "No feature or limit $key")
+
 /** The export can't be downloaded: it is still being prepared, it failed, or its 7 days are over (ADR-091). */
 internal class TenantExportNotReady : StateConflict("SAAS_EXPORT_NOT_READY", "The export is not ready to download")

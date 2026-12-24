@@ -16,15 +16,18 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
 import java.time.Period
+import java.time.ZoneId
 import java.util.Base64
 import java.util.HexFormat
 import java.util.UUID
 
 /**
  * How a lab delivers its signed reports (implementation guide §10.6, ADR-050): whether a report's
- * link goes to the patient on its own once it is signed, for how many days a link opens, and whether
- * a report waits for its visit's bill to be paid (ADR-072).
+ * link goes to the patient on its own once it is signed, for how many days a link opens, whether
+ * a report waits for its visit's bill to be paid (ADR-072), and the hours in which a routine one waits
+ * for morning (ADR-151).
  */
 data class DeliverySettings(
     val automatic: Boolean,
@@ -32,6 +35,9 @@ data class DeliverySettings(
     /** Zero for a lab that has never changed them, which has the defaults. */
     val version: Int,
     val holdForDues: Boolean = false,
+    val quietHours: QuietHours? = null,
+    /** Whether a report's link shows its results on the page, beside the PDF (ADR-158). */
+    val resultsOnPage: Boolean = false,
 ) {
     init {
         require(linkDays in LINK_DAYS) { "A link opens for $LINK_DAYS days" }
@@ -42,6 +48,30 @@ data class DeliverySettings(
     companion object {
         val LINK_DAYS = 1..90
         val DEFAULT = DeliverySettings(automatic = true, linkDays = 30, version = 0)
+    }
+}
+
+/** From [from] to [until] each day in India, past midnight when [until] is the earlier. */
+data class QuietHours(
+    val from: LocalTime,
+    val until: LocalTime,
+) {
+    init {
+        require(from != until) { "Quiet hours end at another time than they start" }
+    }
+
+    /** When the quiet hours [at] falls in end, or null when it falls in none. */
+    fun endAfter(at: Instant): Instant? {
+        val local = at.atZone(IST)
+        val time = local.toLocalTime()
+        val quiet = if (from < until) time >= from && time < until else time >= from || time < until
+        if (!quiet) return null
+        val day = local.toLocalDate()
+        return (if (time < until) day else day.plusDays(1)).atTime(until).atZone(IST).toInstant()
+    }
+
+    private companion object {
+        val IST: ZoneId = ZoneId.of("Asia/Kolkata")
     }
 }
 

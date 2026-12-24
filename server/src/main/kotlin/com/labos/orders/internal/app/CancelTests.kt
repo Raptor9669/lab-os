@@ -5,6 +5,7 @@ import com.labos.orders.VisitId
 import com.labos.orders.events.OrderItemsCancelled
 import com.labos.orders.internal.OrdersFeatures
 import com.labos.orders.internal.OrdersPermissions
+import com.labos.orders.internal.db.OrderItemRepository
 import com.labos.orders.internal.db.VisitRepository
 import com.labos.orders.internal.domain.InvalidCancellation
 import com.labos.orders.internal.domain.ItemCancellation
@@ -39,6 +40,7 @@ internal class CancelTests(
     private val entitlements: Entitlements,
     private val policy: Policy,
     private val visits: VisitRepository,
+    private val orderItems: OrderItemRepository,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -78,26 +80,43 @@ internal class CancelTests(
 
     /**
      * Cancels every test of [visit] no signed report carries, for [reason], as its bill is
-     * cancelled (ADR-055): the refund's approval is the approval. Inside the refund's transaction.
+     * cancelled (ADR-055): the refund's approval is the approval. Those on the lines [except] stay,
+     * as another bill charges them. Inside the refund's transaction.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun cancelUnreported(
         visit: VisitId,
         reason: String,
+        except: Set<Int>,
     ) {
         val locked = checkNotNull(visits.lock(visit, items = true)) { "A bill's visit is the lab's" }
-        cancel(locked, locked.items.filter { it.cancellable }, reason.trim().take(ItemCancellation.MAX_REASON))
+        cancel(locked, locked.items.filter { it.cancellable && it.line !in except }, reason.trim().take(ItemCancellation.MAX_REASON))
+    }
+
+    /**
+     * Cancels [items] of [visit], which a signed report carried, as its amendment withdraws them
+     * (ADR-141). Inside the amendment's transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun withdraw(
+        visit: VisitId,
+        items: Collection<OrderItemId>,
+        reason: String,
+    ) {
+        val locked = checkNotNull(visits.lock(visit, items = true)) { "A report's visit is the lab's" }
+        cancel(locked, locked.items.filter { it.id in items && !it.cancelled }, reason, withdrawn = true)
     }
 
     private fun cancel(
         visit: Visit,
         items: List<OrderItem>,
         reason: String,
+        withdrawn: Boolean = false,
     ) {
         if (items.isEmpty()) return
         val now = clock.nowMicros()
         val by = checkNotNull(ActorContext.current().userId) { "Staff cancel tests" }
-        visits.cancelItems(items.map { ItemCancellation(it.id, visit.id, it.status, reason, by, now) })
+        orderItems.cancel(items.map { ItemCancellation(it.id, visit.id, it.status, reason, by, now, withdrawn) })
         items.forEach { item ->
             auditLog.record(
                 AuditEntry(
@@ -106,7 +125,7 @@ internal class CancelTests(
                     item.id.value,
                     Purpose.CARE,
                     // The reason stays with the cancellation: the trail holds IDs.
-                    mapOf("visitId" to visit.id.value, "previousStatus" to item.status),
+                    mapOf("visitId" to visit.id.value, "previousStatus" to item.status, "withdrawn" to withdrawn),
                 ),
             )
         }

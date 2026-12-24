@@ -33,6 +33,7 @@ import com.labos.reporting.internal.domain.AwaitingCoSignature
 import com.labos.reporting.internal.domain.CertificateRefused
 import com.labos.reporting.internal.domain.CoSigning
 import com.labos.reporting.internal.domain.CoSigningOutdated
+import com.labos.reporting.internal.domain.CommentOutdated
 import com.labos.reporting.internal.domain.FlaggedReportInBatch
 import com.labos.reporting.internal.domain.InterimNotAllowed
 import com.labos.reporting.internal.domain.InvalidSignBatch
@@ -40,6 +41,7 @@ import com.labos.reporting.internal.domain.NoSigningCertificate
 import com.labos.reporting.internal.domain.PatientCorrectedSinceValidation
 import com.labos.reporting.internal.domain.PresenceNotShown
 import com.labos.reporting.internal.domain.PresenceShown
+import com.labos.reporting.internal.domain.RangesCorrectedSinceValidation
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
 import com.labos.reporting.internal.domain.ReportNotReady
@@ -272,10 +274,22 @@ internal class PrepareSignBatch(
             !interim && report.status != ReportStatus.READY -> throw ReportNotReady()
         }
         val content = contents.of(report)
-        if (content.tests.any { it.result?.patientCorrected == true }) throw PatientCorrectedSinceValidation()
+        // Its last test was cancelled a moment ago, and the report is about to be.
+        if (content.tests.isEmpty()) throw ReportNotReady()
+        checkReadAsCorrected(content)
         val plan =
             SignatoryEngine.plan(content, profile, colleagues.at(report.siteId), clock.todayInIst(), interim) ?: throw SigningBlocked()
         return ChosenReport.Afresh(content, report.version, plan)
+    }
+
+    /**
+     * Refuses [content] with a test validated against patient details (ADR-103) or ranges (ADR-145) the lab has since
+     * corrected, or validated since its comment was written (ADR-157).
+     */
+    private fun checkReadAsCorrected(content: ReportContent) {
+        if (content.tests.any { it.result?.patientCorrected == true }) throw PatientCorrectedSinceValidation()
+        if (content.tests.any { it.result?.rangesCorrected == true }) throw RangesCorrectedSinceValidation()
+        if (content.commentOutdated) throw CommentOutdated()
     }
 
     /**
@@ -289,8 +303,8 @@ internal class PrepareSignBatch(
     ): ChosenReport {
         val mine = coSigning.waitingFor(profile.userId) ?: throw AwaitingCoSignature()
         val content = contents.of(report)
+        checkReadAsCorrected(content)
         when {
-            content.tests.any { it.result?.patientCorrected == true } -> throw PatientCorrectedSinceValidation()
             !contents.hash(content).contentEquals(coSigning.contentHash) -> throw CoSigningOutdated()
             !SignatoryEngine.mayCoSign(content, profile, mine.share.departments, clock.todayInIst()) -> throw SigningBlocked()
         }

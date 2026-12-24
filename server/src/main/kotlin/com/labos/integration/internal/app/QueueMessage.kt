@@ -30,7 +30,7 @@ internal class QueueMessage(
         require(message.channel != MessageChannel.EMAIL || template.byEmail) { "Message template ${message.template} has no email subject" }
         val id = MessageId(Ids.new())
         messages.insert(id, message, template.languageFor(message.language), clock.nowMicros())
-        queue.deliver(id)
+        queue.deliver(id, message.notBefore)
         return id
     }
 }

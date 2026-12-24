@@ -7,10 +7,13 @@ import com.labos.billing.internal.BillingPermissions
 import com.labos.billing.internal.db.AdvanceRepository
 import com.labos.billing.internal.db.BillRepository
 import com.labos.billing.internal.db.DueRepository
+import com.labos.billing.internal.db.PayerReceiptRepository
+import com.labos.billing.internal.db.PaymentRepository
 import com.labos.billing.internal.db.RefundRepository
 import com.labos.billing.internal.db.UpiRequestRepository
 import com.labos.billing.internal.domain.Bill
 import com.labos.billing.internal.domain.BillCancelled
+import com.labos.billing.internal.domain.ChequeWaiting
 import com.labos.billing.internal.domain.InvalidPayment
 import com.labos.billing.internal.domain.Payment
 import com.labos.billing.internal.domain.PaymentForm
@@ -33,19 +36,21 @@ import java.time.Clock
 
 /**
  * Takes a payment against a bill (REQ-BILL-003, REQ-BILL-004, REQ-BILL-010, ADR-040, ADR-054): cash
- * at the desk, UPI to the lab's own QR with its reference, or part of one of the patient's advances;
- * never more than is due, and cash within the legal limit.
+ * at the desk, UPI to the lab's own QR, a card on the lab's machine or a bank transfer with its
+ * reference (ADR-120), or part of one of the patient's advances; never more than is due, and cash within the legal limit.
  */
 @Service
 internal class TakePayment(
     private val entitlements: Entitlements,
     private val policy: Policy,
     private val bills: BillRepository,
+    private val paymentRecords: PaymentRepository,
     private val advances: AdvanceRepository,
     private val dues: DueRepository,
     private val refunds: RefundRepository,
     private val money: DeskMoney,
     private val upis: UpiRequestRepository,
+    private val receipts: PayerReceiptRepository,
     private val recorder: PaymentRecorder,
     private val clock: Clock,
 ) {
@@ -61,14 +66,12 @@ internal class TakePayment(
         // What is due, what is left of an advance, and the cash taken, are read under the patient's
         // lock, so they stay true until this payment is recorded.
         val payer = money.lockPayer(bill.patientId)
-        if (refunds.cancelled(listOf(bill.id)).isNotEmpty()) throw BillCancelled()
-        if (refunds.isCancellationWaiting(bill.id)) throw RefundPending()
-        if (upis.payableAt(listOf(bill.id), clock.nowMicros()).isNotEmpty()) throw UpiPaymentWaiting()
-        val due = bill.total - bills.paid(bill.id)
+        checkOpen(bill.id)
+        val due = dues.on(bill.id)
         val reference = checked(bill, form, due, payer)
         val now = clock.nowMicros()
         money.checkDayOpen(bill.siteId, ActorContext.current().userId, now)
-        if (form.method == PaymentMethod.CASH) money.checkCashLimit(payer, bills.cashFor(bill.id), form.amount, now)
+        if (form.method == PaymentMethod.CASH) money.checkCashLimit(payer, paymentRecords.cashFor(bill.id), form.amount, now)
         val payment =
             Payment(
                 id = PaymentId(Ids.new()),
@@ -81,13 +84,21 @@ internal class TakePayment(
                 receivedBy = ActorContext.current().userId,
                 advanceId = form.advanceId,
             )
-        bills.insert(payment)
+        paymentRecords.insert(payment)
         dues.settle(bill.id, payment.amount)
         recorder.recorded(bill, payment, due - payment.amount)
         return bill
     }
 
-    /** The UPI reference [form] carries, in capitals, or every reason it can't be taken. */
+    /** Refuses a payment for a cancelled [bill], or for one that a cancellation, a UPI QR or a cheque waits for. */
+    private fun checkOpen(bill: BillId) {
+        if (refunds.cancelled(listOf(bill)).isNotEmpty()) throw BillCancelled()
+        if (refunds.isCancellationWaiting(bill)) throw RefundPending()
+        if (upis.payableAt(listOf(bill), clock.nowMicros()).isNotEmpty()) throw UpiPaymentWaiting()
+        if (receipts.waitingFor(listOf(bill)).isNotEmpty()) throw ChequeWaiting()
+    }
+
+    /** The reference [form] carries, in capitals, or every reason it can't be taken. */
     private fun checked(
         bill: Bill,
         form: PaymentForm,

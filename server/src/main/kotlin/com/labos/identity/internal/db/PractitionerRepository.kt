@@ -49,10 +49,39 @@ internal class PractitionerRepository(
             .set(PRACTITIONER.CREATED_AT, practitioner.createdAt.atUtc())
             .set(PRACTITIONER.CREATED_BY, by?.value)
             .execute()
+        insertTokens(practitioner)
+    }
+
+    private fun insertTokens(practitioner: Practitioner) {
+        val tenantId = TenantContext.current().value
         practitioner.name.tokens
             .fold(dsl.insertInto(PRACTITIONER_NAME_TOKEN, TOKEN_FIELDS)) { insert, token ->
                 insert.values(tenantId, token, practitioner.id.value)
-            }.execute()
+            }.onConflictDoNothing()
+            .execute()
+    }
+
+    /** [id], held until the transaction ends. */
+    fun lock(id: PractitionerId): Practitioner? =
+        dsl.selectFrom(PRACTITIONER).where(PRACTITIONER.ID.eq(id.value)).forUpdate().fetchOne()?.let(::toPractitioner)
+
+    /** Saves [practitioner]'s name, by which it is then found, qualification and registration. */
+    fun correct(practitioner: Practitioner) {
+        dsl
+            .update(PRACTITIONER)
+            .set(PRACTITIONER.FULL_NAME, practitioner.name.asEntered)
+            .set(PRACTITIONER.NAME_SCRIPT, practitioner.name.script)
+            .set(PRACTITIONER.NAME_LATIN, practitioner.name.latin)
+            .set(PRACTITIONER.NAME_KEY, practitioner.name.key)
+            .set(PRACTITIONER.QUALIFICATION, practitioner.qualification)
+            .set(PRACTITIONER.REGISTER_KIND, practitioner.registerKind.code)
+            .set(PRACTITIONER.REGISTER_STATE, practitioner.registerState)
+            .set(PRACTITIONER.REGISTRATION_NUMBER, practitioner.registrationNumber)
+            .set(PRACTITIONER.HPR_ID, practitioner.hprId)
+            .where(PRACTITIONER.ID.eq(practitioner.id.value))
+            .execute()
+        // The earlier name's words stay, so a doctor is still found by the name old paperwork carries, as a patient is.
+        insertTokens(practitioner)
     }
 
     fun find(id: PractitionerId): Practitioner? =
@@ -66,15 +95,19 @@ internal class PractitionerRepository(
         mobile: String?,
     ): Boolean = dsl.update(PRACTITIONER).set(PRACTITIONER.MOBILE, mobile).where(PRACTITIONER.ID.eq(id.value)).execute() == 1
 
-    /** Whether the lab has a practitioner with [details]' registration, or its HPR ID. */
-    fun isRegistered(details: PractitionerDetails): Boolean {
+    /** Whether the lab has a practitioner, other than [except], with [details]' registration, or its HPR ID. */
+    fun isRegistered(
+        details: PractitionerDetails,
+        except: PractitionerId? = null,
+    ): Boolean {
         val sameRegistration =
             PRACTITIONER.REGISTER_KIND
                 .eq(details.registerKind.code)
                 .and(PRACTITIONER.REGISTER_STATE.eq(details.registerState))
                 .and(PRACTITIONER.REGISTRATION_NUMBER.eq(details.registrationNumber))
         val sameHpr = details.hprId?.let(PRACTITIONER.HPR_ID::eq) ?: DSL.falseCondition()
-        return dsl.fetchExists(PRACTITIONER, sameRegistration.or(sameHpr))
+        val another = except?.let { PRACTITIONER.ID.ne(it.value) } ?: DSL.noCondition()
+        return dsl.fetchExists(PRACTITIONER, sameRegistration.or(sameHpr), another)
     }
 
     /** At most [limit] practitioners [query] finds, most alike first. */

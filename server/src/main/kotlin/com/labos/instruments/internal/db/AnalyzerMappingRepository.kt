@@ -43,6 +43,9 @@ internal class AnalyzerMappingRepository(
             .set(TEST_MAPPING.CODE, mapping.code)
             .set(TEST_MAPPING.TEST_ID, mapping.testId.value)
             .set(TEST_MAPPING.PARAMETER_CODE, mapping.parameterCode)
+            .set(TEST_MAPPING.UNIT_WHEN_NONE, mapping.unitWhenNone)
+            .set(TEST_MAPPING.UNIT, mapping.unit)
+            .set(TEST_MAPPING.UNIT_SPELLINGS, mapping.unitSpellings.toTypedArray())
             .set(TEST_MAPPING.STATUS, mapping.status.code)
             .set(TEST_MAPPING.CREATED_AT, mapping.createdAt.atUtc())
             .set(TEST_MAPPING.CREATED_BY, by.value)
@@ -95,31 +98,28 @@ internal class AnalyzerMappingRepository(
     /** The approved mappings of each of [analyzers]. */
     fun approved(analyzers: Collection<AnalyzerId>): Map<AnalyzerId, List<MappedCode>> =
         dsl
-            .select(TEST_MAPPING.ANALYZER_ID, TEST_MAPPING.ID, TEST_MAPPING.CODE, TEST_MAPPING.TEST_ID, TEST_MAPPING.PARAMETER_CODE)
-            .from(TEST_MAPPING)
+            .selectFrom(TEST_MAPPING)
             .where(TEST_MAPPING.ANALYZER_ID.`in`(analyzers.map { it.value }), TEST_MAPPING.STATUS.eq(MappingStatus.APPROVED.code))
-            .orderBy(TEST_MAPPING.CODE)
+            .orderBy(TEST_MAPPING.CODE, TEST_MAPPING.APPROVED_AT, TEST_MAPPING.ID)
             .fetch()
             .groupBy(
-                { AnalyzerId(it[TEST_MAPPING.ANALYZER_ID]) },
+                { AnalyzerId(it.analyzerId) },
                 {
-                    MappedCode(
-                        it[TEST_MAPPING.ID],
-                        it[TEST_MAPPING.CODE],
-                        TestId(it[TEST_MAPPING.TEST_ID]),
-                        it[TEST_MAPPING.PARAMETER_CODE],
-                    )
+                    MappedCode(it.id, it.code, TestId(it.testId), it.parameterCode, it.unit, it.unitSpellings.filterNotNull())
                 },
             )
 
+    /** Whether [code] of [analyzer] is mapped to [test] already. */
     fun codeTaken(
         analyzer: AnalyzerId,
         code: String,
+        test: TestId,
     ): Boolean =
         dsl.fetchExists(
             TEST_MAPPING,
             TEST_MAPPING.ANALYZER_ID.eq(analyzer.value),
             TEST_MAPPING.CODE.eq(code),
+            TEST_MAPPING.TEST_ID.eq(test.value),
             TEST_MAPPING.STATUS.ne(MappingStatus.RETIRED.code),
         )
 
@@ -130,6 +130,9 @@ internal class AnalyzerMappingRepository(
             code = record.code,
             testId = TestId(record.testId),
             parameterCode = record.parameterCode,
+            unitWhenNone = record.unitWhenNone,
+            unit = record.unit,
+            unitSpellings = record.unitSpellings.filterNotNull(),
             status = MappingStatus.fromCode(record.status),
             createdAt = record.createdAt.toInstant(),
             approvedAt = record.approvedAt?.toInstant(),

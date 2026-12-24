@@ -3,11 +3,11 @@ import { expect, test } from '@playwright/test';
 import { expectAccessible } from './support/accessibility';
 import { inventedLabCode } from './support/demo-tenant';
 import { signIn } from './support/staff';
-import { fillNewTest } from './support/tests';
+import { fillNewTest, WHY_RANGE_GAPS } from './support/tests';
 
 /* Each run adds a test with a code of its own; support/tests.ts says what it is made of. */
 test.describe("The lab's tests", () => {
-  test('[REQ-CATL-004] [REQ-CATL-005] the admin drafts a test with its ranges; the pathologist approves it', async ({
+  test('[REQ-CATL-004] [REQ-CATL-005] [REQ-CATL-017] the admin drafts a test with its ranges; the pathologist sees whom they leave out, and approves it with the reason', async ({
     browser,
   }) => {
     const code = inventedLabCode();
@@ -41,12 +41,20 @@ test.describe("The lab's tests", () => {
     await expectAccessible(pathologist);
     await draft.getByRole('button', { name: 'Approve' }).click();
     await draft.getByRole('textbox', { name: 'Note (optional)' }).fill('Checked for the demo');
+    // Men and children have no range, so it isn't approved until the pathologist says why.
+    await expect(draft.getByText('No range for:')).toBeVisible();
+    await draft.getByRole('button', { name: 'Approve version 1' }).click();
+    const why = draft.getByRole('textbox', { name: WHY_RANGE_GAPS });
+    await expect(why).toHaveAttribute('aria-invalid', 'true');
+    await expectAccessible(pathologist);
+    await why.fill('Placeholder range, not reviewed');
     await draft.getByRole('button', { name: 'Approve version 1' }).click();
 
     await expect(pathologist.getByText('Version 1 approved. It is active from now.')).toBeVisible();
     const active = pathologist.getByRole('region', { name: 'Active version' });
     await expect(active.getByText(name)).toBeVisible();
     await expect(active.getByText("Pathologist's note: Checked for the demo")).toBeVisible();
+    await expect(active.getByText('Without a range for some patients: Placeholder range, not reviewed')).toBeVisible();
     await pathologistBrowser.close();
   });
 });

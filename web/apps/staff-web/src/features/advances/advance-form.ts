@@ -1,9 +1,9 @@
 import type { MoneyMethod, NewAdvance } from '@labos/api-client/billing';
 import { parseRupees } from '@labos/i18n';
 import { z } from 'zod';
-import { UPI_REFERENCE } from '../bills/payment-form';
+import { referenceProblem, takesReference, typedReference } from '../bills/payment-reference';
 
-/** The advance form as typed: how it was paid, rupees, and the UPI reference for UPI. */
+/** The advance form as typed: how it was paid, rupees, and the reference for UPI, a card or a bank transfer. */
 export interface AdvanceValues {
   method: MoneyMethod;
   amount: string;
@@ -41,11 +41,11 @@ export const ADVANCE_DEFAULTS: AdvanceValues = { method: 'cash', amount: '', ref
 
 /**
  * Checks the advance form and turns it into the advance to take at [siteId] for [patientId]: whole
- * paise from ₹0.01 to ₹10 lakh, with the UPI reference in capitals for UPI.
+ * paise from ₹0.01 to ₹10 lakh, with its reference in capitals but for cash.
  */
 export function advanceSchema(patientId: string, siteId: string) {
   return z
-    .object({ method: z.enum(['cash', 'upi']), amount: z.string(), reference: z.string() })
+    .object({ method: z.enum(['cash', 'upi', 'card', 'bank-transfer']), amount: z.string(), reference: z.string() })
     .superRefine((values, context) => {
       const issue = (path: keyof AdvanceValues, message: AdvanceValidationKey) => {
         context.addIssue({ code: 'custom', path: [path], message });
@@ -55,15 +55,14 @@ export function advanceSchema(patientId: string, siteId: string) {
       else if (paise === undefined) issue('amount', 'amountInvalid');
       else if (paise === 0) issue('amount', 'amountZero');
       else if (paise > MAX_ADVANCE_PAISE) issue('amount', 'amountTooMuch');
-      if (values.method === 'cash') return;
-      const reference = values.reference.trim().toUpperCase();
-      if (reference === '') issue('reference', 'referenceRequired');
-      else if (!UPI_REFERENCE.test(reference)) issue('reference', 'referenceFormat');
+      if (!takesReference(values.method)) return;
+      const referenceIssue = referenceProblem(values.method, values.reference);
+      if (referenceIssue !== undefined) issue('reference', referenceIssue);
     })
     .transform((values): NewAdvance => {
       const amountPaise = parseRupees(values.amount) ?? 0;
       return values.method === 'cash'
         ? { patientId, siteId, method: 'cash', amountPaise }
-        : { patientId, siteId, method: 'upi', amountPaise, reference: values.reference.trim().toUpperCase() };
+        : { patientId, siteId, method: values.method, amountPaise, reference: typedReference(values.reference) };
     });
 }

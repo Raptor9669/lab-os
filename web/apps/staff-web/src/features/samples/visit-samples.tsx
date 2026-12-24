@@ -31,6 +31,7 @@ import { BackEnterSamples } from './back-enter-samples';
 import { SamplePermissions } from './permissions';
 import { SampleNote } from './sample-note';
 import { SampleStatus } from './sample-status';
+import { useTubeName } from './tube-name';
 
 /**
  * The visit's samples, one per tube, or the way to make their labels, and then to print them at the
@@ -204,6 +205,7 @@ function SampleTable({
   printing,
 }: SampleTableProps) {
   const { t } = useTranslation('specimen');
+  const tubeName = useTubeName();
   const actions = onCollect !== undefined || onReprint !== undefined || onRecollect !== undefined;
   return (
     <Table>
@@ -223,7 +225,7 @@ function SampleTable({
       <TableBody>
         {samples.map((sample) => (
           <TableRow key={sample.id}>
-            <TableCell>{t(`tubes.${sample.tube}`)}</TableCell>
+            <TableCell>{tubeName(sample)}</TableCell>
             <TableCell className="font-mono tabular-nums">{sample.sampleId}</TableCell>
             <TableCell>{sample.tests.map((test) => test.code).join(', ')}</TableCell>
             <TableCell>

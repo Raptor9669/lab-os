@@ -10,6 +10,7 @@ import com.labos.reporting.internal.app.ReportRow
 import com.labos.reporting.internal.app.ReportView
 import com.labos.reporting.internal.app.SignedVersion
 import com.labos.reporting.internal.app.SigningReadiness
+import com.labos.reporting.internal.domain.LineUnits
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
 import com.labos.reporting.internal.domain.ReportFormat
@@ -42,6 +43,7 @@ import com.labos.reporting.internal.web.api.model.ReportStatus as ReportStatusVi
 import com.labos.reporting.internal.web.api.model.ReportTest as ReportTestView
 import com.labos.reporting.internal.web.api.model.ReportVersion as ReportVersionView
 import com.labos.reporting.internal.web.api.model.ReportVersionStatus as ReportVersionStatusView
+import com.labos.reporting.internal.web.api.model.SignatoryComment as SignatoryCommentView
 import com.labos.reporting.internal.web.api.model.SigningBlock as SigningBlockView
 
 internal fun ReportRow.toSummary(): ReportSummary = report.toSummary(visit, coSigning)
@@ -144,6 +146,10 @@ private fun ReportContent.toDetails(
         restricted = restricted,
         signing = signing,
         versions = versions.map { it.toView() },
+        comment =
+            report.comment?.takeUnless { restricted }?.let {
+                SignatoryCommentView(text = it.text, writtenAt = it.at.atUtc(), outdated = commentOutdated.takeIf { outdated -> outdated })
+            },
     )
 }
 
@@ -158,7 +164,10 @@ private fun SignedVersion.toView(): ReportVersionView =
         verificationUrl = verificationUrl,
         amendmentReason = version.amendmentReason,
         interim = version.interim,
-        letterheadCopy = letterheadCopy,
+        letterheadCopy = letterheadCopy && version.voiding == null,
+        markedCopy = markedCopy,
+        voidReason = version.voiding?.reason,
+        voidedAt = version.voiding?.at?.atUtc(),
     )
 
 private fun SigningEligibility.toView(
@@ -198,27 +207,30 @@ private fun ReportTest.toView(withheld: Boolean): ReportTestView {
         name = version.name,
         method = version.method,
         tube = Tube.forValue(tube.code),
+        sample = ReportFormat.sample(version.specimens, tube, version.timing),
         validated = validated,
         testResultId = result?.id?.value,
         sampleId = result?.sampleId,
         collectedAt = result?.collectedAt?.atUtc(),
         receivedAt = result?.receivedAt?.atUtc(),
         validatedAt = result?.validatedAt?.atUtc(),
+        comment = version.reportComment,
         propertyValues =
             shown?.values.orEmpty().map { value ->
+                val units = LineUnits.of(parameters[value.parameterCode], value)
                 ReportValue(
                     parameterCode = value.parameterCode,
                     name = parameters[value.parameterCode]?.name ?: value.parameterCode,
-                    value = value.reported,
-                    unit = value.unit,
+                    value = units.value(value.reported),
+                    unit = units.printed.ifEmpty { null },
                     flag = value.flag?.let { Flag.forValue(it.code) },
                     range =
                         if (value.rangeLow == null && value.rangeHigh == null) {
                             null
                         } else {
                             ReportRange(
-                                low = value.rangeLow?.let { ReportFormat.limit(it, parameters[value.parameterCode]?.decimals) },
-                                high = value.rangeHigh?.let { ReportFormat.limit(it, parameters[value.parameterCode]?.decimals) },
+                                low = value.rangeLow?.let(units::limit),
+                                high = value.rangeHigh?.let(units::limit),
                             )
                         },
                 )

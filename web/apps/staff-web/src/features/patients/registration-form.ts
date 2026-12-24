@@ -32,7 +32,8 @@ export const limits = {
 } as const;
 
 // Zero-width (non-)joiners shape Devanagari conjuncts, so they may follow a letter.
-const NAME = /^\p{L}(?:[\p{L}\p{M} .'’-]|\u200C|\u200D)*$/u;
+// One slash is for a newborn labelled by their mother, as in "B/O Sunita Devi" (ADR-148).
+const NAME = /^\p{L}(?:[\p{L}\p{M} .'’-]|\u200C|\u200D)*(?:\/\p{L}(?:[\p{L}\p{M} .'’-]|\u200C|\u200D)*)?$/u;
 const MOBILE = /^[6-9]\d{9}$/;
 const PINCODE = /^[1-9]\d{5}$/;
 const EMAIL_ATOM = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+";
@@ -45,6 +46,21 @@ export function isEmail(text: string): boolean {
   const email = text.trim();
   return email.length <= MAX_EMAIL && EMAIL.test(email);
 }
+
+const ABHA_ADDRESS = /^[a-z0-9](?:[a-z0-9._]*[a-z0-9])?@[a-z]{2,20}$/;
+const MAX_ABHA_ADDRESS = 60;
+
+/** Whether [text] is an ABHA number: 14 digits, with or without spaces and hyphens (server: AbhaNumber, ADR-119). */
+export function isAbhaNumber(text: string): boolean {
+  return /^\d{14}$/.test(text.replace(/[\s-]/g, ''));
+}
+
+/** Whether [text] is an ABHA address such as name@abdm, in any letter case (server: AbhaAddress). */
+export function isAbhaAddress(text: string): boolean {
+  const address = text.trim().toLowerCase();
+  return address.length <= MAX_ABHA_ADDRESS && ABHA_ADDRESS.test(address);
+}
+
 const WHOLE_NUMBER = /^\d{1,6}$/;
 /** The patient's ID in the lab's own LIS, as the identity contract allows it. */
 export const LAB_REFERENCE = /^[A-Za-z0-9][A-Za-z0-9/._-]{0,39}$/;
@@ -61,6 +77,8 @@ const validationKeys = new Set<string>([
   'mobileDuplicate',
   'pincode',
   'email',
+  'abhaNumber',
+  'abhaAddress',
   'addressLength',
   'labReference',
   'labReferenceTaken',
@@ -174,6 +192,14 @@ export function registrationSchema(today: string, labReferenceMode: LabReference
         .string()
         .transform((email) => email.trim())
         .pipe(z.string().refine((email) => email === '' || isEmail(email), { error: 'email' })),
+      abhaNumber: z
+        .string()
+        .transform((number) => number.trim())
+        .pipe(z.string().refine((number) => number === '' || isAbhaNumber(number), { error: 'abhaNumber' })),
+      abhaAddress: z
+        .string()
+        .transform((address) => address.trim())
+        .pipe(z.string().refine((address) => address === '' || isAbhaAddress(address), { error: 'abhaAddress' })),
     })
     .superRefine(
       (values, context) => {
@@ -208,6 +234,8 @@ export function registrationSchema(today: string, labReferenceMode: LabReference
         ...(contacts.length === 0 ? {} : { contacts }),
         ...(Object.keys(address).length === 0 ? {} : { address }),
         ...(values.email === '' ? {} : { email: values.email }),
+        ...(values.abhaNumber === '' ? {} : { abhaNumber: values.abhaNumber }),
+        ...(values.abhaAddress === '' ? {} : { abhaAddress: values.abhaAddress }),
         ...(labReferenceMode === 'none' ? {} : { labReference: values.labReference }),
       };
     });
@@ -230,6 +258,8 @@ export function emptyRegistration(labReference = ''): RegistrationValues {
     addressLine: '',
     pincode: '',
     email: '',
+    abhaNumber: '',
+    abhaAddress: '',
   };
 }
 

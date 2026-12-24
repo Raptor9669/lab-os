@@ -78,12 +78,13 @@ internal data class ReferenceLabDetails private constructor(
     }
 }
 
-/** Whether a send-out's report has come back. */
+/** Whether a send-out is still out, its report came back, or the test came back undone (ADR-143). */
 internal enum class SendOutStatus(
     val code: String,
 ) {
     SENT("sent"),
     RECEIVED("received"),
+    RETURNED("returned"),
     ;
 
     companion object {
@@ -103,7 +104,14 @@ internal data class SendOutReport(
     val receivedBy: UserId?,
 )
 
-/** A test sent to a reference lab, and the report it sent back, once it has. */
+/** Why a test came back from its reference lab undone, or was taken back from the wrong one (ADR-143). */
+internal data class SendOutReturn(
+    val at: Instant,
+    val by: UserId?,
+    val reason: String,
+)
+
+/** A test sent to a reference lab, and the report it sent back, once it has, or why the test came back undone. */
 internal data class SendOut(
     val id: SendOutId,
     val orderItemId: OrderItemId,
@@ -114,20 +122,35 @@ internal data class SendOut(
     val dispatchedAt: Instant,
     val dispatchedBy: UserId?,
     val report: SendOutReport? = null,
+    val returned: SendOutReturn? = null,
 ) {
-    val status: SendOutStatus get() = if (report == null) SendOutStatus.SENT else SendOutStatus.RECEIVED
+    val status: SendOutStatus
+        get() =
+            when {
+                returned != null -> SendOutStatus.RETURNED
+                report != null -> SendOutStatus.RECEIVED
+                else -> SendOutStatus.SENT
+            }
 }
 
 /** What send-outs take (ADR-066). */
 internal object SendOutTerms {
     const val MAX_NOTE = 200
     const val MAX_REFERENCE = 40
+    val REASON = 3..200
     const val MAX_LISTED = 200
 
     /** [raw] trimmed, none when blank, or the reason it can't be a dispatch note. */
     fun note(raw: String?): String? {
         val kept = raw?.trim()?.ifEmpty { null } ?: return null
         if (kept.length > MAX_NOTE) throw InvalidSendOut(listOf(FieldError("note", "Size")))
+        return kept
+    }
+
+    /** [raw] trimmed, or the reason it can't say why a test came back undone. */
+    fun returnReason(raw: String): String {
+        val kept = raw.trim()
+        if (kept.length !in REASON) throw InvalidSendOutReturn(if (kept.isEmpty()) "Required" else "Size")
         return kept
     }
 

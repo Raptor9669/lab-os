@@ -86,7 +86,7 @@ internal class Prescriptions(
     /** Visit [visitId]'s prescriptions, in the order they were attached. */
     @Transactional(readOnly = true)
     fun ofVisit(visitId: VisitId): List<PrescriptionDetails> {
-        entitlements.require(OrdersFeatures.VISITS)
+        entitlements.requireReadable(OrdersFeatures.VISITS)
         policy.require(OrdersPermissions.VIEW_VISITS, Purpose.CARE)
         return details(prescriptions.ofVisit(visible(visitId, OrdersPermissions.VIEW_VISITS).id))
     }
@@ -97,7 +97,7 @@ internal class Prescriptions(
         visitId: VisitId,
         id: PrescriptionId,
     ): PrescriptionFile {
-        entitlements.require(OrdersFeatures.VISITS)
+        entitlements.requireReadable(OrdersFeatures.VISITS)
         policy.require(OrdersPermissions.VIEW_VISITS, Purpose.CARE)
         val visit = visible(visitId, OrdersPermissions.VIEW_VISITS)
         val prescription = prescriptions.find(visit.id, id) ?: throw ResourceNotFound("prescription")

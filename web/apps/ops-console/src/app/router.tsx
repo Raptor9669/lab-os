@@ -2,6 +2,7 @@ import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/
 import { LabPage } from '../features/labs/lab-page';
 import { LabsPage } from '../features/labs/labs-page';
 import { SetUpLabPage } from '../features/labs/set-up-page';
+import { UndeliveredPage } from '../features/undelivered/undelivered-page';
 import { NotFound } from './not-found';
 import { Shell } from './shell';
 import { takeReturnPath } from './sign-in';
@@ -25,7 +26,13 @@ const setUpLabRoute = createRoute({ getParentRoute: () => rootRoute, path: '/lab
 
 export const labRoute = createRoute({ getParentRoute: () => rootRoute, path: '/labs/$labId', component: LabPage });
 
-const routeTree = rootRoute.addChildren([indexRoute, labsRoute, setUpLabRoute, labRoute]);
+const undeliveredRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/undelivered',
+  component: UndeliveredPage,
+});
+
+const routeTree = rootRoute.addChildren([indexRoute, labsRoute, setUpLabRoute, labRoute, undeliveredRoute]);
 
 export function createAppRouter() {
   return createRouter({ routeTree });

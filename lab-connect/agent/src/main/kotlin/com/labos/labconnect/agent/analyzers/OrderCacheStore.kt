@@ -3,31 +3,28 @@ package com.labos.labconnect.agent.analyzers
 import com.labos.connect.protocol.OrderEntry
 import com.labos.connect.protocol.ProtocolCodec
 import com.labos.connect.protocol.ProtocolViolation
-import com.labos.labconnect.common.OwnerOnly
 import org.slf4j.LoggerFactory
-import java.nio.file.Files
-import java.nio.file.Path
 import java.time.Clock
 import java.util.UUID
 
 /**
  * The order cache (guide §11.4, ADR-043): for each analyzer, the codes of the tests to run on each
- * sample the cloud sent, until the entry expires. It is kept on disk, so host query works while
+ * sample the cloud sent, until the entry expires. It is kept in the encrypted buffer (ADR-122), so host query works while
  * the internet is down and after a restart.
  */
 internal class OrderCacheStore(
-    private val file: Path,
+    private val buffer: OfflineBuffer,
     private val clock: Clock,
 ) {
     private val codec = ProtocolCodec()
     private val entries = HashMap<Key, OrderEntry>()
 
     init {
-        if (Files.exists(file)) {
+        buffer.value(NAME)?.let { kept ->
             try {
-                codec.read(Files.readString(file), Stored::class.java).entries.forEach { entries[it.key()] = it }
+                codec.read(kept.decodeToString(), Stored::class.java).entries.forEach { entries[it.key()] = it }
             } catch (violation: ProtocolViolation) {
-                log.warn("The order cache in {} couldn't be read; it starts empty: {}", file, violation.message)
+                log.warn("The order cache couldn't be read; it starts empty: {}", violation.message)
             }
         }
     }
@@ -38,7 +35,7 @@ internal class OrderCacheStore(
         update.forEach { entries[it.key()] = it }
         val now = clock.instant()
         entries.values.removeIf { it.expiresAt <= now }
-        OwnerOnly.write(file, codec.write(Stored(entries.values.sortedBy { it.expiresAt })).toByteArray())
+        buffer.keep(NAME, codec.write(Stored(entries.values.sortedBy { it.expiresAt })).toByteArray())
     }
 
     /** The codes of the tests [analyzer] is to run on [sampleId]; null when the cache has no entry, or it has expired. */
@@ -52,7 +49,7 @@ internal class OrderCacheStore(
     @Synchronized
     fun clear() {
         entries.clear()
-        Files.deleteIfExists(file)
+        buffer.keep(NAME, null)
     }
 
     private data class Key(
@@ -67,6 +64,7 @@ internal class OrderCacheStore(
     )
 
     private companion object {
+        const val NAME = "order-cache"
         val log = LoggerFactory.getLogger(OrderCacheStore::class.java)
     }
 }

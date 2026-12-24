@@ -9,6 +9,7 @@ import com.labos.instruments.internal.db.MessageRecord
 import com.labos.instruments.internal.db.ResultInMessage
 import com.labos.instruments.internal.domain.Analyzer
 import com.labos.instruments.internal.domain.TestMapping
+import com.labos.platform.Listing
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
@@ -61,11 +62,13 @@ internal class FindAnalyzers(
 
     /** The unmatched queue at the sites the staff member works at, oldest first. */
     @Transactional(readOnly = true)
-    fun unmatched(): List<QueuedResult> {
+    fun unmatched(): Listing<QueuedResult> {
         policy.require(InstrumentsPermissions.VIEW_MESSAGES, Purpose.CARE)
         val byId = analyzers.all().filter { policy.allows(InstrumentsPermissions.VIEW_MESSAGES, it.siteId) }.associateBy { it.id }
-        if (byId.isEmpty()) return emptyList()
-        return messages.unmatched(byId.keys, UNMATCHED_SHOWN).map { QueuedResult(it, byId.getValue(it.analyzerId)) }
+        if (byId.isEmpty()) return Listing.none()
+        return Listing.first(UNMATCHED_SHOWN) { messages.unmatched(byId.keys, it) }.map { found ->
+            found.map { QueuedResult(it, byId.getValue(it.analyzerId)) }
+        }
     }
 
     private fun seen(

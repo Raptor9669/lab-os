@@ -91,7 +91,9 @@ internal class StorageController(
 
     @Requires(SpecimenPermissions.DISPOSE)
     override fun listDisposalsDue(siteId: UUID?): ResponseEntity<SpecimenList> =
-        ResponseEntity.ok(SpecimenList(disposals.due(siteId?.let(::SiteId)).map { it.toView() }))
+        disposals.due(siteId?.let(::SiteId)).let { due ->
+            ResponseEntity.ok(SpecimenList(due.items.map { it.toView() }, more = due.more))
+        }
 
     @Requires(SpecimenPermissions.DISPOSE)
     override fun disposeSpecimens(

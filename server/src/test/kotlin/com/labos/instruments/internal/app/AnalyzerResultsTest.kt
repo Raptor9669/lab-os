@@ -27,6 +27,7 @@ import com.labos.test.TestInstruments
 import com.labos.test.TestInstruments.Companion.ANALYZERS
 import com.labos.test.TestLabs
 import com.labos.test.TestTenant
+import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -36,10 +37,12 @@ import io.kotest.matchers.shouldNotBe
 import org.hamcrest.Matchers.contains
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.MediaType
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
@@ -89,6 +92,36 @@ internal class AnalyzerResultsTest
                 instruments.approvedMapping(lab.admin, lab.signatory, second, "HB", lab.cbc)
                 channel.acknowledge<OrderCache>().entries.map { Triple(it.analyzer, it.sampleId, it.tests) } shouldContainExactly
                     listOf(Triple(second, tube.sampleId, listOf("HB")))
+            }
+        }
+
+        @Test
+        @Verifies("REQ-INST-020")
+        fun `a cancelled test or a rejected sample is taken out of the order cache`() {
+            val lab = setUp()
+            val bench = labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)
+            lab.agent.connect().use { channel ->
+                channel.hello()
+                channel.acknowledge<Analyzers>()
+                val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+                val visit = labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc)
+                val cancelled = instruments.acceptedSampleOf(lab.tenant, visit)
+                channel.acknowledge<OrderCache>().entries.single().tests shouldContainExactly listOf("HGB")
+                labs.cancelTests(lab.admin, visit)
+                channel.acknowledge<OrderCache>().entries.map { it.sampleId to it.tests } shouldContainExactly
+                    listOf(cancelled.sampleId to emptyList())
+
+                val rejected = instruments.acceptedSample(lab.tenant, lab.cbc)
+                channel.acknowledge<OrderCache>().entries.single().tests shouldContainExactly listOf("HGB")
+                mvc
+                    .put("/api/v1/specimen/specimens/${rejected.specimenId}/rejection") {
+                        with(bench)
+                        with(csrfToken())
+                        contentType = MediaType.APPLICATION_JSON
+                        content = """{"reason":"clotted"}"""
+                    }.andExpect { status { isOk() } }
+                channel.acknowledge<OrderCache>().entries.map { it.sampleId to it.tests } shouldContainExactly
+                    listOf(rejected.sampleId to emptyList())
             }
         }
 

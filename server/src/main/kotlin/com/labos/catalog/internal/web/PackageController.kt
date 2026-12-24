@@ -3,8 +3,8 @@ package com.labos.catalog.internal.web
 import com.labos.catalog.internal.CatalogPermissions
 import com.labos.catalog.internal.app.ManagePackages
 import com.labos.catalog.internal.app.PackageDetails
-import com.labos.catalog.internal.domain.PackageSettings
-import com.labos.catalog.internal.domain.PackageStatus
+import com.labos.catalog.internal.domain.TestSetSettings
+import com.labos.catalog.internal.domain.TestSetStatus
 import com.labos.catalog.internal.web.api.PackagesApi
 import com.labos.catalog.internal.web.api.model.NewPackage
 import com.labos.catalog.internal.web.api.model.PackageChange
@@ -43,7 +43,7 @@ internal class PackageController(
         idempotency
             .execute(idempotencyKey, CREATE_OPERATION, newPackage) {
                 IdempotentResponse.created(
-                    managePackages.create(newPackage.code, PackageSettings(newPackage.name, newPackage.testIds)).toView(),
+                    managePackages.create(newPackage.code, TestSetSettings(newPackage.name, newPackage.testIds)).toView(),
                 )
             }.toResponseEntity { made ->
                 location(URI.create("$PACKAGES/${made.id}"))
@@ -63,8 +63,8 @@ internal class PackageController(
             managePackages.change(
                 packageId,
                 ETags.expectedVersion(ifMatch),
-                PackageSettings(packageChange.name, packageChange.testIds),
-                PackageStatus.fromCode(packageChange.status.value),
+                TestSetSettings(packageChange.name, packageChange.testIds),
+                TestSetStatus.fromCode(packageChange.status.value),
             ),
         )
 

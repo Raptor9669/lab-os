@@ -7,6 +7,12 @@ spring:
     username: labos_app
     password: labos_app
 
+# The hot-reload servers (./dev web, ./dev ops) are the only proxies in front of a local server.
+server:
+  tomcat:
+    remoteip:
+      internal-proxies: 127.0.0.0/8, ::1/128
+
 labos:
   platform:
     # The local Keycloak from ./dev up. Its client secret is for that container only.

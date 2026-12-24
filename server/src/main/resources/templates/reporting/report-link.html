@@ -19,6 +19,8 @@
                th:text="#{|reporting.link.language.${page.otherLanguage}|}">हिन्दी</a>
           </li>
           <li th:if="${page.state == 'report'}">
+            <!--/* No cookie or session to forge a request with: the link is the credential (ADR-031).
+                 nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token */-->
             <form method="post" th:action="@{|${page.path}/report|}">
               <input type="hidden" name="opening" th:value="${page.report.opening}">
               <input type="hidden" name="lang" th:value="${page.otherLanguage}">
@@ -79,6 +81,8 @@
       </form>
 
       <th:block th:if="${page.check == 'code'}">
+        <!--/* No cookie or session to forge a request with: the link is the credential (ADR-031).
+             nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token */-->
         <form th:if="${page.sentId == null}" class="stack" method="post" th:action="@{|${page.path}/code|}">
           <input type="hidden" name="lang" th:value="${page.language}">
           <p th:if="${page.channel == 'email'}" th:text="#{reporting.link.code.intro-email(${page.sentTo})}">We'll send a code to r•••@example.com.</p>
@@ -89,6 +93,8 @@
         </form>
 
         <th:block th:if="${page.sentId != null}">
+          <!--/* No cookie or session to forge a request with: the link is the credential (ADR-031).
+               nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token */-->
           <form id="code-form" class="stack" method="post" th:action="@{|${page.path}/open|}" novalidate
                 th:with="error=${page.errorFor('code')}">
             <input type="hidden" name="lang" th:value="${page.language}">
@@ -108,6 +114,8 @@
             </div>
             <button class="button" type="submit" th:text="${page.forDoctor} ? #{reporting.link.doctor.open} : #{reporting.link.open}">Open my report</button>
           </form>
+          <!--/* No cookie or session to forge a request with: the link is the credential (ADR-031).
+               nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token */-->
           <form method="post" th:action="@{|${page.path}/code|}">
             <input type="hidden" name="lang" th:value="${page.language}">
             <button class="button secondary" type="submit" th:text="#{reporting.link.code.send-again}">Send a new code</button>
@@ -142,11 +150,45 @@
         <div><dt th:text="#{reporting.link.report.authorised}">Authorised</dt><dd th:text="|${page.report.authorisedAt} IST|">16-12-2026 14:05</dd></div>
         <div><dt th:text="#{reporting.link.report.version}">Version</dt><dd th:text="${page.report.versionNumber}">1</dd></div>
       </dl>
+      <!--/* No cookie or session to forge a request with: the link is the credential (ADR-031).
+           nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token */-->
       <form method="post" th:action="@{|${page.path}/report.pdf|}">
         <input type="hidden" name="opening" th:value="${page.report.opening}">
         <button class="button" type="submit" th:text="#{reporting.link.report.download}">Download the report (PDF)</button>
       </form>
       <p class="muted" th:text="#{reporting.link.report.signed}">The PDF carries the lab's digital signature and a QR code to check it.</p>
+      <section th:if="${page.report.results != null}" class="results stack" aria-labelledby="results-title">
+        <h2 id="results-title" th:text="#{reporting.link.results.title}">Your results</h2>
+        <p th:text="#{reporting.link.results.intro}">These are the results in the PDF. They don't say what a result means for you: ask your doctor.</p>
+        <section th:each="test, t : ${page.report.results.tests}" class="stack" th:aria-labelledby="|test-${t.index}|">
+          <h3 th:id="|test-${t.index}|" th:text="${test.name}">Complete blood count</h3>
+          <div th:each="line : ${test.lines}" class="result">
+            <p class="result-name" th:text="${line.name}">Haemoglobin</p>
+            <p th:classappend="${line.narrative} ? 'narrative'"><strong th:text="${line.value}">13.1</strong> <span th:text="${line.unit}">g/dL</span></p>
+            <p th:if="${line.standing != null}" th:classappend="${line.standing.code != 'within'} ? 'outside'"
+               th:text="#{|reporting.link.results.standing.${line.standing.code}|}">Within the lab's range</p>
+            <!--/* Drawn by attributes, since the page's policy allows no inline style; the words above say the same. */-->
+            <svg th:if="${line.position != null}" class="range-bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+              <rect class="bar" x="0" y="2" width="100" height="4"/>
+              <rect class="range" x="25" y="2" width="50" height="4"/>
+              <rect class="mark" th:attr="x=${line.position - 1}" y="0" width="2" height="8"/>
+            </svg>
+            <p class="muted" th:if="${!#strings.isEmpty(line.range)}" th:text="#{reporting.link.results.range(${line.range})}">The lab's range: 12.0–15.5</p>
+            <th:block th:if="${!#lists.isEmpty(line.history)}">
+              <svg th:if="${line.trend != null}" class="trend" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                <polyline th:attr="points=${line.trend}"/>
+              </svg>
+              <p class="muted" th:text="#{reporting.link.results.history}">Over time</p>
+              <ul class="history"><li th:each="dated : ${line.history}" th:text="|${dated.date}: ${dated.value}|">01-12-2026: 12.8</li></ul>
+            </th:block>
+          </div>
+          <p th:if="${test.comment != null}" class="narrative" th:text="#{reporting.link.results.comment(${test.comment})}">The lab's comment</p>
+        </section>
+        <section th:if="${page.report.results.comment != null}" class="stack" aria-labelledby="comment-title">
+          <h3 id="comment-title" th:text="#{reporting.link.results.signatory-comment}">The signatory's comment</h3>
+          <p class="narrative" th:text="${page.report.results.comment}">Comment</p>
+        </section>
+      </section>
     </th:block>
   </main>
 </html>

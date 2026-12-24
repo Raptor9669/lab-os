@@ -8,6 +8,9 @@
   §22.9 (the `sensitive` flag on a test version) and §22.17 (`delivery`, `delivery_code`,
   `delivery_settings`, and the API). Builds on ADR-031 (patient pages and their links), ADR-032 (the
   privacy page), ADR-033 (the outbox and message templates) and ADR-048 (signed versions)
+- **Changed by:** ADR-140, which withdraws links sent to a number taken off the record; ADR-141, under which a voided
+  report's links stop opening; ADR-142, which lists the reports still to be given; ADR-151, which lets a lab set quiet
+  hours
 
 ## Context
 

@@ -16,8 +16,20 @@ tags:
     description: Bills of Supply for visits, and the payments against them.
   - name: upi-requests
     description: UPI QRs for the exact amount of a bill, paid through the lab's own payment gateway.
+  - name: unmatched-payments
+    description: Money the gateway took that its bill could no longer take, to give back at the gateway.
   - name: bill-prefixes
     description: How each site's bill numbers start.
+  - name: bill-wordings
+    description: What each site's bills say besides, on the advice of the lab's chartered accountant.
+  - name: payer-receipts
+    description: >
+      A payer's bank transfer or cheque for one bill or many, with the tax it deducted, and what each
+      payer owes.
+  - name: registers
+    description: What the lab's accountant works from, the bills, discounts, refunds and dues.
+  - name: client-accounts
+    description: What each payer of a rate card's bills owes, and its statement of a period.
   - name: advances
     description: Money a patient pays before a bill, with its receipt, spent later on their bills.
   - name: dues
@@ -28,8 +40,9 @@ tags:
       and the reason for any difference.
   - name: refunds
     description: >
-      Money given back for a bill or an advance, with a reason, asked for by a biller and issued by
-      someone who approves refunds; a refund may cancel its bill.
+      Money given back for a bill or an advance, or a bill put right, with a reason, asked for by a biller
+      and issued by someone who approves refunds. A bill is cancelled with its tests, or cancelled to be
+      billed again; a payment is reversed; or a credit lowers what is due (ADR-139).
   - name: discounts
     description: >
       A visit's discount, asked for before its bill: approved at once within the requester's
@@ -68,8 +81,8 @@ paths:
         Takes money from a patient before a bill, at a site, and numbers its receipt from the site's
         bill prefix and the financial year in IST. 404 when the lab has no such patient, or no such
         site where the staff member takes payments. BILLING_ADVANCE_INVALID names `reference` when
-        it is missing for UPI (Required), given for cash (NotAllowed), not 6 to 35 letters or digits
-        (Format) or already recorded (Used), and `patientId` when the record is merged into another
+        it is missing for UPI, a card or a bank transfer (Required), given for cash (NotAllowed), not in
+        that method's form (Format) or already recorded (Used), and `patientId` when the record is merged into another
         (Merged; ADR-059). BILLING_CASH_LIMIT when the cash, or the cash from the patient that day in
         IST on any of their records, would reach ₹2 lakh. BILLING_PREFIX_REQUIRED when the site has no
         bill prefix; BILLING_SERIES_FULL when it has taken its 99,999th advance of the year.
@@ -132,7 +145,8 @@ paths:
       summary: List the bills due
       description: >
         The bills with something left to pay at the sites the staff member works at, oldest first:
-        at most 200, with the count and the total due of them all. For one site, or one patient.
+        at most 200, or 1,000 for the payer of one rate card, with the count and the total due of them all. For
+        one site, one patient, the payer of one rate card, or the one bill with a number.
       x-permission: billing.bill.view
       parameters:
         - name: siteId
@@ -147,6 +161,20 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: rateCard
+          in: query
+          required: false
+          description: The name of the rate card the bills were made on, as they name it.
+          schema:
+            type: string
+            maxLength: 60
+        - name: number
+          in: query
+          required: false
+          description: The bill's number, in full.
+          schema:
+            type: string
+            maxLength: 16
       responses:
         '200':
           description: The bills due.
@@ -164,7 +192,7 @@ paths:
       operationId: getDayCloseSummary
       summary: What the staff member's close of a day at a site would show
       description: >
-        The cash and UPI the records expect from what the staff member took and gave back at the site
+        The cash, UPI and card money the records expect from what the staff member took and gave back at the site
         that day in IST, the bills, discounts, dues and refunds of the day, and their close of it if
         they made one. 404 when the lab has no such site where they take payments.
         BILLING_DAY_CLOSE_INVALID names `date` when it is after today in IST (Future).
@@ -238,7 +266,10 @@ paths:
         Closes the staff member's day at the site against what the records expect, once. 404 when
         the lab has no such site where they take payments. BILLING_DAY_CLOSE_INVALID names `date`
         when it is after today in IST (Future), and `reason` when what was counted differs from what
-        was expected and no reason is given (Required) or it is longer than 200 characters (Size).
+        was expected and no reason is given (Required) or it is longer than 200 characters (Size),
+        `openingFloatPaise` or `handedOverPaise` out of range (Size), `bankedCashPaise` when more cash was
+        banked and handed over than counted (MoreThanCounted), and `handedOverTo` when cash is handed over to no one
+        (Required), none is (NotAllowed), or they aren't another of the lab's staff (Unknown).
         BILLING_DAY_CLOSED when they closed the day there already.
       x-permission: billing.payment.create
       parameters:
@@ -249,6 +280,45 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/NewDayClose'
+      responses:
+        '201':
+          description: The close.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DayClose'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/day-closes/for-others:
+    post:
+      tags: [day-closes]
+      operationId: createDayCloseFor
+      summary: Close someone else's day at a site
+      description: >
+        Closes the day of a staff member who can't, such as one who left, as a supervisor counts what they
+        left; `reason` is always needed (ADR-139). BILLING_DAY_CLOSE_INVALID as for one's own, and names
+        `userId` when it is the supervisor themselves (Own) or they moved no money there that day
+        (NothingToClose). BILLING_DAY_CLOSED when it is closed already. 404 when the supervisor closes no days
+        at the site.
+      x-permission: billing.close.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewDayCloseFor'
       responses:
         '201':
           description: The close.
@@ -308,20 +378,28 @@ paths:
       operationId: createRefund
       summary: Ask for a refund
       description: >
-        Asks to give money back for a bill or an advance, with a reason: cancelling the bill and
-        giving back everything paid on it (`cancelBill`), part of a bill paid in full, or what is
-        left of an advance. Issued at once when the staff member approves refunds at its site, and
+        Asks to give money back for a bill or an advance, or to put a bill right, with a reason. By `kind`:
+        `refund` gives back part of a bill paid in full, or what is left of an advance; `cancellation`
+        cancels the bill, gives back everything paid on it and calls off its tests not yet reported;
+        `rebill` cancels it to be billed again, keeping its tests, and what was paid waits as the patient's
+        advance; `reversal` takes back one payment that never came or was typed wrong, so the bill is due
+        again; `credit` lowers what is due, with no money (ADR-139). Issued at once when the staff member approves refunds at its site, and
         otherwise waiting. 404 when the lab has no such bill or advance at a site the staff member
         bills at. BILLING_REFUND_INVALID names `billId` when neither it nor `advanceId` is given
-        (Required), `advanceId` when both are (NotAllowed), `cancelBill` for an advance
-        (NotAllowed), `amountPaise` when missing (Required), given to cancel (NotAllowed), nothing
-        (Size) or more than may be given back (MoreThanRefundable), `method` when missing with money
+        (Required), `advanceId` when both are (NotAllowed), `kind` for an advance when it isn't a refund
+        (NotAllowed), `paymentId` when a reversal lacks it (Required), another kind has it or the gateway
+        confirmed it (NotAllowed), it isn't a standing payment of the bill (Unknown) or its money was given
+        back already (Refunded), `amountPaise` when missing for a refund or a credit (Required), given for
+        another kind (NotAllowed), nothing (Size), more than may be given back (MoreThanRefundable) or more
+        than is due (MoreThanDue), `method` when missing with money
         to give back (Required) or given without (NotAllowed), and `reason` when blank (Required) or
         longer than 200 characters (Size). BILLING_REFUND_PENDING when the bill or advance has a
         refund waiting; BILLING_UPI_WAITING while a UPI QR for the bill waits to be paid;
         BILLING_BILL_CANCELLED when the bill is cancelled; BILLING_BILL_DUE when a
-        bill with something due is refunded without cancelling it. Issuing it may also answer
-        BILLING_PREFIX_REQUIRED or BILLING_SERIES_FULL.
+        bill with something due is refunded without cancelling it; BILLING_PAID_BY_PAYER when a payment to
+        reverse, or on a bill to bill again, is part of a payer's receipt. Issuing it may also answer
+        BILLING_PREFIX_REQUIRED, BILLING_SERIES_FULL, or BILLING_DAY_CLOSED once the day the money counts in
+        is closed.
       x-permission: billing.refund.request
       parameters:
         - $ref: '../common/parameters.yaml#/IdempotencyKey'
@@ -407,7 +485,8 @@ paths:
       operationId: approveRefund
       summary: Approve a refund
       description: >
-        Issues a waiting refund, numbering its receipt, and cancels its bill when it asks to.
+        Issues a waiting refund, numbering its receipt, and puts its bill right as its kind says. The money
+        counts in the requester's day, who hands it back, or in the approver's with `handedBackByMe`.
         BILLING_REFUND_OWN when the staff member asked for it; BILLING_REFUND_DECIDED when it no
         longer waits; BILLING_REFUND_INVALID naming `amountPaise` (MoreThanRefundable) when less may
         be given back now. 404 when the lab has no such refund at a site the staff member approves
@@ -416,6 +495,12 @@ paths:
       parameters:
         - $ref: '#/components/parameters/RefundId'
         - $ref: '../common/parameters.yaml#/IfMatch'
+        - name: handedBackByMe
+          in: query
+          required: false
+          description: Whether the approver hands the money back, so it counts in their day (ADR-139).
+          schema:
+            type: boolean
       responses:
         '200':
           description: The refund.
@@ -428,6 +513,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Refund'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
         '401':
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
@@ -733,7 +820,9 @@ paths:
       tags: [bills]
       operationId: listVisitBills
       summary: List a visit's bills
-      description: The visit's bill, if it has one, when the staff member works at its site.
+      description: >
+        The visit's bill, if it has one, then any supplementary ones for tests added since (ADR-112), when
+        the staff member works at its site.
       x-permission: billing.bill.view
       parameters:
         - name: visitId
@@ -760,9 +849,12 @@ paths:
       description: >
         Issues the visit's Bill of Supply: a line per item at the price the visit was made at, less
         the visit's approved discount, and the site's next bill number of the financial year in IST.
+        A visit billed already is billed again only for the tests added to it since, without a
+        discount (ADR-112).
         404 when the lab has no such visit at a site the staff member bills at. BILLING_VISIT_BILLED
-        when the visit already has a bill; BILLING_DISCOUNT_PENDING when its discount waits for
-        approval; BILLING_PREFIX_REQUIRED when the site has no bill prefix yet; BILLING_SERIES_FULL
+        when every test of the visit is on a bill; BILLING_DISCOUNT_PENDING when its discount waits for
+        approval; BILLING_DISCOUNT_OUTDATED when the visit's tests changed after its discount was
+        asked for; BILLING_PREFIX_REQUIRED when the site has no bill prefix yet; BILLING_SERIES_FULL
         when the site has issued its millionth bill of the year.
       x-permission: billing.bill.create
       parameters:
@@ -824,12 +916,12 @@ paths:
       operationId: createPayment
       summary: Take a payment against a bill
       description: >
-        Records cash taken at the desk, a UPI payment to the lab's own QR with its reference, or
-        part of one of the patient's advances. BILLING_PAYMENT_INVALID names each field it can't
+        Records cash taken at the desk, a UPI payment to the lab's own QR, a card payment on the lab's
+        machine or a bank transfer, each with its reference (ADR-120), or part of one of the patient's advances. BILLING_PAYMENT_INVALID names each field it can't
         accept: `amountPaise` more than is due (MoreThanDue) or than is left of the advance
         (MoreThanLeft); `advanceId` missing for an advance (Required), given otherwise (NotAllowed)
-        or not the patient's (Unknown); or `reference` missing for UPI (Required), given for cash (NotAllowed), not
-        6 to 35 letters or digits (Format) or already recorded (Used). BILLING_CASH_LIMIT when the
+        or not the patient's (Unknown); or `reference` missing for UPI, a card or a bank transfer (Required),
+        given for cash or an advance (NotAllowed), not in that method's form (Format) or already recorded (Used). BILLING_CASH_LIMIT when the
         cash for the bill, or from the patient that day in IST, would reach ₹2 lakh.
         BILLING_BILL_CANCELLED when the bill is cancelled; BILLING_REFUND_PENDING while its
         cancellation waits for approval; BILLING_UPI_WAITING while a UPI QR for it waits to be paid,
@@ -848,6 +940,39 @@ paths:
       responses:
         '201':
           description: The payment is recorded; the bill as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bill'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/bills/{billId}/messages:
+    post:
+      tags: [bills]
+      operationId: sendBillMessage
+      summary: Tell the patient what their bill came to
+      description: >
+        Sends the bill's number, total, what was paid and what is due (ADR-159), by WhatsApp when the patient
+        agreed to bills that way, otherwise by SMS. It names no test, and isn't the bill. BILLING_BILL_CANCELLED for a
+        cancelled bill; BILLING_BILL_OF_CLIENT when a client pays it; BILLING_PATIENT_NOT_REACHABLE when the
+        patient has no mobile number or agreed to neither.
+      x-permission: billing.bill.create
+      parameters:
+        - $ref: '#/components/parameters/BillId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      responses:
+        '201':
+          description: The message is queued; the bill, with it.
           content:
             application/json:
               schema:
@@ -958,6 +1083,74 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/unmatched-payments:
+    get:
+      tags: [unmatched-payments]
+      operationId: listUnmatchedPayments
+      summary: List the gateway payments to give back
+      description: >
+        Payments the gateway confirmed for a bill's UPI QR that the bill could no longer take, and
+        whose refund at the gateway isn't recorded yet, at the sites the staff member approves
+        refunds at, oldest first.
+      x-permission: billing.refund.approve
+      responses:
+        '200':
+          description: The payments to give back.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnmatchedPaymentList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/billing/unmatched-payments/{unmatchedPaymentId}/refund:
+    post:
+      tags: [unmatched-payments]
+      operationId: recordGatewayRefund
+      summary: Record that a payment was given back at the gateway
+      description: >
+        Records the refund the lab made at its gateway; it moves no money itself.
+        BILLING_REFUND_INVALID names `refundReference` when it is missing (Required), too long (Size)
+        or already recorded for another payment (Used); BILLING_UNMATCHED_PAYMENT_REFUNDED when this
+        payment's refund is recorded already. 404 when the lab has no such payment at a site the
+        staff member approves refunds at.
+      x-permission: billing.refund.approve
+      parameters:
+        - $ref: '#/components/parameters/UnmatchedPaymentId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GatewayRefund'
+      responses:
+        '200':
+          description: The payment, with its refund.
+          headers:
+            ETag:
+              description: The payment's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnmatchedPayment'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/billing/bill-prefixes:
     get:
       tags: [bill-prefixes]
@@ -1018,6 +1211,734 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/bill-wordings:
+    get:
+      tags: [bill-wordings]
+      operationId: listBillWordings
+      summary: List what each site's bills say besides
+      description: >
+        Every site of the lab, in code order, with the address and GSTIN its bills name, which are the
+        site's own details, and its accounting code and closing words (ADR-135).
+      x-permission: billing.wording.manage
+      responses:
+        '200':
+          description: The sites' wording.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillWordingList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/billing/bill-wordings/{siteId}:
+    put:
+      tags: [bill-wordings]
+      operationId: setBillWording
+      summary: Set what a site's bills say besides
+      description: >
+        Sets the accounting code and closing words the site's bills print from now on; bills already
+        issued keep theirs. The request carries the whole setting, so the last one sent stands, and what
+        it leaves out is cleared. BILLING_WORDING_INVALID names `sacCode` when it isn't 4 to 6 digits
+        starting 99 (Format), and `statement` when it is longer than 4 lines or 300 characters (Size).
+        404 when the lab has no such site.
+      x-permission: billing.wording.manage
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewBillWording'
+      responses:
+        '200':
+          description: The site's wording, now set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillWording'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/billing/payer-receipts:
+    get:
+      tags: [payer-receipts]
+      operationId: listPayerReceipts
+      summary: List payers' receipts, newest first
+      description: >
+        At most 200, of those whose bills are all at sites the staff member works at: all of them, the
+        cheques waiting for the bank, or those whose tax certificate hasn't come.
+      x-permission: billing.payer-receipt.manage
+      parameters:
+        - name: view
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/PayerReceiptView'
+      responses:
+        '200':
+          description: The receipts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayerReceiptList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [payer-receipts]
+      operationId: createPayerReceipt
+      summary: Record a payer's money for one bill or many
+      description: >
+        A bank transfer, or a cheque, with what goes to each bill and the tax the payer deducted from it
+        (ADR-136). A transfer's payments are recorded at once; a cheque's when the bank clears it, and until
+        then its bills stay due and take no other payment or refund. BILLING_PAYER_RECEIPT_INVALID names
+        `payerName` (Required, Size), `reference` (Required, Format, Used, or NotAllowed for tax alone), `bankName` (Required or Size
+        for a cheque, NotAllowed for a transfer), `datedOn` (Future), `lines` (Required, Size, NoMoney, or TaxOnly when tax alone has money), and
+        for a line `lines[n].billId` (Unknown, Duplicate, Cancelled, RefundWaiting, UpiWaiting,
+        ChequeWaiting), `lines[n].amountPaise` (Size, MoreThanDue) or `lines[n].taxPaise` (Size).
+        BILLING_DAY_CLOSED for a transfer once the staff member closed their day at a bill's site.
+      x-permission: billing.payer-receipt.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPayerReceipt'
+      responses:
+        '201':
+          description: The receipt.
+          headers:
+            ETag:
+              description: The receipt's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayerReceipt'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/payer-receipts/{payerReceiptId}:
+    get:
+      tags: [payer-receipts]
+      operationId: getPayerReceipt
+      summary: Get a payer's receipt
+      description: 404 when the lab has no such receipt whose bills are all at sites the staff member works at.
+      x-permission: billing.payer-receipt.manage
+      parameters:
+        - $ref: '#/components/parameters/PayerReceiptId'
+      responses:
+        '200':
+          description: The receipt.
+          headers:
+            ETag:
+              description: The receipt's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayerReceipt'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/billing/payer-receipts/{payerReceiptId}/clearance:
+    post:
+      tags: [payer-receipts]
+      operationId: clearCheque
+      summary: Record that the bank cleared a cheque
+      description: >
+        Its bills get their payments. BILLING_PAYER_RECEIPT_SETTLED when it no longer waits;
+        BILLING_DAY_CLOSED once the staff member closed their day at a bill's site.
+      x-permission: billing.payer-receipt.manage
+      parameters:
+        - $ref: '#/components/parameters/PayerReceiptId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      responses:
+        '200':
+          description: The receipt.
+          headers:
+            ETag:
+              description: The receipt's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayerReceipt'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/payer-receipts/{payerReceiptId}/return:
+    post:
+      tags: [payer-receipts]
+      operationId: returnCheque
+      summary: Record that the bank returned a cheque
+      description: >
+        Its bills are due as before. BILLING_PAYER_RECEIPT_SETTLED when it no longer waits;
+        BILLING_PAYER_RECEIPT_INVALID names `reason` when blank (Required) or longer than 200 characters (Size).
+      x-permission: billing.payer-receipt.manage
+      parameters:
+        - $ref: '#/components/parameters/PayerReceiptId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeReturn'
+      responses:
+        '200':
+          description: The receipt.
+          headers:
+            ETag:
+              description: The receipt's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayerReceipt'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/payer-receipts/{payerReceiptId}/reversal:
+    post:
+      tags: [payer-receipts]
+      operationId: reversePayerReceipt
+      summary: Take a payer's money off its bills
+      description: >
+        For money put on the wrong bills, or a cheque or transfer the bank took back after it was in: every
+        payment of the receipt is reversed, its bills are due again and its reference may be recorded again
+        (ADR-139). It also needs billing.refund.approve at each bill's site. BILLING_PAYER_RECEIPT_SETTLED
+        when it isn't recorded; BILLING_PAYER_RECEIPT_INVALID names `reason` when blank (Required) or longer than
+        200 characters (Size), and `lines` when a refund already gave back some of its money (Refunded);
+        BILLING_BILL_CANCELLED or BILLING_REFUND_PENDING when one of its bills is cancelled or has a refund
+        waiting; BILLING_DAY_CLOSED once the day of who recorded it is closed at a bill's site.
+      x-permission: billing.payer-receipt.manage
+      parameters:
+        - $ref: '#/components/parameters/PayerReceiptId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayerReceiptReversal'
+      responses:
+        '200':
+          description: The receipt.
+          headers:
+            ETag:
+              description: Its version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayerReceipt'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/shared-payments:
+    post:
+      tags: [payer-receipts]
+      operationId: createSharedPayment
+      summary: Record one UPI or card payment for several bills
+      description: >
+        Splits a payment the desk took over 2 to 20 bills, such as a couple's or a family's, each at a site
+        where the staff member takes payments (ADR-139). BILLING_PAYER_RECEIPT_INVALID as for a payer's receipt.
+        BILLING_DAY_CLOSED once the staff member closed their day at a bill's site.
+      x-permission: billing.payment.create
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewSharedPayment'
+      responses:
+        '201':
+          description: The payment, as its receipt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayerReceipt'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/payer-receipts/{payerReceiptId}/tax-certificate:
+    post:
+      tags: [payer-receipts]
+      operationId: recordTaxCertificate
+      summary: Record the payer's certificate of the tax it deducted
+      description: >
+        Records its number, or corrects it. BILLING_PAYER_RECEIPT_SETTLED when no tax was deducted, or its
+        cheque isn't cleared; BILLING_PAYER_RECEIPT_INVALID names `number` when blank (Required) or longer
+        than 50 characters (Size).
+      x-permission: billing.payer-receipt.manage
+      parameters:
+        - $ref: '#/components/parameters/PayerReceiptId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewTaxCertificate'
+      responses:
+        '200':
+          description: The receipt.
+          headers:
+            ETag:
+              description: The receipt's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayerReceipt'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/payer-dues:
+    get:
+      tags: [payer-receipts]
+      operationId: listPayerDues
+      summary: List what each payer owes
+      description: >
+        What is due at the staff member's sites on the bills of each rate card, a scheme's, company's, B2B
+        client's or camp's, the most first. Its bills are those `dues` lists for the rate card.
+      x-permission: billing.payer-receipt.manage
+      responses:
+        '200':
+          description: The payers with something due.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayerDueList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/billing/registers/bills:
+    get:
+      tags: [registers]
+      operationId: getBillRegister
+      summary: A site's bills over up to 31 days
+      description: >
+        Every bill issued at the site on those days in IST, cancelled ones included, in number order, with
+        what is due on each now.
+        BILLING_PERIOD_INVALID names `until` when it is before `from` (Order) or after today (Future), and
+        `from` when the period is longer than 31 days (Size). BILLING_REGISTER_TOO_LONG when it has more than
+        10,000 entries, since part of a register would mislead. 404 when the staff member sees no registers
+        of the site.
+      x-permission: billing.register.view
+      parameters:
+        - name: siteId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: until
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The register.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillRegister'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/registers/discounts:
+    get:
+      tags: [registers]
+      operationId: getDiscountRegister
+      summary: A site's discounts over up to 31 days
+      description: >
+        Every discount approved on those days in IST, with why, who asked and who approved it.
+        BILLING_PERIOD_INVALID names `until` when it is before `from` (Order) or after today (Future), and
+        `from` when the period is longer than 31 days (Size). BILLING_REGISTER_TOO_LONG when it has more than
+        10,000 entries, since part of a register would mislead. 404 when the staff member sees no registers
+        of the site.
+      x-permission: billing.register.view
+      parameters:
+        - name: siteId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: until
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The register.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscountRegister'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/registers/refunds:
+    get:
+      tags: [registers]
+      operationId: getRefundRegister
+      summary: A site's refunds, cancellations, reversals and credits over up to 31 days
+      description: >
+        Every one issued on those days in IST, with why, who asked and who approved it.
+        BILLING_PERIOD_INVALID names `until` when it is before `from` (Order) or after today (Future), and
+        `from` when the period is longer than 31 days (Size). BILLING_REGISTER_TOO_LONG when it has more than
+        10,000 entries, since part of a register would mislead. 404 when the staff member sees no registers
+        of the site.
+      x-permission: billing.register.view
+      parameters:
+        - name: siteId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: until
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The register.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefundRegister'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/registers/money:
+    get:
+      tags: [registers]
+      operationId: getMoneyRegister
+      summary: The money a site received and gave back over up to 31 days
+      description: >
+        Every payment, advance, refund and reversal of those days in IST, with its method, reference and whose
+        day it counts in, to be checked against the bank, the UPI app and the card machine (ADR-139). Tax a
+        payer deducted and money moved between bills brought none, and aren't in it.
+        BILLING_PERIOD_INVALID names `until` when it is before `from` (Order) or after today (Future), and
+        `from` when the period is longer than 31 days (Size). BILLING_REGISTER_TOO_LONG when it has more than
+        10,000 entries. 404 when the staff member sees no registers of the site.
+      x-permission: billing.register.view
+      parameters:
+        - name: siteId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: until
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The register.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyRegister'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/client-accounts:
+    get:
+      tags: [client-accounts]
+      operationId: listClientAccounts
+      summary: List the clients' accounts
+      description: >
+        Each active rate card on credit, and any other with something due, with what is due on its bills at the
+        staff member's sites, the most first (ADR-156). `overLimit` says that is more than the limit the lab set
+        for the card. A limit stops nothing.
+      x-permission: billing.register.view
+      responses:
+        '200':
+          description: The accounts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientAccountList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/billing/client-accounts/{rateCardId}/statement:
+    get:
+      tags: [client-accounts]
+      operationId: getClientStatement
+      summary: A client's statement over up to 31 days
+      description: >
+        What the client owed the site at the start of the first day in IST, every bill, payment, reversal, credit
+        and cancellation since, in order, and what it owed at the end of the last (ADR-156). It names patients but
+        not their tests. It lists bills and isn't one.
+        BILLING_PERIOD_INVALID and BILLING_REGISTER_TOO_LONG as for the registers. 404 when the lab has no such
+        rate card, or the staff member sees no registers of the site.
+      x-permission: billing.register.view
+      parameters:
+        - name: rateCardId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: siteId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: until
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The statement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientStatement'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/unbilled-visits:
+    get:
+      tags: [bills]
+      operationId: listUnbilledVisits
+      summary: List a site's visits with tests on no bill
+      description: >
+        The visits made at the site on those days in IST with a test, not cancelled, that no bill charges,
+        those on credit included, oldest first (ADR-139). BILLING_PERIOD_INVALID names `until` when it is before
+        `from` (Order) or after today (Future), and `from` when the period is longer than 31 days (Size). 404 when
+        the staff member doesn't bill at the site.
+      x-permission: billing.bill.create
+      parameters:
+        - name: siteId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: until
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The visits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnbilledVisitList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/billing/registers/dues-ageing:
+    get:
+      tags: [registers]
+      operationId: getDuesAgeing
+      summary: What payers owe by how long it has been due
+      description: >
+        What is due now at one site, or at every site the staff member sees registers of, for each rate card
+        and for patients who pay themselves, by the days since each bill was issued. 404 when the staff member
+        sees no registers of the site.
+      x-permission: billing.register.view
+      parameters:
+        - name: siteId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The register.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DuesAgeing'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
 components:
   securitySchemes:
     session:
@@ -1032,8 +1953,22 @@ components:
       schema:
         type: string
         format: uuid
+    PayerReceiptId:
+      name: payerReceiptId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     UpiRequestId:
       name: upiRequestId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UnmatchedPaymentId:
+      name: unmatchedPaymentId
       in: path
       required: true
       schema:
@@ -1062,21 +1997,28 @@ components:
       example: 45000
     PaymentMethod:
       type: string
-      enum: [cash, upi, upi-gateway, advance]
+      enum: [cash, upi, upi-gateway, card, bank-transfer, advance, cheque, tax-deducted]
       description: >
         Cash at the desk, UPI to the lab's own QR recorded by hand with its reference, UPI to a QR
-        for the exact amount that the lab's gateway confirmed (ADR-062), or part of one of the
-        patient's advances.
+        for the exact amount that the lab's gateway confirmed (ADR-062), a card on the lab's own machine,
+        a bank transfer by NEFT, RTGS or IMPS (ADR-120), part of one of the patient's advances, a
+        payer's cheque the bank cleared, or tax a payer deducted, which brought no money (ADR-136).
     DeskPaymentMethod:
       type: string
-      enum: [cash, upi, advance]
+      enum: [cash, upi, card, bank-transfer, advance]
       description: >
-        How the desk takes a payment by hand: cash, UPI to the lab's own QR with its reference, or
-        part of one of the patient's advances. A gateway's UPI is recorded when the gateway confirms it.
+        How the desk takes a payment by hand: cash; UPI to the lab's own QR, a card on the lab's machine
+        or a bank transfer, with its reference; or part of one of the patient's advances. A gateway's UPI is recorded when the gateway confirms it.
     MoneyMethod:
       type: string
-      enum: [cash, upi]
+      enum: [cash, upi, card, bank-transfer]
       description: How money comes in at the desk.
+    AdvanceMethod:
+      type: string
+      enum: [cash, upi, card, bank-transfer, moved]
+      description: >
+        How an advance came in at the desk, or moved from a bill cancelled to be billed again, which brought
+        no new money (ADR-139).
     NewBill:
       type: object
       required: [visitId]
@@ -1097,7 +2039,10 @@ components:
           description: At most what is due on the bill.
         reference:
           type: string
-          description: The UPI reference the patient's app shows; for UPI only.
+          description: >
+            For UPI, the reference the patient's app shows, 6 to 35 letters or digits; for a card, the
+            12-digit RRN on the charge slip, never the card's number; for a bank transfer, its UTR, 12 to
+            22 letters or digits. None for cash or an advance.
           example: '612345678901'
         advanceId:
           type: string
@@ -1123,7 +2068,10 @@ components:
           maximum: 100000000
         reference:
           type: string
-          description: The UPI reference the patient's app shows; for UPI only.
+          description: >
+            For UPI, the reference the patient's app shows, 6 to 35 letters or digits; for a card, the
+            12-digit RRN on the charge slip, never the card's number; for a bank transfer, its UTR, 12 to
+            22 letters or digits. None for cash or an advance.
     Advance:
       type: object
       description: An advance, as its receipt voucher shows it, with what is left of it.
@@ -1149,12 +2097,16 @@ components:
         patient:
           $ref: '#/components/schemas/BillPatient'
         method:
-          $ref: '#/components/schemas/MoneyMethod'
+          $ref: '#/components/schemas/AdvanceMethod'
+        fromBill:
+          allOf:
+            - $ref: '#/components/schemas/RefundOf'
+          description: The cancelled bill its money was paid on; for one moved from a bill only (ADR-139).
         amountPaise:
           $ref: '#/components/schemas/Paise'
         reference:
           type: string
-          description: The UPI reference; absent for cash.
+          description: The UPI, card or bank reference; absent for cash, and for money moved from a bill.
         spentPaise:
           allOf:
             - $ref: '#/components/schemas/Paise'
@@ -1203,13 +2155,16 @@ components:
           $ref: '#/components/schemas/Paise'
         duePaise:
           $ref: '#/components/schemas/Paise'
+        rateCard:
+          type: string
+          description: The rate card the bill was made on; absent at the walk-in rate.
     DueList:
       type: object
       required: [items, count, totalDuePaise]
       properties:
         items:
           type: array
-          description: The oldest bills due, at most 200.
+          description: The oldest bills due.
           items:
             $ref: '#/components/schemas/Due'
         count:
@@ -1222,12 +2177,80 @@ components:
           description: What is due on them all.
     BillSupplier:
       type: object
-      description: The lab, as its Bills of Supply name it.
+      description: >
+        What the document says of the lab. A bill keeps what it said when it was issued (ADR-135); what the
+        lab hasn't entered is absent.
       required: [legalName]
       properties:
         legalName:
           type: string
           example: Demo Diagnostics Private Limited
+        address:
+          type: string
+          description: The site's postal address, one line to each line of text.
+          example: "12 Main Road, Sector 14\nGurugram, Haryana 122001"
+        gstin:
+          type: string
+          example: 06AAAAA0000A1Z6
+        registration:
+          $ref: '#/components/schemas/BillRegistration'
+        sacCode:
+          type: string
+          description: The Services Accounting Code of what is charged.
+          example: '999316'
+        statement:
+          type: string
+          description: The lab's closing words, such as who signs the bill.
+    BillRegistration:
+      type: object
+      description: The site's registration, where its state's rule-pack puts it on bills (ADR-045).
+      required: [label, number]
+      properties:
+        label:
+          type: string
+          example: CE Registration No.
+        number:
+          type: string
+          example: HR/GGN/2026/0142
+    BillWording:
+      type: object
+      required: [siteId, siteCode, siteName]
+      properties:
+        siteId:
+          type: string
+          format: uuid
+        siteCode:
+          type: string
+        siteName:
+          type: string
+        address:
+          type: string
+        gstin:
+          type: string
+        sacCode:
+          type: string
+          example: '999316'
+        statement:
+          type: string
+    BillWordingList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillWording'
+    NewBillWording:
+      type: object
+      properties:
+        sacCode:
+          type: string
+          maxLength: 10
+          description: 4 to 6 digits starting 99; absent, or empty, for none.
+        statement:
+          type: string
+          maxLength: 400
+          description: At most 4 lines and 300 characters; absent, or empty, for none.
     BillSite:
       type: object
       required: [id, code, name]
@@ -1352,6 +2375,637 @@ components:
           type: string
           format: uuid
           description: The payment recorded on the bill, once paid.
+    UnmatchedReason:
+      type: string
+      enum: [bill-cancelled, cancellation-waiting, cheque-waiting, more-than-due, reference-used]
+      description: >
+        Why the bill couldn't take the payment. It was cancelled; its cancellation waits for
+        approval; a cheque for it waited for the bank; less was due by then; or the desk had recorded a payment with the same UPI reference.
+    UnmatchedPayment:
+      type: object
+      description: A payment the gateway took that its bill could no longer take (ADR-062).
+      required: [id, bill, site, patient, amountPaise, upiReference, paidAt, reason, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        bill:
+          $ref: '#/components/schemas/RefundOf'
+        site:
+          $ref: '#/components/schemas/BillSite'
+        patient:
+          $ref: '#/components/schemas/BillPatient'
+        amountPaise:
+          $ref: '#/components/schemas/Paise'
+        upiReference:
+          type: string
+          description: The gateway's UPI reference (UTR), to find the payment by at the gateway.
+        paidAt:
+          type: string
+          format: date-time
+        reason:
+          $ref: '#/components/schemas/UnmatchedReason'
+        refundReference:
+          type: string
+          description: The gateway's own reference for its refund; absent until it is recorded.
+        refundedAt:
+          type: string
+          format: date-time
+          description: When its refund was recorded.
+        version:
+          type: integer
+          format: int32
+          description: The payment's version, for If-Match.
+    UnmatchedPaymentList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnmatchedPayment'
+    PayerReceiptMethod:
+      type: string
+      enum: [bank-transfer, cheque, upi, card, tax-deducted]
+      description: >
+        A transfer, a cheque, one UPI or card payment for several bills, or tax a payer deducted that was
+        learned of after its money (ADR-139).
+    PayerReceiptStatus:
+      type: string
+      enum: [waiting, recorded, returned, reversed]
+      description: >
+        A cheque waiting for the bank; money that is in, with its bills paid; a cheque the bank
+        returned unpaid; or money taken off its bills again (ADR-139).
+    PayerReceiptView:
+      type: string
+      enum: [all, cheques-waiting, certificates-waiting]
+    NewPayerReceiptLine:
+      type: object
+      required: [billId, amountPaise]
+      properties:
+        billId:
+          type: string
+          format: uuid
+        amountPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: What of the money goes to the bill.
+        taxPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: The tax the payer deducted from the bill; absent for none.
+    NewPayerReceipt:
+      type: object
+      required: [payerName, method, datedOn, lines]
+      properties:
+        payerName:
+          type: string
+          maxLength: 200
+          description: Who paid, 1 to 100 characters.
+          example: Demo Industries Limited
+        method:
+          $ref: '#/components/schemas/PayerReceiptMethod'
+        reference:
+          type: string
+          maxLength: 40
+          description: >
+            A transfer's UTR, 12 to 22 letters or digits, a cheque's 6-digit number, a UPI reference or a card
+            slip's 12-digit RRN; absent for tax alone.
+          example: DEMON52026122201
+        bankName:
+          type: string
+          maxLength: 100
+          description: The bank a cheque is drawn on, 1 to 60 characters; for a cheque only.
+        datedOn:
+          type: string
+          format: date
+          description: The date on the cheque, or of the transfer.
+        lines:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/NewPayerReceiptLine'
+    NewSharedPayment:
+      type: object
+      description: One UPI or card payment for several bills, such as a couple's.
+      required: [payerName, method, reference, lines]
+      properties:
+        payerName:
+          type: string
+          maxLength: 200
+          description: Who paid, 1 to 100 characters.
+        method:
+          type: string
+          enum: [upi, card]
+        reference:
+          type: string
+          maxLength: 40
+          description: The UPI reference, or the card slip's 12-digit RRN.
+        lines:
+          type: array
+          minItems: 2
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/NewSharedPaymentLine'
+    NewSharedPaymentLine:
+      type: object
+      required: [billId, amountPaise]
+      properties:
+        billId:
+          type: string
+          format: uuid
+        amountPaise:
+          type: integer
+          format: int64
+          minimum: 1
+          description: What of the payment goes to the bill.
+    PayerReceiptLine:
+      type: object
+      required: [billId, number, patient, amountPaise, taxPaise]
+      properties:
+        billId:
+          type: string
+          format: uuid
+        number:
+          type: string
+          example: GGN1/2627/000123
+        patient:
+          $ref: '#/components/schemas/BillPatient'
+        amountPaise:
+          $ref: '#/components/schemas/Paise'
+        taxPaise:
+          $ref: '#/components/schemas/Paise'
+    TaxCertificate:
+      type: object
+      required: [number, recordedAt]
+      properties:
+        number:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+        recordedBy:
+          type: string
+    PayerReceipt:
+      type: object
+      description: A payer's money for one bill or many (ADR-136).
+      required: [id, payerName, method, datedOn, moneyPaise, taxPaise, status, lines, recordedAt, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        payerName:
+          type: string
+        method:
+          $ref: '#/components/schemas/PayerReceiptMethod'
+        reference:
+          type: string
+        bankName:
+          type: string
+        datedOn:
+          type: string
+          format: date
+        moneyPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: The money, over all its bills.
+        taxPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: The tax deducted, over all its bills.
+        status:
+          $ref: '#/components/schemas/PayerReceiptStatus'
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayerReceiptLine'
+        recordedAt:
+          type: string
+          format: date-time
+        recordedBy:
+          type: string
+        settledAt:
+          type: string
+          format: date-time
+          description: When the money was in, or the cheque came back.
+        reversedAt:
+          type: string
+          format: date-time
+          description: When its money was taken off its bills; absent while it stands (ADR-139).
+        reversedBy:
+          type: string
+        settledBy:
+          type: string
+        returnReason:
+          type: string
+        taxCertificate:
+          $ref: '#/components/schemas/TaxCertificate'
+        version:
+          type: integer
+          format: int32
+          description: The receipt's version, for If-Match.
+    PayerReceiptList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayerReceipt'
+        more:
+          type: boolean
+          description: Whether there are more than are listed; absent from a list that is never cut.
+    PayerReceiptReversal:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+    ChequeReturn:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          maxLength: 400
+          description: Why the bank returned it, 1 to 200 characters.
+          example: Funds insufficient
+    NewTaxCertificate:
+      type: object
+      required: [number]
+      properties:
+        number:
+          type: string
+          maxLength: 100
+          description: The certificate's number, 1 to 50 characters.
+    PayerDue:
+      type: object
+      required: [rateCard, count, duePaise]
+      properties:
+        rateCard:
+          type: string
+          description: The rate card's name, as its bills have it.
+          example: Demo Industries
+        count:
+          type: integer
+          format: int32
+        duePaise:
+          $ref: '#/components/schemas/Paise'
+    PayerDueList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayerDue'
+    RegisterPatient:
+      type: object
+      required: [number, fullName]
+      properties:
+        number:
+          type: string
+          example: P00012345
+        fullName:
+          type: string
+    BillRegisterEntry:
+      type: object
+      required: [billId, number, issuedAt, patient, subtotalPaise, discountPaise, totalPaise, duePaise, status]
+      properties:
+        billId:
+          type: string
+          format: uuid
+        number:
+          type: string
+          example: GGN1/2627/000123
+        issuedAt:
+          type: string
+          format: date-time
+        patient:
+          $ref: '#/components/schemas/RegisterPatient'
+        rateCard:
+          type: string
+          description: The rate card it was made on; absent at the walk-in rate.
+        clientGstin:
+          type: string
+          description: The GSTIN of whom it is made out to (ADR-153); absent for anyone without one.
+        subtotalPaise:
+          $ref: '#/components/schemas/Paise'
+        discountPaise:
+          $ref: '#/components/schemas/Paise'
+        totalPaise:
+          $ref: '#/components/schemas/Paise'
+        duePaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: What is due on it now.
+        status:
+          $ref: '#/components/schemas/BillStatus'
+        cancelledAt:
+          type: string
+          format: date-time
+          description: When it was cancelled, which may be after the period; absent while it stands.
+    BillRegister:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillRegisterEntry'
+    ClientAccount:
+      type: object
+      required: [rateCardId, rateCard, onCredit, count, duePaise, overLimit]
+      properties:
+        rateCardId:
+          type: string
+          format: uuid
+        rateCard:
+          type: string
+          example: Acme Steel
+        client:
+          $ref: '#/components/schemas/BillClient'
+        onCredit:
+          type: boolean
+        count:
+          type: integer
+          format: int32
+          description: How many of its bills are due.
+        duePaise:
+          type: integer
+          format: int64
+        oldestIssuedAt:
+          type: string
+          format: date-time
+          description: When the oldest of them was issued; absent when none is due.
+        creditLimitPaise:
+          type: integer
+          format: int64
+          description: Absent when the lab set none.
+        overLimit:
+          type: boolean
+    ClientAccountList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClientAccount'
+    ClientStatementEntry:
+      type: object
+      required: [at, kind, billId, billNumber, visitNumber, patient, amountPaise]
+      properties:
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum: [bill, payment, reversal, credit, cancellation]
+          description: >
+            `payment` includes tax deducted and advances; `reversal` is a payment taken off its bill; `credit` lowers
+            what is due; `cancellation` takes off what was still due on a cancelled bill.
+        billId:
+          type: string
+          format: uuid
+        billNumber:
+          type: string
+        visitNumber:
+          type: string
+        patient:
+          $ref: '#/components/schemas/RegisterPatient'
+        cardReference:
+          type: string
+          description: What the desk noted for the card, such as an employee's number.
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        reference:
+          type: string
+          description: A payment's reference, or a credit's or cancellation's number.
+        amountPaise:
+          type: integer
+          format: int64
+          description: Above nothing when the client owes more by it, below when it owes less.
+    ClientStatement:
+      type: object
+      required: [rateCardId, rateCard, supplier, siteName, from, until, openingPaise, items, closingPaise]
+      properties:
+        rateCardId:
+          type: string
+          format: uuid
+        rateCard:
+          type: string
+        client:
+          $ref: '#/components/schemas/BillClient'
+        supplier:
+          $ref: '#/components/schemas/BillSupplier'
+        siteName:
+          type: string
+        from:
+          type: string
+          format: date
+        until:
+          type: string
+          format: date
+        openingPaise:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClientStatementEntry'
+        closingPaise:
+          type: integer
+          format: int64
+    DiscountRegisterEntry:
+      type: object
+      required: [visitNumber, approvedAt, subtotalPaise, amountPaise, reason]
+      properties:
+        visitNumber:
+          type: string
+        billNumber:
+          type: string
+          description: The bill that took it; absent while the visit isn't billed.
+        approvedAt:
+          type: string
+          format: date-time
+        subtotalPaise:
+          $ref: '#/components/schemas/Paise'
+        percent:
+          type: integer
+          format: int32
+        amountPaise:
+          $ref: '#/components/schemas/Paise'
+        reason:
+          type: string
+        requestedBy:
+          type: string
+        approvedBy:
+          type: string
+    DiscountRegister:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiscountRegisterEntry'
+    RefundRegisterEntry:
+      type: object
+      required: [issuedAt, of, patient, amountPaise, kind, reason]
+      properties:
+        number:
+          type: string
+          description: Its receipt or credit note number; absent when it has none.
+        issuedAt:
+          type: string
+          format: date-time
+        billId:
+          type: string
+          format: uuid
+        advanceId:
+          type: string
+          format: uuid
+        of:
+          type: string
+          description: The number of its bill or advance.
+        patient:
+          $ref: '#/components/schemas/RegisterPatient'
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        amountPaise:
+          $ref: '#/components/schemas/Paise'
+        kind:
+          $ref: '#/components/schemas/RefundKind'
+        reason:
+          type: string
+        requestedBy:
+          type: string
+        approvedBy:
+          type: string
+    RefundRegister:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RefundRegisterEntry'
+    MoneyRegisterEntry:
+      type: object
+      description: One movement of money, in or out; money out is below nothing (ADR-139).
+      required: [at, kind, of, patient, method, amountPaise]
+      properties:
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum: [payment, advance, refund, reversal]
+          description: A bill's payment, an advance, money given back, or a payment reversed.
+        of:
+          type: string
+          description: The number of its bill or advance.
+          example: GGN1/2627/000123
+        patient:
+          $ref: '#/components/schemas/RegisterPatient'
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        reference:
+          type: string
+          description: The UPI, card or bank reference, or the cheque's number; absent for cash.
+        payer:
+          type: string
+          description: Who paid, for part of a payer's receipt; absent for the patient.
+        amountPaise:
+          $ref: '#/components/schemas/SignedPaise'
+        by:
+          type: string
+          description: The display name of whose day it counts in.
+    MoneyRegister:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MoneyRegisterEntry'
+    UnbilledVisit:
+      type: object
+      description: A visit with tests on no bill (ADR-139).
+      required: [visitId, number, patient, tests, unbilledPaise]
+      properties:
+        visitId:
+          type: string
+          format: uuid
+        number:
+          type: string
+          example: GGN1-261223-0042
+        patient:
+          $ref: '#/components/schemas/BillPatient'
+        rateCard:
+          type: string
+          description: The rate card it was priced on; absent at the walk-in rate.
+        tests:
+          type: array
+          description: Its tests on no bill.
+          items:
+            type: string
+        unbilledPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: Their price, before any discount.
+    UnbilledVisitList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnbilledVisit'
+    DuesAgeingEntry:
+      type: object
+      description: What one payer owes, by the days since its bills were issued.
+      required: [count, upTo30Paise, upTo60Paise, upTo90Paise, over90Paise, totalPaise]
+      properties:
+        rateCard:
+          type: string
+          description: The rate card the bills were made on; absent for patients who pay themselves.
+        count:
+          type: integer
+          format: int32
+          description: How many bills are due.
+        upTo30Paise:
+          $ref: '#/components/schemas/Paise'
+        upTo60Paise:
+          $ref: '#/components/schemas/Paise'
+        upTo90Paise:
+          $ref: '#/components/schemas/Paise'
+        over90Paise:
+          $ref: '#/components/schemas/Paise'
+        totalPaise:
+          $ref: '#/components/schemas/Paise'
+    DuesAgeing:
+      type: object
+      required: [asOf, items]
+      properties:
+        asOf:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DuesAgeingEntry'
+    GatewayRefund:
+      type: object
+      required: [refundReference]
+      properties:
+        refundReference:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The gateway's own reference for the refund it made.
     Payment:
       type: object
       required: [id, method, amountPaise, receivedAt]
@@ -1365,17 +3019,28 @@ components:
           $ref: '#/components/schemas/Paise'
         reference:
           type: string
-          description: The UPI reference; absent for cash.
+          description: The UPI, card or bank reference; absent for cash.
         advance:
           type: string
           description: The receipt number of the advance it came from; for an advance only.
           example: GGN1/2627/A00042
+        payerReceiptId:
+          type: string
+          format: uuid
+          description: The payer's receipt it is part of, whose reference it shows (ADR-136).
         receivedAt:
           type: string
           format: date-time
         receivedBy:
           type: string
           description: The display name of who took it.
+        reversedAt:
+          type: string
+          format: date-time
+          description: When it was reversed, since when it pays nothing; absent while it stands (ADR-139).
+        reversible:
+          type: boolean
+          description: Whether it can be reversed on its own; one the gateway confirmed, or part of a payer's receipt, can't.
     BillStatus:
       type: string
       enum: [issued, cancelled]
@@ -1384,7 +3049,7 @@ components:
       type: object
       description: A Bill of Supply, with what has been paid against it.
       required:
-        [id, number, status, issuedAt, supplier, site, visit, patient, lines, packages, subtotalPaise, totalPaise, paidPaise, refundedPaise, duePaise, payments, upiQrAvailable]
+        [id, number, status, issuedAt, supplier, site, visit, patient, lines, packages, subtotalPaise, totalPaise, paidPaise, refundedPaise, creditedPaise, duePaise, payments, upiQrAvailable]
       properties:
         id:
           type: string
@@ -1407,11 +3072,17 @@ components:
           $ref: '#/components/schemas/BillSite'
         visit:
           $ref: '#/components/schemas/BillVisit'
+        chequeWaiting:
+          type: boolean
+          description: Whether a cheque for it waits for the bank, so it takes no other payment or refund.
+        supplementary:
+          type: boolean
+          description: True on a bill for tests added after the visit's first bill (ADR-112); absent otherwise.
         patient:
           $ref: '#/components/schemas/BillPatient'
         lines:
           type: array
-          description: Every test of the visit, on its own or in a package, by line.
+          description: Every test it bills, on its own or in a package, by the visit's line.
           items:
             $ref: '#/components/schemas/BillLine'
         packages:
@@ -1434,6 +3105,17 @@ components:
           allOf:
             - $ref: '#/components/schemas/Paise'
           description: What its issued refunds gave back (ADR-055).
+        creditedPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: What its issued credits took off what is due (ADR-139).
+        toBillAgain:
+          type: boolean
+          description: True on a bill cancelled to be billed again; absent otherwise (ADR-139).
+        replaces:
+          type: string
+          description: The number of the cancelled bill it was issued in place of; absent for any other.
+          example: GGN1/2627/000122
         duePaise:
           allOf:
             - $ref: '#/components/schemas/Paise'
@@ -1450,6 +3132,19 @@ components:
           $ref: '#/components/schemas/UpiRequest'
         rateCard:
           $ref: '#/components/schemas/BillRateCard'
+        message:
+          $ref: '#/components/schemas/BillMessage'
+    BillMessage:
+      type: object
+      description: The last message that told the patient what the bill came to (ADR-159). Absent when none was sent.
+      required: [channel, sentAt]
+      properties:
+        channel:
+          type: string
+          enum: [sms, whatsapp]
+        sentAt:
+          type: string
+          format: date-time
     BillRateCard:
       type: object
       description: The rate card the visit was priced on, as the bill copied it. Absent at the walk-in rate.
@@ -1466,6 +3161,19 @@ components:
           description: What the card asked for. Present with the reference.
           example: CGHS card number
         reference:
+          type: string
+        client:
+          $ref: '#/components/schemas/BillClient'
+    BillClient:
+      type: object
+      description: Whom the bill is made out to, as the rate card had it when the bill was issued (ADR-153).
+      required: [legalName]
+      properties:
+        legalName:
+          type: string
+        address:
+          type: string
+        gstin:
           type: string
     BillDiscount:
       type: object
@@ -1507,7 +3215,7 @@ components:
       type: object
       description: What the records hold of one person's money at a site in a day (ADR-056).
       required:
-        [cashInPaise, cashOutPaise, upiInPaise, upiOutPaise, expectedCashPaise, expectedUpiPaise, billsCount, billedPaise, discountsPaise, duesPaise, fromAdvancesPaise, refundsCount]
+        [cashInPaise, cashOutPaise, upiInPaise, upiOutPaise, cardInPaise, cardOutPaise, bankInPaise, bankOutPaise, expectedCashPaise, expectedUpiPaise, expectedCardPaise, billsCount, billedPaise, discountsPaise, duesPaise, fromAdvancesPaise, refundsCount]
       properties:
         cashInPaise:
           allOf:
@@ -1521,9 +3229,21 @@ components:
           $ref: '#/components/schemas/Paise'
         upiOutPaise:
           $ref: '#/components/schemas/Paise'
+        cardInPaise:
+          $ref: '#/components/schemas/Paise'
+        cardOutPaise:
+          $ref: '#/components/schemas/Paise'
+        bankInPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: Bank transfers they recorded; checked against the bank's statement, not counted at the close.
+        bankOutPaise:
+          $ref: '#/components/schemas/Paise'
         expectedCashPaise:
           $ref: '#/components/schemas/SignedPaise'
         expectedUpiPaise:
+          $ref: '#/components/schemas/SignedPaise'
+        expectedCardPaise:
           $ref: '#/components/schemas/SignedPaise'
         billsCount:
           type: integer
@@ -1549,7 +3269,7 @@ components:
     DayClose:
       type: object
       required:
-        [id, site, date, closedAt, takings, countedCashPaise, countedUpiPaise, cashDifferencePaise, upiDifferencePaise]
+        [id, site, date, closedAt, takings, countedCashPaise, countedUpiPaise, countedCardPaise, cashDifferencePaise, upiDifferencePaise, cardDifferencePaise]
       properties:
         id:
           type: string
@@ -1565,11 +3285,35 @@ components:
         closedBy:
           type: string
           description: The display name of whose day it is.
+        closedForThemBy:
+          type: string
+          description: The display name of the supervisor who closed it for them; absent when they closed it themselves.
+        openingFloatPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: The cash the till started the day with.
+        bankedCashPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: Of the cash counted, what was paid into the bank.
+        handedOverPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: Of the cash counted, what was given to a colleague.
+        handedOverTo:
+          type: string
+          description: The colleague's display name.
+        cashLeftPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: The cash that stayed in the till for the next day.
         takings:
           $ref: '#/components/schemas/DayTakings'
         countedCashPaise:
           $ref: '#/components/schemas/Paise'
         countedUpiPaise:
+          $ref: '#/components/schemas/Paise'
+        countedCardPaise:
           $ref: '#/components/schemas/Paise'
         cashDifferencePaise:
           allOf:
@@ -1577,12 +3321,14 @@ components:
           description: Counted less expected; below nothing when short.
         upiDifferencePaise:
           $ref: '#/components/schemas/SignedPaise'
+        cardDifferencePaise:
+          $ref: '#/components/schemas/SignedPaise'
         reason:
           type: string
           description: Why the count differs; absent when it doesn't.
     DayCloseSummary:
       type: object
-      required: [site, date, takings]
+      required: [site, date, takings, lastLeftPaise]
       properties:
         site:
           $ref: '#/components/schemas/BillSite'
@@ -1593,6 +3339,10 @@ components:
           $ref: '#/components/schemas/DayTakings'
         close:
           $ref: '#/components/schemas/DayClose'
+        lastLeftPaise:
+          allOf:
+            - $ref: '#/components/schemas/Paise'
+          description: The cash their last close left in the till, which the day starts with unless they say otherwise.
     UnclosedDay:
       type: object
       description: Someone who took or gave back money at a site that day without closing it.
@@ -1640,10 +3390,47 @@ components:
           format: int64
           minimum: 0
           maximum: 10000000000
+        countedCardPaise:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 10000000000
+          description: The card machine's total for them; nothing when absent.
+        openingFloatPaise:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 10000000000
+          description: The cash the till started the day with, which the count includes; nothing when absent (ADR-139).
+        bankedCashPaise:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 10000000000
+          description: Of the cash counted, what was paid into the bank.
+        handedOverPaise:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 10000000000
+          description: Of the cash counted, what was given to a colleague; then name them.
+        handedOverTo:
+          type: string
+          format: uuid
         reason:
           type: string
           maxLength: 200
           description: Why the count differs from what was expected; needed when it does.
+    NewDayCloseFor:
+      allOf:
+        - $ref: '#/components/schemas/NewDayClose'
+        - type: object
+          required: [userId]
+          properties:
+            userId:
+              type: string
+              format: uuid
+              description: Whose day it is.
     NewRefund:
       type: object
       required: [reason]
@@ -1656,9 +3443,14 @@ components:
           type: string
           format: uuid
           description: The advance it gives back what is left of; or give billId.
-        cancelBill:
-          type: boolean
-          description: Whether it cancels the bill, giving back everything paid on it; then give no amount.
+        kind:
+          allOf:
+            - $ref: '#/components/schemas/RefundKind'
+          description: What it does; a refund when absent.
+        paymentId:
+          type: string
+          format: uuid
+          description: The payment a reversal takes back; for a reversal only.
         amountPaise:
           type: integer
           format: int64
@@ -1674,6 +3466,12 @@ components:
       properties:
         note:
           $ref: '#/components/schemas/DiscountNote'
+    RefundKind:
+      type: string
+      enum: [refund, cancellation, rebill, reversal, credit]
+      description: >
+        Money given back; the bill cancelled with its tests; the bill cancelled to be billed again; a payment
+        taken back as never made; or what is due lowered, with no money (ADR-139).
     RefundStatus:
       type: string
       enum: [pending, issued, refused, withdrawn]
@@ -1693,7 +3491,7 @@ components:
       type: object
       description: A refund, as its receipt shows it once issued.
       required:
-        [id, supplier, site, patient, cancelsBill, amountPaise, reason, status, requestedAt, approvable, version]
+        [id, supplier, site, patient, kind, amountPaise, reason, status, requestedAt, approvable, version]
       properties:
         id:
           type: string
@@ -1712,14 +3510,27 @@ components:
           $ref: '#/components/schemas/RefundOf'
         advance:
           $ref: '#/components/schemas/RefundOf'
-        cancelsBill:
-          type: boolean
+        kind:
+          $ref: '#/components/schemas/RefundKind'
+        tests:
+          type: array
+          description: >
+            The bill's tests, for a cancellation, which calls off those not yet reported, or a bill to be
+            billed again, which keeps them; absent for other kinds.
+          items:
+            type: string
+        movedTo:
+          allOf:
+            - $ref: '#/components/schemas/RefundOf'
+          description: The advance that keeps what was paid on a bill to be billed again; absent when nothing was.
         method:
-          $ref: '#/components/schemas/MoneyMethod'
+          allOf:
+            - $ref: '#/components/schemas/PaymentMethod'
+          description: How it is given back, or how the payment reversed was recorded; absent when no money moves.
         amountPaise:
           allOf:
             - $ref: '#/components/schemas/Paise'
-          description: What is given back; nothing for a cancellation of a bill with nothing paid.
+          description: What is given back, reversed or credited; nothing when a bill is cancelled with nothing to give back.
         reason:
           type: string
         status:

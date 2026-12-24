@@ -9,6 +9,8 @@ import com.labos.platform.Sites
 import com.labos.platform.todayInIst
 import com.labos.quality.Accreditations
 import com.labos.reporting.internal.db.ReportSettingsRepository
+import com.labos.reporting.internal.db.ReportVersionRepository
+import com.labos.reporting.internal.domain.PreviousVersion
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportContent
 import com.labos.reporting.internal.domain.ReportModel
@@ -38,11 +40,16 @@ internal class ReportContents(
     private val testResults: TestResults,
     private val patients: Patients,
     private val reportSettings: ReportSettingsRepository,
+    private val signedVersions: ReportVersionRepository,
     private val accreditations: Accreditations,
     private val mapper: JsonMapper,
     private val clock: Clock,
 ) {
-    fun of(report: Report): ReportContent {
+    /** [report]'s content, with up to [earlierResults] earlier results of each test; as many as the lab shows unless given. */
+    fun of(
+        report: Report,
+        earlierResults: Int? = null,
+    ): ReportContent {
         check(TransactionSynchronizationManager.isActualTransactionActive()) { "A report's content is read in one transaction" }
         val visit = checkNotNull(visits.find(report.visitId)) { "A report's visit is the lab's" }
         val results = testResults.ofVisit(report.visitId).associateBy { it.orderItemId }
@@ -50,7 +57,7 @@ internal class ReportContents(
         val versions = tests.versions(versionIds)
         val tubes = tests.tubes(versionIds)
         val settings = reportSettings.current()
-        val earlierCount = settings.earlierResults
+        val earlierCount = earlierResults ?: settings.earlierResults
         val records = if (earlierCount == 0) null else patients.records(visit.patientId)
         return ReportContent(
             report = report,
@@ -59,6 +66,8 @@ internal class ReportContents(
             rules = rulePacks.forSite(report.siteId),
             visit = visit,
             settings = settings,
+            previous =
+                signedVersions.ofReport(report.id).lastOrNull()?.let { PreviousVersion(it.number, it.status, it.amendmentReason) },
             // What a signed version claims is what was true on the day it was signed (ADR-084).
             accreditation = accreditations.forReport(report.siteId, clock.todayInIst()),
             tests =
@@ -97,7 +106,10 @@ internal class ReportContents(
      */
     fun configurationHash(content: ReportContent): ByteArray {
         val settings = content.settings
-        val json = mapper.writeValueAsString(mapOf("earlierResults" to settings.earlierResults, "departments" to settings.departments.code))
+        val configuration =
+            mapOf("earlierResults" to settings.earlierResults, "departments" to settings.departments.code) +
+                listOfNotNull(ReportModel.Appearance.of(settings.appearance)?.let { "appearance" to it })
+        val json = mapper.writeValueAsString(configuration)
         return MessageDigest.getInstance("SHA-256").digest(JsonCanonicalizer(json).encodedUTF8)
     }
 }

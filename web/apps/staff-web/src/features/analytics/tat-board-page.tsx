@@ -57,18 +57,18 @@ function Board({ board }: { board: TatBoard }) {
         {board.total > board.items.length ? ` ${t('tat.capped', { shown: formatNumber(board.items.length) })}` : null}
       </p>
       <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t('tat.columns.sample')}</TableHead>
-            <TableHead>{t('tat.columns.visit')}</TableHead>
-            <TableHead>{t('tat.columns.test')}</TableHead>
-            <TableHead>{t('tat.columns.priority')}</TableHead>
-            <TableHead>{t('tat.columns.stage')}</TableHead>
-            <TableHead>{t('tat.columns.received')}</TableHead>
-            <TableHead>{t('tat.columns.due')}</TableHead>
-            <TableHead>{t('tat.columns.left')}</TableHead>
-          </TableRow>
-        </TableHeader>
+        <TableHead>
+          <tr>
+            <TableHeader>{t('tat.columns.sample')}</TableHeader>
+            <TableHeader>{t('tat.columns.visit')}</TableHeader>
+            <TableHeader>{t('tat.columns.test')}</TableHeader>
+            <TableHeader>{t('tat.columns.priority')}</TableHeader>
+            <TableHeader>{t('tat.columns.stage')}</TableHeader>
+            <TableHeader>{t('tat.columns.received')}</TableHeader>
+            <TableHeader>{t('tat.columns.due')}</TableHeader>
+            <TableHeader>{t('tat.columns.left')}</TableHeader>
+          </tr>
+        </TableHead>
         <TableBody>
           {board.items.map((item) => (
             <Row key={item.testResultId} item={item} />

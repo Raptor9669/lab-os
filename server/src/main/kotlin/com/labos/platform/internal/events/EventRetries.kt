@@ -51,7 +51,8 @@ data class EventRetryProperties(
  *
  * An event still undelivered a day after it was published is abandoned: retrying a listener that
  * fails every time helps nobody and holds up the events behind it. Abandoned deliveries stay in
- * the publication table, and every run logs how many there are as an error, for a person to act on.
+ * the publication table, and every run logs how many there are as an error, for a person to act on in the
+ * ops console, where [UndeliveredEvents] lists them (ADR-150).
  */
 @Component
 internal class EventRetries(

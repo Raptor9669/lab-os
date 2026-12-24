@@ -7,6 +7,7 @@ import {
   TestReviewDecision,
   useGetTest,
   useReviewTestDraft,
+  useSetTestRetirement,
 } from '@labos/api-client/catalog';
 import { formatDateTime } from '@labos/i18n';
 import { Alert, Button, Card, CardContent, CardHeader, CardTitle, Field, Textarea } from '@labos/ui';
@@ -21,6 +22,7 @@ import { testRoute } from '../../app/router';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
 import { TESTS_FEATURE } from '../catalogue/permissions';
+import { ResultPermissions } from '../results/permissions';
 import { TestPermissions } from './permissions';
 import { StatusBadge, VersionView } from './version-view';
 
@@ -29,7 +31,7 @@ const STALE_VERSION = 'PLATFORM_STALE_VERSION';
 
 export function TestPage() {
   return (
-    <ScreenAccess feature={TESTS_FEATURE} permission={TestPermissions.view}>
+    <ScreenAccess feature={TESTS_FEATURE} readable permission={TestPermissions.view}>
       <TestDetails />
     </ScreenAccess>
   );
@@ -45,6 +47,8 @@ function TestDetails() {
   const saved = useRouterState({ select: (state) => state.location.state.testSaved });
   const test = useGetTest(testId);
   const canEdit = useCan(TestPermissions.edit);
+  const canCorrectRanges = useCan(ResultPermissions.correctRanges);
+  const clock = useLabClock();
   const [notice, setNotice] = useState<string>();
   const current = test.data;
   useDocumentTitle(current?.code ?? t('tests.title'));
@@ -64,13 +68,22 @@ function TestDetails() {
         <h1 className="text-xl font-semibold">
           {current.code} · {name}
         </h1>
-        {canEdit ? (
-          <Button asChild variant="secondary">
-            <Link to="/tests/$testId/draft" params={{ testId: current.id }}>
-              {current.draft === undefined ? t('tests.page.change') : t('tests.page.editDraft')}
-            </Link>
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {canCorrectRanges && current.active !== undefined ? (
+            <Button asChild variant="secondary">
+              <Link to="/tests/$testId/range-corrections" params={{ testId: current.id }}>
+                {t('tests.page.rangeCorrections')}
+              </Link>
+            </Button>
+          ) : null}
+          {canEdit ? (
+            <Button asChild variant="secondary">
+              <Link to="/tests/$testId/draft" params={{ testId: current.id }}>
+                {current.draft === undefined ? t('tests.page.change') : t('tests.page.editDraft')}
+              </Link>
+            </Button>
+          ) : null}
+        </div>
       </header>
       {notice === undefined && saved !== undefined ? (
         <Alert tone="success">
@@ -81,8 +94,86 @@ function TestDetails() {
       {current.draft === undefined ? null : (
         <Draft test={current} draft={current.draft} onReviewed={setNotice} onReload={() => void test.refetch()} />
       )}
+      {current.retiredAt === undefined ? null : (
+        <Alert tone="warning">
+          {t('tests.retirement.retired', { date: formatDateTime(current.retiredAt, clock) })}
+        </Alert>
+      )}
       <VersionCard title={t('tests.page.active')} version={current.active} />
+      {canEdit ? <Retirement test={current} onDone={setNotice} onReload={() => void test.refetch()} /> : null}
       <History test={current} />
+    </div>
+  );
+}
+
+interface RetirementProps {
+  test: Test;
+  onDone: (notice: string) => void;
+  onReload: () => void;
+}
+
+/** Stops ordering a test the lab no longer does, or orders it again (ADR-148). It asks once before stopping. */
+function Retirement({ test, onDone, onReload }: RetirementProps) {
+  const { t } = useTranslation(['catalog', 'common']);
+  const queryClient = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const retired = test.retiredAt !== undefined;
+  const change = useSetTestRetirement({
+    mutation: {
+      onSuccess: (updated) => {
+        queryClient.setQueryData(getGetTestQueryKey(updated.id), updated);
+        void queryClient.invalidateQueries({ queryKey: getListTestsQueryKey() });
+        setAsking(false);
+        onDone(
+          t(updated.retiredAt === undefined ? 'tests.retirement.restoredNotice' : 'tests.retirement.retiredNotice', {
+            code: updated.code,
+          }),
+        );
+      },
+    },
+  });
+  const save = () => {
+    change.mutate({
+      testId: test.id,
+      data: { retired: !retired },
+      headers: { 'If-Match': `"${String(test.version)}"` },
+    });
+  };
+  return (
+    <div className="flex flex-col items-start gap-3">
+      {change.error === null ? null : (
+        <ProblemAlert problem={change.error} {...(change.error.code === STALE_VERSION ? { onRetry: onReload } : {})} />
+      )}
+      {asking ? (
+        <>
+          <p className="max-w-prose">{t('tests.retirement.ask', { code: test.code })}</p>
+          <div className="flex gap-2">
+            <Button variant="danger" disabled={change.isPending} onClick={save}>
+              {t('tests.retirement.confirm')}
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={change.isPending}
+              onClick={() => {
+                setAsking(false);
+              }}
+            >
+              {t('common:actions.cancel')}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button
+          variant="secondary"
+          disabled={change.isPending}
+          onClick={() => {
+            if (retired) save();
+            else setAsking(true);
+          }}
+        >
+          {t(retired ? 'tests.retirement.restore' : 'tests.retirement.retire')}
+        </Button>
+      )}
     </div>
   );
 }
@@ -121,10 +212,13 @@ function Draft({ test, draft, onReviewed, onReload }: DraftProps) {
 function Review({ test, draft, onReviewed, onReload }: DraftProps) {
   const { t } = useTranslation(['catalog', 'common']);
   const noteId = useId();
+  const gapsId = useId();
   const queryClient = useQueryClient();
   const [decision, setDecision] = useState<TestReviewDecision>();
   const [note, setNote] = useState('');
   const [reasonMissing, setReasonMissing] = useState(false);
+  const [gapsReason, setGapsReason] = useState('');
+  const [gapsReasonMissing, setGapsReasonMissing] = useState(false);
   const review = useReviewTestDraft({
     mutation: {
       onSuccess: (updated, { data }) => {
@@ -162,6 +256,8 @@ function Review({ test, draft, onReviewed, onReload }: DraftProps) {
     );
   }
   const rejecting = decision === TestReviewDecision.reject;
+  // Whoever a range leaves out gets a value with no flag, so the pathologist says why that is right (ADR-129).
+  const gaps = !rejecting && draft.parameters.some((parameter) => parameter.rangeGaps !== undefined);
   return (
     <form
       noValidate
@@ -173,15 +269,46 @@ function Review({ test, draft, onReviewed, onReload }: DraftProps) {
           setReasonMissing(true);
           return;
         }
+        const whyGaps = gapsReason.trim();
+        if (gaps && whyGaps === '') {
+          setGapsReasonMissing(true);
+          return;
+        }
         review.mutate({
           testId: test.id,
-          data: { decision, ...(text === '' ? {} : { note: text }) },
+          data: {
+            decision,
+            ...(text === '' ? {} : { note: text }),
+            ...(gaps ? { rangeGapsReason: whyGaps } : {}),
+          },
           headers: { 'If-Match': `"${String(test.version)}"` },
         });
       }}
     >
       {problem instanceof ApiProblem ? (
         <ProblemAlert problem={problem} {...(problem.code === STALE_VERSION ? { onRetry: onReload } : {})} />
+      ) : null}
+      {gaps ? (
+        <Field
+          id={gapsId}
+          label={t('tests.review.rangeGaps')}
+          hint={t('tests.review.rangeGapsHint')}
+          {...(gapsReasonMissing ? { error: t('tests.review.reasonRequired') } : {})}
+          required
+        >
+          {(control) => (
+            <Textarea
+              {...control}
+              value={gapsReason}
+              rows={2}
+              maxLength={MAX_NOTE_LENGTH}
+              onChange={(event) => {
+                setGapsReason(event.target.value);
+                setGapsReasonMissing(false);
+              }}
+            />
+          )}
+        </Field>
       ) : null}
       <Field
         id={noteId}

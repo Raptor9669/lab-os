@@ -29,6 +29,16 @@
     "redirectingToSignIn": "साइन इन पर ले जा रहे हैं…",
     "signingOut": "साइन आउट हो रहा है…"
   },
+  "timing": {
+    "fasting": "खाली पेट",
+    "before-dose": "खुराक से पहले",
+    "after-meal": "खाने के {{after}} बाद",
+    "after-dose": "खुराक के {{after}} बाद",
+    "hours_one": "{{count}} घंटे",
+    "hours_other": "{{count}} घंटे",
+    "minutes_one": "{{count}} मिनट",
+    "minutes_other": "{{count}} मिनट"
+  },
   "session": {
     "signedInAs": "{{name}} के रूप में साइन इन",
     "signInFailed": {
@@ -72,7 +82,8 @@
   },
   "screenAccess": {
     "notIncluded": "आपके प्लान में नहीं",
-    "noPermission": "अनुमति नहीं"
+    "noPermission": "अनुमति नहीं",
+    "readOnly": "आपकी लैब के प्लान में अब यह शामिल नहीं है। आप ये रिकॉर्ड पढ़ और छाप सकते हैं, पर बदल नहीं सकते।"
   },
   "form": {
     "required": "ज़रूरी",
@@ -128,5 +139,10 @@
     "tooLong": "एक साल या उससे कम की अवधि चुनें।",
     "tooManyDays": "{{days}} दिन या उससे कम की अवधि चुनें।",
     "show": "दिखाएँ"
+  },
+  "list": {
+    "more": "यहाँ दिखाए गए से ज़्यादा मौजूद हैं।",
+    "moreComes": "इनके पूरे होने पर अगले दिखेंगे।",
+    "latest": "ये सिर्फ़ सबसे नए हैं।"
   }
 }

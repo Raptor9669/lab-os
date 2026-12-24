@@ -55,6 +55,9 @@ as the signatory's by ADR-048's checks.
 `sign.request` is queued for that helper inside the batch's transaction (ADR-043), and resent until
 the helper acknowledges it. The batch records the helper, and only that helper's answer is taken.
 
+**What it signs.** The helper checks that each item is what a PDF's signature signs, for the token's
+own certificate, and declines the batch otherwise (ADR-108).
+
 **The checksum.** Lab OS and the helper both show the batch's checksum: the SHA-256 of the
 concatenated SHA-256s of what each report signs, in order, its first 8 bytes as four groups of hex
 (`3F9A-07C2-B1D4-E865`). The signatory enters the PIN only when the two match.
@@ -82,7 +85,8 @@ concatenated SHA-256s of what each report signs, in order, its first 8 bytes as 
 each with a reason:
 
 - `declined`, when the helper says so: the signatory declined, there is no token, the token holds
-  no registered certificate, the PIN was refused, the token failed, or the batch lapsed;
+  no registered certificate, an item isn't a report's (ADR-108), the PIN was refused, the token
+  failed, or the batch lapsed;
 - `failed`, when Lab OS refuses the signatures, with the problem's code (an invalid signature, a
   changed certificate or an invalid batch).
 
@@ -100,11 +104,9 @@ signatory's helper: the address the connection came from, as the server or the T
 Each item, and the version signed from it, records the rule, the agent and the address. Rule-packs
 2027.3 (national, and so Delhi, Haryana and Uttar Pradesh) set `on_site`.
 
-**The address the connection came from.** With `server.forward-headers-strategy: framework`,
-Spring's filter replaces the request's address with the leftmost `X-Forwarded-For` entry, which a
-client can set to anything. The channel's handshake reads the request as it arrived instead: with
-TLS at the server, the socket's address; behind the TLS proxy, the last entry, the one the proxy
-appended.
+**The address the connection came from.** With TLS at the server, it is the socket's address;
+behind the TLS proxy, the entry the proxy appended to `X-Forwarded-For`, never one a client wrote
+before it. ADR-107 makes this the rule for the whole server.
 
 ## Consequences
 
@@ -116,9 +118,5 @@ appended.
   pathologist and legal advice before a site goes live, as the 2027.3 packs note.
 - Until the token libraries are collected, each helper's library is set by hand when it is
   installed.
-- Other uses of the request's address (the patient pages' rate limit, and the enrolment and pairing
-  rate limits) still take the leftmost `X-Forwarded-For` entry. Reading the proxy's entry for the
-  whole server, for example with Tomcat's RemoteIpValve and the proxy's address as trusted, is a
-  separate decision.
 - The helper's Swing window looks plainer than a Compose one, and has to be checked by hand on
   Windows, where most signatories sign.

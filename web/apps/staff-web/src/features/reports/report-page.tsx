@@ -1,6 +1,8 @@
 import {
   getGetReportPreviewUrl,
   getGetReportVersionLetterheadCopyUrl,
+  getGetReportVersionMarkedCopyUrl,
+  getGetReportQueryKey,
   getGetReportVersionPdfUrl,
   type ReportDetails,
   type ReportSigning,
@@ -9,7 +11,7 @@ import {
   type SigningBlock,
   useGetReport,
 } from '@labos/api-client/reporting';
-import { formatDateTime, formatUnit, todayInIst } from '@labos/i18n';
+import { formatDateTime, todayInIst } from '@labos/i18n';
 import {
   Alert,
   Badge,
@@ -24,6 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from '@labos/ui';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,27 +36,35 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
 import { ConnectPermissions } from '../lab-connect/permissions';
+import { OpenInEmergency } from '../emergency-access/open-in-emergency';
 import { usePatientFormat } from '../patients/format';
 import { FLAG_TONES, formatRange } from '../results/result-format';
 import { SitePermissions } from '../sites/permissions';
+import { ReflexNotice } from '../results/reflex-notice';
 import { VisitPermissions } from '../visits/permissions';
 import { ageOn } from '../visits/visit-format';
-import { AmendReport } from './amend';
+import { AmendReport, CallOffAmendment } from './amend';
 import { ReturnTests } from './return-tests';
 import { Authorise } from './authorise';
 import { CancelCoSigning, CoSignatoryChooser, CoSigningProgress } from './co-signing';
 import { REPORTS_FEATURE, ReportPermissions } from './permissions';
 import { ReportDelivery } from './report-delivery';
 import { REPORT_STATUS_TONES } from './report-format';
+import { SignatoryComment } from './signatory-comment';
+import { VoidReport } from './void-report';
 
 /** How often the screen asks again while the report is a draft, so tests show as the bench validates them. */
 const REFRESH_MS = 30_000;
+
+/** How each version's card and badge look: only the current one is one to rely on. */
+const VERSION_ALERTS = { authorised: 'success', superseded: 'info', voided: 'danger' } as const;
+const VERSION_BADGES = { authorised: 'success', superseded: 'neutral', voided: 'danger' } as const;
 
 export function ReportPage() {
   const { t } = useTranslation('reporting');
   useDocumentTitle(t('report.title'));
   return (
-    <ScreenAccess feature={REPORTS_FEATURE} permission={ReportPermissions.view}>
+    <ScreenAccess feature={REPORTS_FEATURE} readable permission={ReportPermissions.view}>
       <ReportScreen />
     </ScreenAccess>
   );
@@ -89,6 +100,8 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
   const canDeliver = useCan(ReportPermissions.deliver);
   const canAmend = useCan(ReportPermissions.amend);
   const canReturnTests = useCan(ReportPermissions.returnTests);
+  const canAuthorise = useCan(ReportPermissions.authorise);
+  const queryClient = useQueryClient();
   // With a signed interim in force and no amendment under way, a test goes back only by amending (ADR-101).
   const testsReturnable = report.interimVersion === undefined || report.amendment !== undefined;
   const firstCollected = report.tests
@@ -138,7 +151,14 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
           <Alert tone="info">{t('interim.underway', { number: report.interimVersion })}</Alert>
         )}
         {report.restricted ? (
-          <Alert tone="warning">{t('sensitive.restricted')}</Alert>
+          <div className="flex flex-col gap-3">
+            <Alert tone="warning">{t('sensitive.restricted')}</Alert>
+            <OpenInEmergency
+              recordKind="report"
+              recordId={report.id}
+              onOpened={() => void queryClient.invalidateQueries({ queryKey: getGetReportQueryKey(report.id) })}
+            />
+          </div>
         ) : report.sensitive ? (
           <Alert tone="info">{t('sensitive.audited')}</Alert>
         ) : null}
@@ -151,17 +171,30 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
             })}
           </Alert>
         )}
+        {report.amendment !== undefined && canAmend ? <CallOffAmendment report={report} /> : null}
         {report.status === 'authorised' ? (
           <>
             <SignedVersions report={report} />
+            <SignatoryComment report={report} editable={false} />
             {canDeliver ? <DeliverySection visitId={report.visitId} /> : null}
             {canAmend ? <AmendReport report={report} /> : null}
+            {canAmend ? <VoidReport report={report} /> : null}
+          </>
+        ) : report.status === 'cancelled' ? (
+          // Every test of the visit was cancelled, so there is nothing to sign; what was signed before stays readable.
+          <>
+            <Alert tone="info">{t('report.cancelled')}</Alert>
+            {(report.versions ?? []).length === 0 ? null : <SignedVersions report={report} />}
           </>
         ) : (
           <>
             {(report.versions ?? []).length === 0 ? null : <SignedVersions report={report} />}
             {report.interimVersion !== undefined && canDeliver ? <DeliverySection visitId={report.visitId} /> : null}
             {report.interimVersion !== undefined && canAmend ? <AmendReport report={report} /> : null}
+            {canAmend && (report.interimVersion !== undefined || report.amendment !== undefined) ? (
+              <VoidReport report={report} />
+            ) : null}
+            <ReflexNotice visitId={report.visitId} />
             <MissingDetails report={report} />
             {report.coSigning === undefined ? null : (
               <Alert tone="info" className="flex flex-col gap-2">
@@ -169,6 +202,7 @@ function ReportCard({ report, onSigned }: { report: ReportDetails; onSigned: () 
                 <CoSigningProgress coSigning={report.coSigning} />
               </Alert>
             )}
+            <SignatoryComment report={report} editable={canAuthorise && !report.restricted} />
             <SigningCheck report={report} signing={report.signing} onSigned={onSigned} />
             {canReturnTests && testsReturnable ? <ReturnTests report={report} /> : null}
             {report.restricted ? null : (
@@ -210,55 +244,75 @@ function SignedVersions({ report }: { report: ReportDetails }) {
   const { t } = useTranslation('reporting');
   const headingId = useId();
   const versions = [...(report.versions ?? [])].reverse();
+  const seesSensitive = useCan(ReportPermissions.viewSensitive);
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <h2 id={headingId} className="font-medium">
         {t('report.versions.title')}
       </h2>
       {versions.map((version) => (
-        <SignedVersionCard key={version.id} reportId={report.id} version={version} withheld={report.restricted} />
+        <SignedVersionCard
+          key={version.id}
+          reportId={report.id}
+          version={version}
+          withheld={report.restricted}
+          copies={!report.sensitive || seesSensitive}
+        />
       ))}
     </section>
   );
 }
 
-/** [withheld]: a sensitive report whose results the staff member may not see, so its PDFs aren't offered (ADR-079). */
+/** [withheld]: a sensitive report whose results the staff member may not see, so its PDFs aren't offered (ADR-079). [copies]: whether they may take a letterhead copy, which an emergency never gives (ADR-116). */
 function SignedVersionCard({
   reportId,
   version,
   withheld,
+  copies,
 }: {
   reportId: string;
   version: ReportVersion;
   withheld: boolean;
+  copies: boolean;
 }) {
   const { t } = useTranslation('reporting');
   const clock = useLabClock();
+  const drawsEvidence = useCan(ReportPermissions.drawEvidence);
   return (
-    <Alert tone={version.status === 'authorised' ? 'success' : 'info'} className="flex flex-col gap-2">
+    <Alert tone={VERSION_ALERTS[version.status]} className="flex flex-col gap-2">
       <p className="font-medium">
         {t('report.versions.signed', {
           number: version.number,
           signatory: version.signedBy,
           at: formatDateTime(version.signedAt, clock),
         })}{' '}
-        <Badge tone={version.status === 'authorised' ? 'success' : 'neutral'}>
-          {t(`report.versions.status.${version.status}`)}
-        </Badge>
+        <Badge tone={VERSION_BADGES[version.status]}>{t(`report.versions.status.${version.status}`)}</Badge>
       </p>
       {version.amendmentReason === undefined ? null : (
         <p>{t('report.versions.amended', { reason: version.amendmentReason })}</p>
       )}
       {version.interim === true ? <p>{t('report.versions.interim')}</p> : null}
+      {version.voidReason === undefined || version.voidedAt === undefined ? null : (
+        <p>
+          {t('report.versions.voided', { reason: version.voidReason, at: formatDateTime(version.voidedAt, clock) })}
+        </p>
+      )}
       <div className="flex flex-wrap gap-3">
         {withheld ? null : (
           <Button asChild variant="secondary" className="w-fit">
             <a href={getGetReportVersionPdfUrl(reportId, version.id)} target="_blank" rel="noopener noreferrer">
-              {t('report.versions.download')}
+              {version.status === 'authorised' ? t('report.versions.download') : t('report.versions.original')}
             </a>
           </Button>
         )}
-        {version.letterheadCopy === true && !withheld ? (
+        {version.markedCopy === true && copies ? (
+          <Button asChild variant="secondary" className="w-fit">
+            <a href={getGetReportVersionMarkedCopyUrl(reportId, version.id)} target="_blank" rel="noopener noreferrer">
+              {t('report.versions.marked')}
+            </a>
+          </Button>
+        ) : null}
+        {version.letterheadCopy === true && copies ? (
           <Button asChild variant="secondary" className="w-fit">
             <a
               href={getGetReportVersionLetterheadCopyUrl(reportId, version.id)}
@@ -267,6 +321,13 @@ function SignedVersionCard({
             >
               {t('report.versions.letterhead')}
             </a>
+          </Button>
+        ) : null}
+        {drawsEvidence ? (
+          <Button asChild variant="secondary" className="w-fit">
+            <Link to="/reports/$reportId/versions/$versionId/evidence" params={{ reportId, versionId: version.id }}>
+              {t('report.versions.evidence')}
+            </Link>
           </Button>
         ) : null}
         <a
@@ -475,6 +536,7 @@ function TestSection({ test, withheld }: { test: ReportTest; withheld: boolean }
           {test.sampleId === undefined || test.collectedAt === undefined || test.receivedAt === undefined ? null : (
             <p className="text-sm text-muted-foreground">
               {t('report.sample', {
+                sample: test.sample,
                 sampleId: test.sampleId,
                 collected: formatDateTime(test.collectedAt, clock),
                 received: formatDateTime(test.receivedAt, clock),
@@ -504,12 +566,15 @@ function TestSection({ test, withheld }: { test: ReportTest; withheld: boolean }
                       <Badge tone={FLAG_TONES[value.flag]}>{t(`results:flags.${value.flag}`)}</Badge>
                     )}
                   </TableCell>
-                  <TableCell>{formatUnit(value.unit ?? '')}</TableCell>
+                  <TableCell>{value.unit ?? ''}</TableCell>
                   <TableCell className="tabular-nums">{formatRange(value.range) ?? ''}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
+          {test.comment === undefined ? null : (
+            <p className="max-w-prose whitespace-pre-line text-sm">{t('report.comment', { comment: test.comment })}</p>
+          )}
         </>
       )}
     </section>

@@ -67,6 +67,7 @@ internal class PatientDirectory(
                 sex = it.details.sex,
                 birthDate = it.details.birthDate.date,
                 birthDateApproximate = it.details.birthDate.precision != BirthDatePrecision.EXACT,
+                born = it.details.birthDate.between,
             )
         }
 

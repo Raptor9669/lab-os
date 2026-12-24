@@ -41,7 +41,7 @@ data class Registry(
 object RegistryReader {
     /** The area codes of implementation guide §13.1. */
     val AREAS: Set<String> =
-        "PLAT SAAS INTG CONN IDEN CONS CATL PRIC ORDR BILL SPEC INST QUAL RSLT REPT ANLY SEC PRIV PERF OPS".split(' ').toSet()
+        "PLAT SAAS INTG CONN IDEN CONS CATL PRIC ORDR BILL SPEC INST QUAL RSLT REPT ANLY STAT SEC PRIV PERF OPS".split(' ').toSet()
 
     private val ID = Regex("""^REQ-([A-Z]+)-\d{3}$""")
     private const val FIELDS = "id, title, statement, source, risk and verify"

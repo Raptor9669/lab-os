@@ -80,6 +80,7 @@ function RateCardDetail() {
             {details.referenceLabel === undefined ? null : (
               <> · {t('cards.asksFor', { label: details.referenceLabel })}</>
             )}
+            {details.onCredit ? <> · {t('cards.onCredit')}</> : null}
           </p>
         </div>
         {canManage && !changing ? (

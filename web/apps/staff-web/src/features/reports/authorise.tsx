@@ -18,6 +18,7 @@ const HELPER_REASONS = [
   'pin_refused',
   'token_failed',
   'expired',
+  'not_a_report',
 ] as const;
 type HelperReason = (typeof HELPER_REASONS)[number];
 

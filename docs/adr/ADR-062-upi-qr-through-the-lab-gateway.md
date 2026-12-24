@@ -4,7 +4,8 @@
 - **Date:** 2026-12-18
 - **Changes:** implementation guide §12.5 (how the desk's QR is paid), §22.5 (`payment_account`,
   `payment_request`, `webhook_inbox`), §22.12 (`upi_request`, the `upi-gateway` method).
-  Requirements REQ-INTG-003 and REQ-BILL-015. Builds on ADR-040, ADR-054, ADR-056 and ADR-061
+  Requirements REQ-INTG-003, REQ-BILL-015 and REQ-BILL-016. Builds on ADR-040, ADR-054, ADR-056 and ADR-061
+- **Changed by:** ADR-136, which makes no UPI QR while a cheque for the bill waits
 
 ## Context
 
@@ -45,8 +46,14 @@ desk takes no other payment and asks for no cancellation of the bill, so money c
 for the same due. The desk can cancel it. When `PaymentConfirmed` arrives, billing records a
 payment by the `upi-gateway` method with the UTR as its reference, received by whoever made the
 QR, and its due falls. If the money can no longer be applied (the bill was cancelled, or what is
-due is now less), the QR is marked `unmatched` and audited for someone to refund it through the
-gateway; nothing is recorded beyond what is due.
+due is now less), the QR is marked `unmatched` and audited; nothing is recorded on the bill beyond
+what is due.
+
+**Unmatched money is listed until it is given back** (`unmatched_payment`, REQ-BILL-016). It keeps
+the amount, the UTR, when it was paid and why the bill couldn't take it. Whoever approves refunds at
+the bill's site sees what waits, oldest first, refunds it in the gateway's own dashboard, and
+records the gateway's refund reference here. Recording it moves no money. It isn't a `refund`
+(ADR-055): the money was never on the bill, so it has no receipt and no part in a day-end close.
 
 **Gateway UPI isn't counted at the till.** It goes to the lab's bank account, so a day-end close
 (ADR-056) expects only cash and hand-recorded UPI, and a gateway payment is recorded even after

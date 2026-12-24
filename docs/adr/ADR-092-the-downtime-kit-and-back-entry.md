@@ -5,6 +5,7 @@
 - **Changes:** implementation guide §22.11 (what `orders` owns), §22.13 (`specimen`'s downtime
   blocks and back-entry), §11.4 (unknown samples attach on back-entry). Builds on ADR-041 (sample IDs),
   ADR-042 (labels), ADR-044 (the unmatched queue)
+- **Changed by:** ADR-144, under which values can return to the unmatched queue
 
 ## Context
 
@@ -25,7 +26,7 @@ with one, and labelling a visit never draws from it. The admin prints a block's 
 them, on a label printer at its site through Lab Connect: each label has the sample ID's barcode,
 the site's code and the word DOWNTIME, and room to write the patient's name. The downtime page
 also prints the paper form the desk fills in: the patient, their mobile, the tests, the paper bill
-number, the label stuck on each tube, and the times of collection and receipt.
+number, the label stuck on each tube, the times of collection and receipt, and who collected it.
 
 **Back-entering a visit.** Staff who may back-enter (`orders.visit.back-enter`: the front desk and
 the lab admin) register the visit as any other, marked as back-entry with when it really happened,
@@ -38,10 +39,13 @@ invoices, and how the two numbers are kept side by side, is for the lab's CA to 
 
 **Back-entering samples.** For a back-entered visit, instead of making labels, staff enter each
 tube the visit needs with the pre-printed sample ID stuck on it and its real times of collection
-and receipt (`specimen.sample.back-enter`). Each sample ID must be valid, from a downtime block of
+and receipt, and who collected it (`specimen.sample.back-enter`). Each sample ID must be valid, from a downtime block of
 the visit's site, and unused; the times must run from the visit's real time to collection, to
-receipt, to now. The samples are recorded as received with those times, entry mode `back_entry`,
-and when they were entered, by whom. The bench accepts them as any sample. Labelling, collection
+receipt, to now. The collector is chosen from the staff who collect at the site
+(`specimen.sample.collect`), or "not listed" when the form doesn't say or the person no longer does;
+the sample then has no collector, rather than whoever typed it in. The samples are recorded as
+received with those times, entry mode `back_entry`, and when they were entered; the audit says by
+whom. The bench accepts them as any sample. Labelling, collection
 and receipt publish their events as usual.
 
 **Unknown results attach.** When a sample is accepted, results the analyzers sent for its sample ID

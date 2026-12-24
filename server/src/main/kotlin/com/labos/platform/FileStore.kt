@@ -22,6 +22,12 @@ interface FileStore {
 
     /** [file]'s bytes. It must be the current tenant's. */
     fun read(file: StoredFile): ByteArray
+
+    /**
+     * Removes [file], whose retention has ended; one already gone is no error. Only the retention
+     * engine calls it (ADR-115). Write-once storage refuses it before the date the file was stored until.
+     */
+    fun delete(file: StoredFile)
 }
 
 /** A kind of file, each kept in its own place: a lower-case word, such as `reports`. */

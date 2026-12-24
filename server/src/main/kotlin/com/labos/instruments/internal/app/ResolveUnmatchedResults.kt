@@ -14,6 +14,7 @@ import com.labos.instruments.internal.domain.AcceptedSample
 import com.labos.instruments.internal.domain.Analyzer
 import com.labos.instruments.internal.domain.InvalidDismissal
 import com.labos.instruments.internal.domain.Match
+import com.labos.instruments.internal.domain.ResultAmbiguous
 import com.labos.instruments.internal.domain.ResultMatching
 import com.labos.instruments.internal.domain.ResultNotOrdered
 import com.labos.instruments.internal.domain.ResultOutcome
@@ -62,12 +63,13 @@ internal class ResolveUnmatchedResults(
     ): StoredResult {
         val (entry, analyzer) = unmatched(id)
         val sample = samples.find(setOf(sampleId.trim()))[sampleId.trim()] ?: throw SampleUnknown()
-        val mapped = mappings.approved(listOf(analyzer.id))[analyzer.id].orEmpty().associateBy { it.code }
+        val mapped = mappings.approved(listOf(analyzer.id))[analyzer.id].orEmpty().groupBy { it.code }
         val line = entry.result.line.copy(sampleId = sample.sampleId)
         val match = ResultMatching.match(line, analyzer.liveAt(entry.receivedAt), mapped, sample)
         when (match.outcome) {
             ResultOutcome.UNMAPPED -> throw ResultUnmapped()
             ResultOutcome.NOT_ORDERED -> throw ResultNotOrdered()
+            ResultOutcome.AMBIGUOUS -> throw ResultAmbiguous()
             ResultOutcome.RECEIVED, ResultOutcome.HELD -> Unit
             else -> error("An unmatched result for a known sample matches, or is unmapped or not ordered")
         }
@@ -88,7 +90,7 @@ internal class ResolveUnmatchedResults(
         val mapped = mappings.approved(byAnalyzer.keys)
         waiting.forEach { entry ->
             val analyzer = byAnalyzer[entry.analyzerId] ?: return@forEach
-            val codes = mapped[analyzer.id].orEmpty().associateBy { it.code }
+            val codes = mapped[analyzer.id].orEmpty().groupBy { it.code }
             val match = ResultMatching.match(entry.result.line, analyzer.liveAt(entry.receivedAt), codes, sample)
             if (match.outcome == ResultOutcome.RECEIVED || match.outcome == ResultOutcome.HELD) {
                 resolved(entry.result.id, analyzer, sample, match, by = null, "instruments.result.attached")

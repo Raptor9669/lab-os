@@ -27,10 +27,10 @@ class PatientCsvTest {
     fun `each row is a patient with the lab reference its LIS gave them`() {
         val patients =
             read(
-                "lab_reference,full_name,sex,date_of_birth,birth_year,age_years,mobile,mobile_relationship,address,pincode",
-                "lab-0001,${names[0]},F,1980-05-17,,,+91 98000 00001,parent,12 Fixture Road,411001",
-                "LAB-0002,${names[1]},male,,1975,,,,,",
-                "LAB-0003,${names[2]},o,,,34,9800000003,,,",
+                "lab_reference,full_name,sex,date_of_birth,birth_year,age_years,mobile,mobile_relationship,address,pincode,abha_number",
+                "lab-0001,${names[0]},F,1980-05-17,,,+91 98000 00001,parent,12 Fixture Road,411001,12-3456-7890-1234",
+                "LAB-0002,${names[1]},male,,1975,,,,,,",
+                "LAB-0003,${names[2]},o,,,34,9800000003,,,,",
             ).rows()
 
         patients.map { it.labReference } shouldContainExactly listOf("LAB-0001", "LAB-0002", "LAB-0003").map(LabReference::of)
@@ -39,6 +39,7 @@ class PatientCsvTest {
         patients[0].contacts.single().relationship shouldBe ContactRelationship.PARENT
         patients[0].contacts.single().mobile.digits shouldBe "9800000001"
         patients[0].address?.pincode?.value shouldBe "411001"
+        patients[0].abha.number?.digits shouldBe "12345678901234"
         patients[1].birthDate.precision shouldBe BirthDatePrecision.YEAR
         patients[1].contacts shouldBe emptyList()
         patients[1].address shouldBe null

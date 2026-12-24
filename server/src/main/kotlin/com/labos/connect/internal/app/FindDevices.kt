@@ -5,6 +5,7 @@ import com.labos.connect.PrinterKind
 import com.labos.connect.internal.ConnectPermissions
 import com.labos.connect.internal.ConnectProperties
 import com.labos.connect.internal.db.DeviceRepository
+import com.labos.connect.internal.db.OfflineAlertRepository
 import com.labos.connect.internal.db.PrintJobRepository
 import com.labos.connect.internal.db.PrinterRepository
 import com.labos.connect.internal.domain.Device
@@ -38,6 +39,8 @@ data class DeviceDetails(
     val clockOffset: Duration?,
     val certificateExpiresAt: Instant?,
     val printers: List<PrinterState>,
+    /** When the lab was told it is offline (ADR-121); null while it is online or no one was told. */
+    val offlineAlertedAt: Instant? = null,
 )
 
 /** A printer, and whether its device is online now. */
@@ -55,6 +58,7 @@ internal class FindDevices(
     private val devices: DeviceRepository,
     private val printers: PrinterRepository,
     private val printJobs: PrintJobRepository,
+    private val alerts: OfflineAlertRepository,
     private val properties: ConnectProperties,
     private val clock: Clock,
     transactionManager: PlatformTransactionManager,
@@ -91,6 +95,7 @@ internal class FindDevices(
         val sites = sites.all().associateBy { it.id }
         val printersOf = printers.activeOf(seen.map { it.id }).groupBy { it.deviceId }
         val expiries = devices.certificateExpiries(seen.map { it.id })
+        val alertedAt = alerts.alertedAt(seen.map { it.id })
         val now = clock.instant()
         return seen.map { device ->
             val presence = device.presence(now, properties.channel.offlineAfter)
@@ -101,6 +106,7 @@ internal class FindDevices(
                 clockOffset = device.clockOffsetBeyond(properties.channel.clockTolerance),
                 certificateExpiresAt = expiries[device.id],
                 printers = printersOf[device.id].orEmpty().map { PrinterState(it, presence == Presence.ONLINE) },
+                offlineAlertedAt = alertedAt[device.id].takeIf { presence == Presence.OFFLINE },
             )
         }
     }

@@ -17,8 +17,8 @@ import org.springframework.modulith.PackageInfo
  * No test is validated while the QC gate holds it: a value of it came from an analyzer whose QC of
  * the test has a violation open (ADR-083). The lab's earlier results, imported from its old LIS,
  * are kept apart, never reported, and read by delta checks and cumulative reports (ADR-093).
- *
- * Still to come, in Phase 1: reflex tests.
+ * A validated value may call for another test by its version's rule: a signatory approves or
+ * declines it (ADR-112).
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */
@@ -26,8 +26,8 @@ import org.springframework.modulith.PackageInfo
 @ApplicationModule(
     displayName = "Results",
     allowedDependencies = [
-        "platform", "integration", "identity", "catalog", "orders", "orders :: events", "specimen", "specimen :: events",
-        "instruments", "instruments :: events", "quality",
+        "platform", "integration", "integration :: events", "identity", "catalog", "orders", "orders :: events", "specimen",
+        "specimen :: events", "instruments", "instruments :: events", "quality",
     ],
 )
 class ModuleMetadata

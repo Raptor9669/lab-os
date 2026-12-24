@@ -43,8 +43,9 @@ function Settings() {
 
 /**
  * How the lab sends its signed reports (ADR-050): on their own once signed, to patients who agreed to
- * reports by WhatsApp or SMS, for how many days a report's link opens, and whether a report waits for
- * its bill to be paid (ADR-072).
+ * reports by WhatsApp or SMS, for how many days a report's link opens, whether a report waits for
+ * its bill to be paid (ADR-072), the hours in which a routine one waits (ADR-151), and whether the
+ * link shows the results on its page too (ADR-158).
  */
 function SettingsForm({ settings, onStale }: { settings: DeliverySettings; onStale: () => void }) {
   const { t } = useTranslation('reporting');
@@ -53,6 +54,11 @@ function SettingsForm({ settings, onStale }: { settings: DeliverySettings; onSta
   const [automatic, setAutomatic] = useState(settings.automatic ? 'on' : 'off');
   const [days, setDays] = useState(String(settings.linkDays));
   const [hold, setHold] = useState(settings.holdForDues === true ? 'on' : 'off');
+  const [quiet, setQuiet] = useState(settings.quietHours === undefined ? 'off' : 'on');
+  const [quietFrom, setQuietFrom] = useState(settings.quietHours?.from ?? '22:00');
+  const [quietUntil, setQuietUntil] = useState(settings.quietHours?.until ?? '07:00');
+  const [results, setResults] = useState(settings.resultsOnPage === true ? 'on' : 'off');
+  const [quietInvalid, setQuietInvalid] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [saved, setSaved] = useState(false);
   const save = useChangeDeliverySettings({
@@ -84,10 +90,20 @@ function SettingsForm({ settings, onStale }: { settings: DeliverySettings; onSta
             setSaved(false);
             const linkDays = Number(days);
             const valid = /^\d+$/.test(days.trim()) && linkDays >= MIN_DAYS && linkDays <= MAX_DAYS;
+            const hours = quiet === 'on' ? { from: quietFrom, until: quietUntil } : undefined;
+            const validHours =
+              hours === undefined || (hours.from !== '' && hours.until !== '' && hours.from !== hours.until);
             setInvalid(!valid);
-            if (!valid) return;
+            setQuietInvalid(!validHours);
+            if (!valid || !validHours) return;
             save.mutate({
-              data: { automatic: automatic === 'on', linkDays, holdForDues: hold === 'on' },
+              data: {
+                automatic: automatic === 'on',
+                linkDays,
+                holdForDues: hold === 'on',
+                resultsOnPage: results === 'on',
+                ...(hours === undefined ? {} : { quietHours: hours }),
+              },
               headers: { 'If-Match': `"${String(settings.version)}"` },
             });
           }}
@@ -116,6 +132,65 @@ function SettingsForm({ settings, onStale }: { settings: DeliverySettings; onSta
               onChange={setHold}
             />
             <p className="text-sm text-muted-foreground">{t('deliverySettings.holdForDuesHint')}</p>
+          </div>
+          <div className="flex flex-col gap-3">
+            <ChoiceGroup
+              name={`${id}-quiet`}
+              legend={t('deliverySettings.quiet')}
+              choices={[
+                { value: 'off', label: t('deliverySettings.quietOff') },
+                { value: 'on', label: t('deliverySettings.quietOn') },
+              ]}
+              value={quiet}
+              onChange={setQuiet}
+            />
+            <p className="text-sm text-muted-foreground">{t('deliverySettings.quietHint')}</p>
+            {quiet === 'on' ? (
+              <div className="flex flex-wrap gap-4">
+                <Field id={`${id}-quiet-from`} label={t('deliverySettings.quietFrom')} required>
+                  {(control) => (
+                    <Input
+                      {...control}
+                      type="time"
+                      value={quietFrom}
+                      onChange={(event) => {
+                        setQuietFrom(event.target.value);
+                      }}
+                    />
+                  )}
+                </Field>
+                <Field
+                  id={`${id}-quiet-until`}
+                  label={t('deliverySettings.quietUntil')}
+                  error={quietInvalid ? t('deliverySettings.quietInvalid') : undefined}
+                  required
+                >
+                  {(control) => (
+                    <Input
+                      {...control}
+                      type="time"
+                      value={quietUntil}
+                      onChange={(event) => {
+                        setQuietUntil(event.target.value);
+                      }}
+                    />
+                  )}
+                </Field>
+              </div>
+            ) : null}
+          </div>
+          <div className="flex flex-col gap-1">
+            <ChoiceGroup
+              name={`${id}-results`}
+              legend={t('deliverySettings.results')}
+              choices={[
+                { value: 'off', label: t('deliverySettings.resultsOff') },
+                { value: 'on', label: t('deliverySettings.resultsOn') },
+              ]}
+              value={results}
+              onChange={setResults}
+            />
+            <p className="max-w-prose text-sm text-muted-foreground">{t('deliverySettings.resultsHint')}</p>
           </div>
           <Field
             id={`${id}-days`}

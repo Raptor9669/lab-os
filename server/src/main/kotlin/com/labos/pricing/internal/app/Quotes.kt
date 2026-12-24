@@ -64,6 +64,9 @@ internal class RateCardPricing(
     @Transactional(readOnly = true)
     override fun card(id: RateCardId): RateCardInfo? = cards.find(id)?.info()
 
+    @Transactional(readOnly = true)
+    override fun cards(): List<RateCardInfo> = cards.findAll(status = null).map { it.info() }
+
     /** Prices [tests] and [packages] on [named], or the walk-in card when it is null. */
     private fun priceOn(
         named: RateCard?,
@@ -72,7 +75,7 @@ internal class RateCardPricing(
     ): QuoteResult {
         val now = clock.nowMicros()
         val orderablePackages = this.packages.orderable(packages.toSet())
-        val inPackages = packages.mapNotNull { orderablePackages[it] }.flatMap { it.tests }
+        val inPackages = packages.mapNotNull { orderablePackages[it] }.flatMap { it.tests }.distinctBy { it.id }
         if (tests.size + inPackages.size > Pricing.MAX_TESTS) return QuoteResult.TooManyTests
         val book = PriceBook(named, now, tests.map { it.value }, packages.map { it.value })
         val packed = mutableSetOf<TestId>()
@@ -113,8 +116,9 @@ internal class RateCardPricing(
     }
 
     /**
-     * A line for each of [ids], or why it has none: it can't be ordered, shares a test with an
-     * earlier package, or has no price. Each package's tests go into [packed].
+     * A line for each of [ids], or why it has none: it can't be ordered, has no test an earlier package
+     * hasn't, or has no price. Each package's tests go into [packed]; one an earlier package has is done
+     * once, there, though both are charged in full (ADR-148).
      */
     private fun packageLines(
         ids: List<PackageId>,
@@ -127,19 +131,20 @@ internal class RateCardPricing(
             ids.mapIndexedNotNull { index, id ->
                 val pkg = orderable[id]
                 val price = book.of(Priced.PACKAGE, id.value)
+                val added = pkg?.tests.orEmpty().filter { it.id !in packed }
                 val problem =
                     when {
                         pkg == null -> QuoteProblem.NOT_ORDERABLE
-                        pkg.tests.any { it.id in packed } -> QuoteProblem.DUPLICATE
+                        added.isEmpty() -> QuoteProblem.DUPLICATE
                         price == null -> QuoteProblem.NOT_PRICED
                         else -> null
                     }
-                pkg?.tests?.forEach { packed += it.id }
+                packed += added.map { it.id }
                 problem?.let { problems[index] = it }
                 if (problem == null && pkg != null &&
                     price != null
                 ) {
-                    PackageQuoteLine(pkg, price.first, atWalkInRate = price.second)
+                    PackageQuoteLine(pkg.copy(tests = added), price.first, atWalkInRate = price.second)
                 } else {
                     null
                 }

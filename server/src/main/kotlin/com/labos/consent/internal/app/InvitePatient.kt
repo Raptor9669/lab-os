@@ -4,6 +4,8 @@ import com.labos.consent.internal.ConsentPermissions
 import com.labos.consent.internal.db.CaptureRepository
 import com.labos.consent.internal.db.InvitationRepository
 import com.labos.consent.internal.db.NoticeRepository
+import com.labos.consent.internal.domain.Guardian
+import com.labos.consent.internal.domain.GuardianNumberNeeded
 import com.labos.consent.internal.domain.InvalidInvitation
 import com.labos.consent.internal.domain.Invitation
 import com.labos.consent.internal.domain.InvitationChannel
@@ -51,7 +53,8 @@ internal data class IssuedInvitation(
 /**
  * Invites a patient to read the lab's notice and choose on their own phone (REQ-CONS-004,
  * ADR-031): by a QR code the desk shows, or by a link sent by SMS or WhatsApp to a number on their
- * record. Only the newest invitation works: issuing one closes the patient's open one.
+ * record. Only the newest invitation works: issuing one closes the patient's open one. A child's
+ * goes to a parent or guardian, whose number the record must have (ADR-132).
  */
 @Service
 internal class InvitePatient(
@@ -60,6 +63,7 @@ internal class InvitePatient(
     private val notices: NoticeRepository,
     private val invitations: InvitationRepository,
     private val captures: CaptureRepository,
+    private val guardians: Guardians,
     private val messaging: Messaging,
     private val pages: PatientPages,
     private val links: InvitationLinks,
@@ -70,7 +74,8 @@ internal class InvitePatient(
     @Transactional
     fun byQrCode(patient: PatientId): IssuedInvitation {
         policy.require(ConsentPermissions.CAPTURE_CONSENT, Purpose.STATUTORY)
-        mobilesOf(patient)
+        val mobiles = mobilesOf(patient)
+        if (mobiles.none { Guardian.holds(it.relationship) } && guardians.neededFor(patient)) throw GuardianNumberNeeded()
         publishedNotice()
         return issue(patient, InvitationChannel.QR, delivery = null)
     }
@@ -85,6 +90,7 @@ internal class InvitePatient(
     ): IssuedInvitation {
         policy.require(ConsentPermissions.CAPTURE_CONSENT, Purpose.STATUTORY)
         val number = mobilesOf(patient).firstOrNull { it.digits == mobile } ?: throw MobileNotOnRecord()
+        guardians.requireConfirming(patient, number)
         val notice = publishedNotice()
         if (language !in notice.languages) throw InvalidInvitation(listOf(FieldError("language", "Unknown")))
         return issue(patient, InvitationChannel.WEB, Delivery(number, channel, language, notice))

@@ -19,11 +19,14 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { staffMemberRoute } from '../../app/router';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan, useSession } from '../../app/session';
+import { NcahpRegistrationCard } from './ncahp-registration';
 import { StaffPermissions } from './permissions';
 import { type GrantKey, grantsOf, keysOf, sameGrants } from './roles';
 import { RolesField } from './roles-field';
 import { RoleList } from './staff-page';
+import { StaffNameForm } from './staff-name';
 import { StaffProfileCard } from './staff-profile';
+import { StaffTrainingCard } from './staff-training';
 
 export function StaffMemberPage() {
   return (
@@ -63,7 +66,7 @@ function Member() {
         </Badge>
       </header>
       {justAdded ? <Alert tone="success">{t('member.added', { name: current.displayName })}</Alert> : null}
-      <Details member={current} />
+      <Details member={current} canManage={canManage} onReload={reload} />
       {/* The roles start from the version loaded, so a change made meanwhile starts the form afresh. */}
       <Roles
         key={current.version}
@@ -77,26 +80,51 @@ function Member() {
       {current.profile !== undefined || current.roles.some((grant) => grant.role === 'signatory') ? (
         <StaffProfileCard member={current} canManage={canManage} onReload={reload} />
       ) : null}
+      {/* Technologists register with the allied and healthcare council, and train to keep it (ADR-117). */}
+      {current.ncahpRegistration !== undefined || current.roles.some((grant) => grant.role === 'technologist') ? (
+        <>
+          <NcahpRegistrationCard member={current} canManage={canManage} onReload={reload} />
+          <StaffTrainingCard member={current} canManage={canManage} />
+        </>
+      ) : null}
       {canManage ? <Access member={current} onReload={reload} /> : null}
     </div>
   );
 }
 
-function Details({ member }: { member: StaffMember }) {
+interface DetailsProps {
+  member: StaffMember;
+  canManage: boolean;
+  onReload: () => void;
+}
+
+/** Who they are to the lab, with the correction of their name for whoever manages staff. */
+function Details({ member, canManage, onReload }: DetailsProps) {
   const { t } = useTranslation('platform');
   const headingId = useId();
+  // Which version the name was saved as, so the form, started afresh from it, can say so.
+  const [nameSavedAs, setNameSavedAs] = useState<number>();
   return (
     <Card aria-labelledby={headingId}>
       <CardHeader>
         <CardTitle id={headingId}>{t('member.details')}</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-4">
         <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
           <dt className="text-muted-foreground">{t('member.email')}</dt>
           <dd>{member.email ?? ''}</dd>
           <dt className="text-muted-foreground">{t('member.addedOn')}</dt>
           <dd>{formatDateTime(member.addedAt, '24h')}</dd>
         </dl>
+        {canManage ? (
+          <StaffNameForm
+            key={member.version}
+            member={member}
+            saved={nameSavedAs === member.version}
+            onSaved={setNameSavedAs}
+            onReload={onReload}
+          />
+        ) : null}
       </CardContent>
     </Card>
   );

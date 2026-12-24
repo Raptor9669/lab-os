@@ -2,7 +2,8 @@
   "nav": {
     "catalogue": "Test catalogue",
     "tests": "Tests and ranges",
-    "packages": "Packages"
+    "packages": "Packages",
+    "panels": "Panels"
   },
   "page": {
     "title": "Test catalogue",
@@ -111,7 +112,8 @@
       "versions": "Versions",
       "approvedOn": "Approved {{date}}",
       "change": "Change this test",
-      "editDraft": "Edit draft"
+      "editDraft": "Edit draft",
+      "rangeCorrections": "Corrected ranges"
     },
     "version": {
       "name": "Name",
@@ -119,6 +121,7 @@
       "noDepartment": "Not set. Choose one in the next change; until then no one can sign this test's reports.",
       "method": "Method",
       "tube": "Tube",
+      "timing": "Sample taken",
       "turnaround": "Turnaround",
       "routineHours_one": "Routine {{count}} hour",
       "routineHours_other": "Routine {{count}} hours",
@@ -132,7 +135,10 @@
       "ranges": "Reference ranges",
       "noUnit": "Reported as text",
       "noRanges": "No ranges",
-      "range": "{{sex}}, {{age}}: {{limits}}",
+      "rangeGaps": "No range for:",
+      "range": "{{whom}}: {{limits}}",
+      "whom": "{{sex}}, {{age}}",
+      "rangeGapsReason": "Without a range for some patients: {{reason}}",
       "source": "Source: {{source}}",
       "approvedBy": "Approved by {{name}} on {{date}}",
       "rejectedBy": "Rejected by {{name}} on {{date}}",
@@ -154,7 +160,25 @@
       "deltaChange_other": "Delta check: a change above {{change}} {{unit}} from the last value within {{count}} days",
       "deltaPercent_one": "Delta check: a change above {{percent}}% from the last value within {{count}} day",
       "deltaPercent_other": "Delta check: a change above {{percent}}% from the last value within {{count}} days",
-      "calculated": "Calculated: {{formula}}"
+      "calculated": "Calculated: {{formula}}",
+      "rangeTrimester": "{{sex}}, {{trimester}}",
+      "stability": "Sample keeps",
+      "noStability": "No limits set",
+      "stabilityFrom": "{{hours}} ({{source}})",
+      "stabilityHours": {
+        "roomHours_one": "room temperature {{count}} hour",
+        "roomHours_other": "room temperature {{count}} hours",
+        "fridgeHours_one": "fridge {{count}} hour",
+        "fridgeHours_other": "fridge {{count}} hours",
+        "frozenHours_one": "frozen {{count}} hour",
+        "frozenHours_other": "frozen {{count}} hours"
+      },
+      "reportComment": "Comment on every report",
+      "reflexAbnormal": "Reflex test: {{test}} when abnormal",
+      "reflexBelow": "Reflex test: {{test}} when under {{below}} {{unit}}",
+      "reflexAbove": "Reflex test: {{test}} when over {{above}} {{unit}}",
+      "reflexBoth": "Reflex test: {{test}} when under {{below}} or over {{above}} {{unit}}",
+      "printedIn": "Reports print {{unit}}"
     },
     "tubes": {
       "edta": "EDTA (lavender top)",
@@ -209,6 +233,16 @@
       "chooseDepartment": "Choose a department",
       "method": "Method (optional)",
       "tube": "Tube",
+      "timing": "When the sample is taken",
+      "timingHint": "Only where the result depends on it. Tests at different times get a sample and a label each. A test at any time shares the first one.",
+      "anyTime": "Any time",
+      "moments": {
+        "fasting": "Fasting",
+        "before-dose": "Before the next dose of a medicine",
+        "after-meal": "After a meal",
+        "after-dose": "After a dose, or a drink given for the test"
+      },
+      "timingMinutes": "Minutes after",
       "chooseTube": "Choose a tube",
       "routineHours": "Routine turnaround, in hours",
       "urgentHours": "Urgent turnaround, in hours (optional)",
@@ -275,9 +309,44 @@
       "calculated": "Calculated from other parameters",
       "calculatedHint": "Worked out by the server when the values it uses are in; it takes no value by hand. It is approved with the version.",
       "formula": "Formula",
-      "formulaHint": "Codes of this test's measured parameters in braces, with numbers, + − * / and brackets, as in {TC} - {HDL} - {TG} / 5.",
+      "formulaHint": "Codes of this test's measured parameters in braces, with numbers, + − * / ^ and brackets, as in {TC} - {HDL} - {TG} / 5. Also age, sex(female, male), min(a, b), max(a, b), and agefrom(18, …) to give no value below an age.",
       "calculation": "Calculation",
-      "calculationSourceHint": "Where the formula comes from, such as a published paper or a kit insert."
+      "calculationSourceHint": "Where the formula comes from, such as a published paper or a kit insert.",
+      "trimester": "Pregnancy (optional)",
+      "trimesterHint": "For a range for women only. A pregnant patient of this age is then read only against the range for their trimester.",
+      "noTrimester": "Not for pregnancy",
+      "stability": "How long the sample keeps (optional)",
+      "stabilityHint": "The most hours from collection to receipt in the lab, at each temperature the sample may be kept at. The bench is warned of a sample past them. Leave a temperature blank if the sample must not be sent at it.",
+      "stabilityHours": {
+        "roomHours": "Room temperature (hours)",
+        "fridgeHours": "Fridge, 2–8 °C (hours)",
+        "frozenHours": "Frozen (hours)"
+      },
+      "stabilitySource": "Source of the limits",
+      "reportComment": "Comment on every report (optional)",
+      "reportCommentHint": "Printed under the test's values on every report, the same for every patient. The pathologist approves it with the version. For words about one patient, add a narrative parameter instead.",
+      "reportCommentText": "Comment",
+      "reportCommentSource": "Source of the comment, such as a guideline and its year. It isn't printed.",
+      "reflexes": "Reflex tests",
+      "reflexesHint": "Tests to add when this value calls for them. Each is proposed when the value is validated, and a signatory approves it before it is added. The rules are approved with the version.",
+      "reflex": "Reflex test {{number}}",
+      "reflexTest": "Test to add",
+      "chooseReflexTest": "Choose a test",
+      "reflexTestOption": "{{code}} · {{name}}",
+      "reflexTestsFailed": "The lab's tests couldn't be loaded. Reload the page.",
+      "reflexWhen": "When",
+      "reflexWhens": {
+        "abnormal": "The value is outside its range",
+        "limits": "The value is under or over a limit"
+      },
+      "reflexAnswer": "When the answer is an abnormal one.",
+      "reflexBelow": "Under ({{unit}})",
+      "reflexAbove": "Over ({{unit}})",
+      "reflexSourceHint": "Where the rule comes from, such as a guideline or the lab's own protocol.",
+      "addReflex": "Add a reflex test",
+      "removeReflex": "Remove reflex test {{number}}",
+      "displayUnit": "Unit on the report",
+      "displayUnitHint": "Values are entered and checked in {{unit}}. The report converts them exactly."
     },
     "review": {
       "approve": "Approve",
@@ -286,6 +355,8 @@
       "confirmReject": "Reject draft",
       "note": "Note (optional)",
       "noteHint": "Kept with the version, for audits.",
+      "rangeGaps": "Why is it right that some patients have no range?",
+      "rangeGapsHint": "They are listed above with each parameter. Their values are reported with no range and no flag. If they should have one, reject the draft and say so.",
       "reason": "Why reject this draft?",
       "reasonHint": "Whoever edits the draft sees this.",
       "reasonRequired": "Give a reason.",
@@ -323,7 +394,16 @@
       "deltaPercent": "Give a whole percent from 1 to 1,000.",
       "deltaNoLimit": "Give a largest change, a percent or both.",
       "deltaDays": "Give a whole number of days from 1 to 365.",
-      "formula": "Write the formula: codes in braces, numbers, + − * / and brackets."
+      "formula": "Write the formula: codes in braces, numbers, + − * / and brackets.",
+      "trimesterFemale": "Choose female: only a range for women is for a trimester.",
+      "stabilityHours": "Enter whole hours from 1 to 8,760.",
+      "stabilityNoLimit": "Enter the hours for at least one temperature.",
+      "timingMinutes": "Enter whole minutes from 1 to 1,440.",
+      "tooManyReflexes": "A parameter has at most 5 reflex tests.",
+      "reflexTestRequired": "Choose the test to add.",
+      "duplicateReflex": "Another rule of this parameter adds this test.",
+      "reflexNoLimit": "Give a limit under which, over which, or both.",
+      "reflexAboveBelow": "Make this at least the limit under which it applies."
     },
     "serverErrors": {
       "Required": "Fill this in.",
@@ -341,7 +421,23 @@
       "Overlap": "This range overlaps another for the same patients. Make the ages or sexes distinct.",
       "AboveLow": "Make this at most the low limit.",
       "BelowHigh": "Make this at least the high limit.",
-      "Inputs": "Use only codes of this test's other parameters that have units and aren't calculated."
+      "Inputs": "Use only codes of this test's other parameters that have units and aren't calculated.",
+      "NotFemale": "Choose female: only a range for women is for a trimester."
+    },
+    "trimesters": {
+      "first": "First trimester",
+      "second": "Second trimester",
+      "third": "Third trimester"
+    },
+    "retirement": {
+      "badge": "Retired",
+      "retire": "Stop doing this test",
+      "restore": "Do this test again",
+      "ask": "{{code}} can't be ordered any more, and neither can a package it is in. Tests already ordered are finished as before.",
+      "confirm": "Stop doing it",
+      "retired": "The lab stopped doing this test on {{date}}. It can't be ordered.",
+      "retiredNotice": "{{code}} is retired. It can't be ordered.",
+      "restoredNotice": "{{code}} can be ordered again."
     }
   },
   "packages": {
@@ -351,7 +447,7 @@
     "empty": "No packages yet.",
     "back": "All packages",
     "change": "Change package",
-    "pricesOnCards": "The package's price is on each rate card, under Rates. A visit lists the package at its price and its tests beneath it.",
+    "use": "The package's price is on each rate card, under Rates. A visit lists the package at its price and its tests beneath it.",
     "noActiveVersion": "No approved version: the package can't be ordered until it has one.",
     "columns": {
       "code": "Code",
@@ -396,6 +492,61 @@
       "codeTaken": "Another package already has this code.",
       "nameRequired": "Enter a name.",
       "nameTooLong": "Keep the name to 80 characters.",
+      "testsSize": "Choose 2 to 30 tests."
+    }
+  },
+  "panels": {
+    "title": "Panels",
+    "intro": "The lab's tests that are reported together under one heading, like the liver function tests. A panel has no price: each test is charged at its own.",
+    "new": "New panel",
+    "empty": "No panels yet.",
+    "back": "All panels",
+    "change": "Change panel",
+    "use": "The panel's name heads its tests on the report whenever a visit has all of them, chosen together, one by one or in a package. A visit already made keeps the panel as it was.",
+    "noActiveVersion": "No approved version: the panel can't be ordered until it has one.",
+    "columns": {
+      "code": "Code",
+      "name": "Heading on the report",
+      "tests": "Tests",
+      "status": "Status",
+      "test": "Test"
+    },
+    "status": {
+      "active": "In use",
+      "retired": "Retired",
+      "notOrderable": "Not orderable"
+    },
+    "made": "{{code}} is made. The desk can now choose it on a new visit."
+  },
+  "panelForm": {
+    "newTitle": "New panel",
+    "changeTitle": "Change {{code}}",
+    "intro": "Choose 2 to 30 approved tests. The code is fixed once the panel is made.",
+    "code": "Code",
+    "codeHint": "Letters, digits and hyphens, up to 16. Stored in capitals.",
+    "name": "Heading on the report",
+    "find": "Add a test",
+    "findHint": "Type a code or a name, then press Enter for the first match.",
+    "add": "Add {{code}}",
+    "remove": "Remove {{code}}",
+    "tests_one": "{{count}} test",
+    "tests_other": "{{count}} tests",
+    "noTests": "No tests chosen yet.",
+    "status": "Status",
+    "statusChoices": {
+      "active": "In use",
+      "retired": "Retired: no new visits can order it"
+    },
+    "create": "Make panel",
+    "save": "Save panel",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "saved": "{{code}} saved.",
+    "problems": {
+      "codeFormat": "Use letters, digits and hyphens, up to 16, starting with a letter or digit.",
+      "codeTaken": "Another panel already has this code.",
+      "nameRequired": "Enter the heading.",
+      "nameTooLong": "Keep the heading to 80 characters.",
       "testsSize": "Choose 2 to 30 tests."
     }
   }

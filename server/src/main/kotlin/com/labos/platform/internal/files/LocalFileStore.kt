@@ -51,6 +51,11 @@ internal class LocalFileStore(
         return Files.readAllBytes(pathOf(file))
     }
 
+    override fun delete(file: StoredFile) {
+        check(file.tenantId == TenantContext.current()) { "A file is deleted only for its own tenant" }
+        Files.deleteIfExists(pathOf(file))
+    }
+
     private fun pathOf(file: StoredFile): Path {
         val path = directory.resolve(file.key).normalize()
         require(path.startsWith(directory.normalize())) { "A file's key stays inside the store" }

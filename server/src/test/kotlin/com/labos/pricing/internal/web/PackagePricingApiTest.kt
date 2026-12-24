@@ -73,6 +73,7 @@ internal class PackagePricingApiTest
             val tsh = labs.pricedTest(lab.tenant, "TSH", 30_000)
             val basic = labs.pricedPackage(lab.tenant, "HC", listOf(lab.cbc, lab.abo), amountPaise = 50_000)
             val thyroid = labs.pricedPackage(lab.tenant, "THY", listOf(tsh, lab.cbc), amountPaise = 60_000)
+            val within = labs.pricedPackage(lab.tenant, "IN", listOf(lab.abo, lab.cbc), amountPaise = 45_000)
             val unpriced =
                 labs.pricedPackage(
                     lab.tenant,
@@ -92,7 +93,14 @@ internal class PackagePricingApiTest
                 jsonPath("$.totalPaise") { value(80_000) }
             }
             quote(desk, packages = listOf(basic)).andExpect { jsonPath("$.totalPaise") { value(50_000) } }
-            quote(desk, tests = listOf(lab.cbc), packages = listOf(basic, thyroid, unpriced, UUID.randomUUID())).andExpect {
+            // A test two packages share is done once, under the first; each package keeps its price (ADR-148).
+            quote(desk, packages = listOf(basic, thyroid)).andExpect {
+                status { isOk() }
+                jsonPath("$.packages[0].tests[*].code") { value(contains("CBC", "ABO")) }
+                jsonPath("$.packages[1].tests[*].code") { value(contains("TSH")) }
+                jsonPath("$.totalPaise") { value(110_000) }
+            }
+            quote(desk, tests = listOf(lab.cbc), packages = listOf(basic, within, unpriced, UUID.randomUUID())).andExpect {
                 status { isBadRequest() }
                 jsonPath("$.code") { value("PRICING_QUOTE_INVALID") }
                 jsonPath("$.errors[*].field") { value(contains("testId[0]", "packageId[1]", "packageId[2]", "packageId[3]")) }

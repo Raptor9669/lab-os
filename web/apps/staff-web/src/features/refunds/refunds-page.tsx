@@ -50,12 +50,19 @@ function subjectNumber(refund: Refund): string {
   return refund.bill?.number ?? refund.advance?.number ?? '';
 }
 
+/** Whether issuing [refund] hands money to the patient. */
+function givesMoneyBack(refund: Refund): boolean {
+  return (refund.kind === 'refund' || refund.kind === 'cancellation') && refund.amountPaise > 0;
+}
+
 /** The refunds waiting at the approver's sites, oldest first, to issue or refuse (ADR-055). */
 function PendingRefunds() {
   const { t } = useTranslation(['billing', 'common']);
   const clock = useLabClock();
   const queryClient = useQueryClient();
   const pending = useListPendingRefunds();
+  // The refunds whose money the approver hands back, so it counts in their day, not the desk's (ADR-139).
+  const [handingBack, setHandingBack] = useState<ReadonlySet<string>>(new Set());
   const [refusing, setRefusing] = useState<string>();
   const [message, setMessage] = useState<string>();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: getListPendingRefundsQueryKey() });
@@ -106,7 +113,7 @@ function PendingRefunds() {
                   <TableRow>
                     <TableCell>
                       <span className="flex flex-col">
-                        <span>{t(refund.cancelsBill ? 'refunds.cancellation' : 'refunds.refund')}</span>{' '}
+                        <span>{t(`refunds.kinds.${refund.kind}`)}</span>{' '}
                         {refund.bill === undefined ? (
                           <Link
                             to="/advances/$advanceId"
@@ -145,9 +152,33 @@ function PendingRefunds() {
                         </>
                       )}
                     </TableCell>
-                    <TableCell>{refund.reason}</TableCell>
+                    <TableCell>
+                      {refund.reason}
+                      {refund.kind === 'cancellation' && refund.tests !== undefined ? (
+                        <>
+                          {' '}
+                          <span className="block text-sm text-muted-foreground">
+                            {t('refundApprovals.callsOff', { tests: refund.tests.join(', ') })}
+                          </span>
+                        </>
+                      ) : null}
+                    </TableCell>
                     <TableCell>
                       <span className="flex flex-wrap justify-end gap-2">
+                        {refund.approvable && givesMoneyBack(refund) ? (
+                          <label className="flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              className="size-5 shrink-0 accent-primary"
+                              checked={handingBack.has(refund.id)}
+                              onChange={(event) => {
+                                const others = [...handingBack].filter((id) => id !== refund.id);
+                                setHandingBack(new Set(event.target.checked ? [...others, refund.id] : others));
+                              }}
+                            />
+                            {t('refundApprovals.handedBackByMe')}
+                          </label>
+                        ) : null}
                         {refund.approvable ? (
                           <Button
                             size="sm"
@@ -157,6 +188,7 @@ function PendingRefunds() {
                               setMessage(undefined);
                               approve.mutate({
                                 refundId: refund.id,
+                                params: { handedBackByMe: handingBack.has(refund.id) },
                                 headers: { 'If-Match': `"${String(refund.version)}"` },
                               });
                             }}

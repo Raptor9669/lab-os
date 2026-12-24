@@ -26,8 +26,10 @@ import com.labos.results.internal.domain.DeltaCheck
 import com.labos.results.internal.domain.Evaluation
 import com.labos.results.internal.domain.Flag
 import com.labos.results.internal.domain.LateValue
+import com.labos.results.internal.domain.NotMeasurable
 import com.labos.results.internal.domain.ParameterResult
-import com.labos.results.internal.domain.PreviousValue
+import com.labos.results.internal.domain.PatientBasis
+import com.labos.results.internal.domain.PregnancyStage
 import com.labos.results.internal.domain.RangeUsed
 import com.labos.results.internal.domain.Revision
 import com.labos.results.internal.domain.RevisionKind
@@ -35,6 +37,8 @@ import com.labos.results.internal.domain.TestReopening
 import com.labos.results.internal.domain.TestResult
 import com.labos.results.internal.domain.TestResultStatus
 import com.labos.results.internal.domain.ValueSource
+import com.labos.results.internal.domain.Withdrawal
+import com.labos.specimen.SampleRemark
 import com.labos.specimen.SpecimenId
 import org.jooq.Condition
 import org.jooq.DSLContext
@@ -52,8 +56,7 @@ internal data class NewTestResult(
     val siteId: SiteId,
     val sampleId: String,
     val testVersionId: TestVersionId,
-    val patientSex: Sex,
-    val ageDays: Int,
+    val patient: PatientBasis,
     val collectedAt: Instant,
     val receivedAt: Instant,
     val acceptedAt: Instant,
@@ -62,6 +65,8 @@ internal data class NewTestResult(
     val testId: TestId,
     /** Whether the visit is urgent. */
     val urgent: Boolean = false,
+    /** What was wrong with the sample when the lab accepted it (ADR-145). */
+    val sampleRemarks: List<SampleRemark> = emptyList(),
 )
 
 /** The lab's test results, their parameters' results and every revision (ADR-044). */
@@ -86,14 +91,18 @@ internal class TestResultRepository(
                 .set(TEST_RESULT.SITE_ID, test.siteId.value)
                 .set(TEST_RESULT.SAMPLE_ID, test.sampleId)
                 .set(TEST_RESULT.TEST_VERSION_ID, test.testVersionId.value)
-                .set(TEST_RESULT.PATIENT_SEX, test.patientSex.code)
-                .set(TEST_RESULT.AGE_DAYS, test.ageDays)
+                .set(TEST_RESULT.PATIENT_SEX, test.patient.sex.code)
+                .set(TEST_RESULT.AGE_DAYS, test.patient.ageDays)
+                .set(TEST_RESULT.AGE_DAYS_FROM, test.patient.ageFromDays)
+                .set(TEST_RESULT.AGE_DAYS_TO, test.patient.ageToDays)
+                .set(TEST_RESULT.PREGNANCY, test.patient.pregnancy.code)
                 .set(TEST_RESULT.COLLECTED_AT, test.collectedAt.atUtc())
                 .set(TEST_RESULT.RECEIVED_AT, test.receivedAt.atUtc())
                 .set(TEST_RESULT.ACCEPTED_AT, test.acceptedAt.atUtc())
                 .set(TEST_RESULT.PATIENT_ID, test.patientId.value)
                 .set(TEST_RESULT.TEST_ID, test.testId.value)
                 .set(TEST_RESULT.URGENT, test.urgent)
+                .set(TEST_RESULT.SAMPLE_REMARKS, test.sampleRemarks.map { it.code }.toTypedArray())
                 .set(TEST_RESULT.STATUS, TestResultStatus.IN_PROCESS.code)
                 .set(TEST_RESULT.CREATED_AT, at.atUtc())
                 .set(TEST_RESULT.VERSION, 1)
@@ -171,9 +180,13 @@ internal class TestResultRepository(
     /** Whether [specimen] has its test results already. */
     fun hasSpecimen(specimen: SpecimenId): Boolean = dsl.fetchExists(TEST_RESULT, TEST_RESULT.SPECIMEN_ID.eq(specimen.value))
 
-    /** Whether the value of [instrumentResult] is already a revision. */
+    /** Whether the value of [instrumentResult] is already a revision that stands. */
     fun hasRevision(instrumentResult: InstrumentResultId): Boolean =
-        dsl.fetchExists(RESULT_REVISION, RESULT_REVISION.INSTRUMENT_RESULT_ID.eq(instrumentResult.value))
+        dsl.fetchExists(
+            RESULT_REVISION,
+            RESULT_REVISION.INSTRUMENT_RESULT_ID.eq(instrumentResult.value),
+            RESULT_REVISION.WITHDRAWN_AT.isNull,
+        )
 
     /** The test results in [statuses] at [sites], those of urgent visits first, then oldest accepted first, at most [limit]. */
     fun withStatus(
@@ -181,6 +194,7 @@ internal class TestResultRepository(
         sites: Collection<SiteId>,
         limit: Int,
         sampleId: String? = null,
+        versions: Collection<TestVersionId>? = null,
     ): List<TestResult> =
         withParameters(
             dsl
@@ -189,11 +203,23 @@ internal class TestResultRepository(
                     TEST_RESULT.STATUS.`in`(statuses.map { it.code }),
                     TEST_RESULT.SITE_ID.`in`(sites.map { it.value }),
                     sampleId?.let(TEST_RESULT.SAMPLE_ID::eq) ?: DSL.noCondition(),
+                    versions?.let { TEST_RESULT.TEST_VERSION_ID.`in`(it.map(TestVersionId::value)) } ?: DSL.noCondition(),
                 )
                 .orderBy(TEST_RESULT.URGENT.desc(), TEST_RESULT.ACCEPTED_AT, TEST_RESULT.ID)
                 .limit(limit)
                 .fetch(),
         )
+
+    /** The test versions of the test results in [statuses] at [sites]. */
+    fun versionsWithStatus(
+        statuses: Collection<TestResultStatus>,
+        sites: Collection<SiteId>,
+    ): Set<TestVersionId> =
+        dsl
+            .selectDistinct(TEST_RESULT.TEST_VERSION_ID)
+            .from(TEST_RESULT)
+            .where(TEST_RESULT.STATUS.`in`(statuses.map { it.code }), TEST_RESULT.SITE_ID.`in`(sites.map { it.value }))
+            .fetchSet { TestVersionId(it.value1()) }
 
     /** Adds [revision] to [result] and makes it the result's value. */
     fun addRevision(
@@ -219,6 +245,7 @@ internal class TestResultRepository(
             .set(RESULT_REVISION.ANALYZER_UNITS, revision.analyzer?.units)
             .set(RESULT_REVISION.ANALYZER_FLAGS, revision.analyzer?.flags)
             .set(RESULT_REVISION.ANALYZER_STATUS, revision.analyzer?.status)
+            .set(RESULT_REVISION.ANALYZER_ASSUMED_UNIT, revision.analyzer?.assumedUnit)
             .set(RESULT_REVISION.REASON, revision.reason)
             .set(RESULT_REVISION.RECORDED_AT, revision.recordedAt.atUtc())
             .set(RESULT_REVISION.RECORDED_BY, revision.recordedBy?.value)
@@ -234,8 +261,25 @@ internal class TestResultRepository(
             .set(RESULT_REVISION.DELTA_FAILED, revision.delta?.failed)
             .set(RESULT_REVISION.FORMULA, revision.formula)
             .set(RESULT_REVISION.REASSESSED, revision.reassessed)
+            .set(RESULT_REVISION.NOT_MEASURABLE, revision.notMeasurable?.code)
             .execute()
         dsl.update(RESULT).set(RESULT.REVISION, revision.number).where(RESULT.ID.eq(result)).execute()
+    }
+
+    /** Marks every value of [test] withdrawn as [withdrawal] says, so none of its parameters has one (ADR-144). */
+    fun withdraw(
+        test: TestResultId,
+        withdrawal: Withdrawal,
+    ) {
+        val ofTest = DSL.select(RESULT.ID).from(RESULT).where(RESULT.TEST_RESULT_ID.eq(test.value))
+        dsl
+            .update(RESULT_REVISION)
+            .set(RESULT_REVISION.WITHDRAWN_AT, withdrawal.at.atUtc())
+            .set(RESULT_REVISION.WITHDRAWN_BY, withdrawal.by.value)
+            .set(RESULT_REVISION.WITHDRAWAL_REASON, withdrawal.reason)
+            .where(RESULT_REVISION.RESULT_ID.`in`(ofTest), RESULT_REVISION.WITHDRAWN_AT.isNull)
+            .execute()
+        dsl.update(RESULT).set(RESULT.REVISION, 0).where(RESULT.TEST_RESULT_ID.eq(test.value)).execute()
     }
 
     /** Keeps [late] beside [result], whose test is validated; false when it is kept already. */
@@ -255,45 +299,6 @@ internal class TestResultRepository(
             .set(LATE_VALUE.RECEIVED_AT, late.receivedAt.atUtc())
             .onConflictDoNothing()
             .execute() == 1
-
-    /**
-     * The last validated value of [parameterCode] of [test] on any of [patients], one person's
-     * records, in any version (ADR-070): the current value of the latest of their other validated
-     * test results collected from [from] to [to], in [unit], when it is a plain number.
-     */
-    fun lastValidated(
-        patients: Set<PatientId>,
-        test: TestId,
-        parameterCode: String,
-        unit: String,
-        from: Instant,
-        to: Instant,
-        excluding: TestResultId,
-    ): PreviousValue? =
-        dsl
-            .select(TEST_RESULT.ID, TEST_RESULT.COLLECTED_AT, RESULT_REVISION.REPORTED_VALUE)
-            .from(TEST_RESULT)
-            .join(RESULT)
-            .on(RESULT.TENANT_ID.eq(TEST_RESULT.TENANT_ID), RESULT.TEST_RESULT_ID.eq(TEST_RESULT.ID))
-            .join(RESULT_REVISION)
-            .on(RESULT_REVISION.RESULT_ID.eq(RESULT.ID), RESULT_REVISION.NUMBER.eq(RESULT.REVISION))
-            .where(
-                TEST_RESULT.PATIENT_ID.`in`(patients.map { it.value }),
-                TEST_RESULT.TEST_ID.eq(test.value),
-                TEST_RESULT.STATUS.eq(TestResultStatus.VALIDATED.code),
-                TEST_RESULT.ID.ne(excluding.value),
-                TEST_RESULT.COLLECTED_AT.between(from.atUtc(), to.atUtc()),
-                RESULT.PARAMETER_CODE.eq(parameterCode),
-                RESULT_REVISION.UNIT.eq(unit),
-                RESULT_REVISION.FLAG.notIn(Flag.NOT_NUMERIC.code, Flag.UNIT_MISMATCH.code),
-                // A value behind a limit sign may be flagged (ADR-104), and is still no number to measure a change from.
-                RESULT_REVISION.REPORTED_VALUE.likeRegex(PLAIN_NUMBER),
-            ).orderBy(TEST_RESULT.COLLECTED_AT.desc(), TEST_RESULT.ID)
-            .limit(1)
-            .fetchOne()
-            ?.let { (id, collectedAt, reported) ->
-                reported.toBigDecimalOrNull()?.let { PreviousValue(it, id, collectedAt.toInstant()) }
-            }
 
     /** The validated results of [test] for any of [patients] collected before [before], the latest first, at most [limit]. */
     fun validatedBefore(
@@ -382,9 +387,6 @@ internal class TestResultRepository(
     private companion object {
         /** A test result in use: not one set aside when its sample was rejected, of which an order item may have several (ADR-102). */
         val IN_USE: Condition = TEST_RESULT.STATUS.ne(TestResultStatus.SAMPLE_REJECTED.code)
-
-        /** A reported value that is a number, and not one behind a limit sign. */
-        const val PLAIN_NUMBER = """^[+-]?[0-9]+(\.[0-9]+)?$"""
     }
 
     private fun locked(condition: Condition): TestResult? =
@@ -460,8 +462,14 @@ internal class TestResultRepository(
             siteId = SiteId(record.siteId),
             sampleId = record.sampleId,
             testVersionId = TestVersionId(record.testVersionId),
-            patientSex = Sex.fromCode(record.patientSex),
-            ageDays = record.ageDays,
+            patient =
+                PatientBasis(
+                    sex = Sex.fromCode(record.patientSex),
+                    ageDays = record.ageDays,
+                    pregnancy = PregnancyStage.fromCode(record.pregnancy),
+                    ageFromDays = record.ageDaysFrom,
+                    ageToDays = record.ageDaysTo,
+                ),
             collectedAt = record.collectedAt.toInstant(),
             receivedAt = record.receivedAt.toInstant(),
             acceptedAt = record.acceptedAt.toInstant(),
@@ -473,7 +481,10 @@ internal class TestResultRepository(
             patientId = record.patientId?.let(::PatientId),
             testId = record.testId?.let(::TestId),
             patientCorrected = record.patientCorrected,
+            rangesVersionId = record.rangesVersionId?.let(::TestVersionId),
+            rangesCorrected = record.rangesCorrected,
             urgent = record.urgent,
+            sampleRemarks = record.sampleRemarks.orEmpty().filterNotNull().map(SampleRemark::fromCode),
         )
 
     private fun deltaOf(record: ResultRevisionRecord): DeltaCheck? {
@@ -490,9 +501,10 @@ internal class TestResultRepository(
         )
     }
 
+    /** The limits kept with a value; critical ones alone when no one range applied to the patient (ADR-104). */
     private fun rangeOf(record: ResultRevisionRecord): RangeUsed? =
         RangeUsed(record.rangeLow, record.rangeHigh, record.rangeCriticalLow, record.rangeCriticalHigh)
-            .takeUnless { it.low == null && it.high == null }
+            .takeUnless { it == RangeUsed(null, null, null, null) }
 
     private fun toRevision(record: ResultRevisionRecord): Revision =
         Revision(
@@ -514,6 +526,7 @@ internal class TestResultRepository(
                         checkNotNull(record.analyzerUnits),
                         checkNotNull(record.analyzerFlags),
                         record.analyzerStatus.orEmpty(),
+                        record.analyzerAssumedUnit,
                     )
                 },
             reason = record.reason,
@@ -524,5 +537,10 @@ internal class TestResultRepository(
             delta = deltaOf(record),
             formula = record.formula,
             reassessed = record.reassessed,
+            notMeasurable = record.notMeasurable?.let(NotMeasurable::fromCode),
+            withdrawal =
+                record.withdrawnAt?.let {
+                    Withdrawal(checkNotNull(record.withdrawalReason), it.toInstant(), UserId(checkNotNull(record.withdrawnBy)))
+                },
         )
 }

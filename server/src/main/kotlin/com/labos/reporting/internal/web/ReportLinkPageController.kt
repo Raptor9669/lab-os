@@ -20,6 +20,7 @@ import com.labos.reporting.internal.app.OpenedLink
 import com.labos.reporting.internal.app.ReportLinks
 import com.labos.reporting.internal.domain.LinkCodeSpent
 import com.labos.reporting.internal.domain.Openings
+import com.labos.reporting.internal.domain.PatientResults
 import com.labos.reporting.internal.domain.ReportFormat
 import com.labos.reporting.internal.domain.ReportLinkBeingCorrected
 import com.labos.reporting.internal.domain.ReportLinkLocked
@@ -409,6 +410,8 @@ internal data class ReportLinkPageView(
         val versionNumber: Int,
         /** Why the report was amended, when this version is an amendment (ADR-073). */
         val amendmentReason: String?,
+        /** The results to read on the page, when the lab shows them (ADR-158). */
+        val results: PatientResults?,
     )
 
     companion object {
@@ -471,6 +474,7 @@ internal data class ReportLinkPageView(
                             signatory = summary.signatories,
                             versionNumber = page.version.number,
                             amendmentReason = page.version.amendmentReason,
+                            results = page.results,
                         )
                     },
             )

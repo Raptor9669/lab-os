@@ -24,6 +24,7 @@ import { renderApp } from '../../test/render-app';
 const BLOCKS = '/api/v1/specimen/downtime-blocks';
 const BACK_ENTRIES = '/api/v1/specimen/back-entries';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const COLLECTOR = 'c5d6e7f8-a9b0-4c1d-8e2f-3a4b5c6d7e8f';
 /** Long enough for the screen to ask again how a print job went. */
 const POLLED = { timeout: 3_000 };
 
@@ -138,6 +139,7 @@ describe('back-entering samples', () => {
       [`GET ${BACK_ENTRIES}/${cbcVisit.id}`]: json({
         occurredAt: '2026-12-14T03:30:00Z',
         items: [{ position: 1, tube: 'edta', testNames: ['Complete blood count'] }],
+        collectors: [{ id: COLLECTOR, name: 'Phlebotomist Tester' }],
       }),
       [`POST ${BACK_ENTRIES}/${cbcVisit.id}`]: [
         problem(400, 'SPECIMEN_BACK_ENTRY_INVALID', [{ field: 'samples[0].sampleId', code: 'NotDowntime' }]),
@@ -153,8 +155,10 @@ describe('back-entering samples', () => {
     const received = card.getByRole('textbox', { name: /When the EDTA .* tube was received/ });
     await user.click(card.getByRole('button', { name: 'Enter samples' }));
     expect(await card.findByText('Enter the 10 digits on the label.')).toBeInTheDocument();
+    expect(card.getByText('Choose who collected it.')).toBeInTheDocument();
 
     await user.type(label, '0000000013');
+    await user.selectOptions(card.getByRole('combobox', { name: /Who collected the EDTA/ }), 'Phlebotomist Tester');
     await user.clear(received);
     await user.type(received, '14-12-2026 09:40');
     await user.click(card.getByRole('button', { name: 'Enter samples' }));
@@ -172,6 +176,7 @@ describe('back-entering samples', () => {
           sampleId: '0000100018',
           collectedAt: '2026-12-14T09:00:00+05:30',
           receivedAt: '2026-12-14T09:40:00+05:30',
+          collectedBy: COLLECTOR,
         },
       ],
     });

@@ -7,10 +7,11 @@ import {
   type MobileCheck,
   type NoticeVersion,
   useCaptureConsent,
+  useGetPatientConsents,
 } from '@labos/api-client/consent';
 import { type Patient, useGetPatient } from '@labos/api-client/identity';
 import { formatDateTime } from '@labos/i18n';
-import { Alert, Badge, Button } from '@labos/ui';
+import { Alert, Badge, Button, Field, Input } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -24,6 +25,7 @@ import { purposeTitles, useLatestNotice } from '../privacy-notice/latest-notice'
 import { NoticeDocument } from '../privacy-notice/notice-document';
 import { ConsentPermissions, PATIENT_NOTICE } from '../privacy-notice/permissions';
 import { CODE, CODE_WRONG, CodeCheck } from './code-check';
+import { confirmingContacts, guardianMayChoose, MAX_GUARDIAN_NAME } from './guardian';
 import { statusTones } from './patient-consents';
 
 const NOTICE_SUPERSEDED = 'CONSENT_NOTICE_VERSION_SUPERSEDED';
@@ -39,12 +41,14 @@ export function ConsentCapturePage() {
 
 /**
  * The patient reads the lab's notice on the desk tablet, ticks the purposes they agree to, and
- * confirms with a code sent to a mobile number on their record (guide §19, 1a.2; ADR-030).
+ * confirms with a code sent to a mobile number on their record (guide §19, 1a.2; ADR-030). For a
+ * child, a parent or guardian does, with a code to their own number (ADR-132).
  */
 function Capture({ patientId }: { patientId: string }) {
   const { t } = useTranslation(['consent', 'common']);
   const queryClient = useQueryClient();
   const patient = useGetPatient(patientId);
+  const consents = useGetPatientConsents(patientId);
   const notice = useLatestNotice();
   // Kept here, so a code sent before a newer notice was published still confirms the new choices.
   const [check, setCheck] = useState<MobileCheck>();
@@ -73,9 +77,11 @@ function Capture({ patientId }: { patientId: string }) {
       </header>
       {patient.isError ? (
         <ProblemAlert problem={patient.error} />
+      ) : consents.isError ? (
+        <ProblemAlert problem={consents.error} />
       ) : notice.status === 'failed' ? (
         <ProblemAlert problem={notice.problem} />
-      ) : patient.isPending || notice.status === 'loading' ? (
+      ) : patient.isPending || consents.isPending || notice.status === 'loading' ? (
         <p aria-busy className="text-muted-foreground">
           {t('common:status.loading')}
         </p>
@@ -85,6 +91,8 @@ function Capture({ patientId }: { patientId: string }) {
         <Receipt capture={recorded} version={notice.version} />
       ) : patient.data.contacts.length === 0 ? (
         <Alert tone="warning">{t('capture.noMobile')}</Alert>
+      ) : confirmingContacts(patient.data, consents.data.child).length === 0 ? (
+        <Alert tone="warning">{t('guardian.noMobile')}</Alert>
       ) : (
         <>
           {superseded ? <Alert tone="warning">{t(`common:errors.${NOTICE_SUPERSEDED}`)}</Alert> : null}
@@ -92,6 +100,7 @@ function Capture({ patientId }: { patientId: string }) {
             // A newer version starts the choices again: its purposes may differ.
             key={notice.version.number}
             patient={patient.data}
+            child={consents.data.child}
             version={notice.version}
             check={check}
             onSent={setCheck}
@@ -117,6 +126,8 @@ function Capture({ patientId }: { patientId: string }) {
 
 interface CaptureFormProps {
   patient: Patient;
+  /** Whether the patient may be under 18, so a parent or guardian chooses for them. */
+  child: boolean;
   version: NoticeVersion;
   /** The latest code sent, whose code the patient enters. */
   check: MobileCheck | undefined;
@@ -130,17 +141,20 @@ interface CaptureFormProps {
  * keeps its idempotency key while the choices and code stay the same, so a retry after a lost reply
  * records once.
  */
-function CaptureForm({ patient, version, check, onSent, onRecorded, onSuperseded }: CaptureFormProps) {
+function CaptureForm({ patient, child, version, check, onSent, onRecorded, onSuperseded }: CaptureFormProps) {
   const { t } = useTranslation(['consent', 'identity', 'common']);
   const message = useProblemMessage();
   const choicesId = useId();
   const confirmId = useId();
   const [language, setLanguage] = useState(version.texts[0]?.language ?? 'en');
   const [agreed, setAgreed] = useState<ReadonlySet<string>>(new Set());
+  const [guardianName, setGuardianName] = useState('');
+  const [guardianMissing, setGuardianMissing] = useState(false);
   const [code, setCode] = useState('');
   const [codeInvalid, setCodeInvalid] = useState(false);
   const attempt = useRef<{ body: string; key: string }>(undefined);
   const codeInput = useRef<HTMLInputElement>(null);
+  const guardianInput = useRef<HTMLInputElement>(null);
 
   const capture = useCaptureConsent({
     mutation: {
@@ -162,6 +176,12 @@ function CaptureForm({ patient, version, check, onSent, onRecorded, onSuperseded
   };
   const record = () => {
     if (check === undefined) return;
+    const guardian = guardianName.trim();
+    if (child && guardian === '') {
+      setGuardianMissing(true);
+      guardianInput.current?.focus();
+      return;
+    }
     if (!CODE.test(code)) {
       setCodeInvalid(true);
       codeInput.current?.focus();
@@ -174,6 +194,7 @@ function CaptureForm({ patient, version, check, onSent, onRecorded, onSuperseded
       purposes: purposes.filter((purpose) => agreed.has(purpose)),
       mobileCheckId: check.id,
       code,
+      ...(guardian === '' ? {} : { guardianName: guardian }),
     };
     const body = JSON.stringify(choices);
     if (attempt.current?.body !== body) attempt.current = { body, key: newIdempotencyKey() };
@@ -193,6 +214,7 @@ function CaptureForm({ patient, version, check, onSent, onRecorded, onSuperseded
       }}
     >
       <p className="max-w-prose text-muted-foreground">{t('capture.intro')}</p>
+      {child ? <Alert tone="info">{t('guardian.child')}</Alert> : null}
       <section aria-labelledby={choicesId} className="flex flex-col gap-4">
         <h2 id={choicesId} className="text-lg font-semibold">
           {t('capture.choices')}
@@ -221,8 +243,32 @@ function CaptureForm({ patient, version, check, onSent, onRecorded, onSuperseded
         <h2 id={confirmId} className="text-lg font-semibold">
           {t('capture.confirm')}
         </h2>
+        {guardianMayChoose(patient, child) ? (
+          <Field
+            id="guardianName"
+            label={child ? t('guardian.name') : t('guardian.nameOfAdults')}
+            hint={child ? t('guardian.nameHint') : t('guardian.nameOfAdultsHint')}
+            error={guardianMissing ? t('guardian.nameRequired') : undefined}
+            required={child}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                ref={guardianInput}
+                value={guardianName}
+                maxLength={MAX_GUARDIAN_NAME}
+                autoComplete="off"
+                onChange={(event) => {
+                  setGuardianName(event.target.value);
+                  setGuardianMissing(false);
+                }}
+              />
+            )}
+          </Field>
+        ) : null}
         <CodeCheck
           patient={patient}
+          contacts={confirmingContacts(patient, child)}
           language={language}
           check={check}
           onSent={(sent) => {

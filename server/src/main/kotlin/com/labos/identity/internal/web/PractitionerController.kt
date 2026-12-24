@@ -8,6 +8,7 @@ import com.labos.identity.internal.domain.PractitionerForm
 import com.labos.identity.internal.domain.RegisterKind
 import com.labos.identity.internal.web.api.PractitionersApi
 import com.labos.identity.internal.web.api.model.NewPractitioner
+import com.labos.identity.internal.web.api.model.PractitionerCorrection
 import com.labos.identity.internal.web.api.model.PractitionerList
 import com.labos.identity.internal.web.api.model.PractitionerMobile
 import com.labos.platform.Idempotency
@@ -49,6 +50,23 @@ internal class PractitionerController(
                     )
                 IdempotentResponse.created(index.register(form).toView())
             }.toResponseEntity()
+
+    @Requires(IdentityPermissions.REGISTER_PRACTITIONERS)
+    override fun correctPractitioner(
+        practitionerId: UUID,
+        practitionerCorrection: PractitionerCorrection,
+    ): ResponseEntity<PractitionerView> {
+        val form =
+            PractitionerForm(
+                fullName = practitionerCorrection.fullName,
+                qualification = practitionerCorrection.qualification,
+                registerKind = RegisterKind.fromCode(practitionerCorrection.registerKind.value),
+                registerState = practitionerCorrection.registerState,
+                registrationNumber = practitionerCorrection.registrationNumber,
+                hprId = practitionerCorrection.hprId,
+            )
+        return ResponseEntity.ok(index.correct(PractitionerId(practitionerId), form).toView())
+    }
 
     @Requires(IdentityPermissions.REGISTER_PRACTITIONERS)
     override fun changePractitionerMobile(

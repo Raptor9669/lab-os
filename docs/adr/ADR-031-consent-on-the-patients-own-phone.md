@@ -3,6 +3,9 @@
 - **Status:** Proposed
 - **Date:** 2026-12-14
 - **Changes:** implementation guide §6.6 (actor types), §8.4 (permissions patients hold), §12.3 (links in SMS). Builds on ADR-013 and ADR-030
+- **Changed by:** ADR-132, which has a parent or guardian answer on their own phone for a child; ADR-140, which
+  closes an open invitation when a number
+  leaves the record
 
 ## Context
 
@@ -77,10 +80,9 @@ Four things have no answer yet:
   record. Recording choices needs a code, so the code is still the evidence.
 - **The QR code is drawn on the server** with qrcodegen (MIT). The report renderer will need the
   same for its verification QR codes (guide §10.6).
-- **Limits per address trust the load balancer.** The server takes the client's address from
-  `X-Forwarded-For`, so only the load balancer may set it. Until the server trusts only the load
-  balancer's hop, a client can choose its own address and so its own bucket. WAF's limits still
-  apply.
+- **Limits per address trust the load balancer.** The server takes the client's address from the
+  entry the load balancer adds to `X-Forwarded-For`, never from the client's own (ADR-107). WAF's
+  limits apply as well.
 - **Lifetimes are fixed for every lab**: 30 minutes and 7 days. They become each lab's settings if
   labs ask.
 - **The invitation's text message** needs a Hindi reader's review. Each lab also registers it on

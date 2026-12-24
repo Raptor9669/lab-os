@@ -49,12 +49,13 @@
 - id: REQ-SAAS-005
   title: Compliance features are never behind a plan
   statement: >
-    Everything a lab needs to stay legal is in every LIS plan (the baseline in plan §5.3), so no
-    module declares a feature for any of it, and no plan can leave it out. Each release's review
-    checks the declared features against the baseline.
-  source: [plan §5.2, plan §5.3]
+    Everything a lab needs to stay legal is in every LIS plan (the baseline in plan §5.3). A feature for any
+    of it is declared to come with the LIS feature it serves, so a lab with that one has it whatever version
+    of its plan it is on, and no override adds or removes it. Each release's review checks the declared
+    features against the baseline.
+  source: [plan §5.2, plan §5.3, ADR-146]
   risk: high
-  verify: inspection
+  verify: automated
 
 - id: REQ-SAAS-006
   title: Our team sets a lab up in one step, with its first site, its lab admin and its plan
@@ -97,9 +98,10 @@
     While the session is active, the operator who requested it enters the staff web by a link good
     once for 60 seconds. They act as the support actor in that lab alone, holding only the view
     permissions marked for support, never sensitive results, and every audit event names them as
-    support. Every request checks the session first: once it ends or passes its time, the next
-    request signs them out.
-  source: [plan §5.1, guide §8.5, ADR-006, ADR-089]
+    support. Each thing they ask to see is recorded in the lab's audit trail before it is shown, by
+    the operation and the records' IDs, never what was searched for. Every request checks the session
+    first: once it ends or passes its time, the next request signs them out.
+  source: [plan §5.1, guide §8.5, ADR-006, ADR-089, ADR-138]
   risk: high
   verify: automated
 
@@ -135,4 +137,33 @@
     the ops console says so; what a lab loses then is not decided here.
   source: [plan §5.2, guide §22.4]
   risk: medium
+  verify: automated
+
+- id: REQ-SAAS-013
+  title: Our team gives a lab add-ons and agreed limits, with a reason
+  statement: >
+    An operator includes a feature the lab's plan leaves out, or sets a limit, from now until a day or for
+    good, with a reason, and may end it. Each is audited in the lab's own trail.
+  source: [plan §5.3, guide §22.4, ADR-146]
+  risk: medium
+  verify: automated
+
+- id: REQ-SAAS-014
+  title: A move that takes nothing away may start before the renewal
+  statement: >
+    An operator may start a move at once, such as to a newer version of the lab's own plan, when the lab
+    keeps every feature it has and no limit falls. Any other move to a plan of no higher tier waits for the
+    renewal.
+  source: [plan §5.2, guide §22.4, ADR-146]
+  risk: low
+  verify: automated
+
+- id: REQ-SAAS-015
+  title: What a lab recorded stays readable after its plan leaves the feature out
+  statement: >
+    A lab that had a feature, from a plan or an add-on, still opens its patients, visits, bills, registers, reports, tests, prices
+    and quality records of it, and prints them. It can't add to them or change them. A lab that never had the
+    feature is refused as before.
+  source: [plan §5.2, ADR-152]
+  risk: high
   verify: automated

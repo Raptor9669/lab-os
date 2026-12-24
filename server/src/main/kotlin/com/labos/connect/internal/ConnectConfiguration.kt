@@ -15,7 +15,7 @@ import org.springframework.context.annotation.Configuration
 internal class ConnectConfiguration {
     /**
      * Who works with devices (implementation guide §8.4, ADR-042). The lab admin enrols and revokes
-     * devices and sets up their printers. Everyone who makes labels, works at the bench or
+     * devices, sets up their printers and says who hears when one goes offline. Everyone who makes labels, works at the bench or
      * administers the lab sees printers and their jobs. Signatories pair their own signing helpers
      * (ADR-049); the lab admin sees and revokes everyone's, as devices.
      */
@@ -37,6 +37,7 @@ internal class ConnectConfiguration {
                 PermissionDefinition(ConnectPermissions.VIEW_DEVICES, care, admin, support = true),
                 PermissionDefinition(ConnectPermissions.ENROL_DEVICES, care, admin),
                 PermissionDefinition(ConnectPermissions.REVOKE_DEVICES, care, admin),
+                PermissionDefinition(ConnectPermissions.MANAGE_OFFLINE_ALERTS, care, admin),
                 PermissionDefinition(ConnectPermissions.MANAGE_PRINTERS, care, admin),
                 PermissionDefinition(ConnectPermissions.VIEW_PRINTERS, care, printers, support = true),
                 PermissionDefinition(ConnectPermissions.PAIR_SIGNING_HELPERS, care, setOf(StandardRole.SIGNATORY)),
@@ -64,6 +65,7 @@ internal object ConnectPermissions {
     const val VIEW_DEVICES = "connect.device.view"
     const val ENROL_DEVICES = "connect.device.enrol"
     const val REVOKE_DEVICES = "connect.device.revoke"
+    const val MANAGE_OFFLINE_ALERTS = "connect.offline-alert.manage"
     const val MANAGE_PRINTERS = "connect.printer.manage"
     const val VIEW_PRINTERS = "connect.printer.view"
     const val PAIR_SIGNING_HELPERS = "connect.signing-helper.pair"

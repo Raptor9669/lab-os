@@ -21,6 +21,8 @@ tags:
     description: The printers each device reaches, and the jobs sent to them.
   - name: signing-helpers
     description: Signatories' signing helpers, which sign with their DSC tokens.
+  - name: offline-alerts
+    description: Who hears when a site's device stays offline while the site is open (ADR-121).
   - name: ops-devices
     description: Each lab's devices, for our own team in the ops console (ADR-035).
 paths:
@@ -72,6 +74,62 @@ paths:
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
           $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/connect/offline-alerts:
+    get:
+      tags: [offline-alerts]
+      operationId: listOfflineAlerts
+      summary: List who hears of each site's offline devices
+      description: Every open site, by code, with its alert; a site without one alerts no one.
+      x-permission: connect.device.view
+      responses:
+        '200':
+          description: The sites.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfflineAlertList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/connect/offline-alerts/{siteId}:
+    put:
+      tags: [offline-alerts]
+      operationId: setOfflineAlerts
+      summary: Set who hears of the site's offline devices
+      description: >
+        A device at the site offline for 10 minutes while the site is open sends the address one email
+        each time it goes quiet. Without `alert` the site alerts no one. CONNECT_OFFLINE_ALERTS_INVALID
+        when `alert.email` isn't an email address (Format); 404 when the lab has no such open site.
+      x-permission: connect.offline-alert.manage
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfflineAlertUpdate'
+      responses:
+        '200':
+          description: The site's alert, as set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteOfflineAlerts'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
   /api/v1/connect/enrolment-codes:
     post:
       tags: [devices]
@@ -510,10 +568,62 @@ components:
         revokedAt:
           type: string
           format: date-time
+        offlineAlertedAt:
+          type: string
+          format: date-time
+          description: When the lab was emailed that the device is offline; absent while it is online or no one was told.
         printers:
           type: array
           items:
             $ref: '#/components/schemas/Printer'
+    Weekday:
+      type: string
+      enum: [mon, tue, wed, thu, fri, sat, sun]
+    OfflineAlertSetting:
+      type: object
+      required: [email, days, opensAt, closesAt]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        days:
+          type: array
+          minItems: 1
+          maxItems: 7
+          description: The days the site opens on.
+          items:
+            $ref: '#/components/schemas/Weekday'
+        opensAt:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: In IST.
+          example: '08:00'
+        closesAt:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: In IST; at or before the opening time it is on the next day, so the same time twice is open all day.
+          example: '20:00'
+    OfflineAlertUpdate:
+      type: object
+      properties:
+        alert:
+          $ref: '#/components/schemas/OfflineAlertSetting'
+    SiteOfflineAlerts:
+      type: object
+      required: [site]
+      properties:
+        site:
+          $ref: '#/components/schemas/Site'
+        alert:
+          $ref: '#/components/schemas/OfflineAlertSetting'
+    OfflineAlertList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteOfflineAlerts'
     DeviceList:
       type: object
       required: [items]

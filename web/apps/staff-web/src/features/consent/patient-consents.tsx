@@ -1,6 +1,6 @@
 import { type ConsentStatus, useGetPatientConsents } from '@labos/api-client/consent';
 import { formatDateTime } from '@labos/i18n';
-import { Badge, Button, Card, CardContent, CardHeader } from '@labos/ui';
+import { Alert, Badge, Button, Card, CardContent, CardHeader } from '@labos/ui';
 import { Link } from '@tanstack/react-router';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -28,6 +28,8 @@ export function PatientConsents({ patientId }: { patientId: string }) {
   const canCapture = useCan(ConsentPermissions.captureConsent);
   // Titles in the staff's language; a purpose the latest notice no longer offers shows its code.
   const titles = purposeTitles(notice.status === 'published' ? notice.version : undefined, i18n.language);
+  const lastCapture = consents.data?.lastCapture;
+  const guardian = lastCapture?.guardian;
 
   return (
     <Card aria-labelledby={titleId}>
@@ -57,24 +59,39 @@ export function PatientConsents({ patientId }: { patientId: string }) {
                         {t('consents.since', { date: formatDateTime(each.since, clock), version: each.noticeVersion })}
                       </span>
                     )}
+                    {each.onOtherRecord ? (
+                      <span className="text-sm text-muted-foreground">{t('consents.onOtherRecord')}</span>
+                    ) : null}
                     <Badge tone={statusTones[each.status]}>{t(`consents.status.${each.status}`)}</Badge>
                   </dd>
                 </div>
               ))}
             </dl>
-            {consents.data.lastCapture === undefined ? null : (
+            {lastCapture === undefined ? null : (
               <p className="text-sm text-muted-foreground">
                 {t('consents.lastCapture', {
-                  date: formatDateTime(consents.data.lastCapture.capturedAt, clock),
-                  lastFour: consents.data.lastCapture.mobileLastFour,
+                  date: formatDateTime(lastCapture.capturedAt, clock),
+                  lastFour: lastCapture.mobileLastFour,
                 })}
               </p>
             )}
+            {guardian === undefined ? null : (
+              <p className="text-sm text-muted-foreground">
+                {t('guardian.chose', {
+                  name: guardian.name,
+                  relationship: t(`guardian.relationship.${guardian.relationship}`),
+                })}
+              </p>
+            )}
+            {consents.data.child && lastCapture !== undefined && guardian === undefined ? (
+              <Alert tone="warning">{t('guardian.missing')}</Alert>
+            ) : null}
+            {!consents.data.child && guardian !== undefined ? <Alert tone="info">{t('guardian.adult')}</Alert> : null}
             {canCapture ? (
               <div className="flex flex-wrap gap-2">
                 <Button asChild variant="secondary" className="w-fit">
                   <Link to="/patients/$patientId/consent" params={{ patientId }}>
-                    {consents.data.lastCapture === undefined ? t('consents.ask') : t('consents.askAgain')}
+                    {lastCapture === undefined ? t('consents.ask') : t('consents.askAgain')}
                   </Link>
                 </Button>
                 <Button asChild variant="secondary" className="w-fit">

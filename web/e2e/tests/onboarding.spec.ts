@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { expectAccessible } from './support/accessibility';
 import { inventedFamilyName } from './support/demo-tenant';
 import { choose } from './support/forms';
-import { acceptInvitation } from './support/invitations';
+import { acceptInvitation, STAFF_WEB_URL } from './support/invitations';
 import { OPS_CONSOLE_URL, signInToOpsConsole } from './support/ops';
 
 /*
@@ -59,7 +59,7 @@ test.describe('Setting up a lab', () => {
       await expectAccessible(page);
 
       // The ops console's session never reaches the staff web: they are different sites.
-      const staffSession = await page.request.get('http://localhost:8080/api/v1/platform/session');
+      const staffSession = await page.request.get(new URL('/api/v1/platform/session', STAFF_WEB_URL).toString());
       expect(staffSession.status()).toBe(401);
       expect(new URL(page.url()).origin).toBe(new URL(OPS_CONSOLE_URL).origin);
     });

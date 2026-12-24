@@ -2,7 +2,8 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-19
-- **Changed by:** ADR-105 (a called critical value that is corrected opens an alert for a call back)
+- **Changed by:** ADR-105 (a called critical value that is corrected opens an alert for a call back); ADR-144, under
+  which withdrawing a value nobody was called about closes its alert; ADR-146, which names the doctor to phone
 - **Changes:** implementation guide §22.9 (critical limits sit on each reference range, replacing a
   separate `critical_limit`), §22.16 (`critical_alert` and `critical_call`, and the flags
   critical-low and critical-high) and §10.2 (the general report template's version 5). Builds on

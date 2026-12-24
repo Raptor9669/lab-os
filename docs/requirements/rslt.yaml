@@ -96,8 +96,10 @@
     critical-high, and printed LL or HH on the report. Recording it opens a critical alert for its
     test unless one is open already, due within the lab's call time (30 minutes unless the lab
     admin sets 5 to 240); an open alert past its time is shown as overdue to the lab. An alert
-    whose critical value is replaced by one that isn't critical closes as replaced.
-  source: [plan §3.5, plan §4.3 (NABL 112A), guide §20.2, guide §22.16, ADR-068]
+    closes as replaced only once no current value of the test is critical, values recorded together, as
+    one and those calculated from it, being judged together. Whoever was told already is owed a call
+    back (REQ-RSLT-023).
+  source: [plan §3.5, plan §4.3 (NABL 112A), guide §20.2, guide §22.16, ADR-068, ADR-105]
   risk: high
   verify: automated
 
@@ -279,4 +281,132 @@
     test's screen says why. A value sent with no status is taken as the analyzer's result.
   source: [plan §3.4, guide §22.16, ADR-044, ADR-069, CLSI LIS2-A2 result status, HL7 v2 table 0085]
   risk: high
+  verify: automated
+
+- id: REQ-RSLT-026
+  title: A pregnant patient's values are read against the range for their trimester
+  statement: >
+    The trimester is worked out from the visit's completed weeks and the days to collection, in IST:
+    the first to 13 weeks and 6 days, the second to 27 weeks and 6 days. Where a parameter has ranges
+    by trimester for the patient's age, only the one for that trimester applies; with none, or with
+    the weeks not recorded, the value is flagged no range and held to the tightest critical limits.
+    When the visit's answer is corrected, values are read again as for a corrected sex or birth date.
+  source: [plan §11, guide §22.16, ADR-104, ADR-110, ACOG definition of trimesters]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-027
+  title: Validating a test proposes the tests its values call for
+  statement: >
+    When a test is technically validated, each reflex rule of its version is read against the value: a
+    flagged one for a rule on abnormal values, or one past the rule's limits. A value that can't be
+    compared calls for nothing, and nothing is proposed that the visit has or had, or that can't be
+    ordered. A proposal is withdrawn when its test is reopened or cancelled. The signatory is warned of
+    those waiting before signing the report.
+  source: [plan §3.4, guide §22.16, ADR-112]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-028
+  title: A signatory approves each reflex test before it is added, or declines it with a reason
+  statement: >
+    Only a signatory of the site decides, once, on the proposal as they saw it. Approving adds the test
+    to the visit and to a sample together, or neither, and says why when it can't. Declining needs a
+    reason. A sensitive test's value isn't shown in the list. Every step is audited.
+  source: [plan §3.4, guide §22.16, ADR-112]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-029
+  title: A value is read against a range only when it applies to every age the patient may be
+  statement: >
+    For a patient whose birth date is approximate, the ages they may be on the day of collection are worked
+    out from what was recorded. A value is compared only with limits that are the same at every one of those
+    ages, else it has no range and needs review. It is critical when it is past a critical limit at any of
+    them. Staff see the ages the patient may be.
+  source: [plan §3.4, guide §22.16, ADR-104, ADR-128]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-030
+  title: A value an analyzer sent with no unit is never validated until staff confirm it
+  statement: >
+    A value that came without a unit, and that no approved mapping gives one, is compared with nothing, says
+    so, and needs review: it is entered by the bench, or measured again. One whose unit the mapping gave is
+    compared as usual, and its history says that the unit was assumed. A mapping may approve other spellings
+    of its unit, and a unit it hasn't approved stops the value the same way.
+  source: [plan §3.4, guide §22.16, ADR-127]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-031
+  title: The results of a visit moved to another patient are read again for them
+  statement: >
+    When a visit moves to another patient, its results are theirs. A value not yet validated is read again
+    against their sex, age and earlier results, as a new revision where it reads differently. A validated
+    test is not changed: it can't be signed until it is sent back and validated again.
+  source: [plan §3.4, guide §22.16, ADR-141]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-032
+  title: A parameter that can't be measured says why in place of a value
+  statement: >
+    For a parameter with a unit or an answer list, the bench may record that it can't be measured, choosing
+    why from a fixed list, instead of a value. The report prints it in words. It is compared with nothing,
+    nothing is calculated from it, and its test is validated on its own. Replacing a value with it, or it
+    with a value, needs a reason.
+  source: [plan §3.4, guide §22.16, ADR-144]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-033
+  title: Values of another sample are withdrawn from a test, and kept
+  statement: >
+    Before a test is validated, the bench may withdraw all its values with a reason. They stay in its
+    history, marked with the reason, who and when, and the test waits for values of its own. Those an
+    analyzer sent return to the unmatched queue, and attach to a sample only when staff say which. An open
+    critical alert on them closes, and whoever was told of a critical value is owed a call back.
+  source: [plan §3.4, guide §22.16, ADR-144]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-034
+  title: A signatory sees which earlier results a corrected reference range changes
+  statement: >
+    For a test, the results collected in a chosen time that would read differently against its active
+    version's ranges are listed, open and validated, each with its value, flag and range before and after.
+    A version that changed the method, a unit, decimals, answers or a formula is compared with none.
+  source: [plan §3.4, guide §22.16, ADR-145]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-035
+  title: Earlier results are read against a corrected range only once a signatory approves it
+  statement: >
+    A signatory names the results to read again and why. Open ones are read again at once, as new
+    revisions. A validated one keeps its flags, and its report isn't signed, until the test is sent back to
+    the bench; a report signed on it is listed as outdated. Each is audited.
+  source: [plan §3.4, guide §22.16, ADR-145]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-036
+  title: An escalation whose SMS fails goes to the lab's second contact, and the board shows it
+  statement: >
+    The lab may name a second escalation contact, with another number than the first's. When the first
+    contact's SMS fails for good and the alert is still open, the second gets it once. The board shows each
+    SMS and whether it failed, warns when none got through, and names the referring doctor to phone, with
+    the number the lab has.
+  source: [plan §3.5, guide §22.16, ADR-146]
+  risk: high
+  verify: automated
+
+- id: REQ-RSLT-037
+  title: The worklist can be read by department, and says when more tests wait than it lists
+  statement: >
+    The bench picks a department and sees only its tests. A list cut at its limit says so, so no waiting test
+    goes unseen.
+  source: [plan §3.4, guide §22.16, ADR-147]
+  risk: medium
   verify: automated

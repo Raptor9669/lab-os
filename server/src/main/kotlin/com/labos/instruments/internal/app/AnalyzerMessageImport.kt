@@ -7,7 +7,10 @@ import com.labos.instruments.AnalyzerId
 import com.labos.instruments.InstrumentResult
 import com.labos.instruments.InstrumentResultId
 import com.labos.instruments.InstrumentResults
+import com.labos.instruments.QcMeasurement
+import com.labos.instruments.QcMeasurements
 import com.labos.instruments.events.InstrumentResultReceived
+import com.labos.instruments.events.QcResultReceived
 import com.labos.instruments.events.UnmatchedResultQueued
 import com.labos.instruments.internal.db.AcceptedSampleRepository
 import com.labos.instruments.internal.db.AnalyzerMappingRepository
@@ -50,7 +53,8 @@ internal class AnalyzerMessageImport(
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) : AnalyzerMessageReceiver,
-    InstrumentResults {
+    InstrumentResults,
+    QcMeasurements {
     @Transactional(propagation = Propagation.MANDATORY)
     override fun received(
         device: DeviceId,
@@ -68,7 +72,7 @@ internal class AnalyzerMessageImport(
                 throw DeviceMessageRefused("The frames aren't base64", notBase64)
             }
         val live = analyzer.liveAt(message.receivedAt)
-        val mapped = mappings.approved(listOf(analyzer.id))[analyzer.id].orEmpty().associateBy { it.code }
+        val mapped = mappings.approved(listOf(analyzer.id))[analyzer.id].orEmpty().groupBy { it.code }
         val known = samples.find(message.results.map { it.sampleId }.toSet())
         val results =
             message.results.map { line ->
@@ -90,6 +94,10 @@ internal class AnalyzerMessageImport(
             ),
         )
         results.mapNotNull { announcement(it, analyzer, now) }.forEach(events::publishEvent)
+        // As patients' results do, QC values count only once the interface is validated (ADR-123).
+        if (live && results.any { it.match.outcome == ResultOutcome.QUALITY_CONTROL }) {
+            events.publishEvent(QcResultReceived(Ids.new(), TenantContext.current(), now, stored.id, analyzer.id))
+        }
     }
 
     @Transactional(readOnly = true)
@@ -97,6 +105,29 @@ internal class AnalyzerMessageImport(
 
     @Transactional(readOnly = true)
     override fun find(ids: Collection<InstrumentResultId>): Map<InstrumentResultId, InstrumentResult> = messages.received(ids)
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun takeBack(ids: Set<InstrumentResultId>) {
+        val now = clock.nowMicros()
+        messages.takeBack(ids, now).forEach { back ->
+            val analyzer = checkNotNull(analyzers.find(back.analyzerId)) { "A result's analyzer is the lab's" }
+            auditLog.record(
+                AuditEntry(
+                    "instruments.result.taken-back",
+                    "instruments.instrument-result",
+                    back.result.id.value,
+                    Purpose.CARE,
+                    detail = mapOf("analyzer" to analyzer.id.value),
+                ),
+            )
+            events.publishEvent(
+                UnmatchedResultQueued(Ids.new(), TenantContext.current(), now, back.result.id, analyzer.id, analyzer.siteId),
+            )
+        }
+    }
+
+    @Transactional(readOnly = true)
+    override fun inMessage(messageId: UUID): List<QcMeasurement> = messages.qc(messageId)
 
     private fun announcement(
         result: StoredResult,

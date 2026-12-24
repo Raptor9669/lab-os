@@ -3,6 +3,7 @@ package com.labos.specimen.internal.domain
 import com.labos.platform.BusinessRuleViolation
 import com.labos.platform.FieldError
 import com.labos.platform.InvalidInput
+import com.labos.specimen.KeepReason
 
 /** A visit's labels are made once; add-on tests and recollection add samples later (ADR-041). */
 internal class VisitAlreadyLabelled : BusinessRuleViolation("SPECIMEN_VISIT_LABELLED", "The visit's labels are already made")
@@ -35,12 +36,16 @@ internal class SampleRejected : BusinessRuleViolation("SPECIMEN_REJECTED", "The 
 
 /** A stored or disposed sample's testing is over, so it isn't rejected (ADR-102). */
 internal class SampleAlreadyAccepted :
-    BusinessRuleViolation("SPECIMEN_ALREADY_ACCEPTED", "The sample was accepted and is stored or disposed of, so it isn't rejected")
+    BusinessRuleViolation("SPECIMEN_ALREADY_ACCEPTED", "The sample was accepted and disposed of, so it isn't rejected")
 
 /** A rejection's note, or a recollection task's closing note, that is blank or too long. */
 internal class InvalidRejection(
     errors: List<FieldError>,
 ) : InvalidInput("SPECIMEN_REJECTION_INVALID", "Check the note", errors)
+
+/** Every test of the rejected sample was cancelled, so the patient isn't asked back (ADR-100). */
+internal class NothingToRecollect :
+    BusinessRuleViolation("SPECIMEN_NOTHING_TO_RECOLLECT", "The sample's tests were all cancelled, so there is nothing to recollect")
 
 /** A recollection task is settled once: a closed task is recollected never, a recollected one closed never. */
 internal class RecollectionSettled : BusinessRuleViolation("SPECIMEN_RECOLLECTION_CLOSED", "The recollection task is already settled")
@@ -96,7 +101,16 @@ internal class InvalidRetention(
 internal class NotDisposable : BusinessRuleViolation("SPECIMEN_NOT_DISPOSABLE", "The sample isn't one to dispose of")
 
 /** A sample with a test still to validate is kept: the test may need it again. A sample that can't be tested is rejected. */
-internal class TestsPending : BusinessRuleViolation("SPECIMEN_TESTS_PENDING", "A test on the sample isn't validated yet")
+internal class SampleStillNeeded(
+    reason: KeepReason,
+) : BusinessRuleViolation(
+        when (reason) {
+            KeepReason.TEST_UNFINISHED -> "SPECIMEN_TESTS_PENDING"
+            KeepReason.CRITICAL_ALERT_OPEN -> "SPECIMEN_CRITICAL_ALERT_OPEN"
+            KeepReason.REPORT_UNSIGNED -> "SPECIMEN_REPORT_UNSIGNED"
+        },
+        "A sample is still needed: ${reason.code}",
+    )
 
 /** A downtime block of a size out of range, or for a site the lab doesn't have. */
 internal class InvalidDowntimeBlock(
@@ -118,3 +132,12 @@ internal class InvalidBackEntry(
 
 /** Only a back-entered visit takes back-entered samples (ADR-092). */
 internal class VisitNotBackEntered : BusinessRuleViolation("SPECIMEN_VISIT_NOT_BACK_ENTERED", "The visit wasn't back-entered")
+
+/** A test without stability limits is never added to a sample already taken: nobody can say it still keeps (ADR-112). */
+internal class NoStabilityLimits : BusinessRuleViolation("SPECIMEN_NO_STABILITY_LIMITS", "The test has no stability limits")
+
+/** The visit has no accepted sample in the tube the added test needs (ADR-112). */
+internal class NoSampleForTest : BusinessRuleViolation("SPECIMEN_NO_SAMPLE_FOR_TEST", "No accepted sample of the visit suits the test")
+
+/** The visit's sample is older than the added test's stability limits allow (ADR-112). */
+internal class PastStability : BusinessRuleViolation("SPECIMEN_PAST_STABILITY", "The sample is past the test's stability limits")

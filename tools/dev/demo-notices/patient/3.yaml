@@ -1,0 +1,176 @@
+# Demo text, only for trying notices locally (application-dev.yaml). Counsel has not approved it,
+# and none of it is ever copied into the product's templates (server: consent/notices/README.md).
+template: patient
+version: 3
+approval:
+  approvedBy: "Nobody: demo text, not approved by counsel"
+  approvedOn: 2026-12-23
+  reference: None
+purposes:
+  - testing-and-reporting
+  - report-by-sms
+  - report-by-whatsapp
+  - report-by-email
+  - bill-by-sms
+  - bill-by-whatsapp
+  - reminders
+text:
+  en:
+    title: Privacy notice
+    introduction:
+      - Demo text for trying Lab OS locally. Counsel has not approved it.
+      - >-
+        {fiduciaryName}, {fiduciaryAddress}, uses your personal data as this notice describes.
+        Please read it before you agree. You choose each purpose separately, and you can change
+        your mind at any time.
+    purposes:
+      testing-and-reporting:
+        title: Testing your samples and reporting the results
+        description:
+          - To test your samples, report the results to you and your doctor, and keep the report as the law requires.
+        data:
+          - Your name, age and sex
+          - Your mobile number and address
+          - Your samples and test results
+          - Your doctor's name, and what the request form says
+      report-by-sms:
+        title: Reports and updates by SMS
+        description:
+          - To send you an SMS when your report is ready, with a link to see it.
+        data:
+          - Your name
+          - Your mobile number
+      report-by-whatsapp:
+        title: Reports by WhatsApp
+        description:
+          - To send you your report on WhatsApp. WhatsApp messages go through Meta.
+        data:
+          - Your name
+          - Your mobile number
+      report-by-email:
+        title: Reports by email
+        description:
+          - To send you your report's link by email. Emails go through Amazon Web Services in Mumbai.
+        data:
+          - Your name
+          - Your email address
+      bill-by-sms:
+        title: Bills by SMS
+        description:
+          - To tell you by SMS what your bill came to, what you paid and what is due. It names no test.
+        data:
+          - Your mobile number
+          - Your bill's number and amounts
+      bill-by-whatsapp:
+        title: Bills by WhatsApp
+        description:
+          - To tell you the same on WhatsApp. WhatsApp messages go through Meta.
+        data:
+          - Your mobile number
+          - Your bill's number and amounts
+          - Your report
+      reminders:
+        title: Reminders for repeat tests
+        description:
+          - To remind you when your doctor has asked for a test to be repeated.
+        data:
+          - Your name
+          - Your mobile number
+          - Which test is due, and when
+    sections:
+      - heading: Withdrawing your consent
+        paragraphs:
+          - >-
+            You can withdraw your consent for any purpose at any time, as easily as you gave it: at
+            our front desk, by writing to {contactEmail}, or by calling {contactPhone}. Withdrawing
+            doesn't affect what was done before.
+          - Without consent to testing and reporting, we can't test your samples.
+      - heading: Your rights
+        paragraphs:
+          - >-
+            You can ask for a summary of your personal data and how it is used, have it corrected or
+            completed, have it erased once it is no longer needed and no law requires us to keep it,
+            and nominate someone to act for you. Write to {contactEmail} or call {contactPhone}.
+      - heading: Complaints
+        paragraphs:
+          - If you aren't satisfied with our reply, you can complain to the Data Protection Board of India.
+  hi:
+    title: गोपनीयता सूचना
+    introduction:
+      - यह Lab OS को स्थानीय रूप से आज़माने के लिए डेमो पाठ है। किसी वकील ने इसे स्वीकृत नहीं किया है।
+      - >-
+        {fiduciaryName}, {fiduciaryAddress}, आपके व्यक्तिगत डेटा का उपयोग इस सूचना में बताए अनुसार
+        करता है। सहमति देने से पहले इसे पढ़ें। आप हर उद्देश्य को अलग से चुनते हैं, और कभी भी अपना
+        निर्णय बदल सकते हैं।
+    purposes:
+      testing-and-reporting:
+        title: आपके नमूनों की जाँच और रिपोर्ट
+        description:
+          - आपके नमूनों की जाँच करना, परिणाम आपको और आपके डॉक्टर को बताना, और रिपोर्ट को कानून के अनुसार रखना।
+        data:
+          - आपका नाम, आयु और लिंग
+          - आपका मोबाइल नंबर और पता
+          - आपके नमूने और जाँच के परिणाम
+          - आपके डॉक्टर का नाम, और जाँच पर्ची पर लिखी जानकारी
+      report-by-sms:
+        title: एसएमएस से रिपोर्ट और सूचनाएँ
+        description:
+          - रिपोर्ट तैयार होने पर आपको एसएमएस भेजना, रिपोर्ट देखने के लिंक के साथ।
+        data:
+          - आपका नाम
+          - आपका मोबाइल नंबर
+      report-by-whatsapp:
+        title: व्हाट्सऐप से रिपोर्ट
+        description:
+          - आपकी रिपोर्ट व्हाट्सऐप पर भेजना। व्हाट्सऐप संदेश Meta के माध्यम से जाते हैं।
+        data:
+          - आपका नाम
+          - आपका मोबाइल नंबर
+      report-by-email:
+        title: ईमेल से रिपोर्ट
+        description:
+          - आपकी रिपोर्ट का लिंक ईमेल से भेजना। ईमेल मुंबई में Amazon Web Services के माध्यम से जाते हैं।
+        data:
+          - आपका नाम
+          - आपका ईमेल पता
+      bill-by-sms:
+        title: एसएमएस से बिल
+        description:
+          - आपका बिल कितने का है, कितना भुगतान हुआ और कितना बकाया है, यह एसएमएस से बताना। इसमें किसी जाँच का नाम नहीं होता।
+        data:
+          - आपका मोबाइल नंबर
+          - आपके बिल का नंबर और रक़म
+      bill-by-whatsapp:
+        title: व्हाट्सऐप से बिल
+        description:
+          - यही जानकारी व्हाट्सऐप पर देना। व्हाट्सऐप संदेश Meta के माध्यम से जाते हैं।
+        data:
+          - आपका मोबाइल नंबर
+          - आपके बिल का नंबर और रक़म
+          - आपकी रिपोर्ट
+      reminders:
+        title: दोबारा जाँच की याद
+        description:
+          - जब आपके डॉक्टर ने कोई जाँच दोबारा कराने को कहा हो, तब आपको याद दिलाना।
+        data:
+          - आपका नाम
+          - आपका मोबाइल नंबर
+          - कौन-सी जाँच कब होनी है
+    sections:
+      - heading: अपनी सहमति वापस लेना
+        paragraphs:
+          - >-
+            आप किसी भी उद्देश्य के लिए अपनी सहमति कभी भी उतनी ही आसानी से वापस ले सकते हैं जितनी
+            आसानी से आपने दी थी: हमारे रिसेप्शन पर, {contactEmail} पर लिखकर, या {contactPhone} पर
+            फ़ोन करके। सहमति वापस लेने से पहले किए गए काम पर इसका असर नहीं पड़ता।
+          - जाँच और रिपोर्ट के लिए सहमति के बिना हम आपके नमूनों की जाँच नहीं कर सकते।
+      - heading: आपके अधिकार
+        paragraphs:
+          - >-
+            आप अपने व्यक्तिगत डेटा और उसके उपयोग का सारांश माँग सकते हैं, उसे ठीक या पूरा करवा सकते हैं,
+            ज़रूरत न रहने पर और किसी कानून के अनुसार रखना ज़रूरी न होने पर उसे मिटवा सकते हैं, और अपनी
+            ओर से काम करने के लिए किसी को नामित कर सकते हैं। इसके लिए {contactEmail} पर लिखें या
+            {contactPhone} पर फ़ोन करें।
+      - heading: शिकायत
+        paragraphs:
+          - हमारे उत्तर से संतुष्ट न होने पर आप भारतीय डेटा संरक्षण बोर्ड से शिकायत कर सकते हैं।

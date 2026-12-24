@@ -25,6 +25,7 @@ include(
     ":server",
     ":libs:testkit",
     ":libs:astm",
+    ":libs:hl7",
     ":libs:connect-protocol",
     ":lab-connect:common",
     ":lab-connect:agent",

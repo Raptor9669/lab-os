@@ -13,8 +13,10 @@ import com.labos.quality.internal.db.jooq.Tables.QC_TARGET
 import com.labos.quality.internal.db.jooq.Tables.QC_VIOLATION
 import com.labos.quality.internal.db.jooq.tables.records.QcRunRecord
 import com.labos.quality.internal.db.jooq.tables.records.QcViolationRecord
+import com.labos.quality.internal.domain.CorrectiveAction
 import com.labos.quality.internal.domain.Deviation
 import com.labos.quality.internal.domain.QcPoint
+import com.labos.quality.internal.domain.QcResolution
 import com.labos.quality.internal.domain.QcRule
 import com.labos.quality.internal.domain.QcRun
 import com.labos.quality.internal.domain.QcValue
@@ -22,9 +24,12 @@ import com.labos.quality.internal.domain.QcViolation
 import com.labos.quality.internal.domain.RunStatus
 import org.jooq.Condition
 import org.jooq.DSLContext
+import org.jooq.DatePart
+import org.jooq.Field
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Repository
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.UUID
 
 /** One value of a Levey-Jennings chart: its run, the value, its target's mean and SD, and the rules it failed. */
@@ -32,6 +37,13 @@ data class ChartPoint(
     val runId: UUID,
     val runAt: Instant,
     val value: QcValue,
+)
+
+/** A value of an earlier run, when it was run, and whether the analyzer sent it. */
+data class PastPoint(
+    val point: QcPoint,
+    val runAt: Instant,
+    val fromAnalyzer: Boolean,
 )
 
 /** The current lab's QC runs, their values and the violations of rejected runs (ADR-083). */
@@ -65,7 +77,7 @@ internal class QcRunRepository(
             .set(QC_RUN.RUN_AT, run.runAt.atUtc())
             .set(QC_RUN.STATUS, run.status.code)
             .set(QC_RUN.RECORDED_AT, run.recordedAt.atUtc())
-            .set(QC_RUN.RECORDED_BY, run.recordedBy.value)
+            .set(QC_RUN.RECORDED_BY, run.recordedBy?.value)
             .execute()
         val rows =
             run.values.map { value ->
@@ -84,16 +96,37 @@ internal class QcRunRepository(
     }
 
     /**
-     * The values of [parameterCode] in [subject]'s runs up to [runAt], oldest first by when they
-     * were run and then by level: the last [perMaterial] of each material, which hold the last
-     * [perMaterial] across materials too.
+     * When the rules last started afresh for a run of [subject] at [runAt], by a corrective action
+     * that changed what the analyzer measures (REQ-QUAL-015), or null when none did.
+     */
+    fun countedAfreshFrom(
+        subject: QcSubject,
+        runAt: Instant,
+    ): Instant? =
+        dsl
+            .select(DSL.max(ACTION_MINUTE))
+            .from(QC_VIOLATION)
+            .where(
+                QC_VIOLATION.ANALYZER_ID.eq(subject.analyzerId.value),
+                QC_VIOLATION.TEST_ID.eq(subject.testId.value),
+                QC_VIOLATION.COUNTS_AFRESH.isTrue,
+                ACTION_MINUTE.le(runAt.atUtc()),
+            ).fetchOne()
+            ?.value1()
+            ?.toInstant()
+
+    /**
+     * The values of [parameterCode] in [subject]'s runs from [from], if given, up to [runAt], oldest
+     * first by when they were run and then by level: the last [perMaterial] of each material, which
+     * hold the last [perMaterial] across materials too.
      */
     fun history(
         subject: QcSubject,
         parameterCode: String,
+        from: Instant?,
         runAt: Instant,
         perMaterial: Int,
-    ): List<QcPoint> {
+    ): List<PastPoint> {
         val latest =
             DSL
                 .rowNumber()
@@ -111,6 +144,7 @@ internal class QcRunRepository(
                     QC_TARGET.SD,
                     QC_RUN.RUN_AT,
                     QC_RUN.RECORDED_AT,
+                    QC_RUN.RECORDED_BY,
                     latest,
                 ).from(QC_RESULT)
                 .join(QC_RUN)
@@ -120,6 +154,7 @@ internal class QcRunRepository(
                 .join(QC_MATERIAL)
                 .on(QC_MATERIAL.ID.eq(QC_RESULT.MATERIAL_ID))
                 .where(of(subject), QC_RESULT.PARAMETER_CODE.eq(parameterCode), QC_RUN.RUN_AT.le(runAt.atUtc()))
+                .and(from?.let { QC_RUN.RUN_AT.ge(it.atUtc()) } ?: DSL.noCondition())
                 .asTable("history")
         return dsl
             .selectFrom(values)
@@ -129,15 +164,20 @@ internal class QcRunRepository(
                 values.field(QC_RUN.RECORDED_AT)!!.asc(),
                 values.field(QC_MATERIAL.LEVEL)!!.asc(),
             ).fetch { record ->
-                QcPoint(
-                    materialId = record[values.field(QC_RESULT.MATERIAL_ID)!!],
-                    level = record[values.field(QC_MATERIAL.LEVEL)!!].toInt(),
-                    deviation =
-                        Deviation(
-                            record[values.field(QC_RESULT.VALUE)!!],
-                            record[values.field(QC_TARGET.MEAN)!!],
-                            record[values.field(QC_TARGET.SD)!!],
+                PastPoint(
+                    point =
+                        QcPoint(
+                            materialId = record[values.field(QC_RESULT.MATERIAL_ID)!!],
+                            level = record[values.field(QC_MATERIAL.LEVEL)!!].toInt(),
+                            deviation =
+                                Deviation(
+                                    record[values.field(QC_RESULT.VALUE)!!],
+                                    record[values.field(QC_TARGET.MEAN)!!],
+                                    record[values.field(QC_TARGET.SD)!!],
+                                ),
                         ),
+                    runAt = record[values.field(QC_RUN.RUN_AT)!!].toInstant(),
+                    fromAnalyzer = record[values.field(QC_RUN.RECORDED_BY)!!] == null,
                 )
             }
     }
@@ -243,6 +283,22 @@ internal class QcRunRepository(
             .filterTo(mutableSetOf()) { it in subjects }
     }
 
+    /** When the latest run of each of [subjects] that failed no rejection rule was made; one without such a run is missing. */
+    fun latestPassed(subjects: Collection<QcSubject>): Map<QcSubject, Instant> {
+        if (subjects.isEmpty()) return emptyMap()
+        val latest = DSL.max(QC_RUN.RUN_AT)
+        return dsl
+            .select(QC_RUN.ANALYZER_ID, QC_RUN.TEST_ID, latest)
+            .from(QC_RUN)
+            .where(
+                QC_RUN.STATUS.ne(RunStatus.REJECTED.code),
+                QC_RUN.ANALYZER_ID.`in`(subjects.map { it.analyzerId.value }.toSet()),
+                QC_RUN.TEST_ID.`in`(subjects.map { it.testId.value }.toSet()),
+            ).groupBy(QC_RUN.ANALYZER_ID, QC_RUN.TEST_ID)
+            .fetch()
+            .associate { QcSubject(AnalyzerId(it.value1()), TestId(it.value2())) to it.value3().toInstant() }
+    }
+
     /** [subject]'s runs after [runAt] that failed no rejection rule, latest first, at most [limit]. */
     fun passedAfter(
         subject: QcSubject,
@@ -250,19 +306,38 @@ internal class QcRunRepository(
         limit: Int,
     ): List<QcRun> = runs(of(subject).and(QC_RUN.RUN_AT.gt(runAt.atUtc())).and(QC_RUN.STATUS.ne(RunStatus.REJECTED.code)), limit)
 
-    fun resolve(
+    /** [subject]'s runs before [runAt] that failed no rejection rule, latest first, at most [limit]. */
+    fun passedBefore(
+        subject: QcSubject,
+        runAt: Instant,
+        limit: Int,
+    ): List<QcRun> = runs(of(subject).and(QC_RUN.RUN_AT.lt(runAt.atUtc())).and(QC_RUN.STATUS.ne(RunStatus.REJECTED.code)), limit)
+
+    fun recordAction(
         violation: QcViolation,
-        at: Instant,
-        by: UserId,
-        correctiveAction: String,
-        resolvingRun: UUID,
+        action: CorrectiveAction,
     ) {
         dsl
             .update(QC_VIOLATION)
-            .set(QC_VIOLATION.RESOLVED_AT, at.atUtc())
-            .set(QC_VIOLATION.RESOLVED_BY, by.value)
-            .set(QC_VIOLATION.CORRECTIVE_ACTION, correctiveAction)
-            .set(QC_VIOLATION.RESOLVING_RUN_ID, resolvingRun)
+            .set(QC_VIOLATION.CORRECTIVE_ACTION, action.text)
+            .set(QC_VIOLATION.COUNTS_AFRESH, action.countsAfresh)
+            .set(QC_VIOLATION.ACTION_RECORDED_AT, action.recordedAt.atUtc())
+            .set(QC_VIOLATION.ACTION_RECORDED_BY, action.recordedBy.value)
+            .set(QC_VIOLATION.VERSION, violation.version + 1)
+            .where(QC_VIOLATION.ID.eq(violation.id))
+            .execute()
+    }
+
+    fun resolve(
+        violation: QcViolation,
+        resolution: QcResolution,
+    ) {
+        dsl
+            .update(QC_VIOLATION)
+            .set(QC_VIOLATION.RESOLVED_AT, resolution.at.atUtc())
+            .set(QC_VIOLATION.RESOLVED_BY, resolution.by.value)
+            .set(QC_VIOLATION.RESOLVING_RUN_ID, resolution.runId)
+            .set(QC_VIOLATION.RESULTS_REVIEW, resolution.resultsReview)
             .set(QC_VIOLATION.VERSION, violation.version + 1)
             .where(QC_VIOLATION.ID.eq(violation.id))
             .execute()
@@ -323,7 +398,7 @@ internal class QcRunRepository(
             runAt = record.runAt.toInstant(),
             status = RunStatus.fromCode(record.status),
             recordedAt = record.recordedAt.toInstant(),
-            recordedBy = UserId(record.recordedBy),
+            recordedBy = record.recordedBy?.let(::UserId),
             values = values,
         )
 
@@ -335,12 +410,31 @@ internal class QcRunRepository(
             testId = TestId(record.testId),
             rules = rulesOf(record.rules),
             raisedAt = record.raisedAt.toInstant(),
-            resolvedAt = record.resolvedAt?.toInstant(),
-            resolvedBy = record.resolvedBy?.let(::UserId),
-            correctiveAction = record.correctiveAction,
-            resolvingRunId = record.resolvingRunId,
+            action =
+                record.correctiveAction?.let {
+                    CorrectiveAction(
+                        text = it,
+                        countsAfresh = checkNotNull(record.countsAfresh),
+                        recordedAt = checkNotNull(record.actionRecordedAt).toInstant(),
+                        recordedBy = UserId(checkNotNull(record.actionRecordedBy)),
+                    )
+                },
+            resolution =
+                record.resolvedAt?.let {
+                    QcResolution(
+                        at = it.toInstant(),
+                        by = UserId(checkNotNull(record.resolvedBy)),
+                        runId = checkNotNull(record.resolvingRunId),
+                        resultsReview = record.resultsReview,
+                    )
+                },
             version = record.version,
         )
+
+    private companion object {
+        /** The minute a corrective action was recorded in: staff enter a run's time to the minute, so one just after it counts. */
+        val ACTION_MINUTE: Field<OffsetDateTime> = DSL.trunc(QC_VIOLATION.ACTION_RECORDED_AT, DatePart.MINUTE)
+    }
 
     private fun codesOf(rules: Set<QcRule>): Array<String> = QcRule.entries.filter { it in rules }.map { it.code }.toTypedArray()
 

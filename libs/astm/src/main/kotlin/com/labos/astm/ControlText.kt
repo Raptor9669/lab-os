@@ -3,7 +3,7 @@ package com.labos.astm
 import java.io.ByteArrayOutputStream
 
 /**
- * Bytes as readable text, for logs, recordings and tests: each control character LIS01-A2 uses is
+ * Bytes as readable text, for logs, recordings and tests: each control character LIS01-A2 or HL7 uses is
  * written as its name in angle brackets, such as `<STX>`, any other below a space as `<0x1F>`, and
  * every other byte as its ISO 8859-1 character.
  */
@@ -16,12 +16,14 @@ object ControlText {
             Ascii.ENQ to "ENQ",
             Ascii.ACK to "ACK",
             Ascii.LF to "LF",
+            Ascii.VT to "VT",
             Ascii.CR to "CR",
             Ascii.NAK to "NAK",
             Ascii.ETB to "ETB",
+            Ascii.FS to "FS",
         )
     private val codes = names.entries.associate { (code, name) -> name to code }
-    private val token = Regex("<(STX|ETX|EOT|ENQ|ACK|LF|CR|NAK|ETB|0x[0-9A-F]{2})>")
+    private val token = Regex("<(STX|ETX|EOT|ENQ|ACK|LF|CR|NAK|ETB|VT|FS|0x[0-9A-F]{2})>")
     private const val SPACE = 0x20
     private const val HEX = 16
     private const val MAX_BYTE = 0xFF

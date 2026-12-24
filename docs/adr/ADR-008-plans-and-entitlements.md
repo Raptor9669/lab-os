@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-14
 - **Decided in:** plan v1.4 §1, §5.2, §5.3, §6.1 principle 12, §7.3, §14 Q7; implementation guide v1.0 §5.1, §9.4, §14.2, §22.3, §22.4, §22.11
+- **Changed by:** ADR-146, which has compliance features come with the feature they belong to, and adds overrides in
+  the ops console; ADR-152, which keeps records readable once a plan leaves their feature out
 
 ## Context
 

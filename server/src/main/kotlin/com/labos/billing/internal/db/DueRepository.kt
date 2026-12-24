@@ -27,6 +27,23 @@ internal data class DueBill(
     val patientName: String,
     val total: Paise,
     val due: Paise,
+    /** The rate card the bill names, whose payer settles it; null at the walk-in rate. */
+    val rateCardName: String? = null,
+)
+
+/** What is due on the bills that name one rate card. */
+internal data class PayerDue(
+    val rateCardName: String,
+    val count: Int,
+    val due: Paise,
+)
+
+/** Which bills due are meant: at [sites] and, when given, for [patients], naming [rateCard], and numbered [number]. */
+internal data class DueFilter(
+    val sites: Collection<SiteId>,
+    val patients: Collection<PatientId>? = null,
+    val rateCard: String? = null,
+    val number: String? = null,
 )
 
 /** How many bills are due, and what is due on them all. */
@@ -57,7 +74,16 @@ internal class DueRepository(
             .execute()
     }
 
-    /** Takes [paid] off what is due on [bill]; a bill paid in full keeps its row at zero. */
+    /** What is due on [bill]: its total less its payments and credits, and nothing once it is paid or cancelled. */
+    fun on(bill: BillId): Paise =
+        dsl
+            .select(BILL_DUE.DUE_PAISE)
+            .from(BILL_DUE)
+            .where(BILL_DUE.BILL_ID.eq(bill.value))
+            .fetchOne()
+            ?.let { Paise(it.value1()) } ?: Paise.ZERO
+
+    /** Takes [paid], a payment or a credit, off what is due on [bill]; a bill paid in full keeps its row at zero. */
     fun settle(
         bill: BillId,
         paid: Paise,
@@ -72,26 +98,55 @@ internal class DueRepository(
         check(updated == 1) { "Bill $bill has less than $paid due" }
     }
 
+    /** Puts [amount], a payment reversed, back on what is due on [bill] (ADR-139). */
+    fun raise(
+        bill: BillId,
+        amount: Paise,
+    ) {
+        val updated =
+            dsl
+                .update(BILL_DUE)
+                .set(BILL_DUE.DUE_PAISE, BILL_DUE.DUE_PAISE.plus(amount.value))
+                .where(BILL_DUE.BILL_ID.eq(bill.value))
+                .execute()
+        check(updated == 1) { "Bill $bill was paid, so it has dues" }
+    }
+
     /** Clears what is due on [bill], when it is cancelled (ADR-055). */
     fun clear(bill: BillId) {
         dsl.update(BILL_DUE).set(BILL_DUE.DUE_PAISE, 0L).where(BILL_DUE.BILL_ID.eq(bill.value)).execute()
     }
 
-    /** What is still due on [visit]'s bill; zero when it is paid, or cancelled, or the visit has no bill. */
+    /** What is still due on all of [visit]'s bills; zero when they are paid or cancelled, or the visit has none. */
     fun dueOn(visit: VisitId): Paise =
         dsl
-            .select(BILL_DUE.DUE_PAISE)
+            .select(DSL.sum(BILL_DUE.DUE_PAISE))
             .from(BILL_DUE)
             .join(BILL)
             .on(BILL.TENANT_ID.eq(BILL_DUE.TENANT_ID), BILL.ID.eq(BILL_DUE.BILL_ID))
             .where(BILL.VISIT_ID.eq(visit.value))
-            .fetchOne(BILL_DUE.DUE_PAISE)
-            ?.let(::Paise) ?: Paise.ZERO
+            .fetchSingle()
+            .value1()
+            ?.let { Paise(it.longValueExact()) } ?: Paise.ZERO
 
-    /** The oldest of the bills due at [sites] and, when given, for [patients]; at most [limit]. */
+    /** What is due at [sites] on the bills of each rate card, the most first. */
+    fun byPayer(sites: Collection<SiteId>): List<PayerDue> {
+        val due = DSL.sum(BILL_DUE.DUE_PAISE)
+        return dsl
+            .select(BILL.RATE_CARD_NAME, DSL.count(), due)
+            .from(BILL_DUE)
+            .join(BILL)
+            .on(BILL.ID.eq(BILL_DUE.BILL_ID))
+            .where(matches(DueFilter(sites)))
+            .and(BILL.RATE_CARD_NAME.isNotNull)
+            .groupBy(BILL.RATE_CARD_NAME)
+            .orderBy(due.desc(), BILL.RATE_CARD_NAME)
+            .fetch { PayerDue(checkNotNull(it.value1()), it.value2(), Paise(it.value3().longValueExact())) }
+    }
+
+    /** The oldest of the bills due that [filter] means, at most [limit]. */
     fun oldest(
-        sites: Collection<SiteId>,
-        patients: Collection<PatientId>?,
+        filter: DueFilter,
         limit: Int,
     ): List<DueBill> =
         dsl
@@ -105,10 +160,11 @@ internal class DueRepository(
                 BILL.PATIENT_NAME,
                 BILL.TOTAL_PAISE,
                 BILL_DUE.DUE_PAISE,
+                BILL.RATE_CARD_NAME,
             ).from(BILL_DUE)
             .join(BILL)
             .on(BILL.ID.eq(BILL_DUE.BILL_ID))
-            .where(of(sites, patients))
+            .where(matches(filter))
             .orderBy(BILL_DUE.ISSUED_AT, BILL_DUE.BILL_ID)
             .limit(limit)
             .fetch { record ->
@@ -122,28 +178,31 @@ internal class DueRepository(
                     patientName = record[BILL.PATIENT_NAME],
                     total = Paise(record[BILL.TOTAL_PAISE]),
                     due = Paise(record[BILL_DUE.DUE_PAISE]),
+                    rateCardName = record[BILL.RATE_CARD_NAME],
                 )
             }
 
-    /** How many bills are due at [sites] and, when given, for [patients], and what is due on them all. */
-    fun summary(
-        sites: Collection<SiteId>,
-        patients: Collection<PatientId>?,
-    ): DueSummary {
+    /** How many bills are due that [filter] means, and what is due on them all. */
+    fun summary(filter: DueFilter): DueSummary {
         val (count, total) =
             dsl
                 .select(DSL.count(), DSL.sum(BILL_DUE.DUE_PAISE))
                 .from(BILL_DUE)
-                .where(of(sites, patients))
+                .join(BILL)
+                .on(BILL.ID.eq(BILL_DUE.BILL_ID))
+                .where(matches(filter))
                 .fetchSingle()
         return DueSummary(count, Paise(total?.longValueExact() ?: 0L))
     }
 
-    private fun of(
-        sites: Collection<SiteId>,
-        patients: Collection<PatientId>?,
-    ): Condition {
-        val atSites = BILL_DUE.DUE_PAISE.gt(0L).and(BILL_DUE.SITE_ID.`in`(sites.map { it.value }))
-        return if (patients == null) atSites else atSites.and(BILL_DUE.PATIENT_ID.`in`(patients.map { it.value }))
-    }
+    private fun matches(filter: DueFilter): Condition =
+        DSL.and(
+            listOfNotNull(
+                BILL_DUE.DUE_PAISE.gt(0L),
+                BILL_DUE.SITE_ID.`in`(filter.sites.map { it.value }),
+                filter.patients?.let { ids -> BILL_DUE.PATIENT_ID.`in`(ids.map { it.value }) },
+                filter.rateCard?.let(BILL.RATE_CARD_NAME::eq),
+                filter.number?.let(BILL.NUMBER::eq),
+            ),
+        )
 }

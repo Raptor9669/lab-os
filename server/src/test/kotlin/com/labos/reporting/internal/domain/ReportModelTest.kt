@@ -1,14 +1,18 @@
 package com.labos.reporting.internal.domain
 
+import com.labos.catalog.DisplayUnit
 import com.labos.catalog.TestVersionDetails
 import com.labos.identity.PractitionerId
 import com.labos.identity.ReferringPractitioner
+import com.labos.orders.OrderItemId
+import com.labos.orders.VisitSummary
 import com.labos.platform.Department
 import com.labos.platform.RegistrationDocument
 import com.labos.platform.UserId
 import com.labos.results.EarlierResult
 import com.labos.results.ReportedValue
 import com.labos.results.ValueFlag
+import com.labos.specimen.SampleRemark
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -43,7 +47,7 @@ class ReportModelTest {
         model.tests.single().let { test ->
             test.name shouldBe "Complete blood count"
             test.method shouldBe "Fixture method"
-            test.sample shouldBe "EDTA"
+            test.sample shouldBe "Blood specimen (EDTA)"
             test.sampleId shouldBe "2612160001"
             test.collectedAt shouldBe "16-12-2026 09:12"
             test.receivedAt shouldBe "16-12-2026 09:42"
@@ -56,6 +60,61 @@ class ReportModelTest {
         }
         model.pending.shouldBeEmpty()
         model.preview shouldBe false
+    }
+
+    @Test
+    @Verifies("REQ-REPT-037")
+    fun `it carries a key to the marks it prints and the comment on each test's version, and hashes as before without them`() {
+        val content = ReportContentFixture.content()
+        val commented =
+            content.copy(
+                tests =
+                    content.tests.map {
+                        it.copy(version = it.version.copy(reportComment = "Placeholder comment"))
+                    },
+            )
+        val unmarked =
+            content.copy(
+                tests =
+                    content.tests.map { test ->
+                        test.copy(
+                            result =
+                                test.result?.let {
+                                    it.copy(
+                                        values =
+                                            it.values.filter { value ->
+                                                value.flag == ValueFlag.NORMAL
+                                            },
+                                    )
+                                },
+                        )
+                    },
+            )
+
+        ReportModel.of(content, preview = true).flagKey shouldContainExactly listOf("L below the reference interval")
+        ReportModel.of(commented, preview = true).tests.single().comment shouldBe "Placeholder comment"
+        val plain = ReportModel.of(unmarked, preview = true)
+        plain.flagKey.shouldBeEmpty()
+        JsonMapper().writeValueAsString(plain).let {
+            it shouldNotContain "flagKey"
+            it shouldNotContain "comment"
+        }
+    }
+
+    @Test
+    @Verifies("REQ-SPEC-022")
+    fun `it says what was wrong with a sample accepted with remarks, and hashes as before without any`() {
+        val content = ReportContentFixture.content()
+        val remarked =
+            content.copy(
+                tests =
+                    content.tests.map { test ->
+                        test.copy(result = test.result?.copy(sampleRemarks = listOf(SampleRemark.HAEMOLYSED, SampleRemark.LOW_VOLUME)))
+                    },
+            )
+
+        ReportModel.of(remarked, preview = true).tests.single().sampleRemarks shouldBe "haemolysed, less sample than required"
+        JsonMapper().writeValueAsString(ReportModel.of(content, preview = true)) shouldNotContain "sampleRemarks"
     }
 
     @Test
@@ -287,6 +346,94 @@ class ReportModelTest {
             model.departmentPages shouldBe false
         }
         laidOut(DepartmentLayout.OWN_PAGE).departmentPages shouldBe true
+    }
+
+    @Test
+    @Verifies("REQ-REPT-035")
+    fun `a parameter with a display unit prints its value, range and earlier values in it, or none of them`() {
+        val content = ReportContentFixture.content()
+        val cbc = content.tests.single()
+        val shown =
+            cbc.copy(
+                version =
+                    cbc.version.copy(
+                        parameters =
+                            cbc.version.parameters.map {
+                                if (it.code == "TLC") it.copy(displayUnit = DisplayUnit.CELLS_PER_CUMM) else it
+                            },
+                    ),
+            )
+
+        fun earlier(reported: String) =
+            EarlierResult(
+                Instant.parse("2026-11-02T03:42:00Z"),
+                migrated = false,
+                values = listOf(ReportedValue("TLC", reported, "10*3/uL", ValueFlag.HIGH, null, null)),
+            )
+
+        fun line(test: ReportTest) =
+            ReportModel
+                .of(content.copy(tests = listOf(test)), preview = false)
+                .tests
+                .single()
+                .lines
+                .last()
+
+        line(shown.copy(earlier = listOf(earlier("12.10")))) shouldBe
+            ReportModel.Line("Total leucocyte count", "7,500", "cells/cumm", "4,000–11,000", "", earlier = listOf("12,100 H"))
+        // A line is in one unit: an earlier value that can't be converted keeps the whole of it in the lab's own.
+        line(shown.copy(earlier = listOf(earlier("clumped")))) shouldBe
+            ReportModel.Line("Total leucocyte count", "7.50", "10³/µL", "4.00–11.00", "", earlier = listOf("clumped H"))
+        line(cbc).unit shouldBe "10³/µL"
+    }
+
+    @Test
+    @Verifies("REQ-REPT-034")
+    fun `a panel's tests print together under its name where its first one is, within each department`() {
+        val content = ReportContentFixture.content()
+        val cbc = content.tests.single()
+
+        fun named(
+            name: String,
+            department: Department,
+            panel: Int?,
+        ) = cbc.copy(
+            item = cbc.item.copy(id = OrderItemId(UUID.randomUUID()), panelLine = panel),
+            version = cbc.version.copy(name = name, department = department),
+        )
+        val tests =
+            listOf(
+                named("Bilirubin", Department.BIOCHEMISTRY, 1),
+                named("Blood count", Department.HAEMATOLOGY, null),
+                named("Glucose", Department.BIOCHEMISTRY, null),
+                named("Albumin", Department.BIOCHEMISTRY, 1),
+                named("Clotting time", Department.HAEMATOLOGY, 1),
+            )
+        val visit = content.visit.copy(panels = listOf(VisitSummary.Panel(1, "Liver function tests")))
+
+        fun laidOut(layout: DepartmentLayout) =
+            ReportModel
+                .of(content.copy(visit = visit, tests = tests, settings = content.settings.copy(departments = layout)), preview = true)
+                .tests
+                .map { it.name to it.panel }
+
+        laidOut(DepartmentLayout.TOGETHER) shouldContainExactly
+            listOf(
+                "Bilirubin" to "Liver function tests",
+                "Albumin" to "Liver function tests",
+                "Clotting time" to "Liver function tests",
+                "Blood count" to null,
+                "Glucose" to null,
+            )
+        laidOut(DepartmentLayout.HEADED) shouldContainExactly
+            listOf(
+                "Blood count" to null,
+                "Clotting time" to "Liver function tests",
+                "Bilirubin" to "Liver function tests",
+                "Albumin" to "Liver function tests",
+                "Glucose" to null,
+            )
+        JsonMapper().writeValueAsString(ReportModel.of(content, preview = true)) shouldNotContain "panel"
     }
 
     @Test

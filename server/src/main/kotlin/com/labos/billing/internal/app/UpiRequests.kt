@@ -4,17 +4,22 @@ import com.labos.billing.BillId
 import com.labos.billing.PaymentId
 import com.labos.billing.internal.BillingFeatures
 import com.labos.billing.internal.BillingPermissions
-import com.labos.billing.internal.db.AdvanceRepository
 import com.labos.billing.internal.db.BillRepository
 import com.labos.billing.internal.db.DueRepository
+import com.labos.billing.internal.db.PayerReceiptRepository
+import com.labos.billing.internal.db.PaymentRepository
 import com.labos.billing.internal.db.RefundRepository
+import com.labos.billing.internal.db.UnmatchedPaymentRepository
 import com.labos.billing.internal.db.UpiRequestRepository
 import com.labos.billing.internal.domain.Bill
 import com.labos.billing.internal.domain.BillCancelled
+import com.labos.billing.internal.domain.ChequeWaiting
 import com.labos.billing.internal.domain.InvalidUpiRequest
 import com.labos.billing.internal.domain.Payment
 import com.labos.billing.internal.domain.PaymentMethod
 import com.labos.billing.internal.domain.RefundPending
+import com.labos.billing.internal.domain.UnmatchedPayment
+import com.labos.billing.internal.domain.UnmatchedReason
 import com.labos.billing.internal.domain.UpiRequest
 import com.labos.billing.internal.domain.UpiRequestClosed
 import com.labos.billing.internal.domain.UpiRequestState
@@ -54,10 +59,12 @@ internal class UpiRequests(
     private val entitlements: Entitlements,
     private val policy: Policy,
     private val bills: BillRepository,
-    private val advances: AdvanceRepository,
+    private val paymentRecords: PaymentRepository,
     private val refunds: RefundRepository,
     private val dues: DueRepository,
     private val upis: UpiRequestRepository,
+    private val receipts: PayerReceiptRepository,
+    private val unmatched: UnmatchedPaymentRepository,
     private val money: DeskMoney,
     private val payments: Payments,
     private val recorder: PaymentRecorder,
@@ -72,9 +79,8 @@ internal class UpiRequests(
     ): UpiRequest {
         val bill = allowed(billId)
         money.lockPayer(bill.patientId)
-        if (refunds.cancelled(listOf(bill.id)).isNotEmpty()) throw BillCancelled()
-        if (refunds.isWaiting(bill.id, null)) throw RefundPending()
-        val due = bill.total - bills.paid(bill.id)
+        checkOpen(bill.id)
+        val due = dues.on(bill.id)
         when {
             amount <= Paise.ZERO -> throw InvalidUpiRequest(listOf(FieldError(AMOUNT, "Size")))
             amount > due -> throw InvalidUpiRequest(listOf(FieldError(AMOUNT, "MoreThanDue")))
@@ -103,6 +109,13 @@ internal class UpiRequests(
         return request
     }
 
+    /** Refuses a QR for a cancelled [bill], or for one that a refund or a cheque waits for. */
+    private fun checkOpen(bill: BillId) {
+        if (refunds.cancelled(listOf(bill)).isNotEmpty()) throw BillCancelled()
+        if (refunds.isWaiting(bill, null)) throw RefundPending()
+        if (receipts.waitingFor(listOf(bill)).isNotEmpty()) throw ChequeWaiting()
+    }
+
     @Transactional(readOnly = true)
     fun find(
         billId: BillId,
@@ -129,7 +142,7 @@ internal class UpiRequests(
     /**
      * Records the payment the gateway confirmed for one of the lab's QRs, once: on the bill, by
      * the gateway's UPI method, when it can still be applied there; otherwise the QR is unmatched,
-     * for someone to refund through the gateway. Runs as the system, on the event.
+     * and the money waits among the [UnmatchedPayments] for someone to give it back at the gateway. Runs as the system, on the event.
      */
     @Transactional
     fun confirmed(event: PaymentConfirmed) {
@@ -145,21 +158,54 @@ internal class UpiRequests(
         val request = checkNotNull(upis.find(id, lock = true)) { "A UPI QR is never deleted" }
         if (request.status == UpiRequestStatus.PAID || request.status == UpiRequestStatus.UNMATCHED) return
         val now = clock.nowMicros()
-        val due = bill.total - bills.paid(bill.id)
-        val unmatched =
-            when {
-                refunds.cancelled(listOf(bill.id)).isNotEmpty() -> "BillCancelled"
-                refunds.isCancellationWaiting(bill.id) -> "CancellationWaiting"
-                event.amount > due -> "MoreThanDue"
-                bills.isRecorded(event.upiReference) || advances.isRecorded(event.upiReference) -> "ReferenceUsed"
-                else -> null
+        // The desk may have recorded this very payment by its UTR while the gateway was slow: the money is on the bill once.
+        val byHand =
+            paymentRecords.ofBills(listOf(bill.id))[bill.id].orEmpty().firstOrNull {
+                it.reversedAt == null && it.reference == event.upiReference && it.amount == event.amount
             }
-        if (unmatched != null) {
-            upis.settle(request.id, UpiRequestStatus.UNMATCHED, now)
-            log.warn("The gateway's payment for UPI QR {} can't be applied to its bill: {}", request.id, unmatched)
-            record("billing.upi-request.unmatched", bill, request, mapOf("reason" to unmatched))
+        if (byHand != null) {
+            upis.settle(request.id, UpiRequestStatus.PAID, now, byHand.id)
+            record("billing.upi-request.recorded-by-hand", bill, request, mapOf("payment" to byHand.id.value))
             return
         }
+        val problem = whyUnmatched(bill, event)
+        if (problem == null) putOnBill(bill, request, event, now) else setAside(bill, request, event, problem, now)
+    }
+
+    /** Why [bill] can't take the money of [event]; null when it can. */
+    private fun whyUnmatched(
+        bill: Bill,
+        event: PaymentConfirmed,
+    ): UnmatchedReason? =
+        when {
+            refunds.cancelled(listOf(bill.id)).isNotEmpty() -> UnmatchedReason.BILL_CANCELLED
+            refunds.isCancellationWaiting(bill.id) -> UnmatchedReason.CANCELLATION_WAITING
+            receipts.waitingFor(listOf(bill.id)).isNotEmpty() -> UnmatchedReason.CHEQUE_WAITING
+            money.isRecorded(event.upiReference) -> UnmatchedReason.REFERENCE_USED
+            event.amount > dues.on(bill.id) -> UnmatchedReason.MORE_THAN_DUE
+            else -> null
+        }
+
+    private fun setAside(
+        bill: Bill,
+        request: UpiRequest,
+        event: PaymentConfirmed,
+        reason: UnmatchedReason,
+        at: Instant,
+    ) {
+        upis.settle(request.id, UpiRequestStatus.UNMATCHED, at)
+        unmatched.insert(UnmatchedPayment(request.id, bill.id, bill.siteId, event.amount, event.upiReference, event.paidAt, reason, at))
+        log.warn("The gateway's payment for UPI QR {} can't be applied to its bill: {}", request.id, reason.code)
+        record("billing.upi-request.unmatched", bill, request, mapOf("reason" to reason.code))
+    }
+
+    private fun putOnBill(
+        bill: Bill,
+        request: UpiRequest,
+        event: PaymentConfirmed,
+        at: Instant,
+    ) {
+        val due = dues.on(bill.id)
         val payment =
             Payment(
                 id = PaymentId(Ids.new()),
@@ -171,9 +217,9 @@ internal class UpiRequests(
                 receivedAt = event.paidAt,
                 receivedBy = request.requestedBy,
             )
-        bills.insert(payment)
+        paymentRecords.insert(payment)
         dues.settle(bill.id, payment.amount)
-        upis.settle(request.id, UpiRequestStatus.PAID, now, payment.id)
+        upis.settle(request.id, UpiRequestStatus.PAID, at, payment.id)
         recorder.recorded(bill, payment, due - payment.amount)
     }
 

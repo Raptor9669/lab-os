@@ -40,6 +40,14 @@ internal class InvalidSendOutReport(
     reason: String,
 ) : InvalidInput("ORDERS_SEND_OUT_REPORT_INVALID", "The reference lab's report can't be recorded", listOf(FieldError(field, reason)))
 
+/** A reason that can't say why a test came back from its reference lab undone (ADR-143). */
+internal class InvalidSendOutReturn(
+    reason: String,
+) : InvalidInput("ORDERS_SEND_OUT_RETURN_INVALID", "The reason can't be kept", listOf(FieldError("reason", reason)))
+
+/** A test comes back from its reference lab only until its values are entered. */
+internal class SendOutPast : BusinessRuleViolation("ORDERS_SEND_OUT_PAST", "The test has gone past the reference lab")
+
 /** A send-out keeps the report first received for it. */
 internal class SendOutReceived : BusinessRuleViolation("ORDERS_SEND_OUT_RECEIVED", "The reference lab's report was received already")
 
@@ -50,3 +58,18 @@ internal class InvalidBackEntryReview(
 
 /** A back-entered visit is reviewed once (ADR-092). */
 internal class BackEntryReviewed : StateConflict("ORDERS_BACK_ENTRY_REVIEWED", "The back-entered visit is already reviewed")
+
+/** A visit is ordered a test once, even if it was cancelled since (ADR-100, ADR-112). */
+internal class TestAlreadyOrdered : BusinessRuleViolation("ORDERS_TEST_ALREADY_ORDERED", "The visit was ordered the test already")
+
+/** A visit takes as many tests as a quote prices. */
+internal class VisitFull : BusinessRuleViolation("ORDERS_VISIT_FULL", "The visit has as many tests as it takes")
+
+/** Every test of the visit is on a signed report, which changes only by an amendment (ADR-073, ADR-112). */
+internal class EveryTestReported : BusinessRuleViolation("ORDERS_REPORT_SIGNED", "Every test of the visit is on a signed report")
+
+/** The test has no active version, so it can't be ordered. */
+internal class TestNotOrderable : BusinessRuleViolation("ORDERS_TEST_NOT_ORDERABLE", "The test has no active version")
+
+/** The test has no price on the visit's rate card, nor at the walk-in rate where the card allows it. */
+internal class TestNotPriced : BusinessRuleViolation("ORDERS_TEST_NOT_PRICED", "The test has no price on the visit's rate card")

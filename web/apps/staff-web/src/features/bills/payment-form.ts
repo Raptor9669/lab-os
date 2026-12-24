@@ -1,8 +1,9 @@
 import type { DeskPaymentMethod, NewPayment } from '@labos/api-client/billing';
 import { parseRupees } from '@labos/i18n';
 import { z } from 'zod';
+import { referenceProblem, takesReference, typedReference } from './payment-reference';
 
-/** The payment form as typed: how it was paid, rupees, the UPI reference for UPI, and the advance for an advance. */
+/** The payment form as typed: how it was paid, rupees, the reference for UPI, a card or a bank transfer, and the advance for an advance. */
 export interface PaymentValues {
   method: DeskPaymentMethod;
   amount: string;
@@ -15,9 +16,6 @@ export interface SpendableAdvance {
   id: string;
   leftPaise: number;
 }
-
-/** What UPI apps show as a payment's reference (server: TakePayment). */
-export const UPI_REFERENCE = /^[A-Z0-9]{6,35}$/;
 
 const validationKeys = [
   'amountRequired',
@@ -38,7 +36,7 @@ export function isPaymentValidationKey(value: string): value is PaymentValidatio
 
 /**
  * The form's field and message for an error the server named, by its field and code; null for one
- * the form can't place. The server alone knows whether a UPI reference was recorded before.
+ * the form can't place. The server alone knows whether a reference was recorded before.
  */
 export function serverFieldError(
   field: string,
@@ -53,11 +51,10 @@ export function serverFieldError(
   return null;
 }
 
+export type AmountProblem = 'amountRequired' | 'amountInvalid' | 'amountZero' | 'amountMoreThanDue';
+
 /** Why [typed] rupees can't be taken against [duePaise]: missing, not rupees, nothing, or more than is due; undefined when they can. */
-export function amountProblem(
-  typed: string,
-  duePaise: number,
-): 'amountRequired' | 'amountInvalid' | 'amountZero' | 'amountMoreThanDue' | undefined {
+export function amountProblem(typed: string, duePaise: number): AmountProblem | undefined {
   const paise = parseRupees(typed);
   if (typed.trim() === '') return 'amountRequired';
   if (paise === undefined) return 'amountInvalid';
@@ -73,21 +70,24 @@ export function typedRupees(paise: number): string {
   return rest === 0 ? rupees : `${rupees}.${String(rest).padStart(2, '0')}`;
 }
 
-/** The form at first: the whole of what is due, in cash, with the patient's only advance chosen should they pay from it. */
-export function paymentDefaults(duePaise: number, advances: readonly SpendableAdvance[] = []): PaymentValues {
+/**
+ * The form at first: in cash, with the patient's only advance chosen should they pay from it. The amount
+ * is left to type, so a part payment is never recorded as the whole of what is due (ADR-139).
+ */
+export function paymentDefaults(advances: readonly SpendableAdvance[] = []): PaymentValues {
   const advanceId = advances.length === 1 ? (advances[0]?.id ?? '') : '';
-  return { method: 'cash', amount: typedRupees(duePaise), reference: '', advanceId };
+  return { method: 'cash', amount: '', reference: '', advanceId };
 }
 
 /**
  * Checks the payment form against what is due on the bill, and turns it into the payment to take:
- * whole paise, more than nothing and at most what is due, with the UPI reference in capitals for UPI,
- * and for an advance one of [advances] with that much left of it.
+ * whole paise, more than nothing and at most what is due, with its reference in capitals for UPI,
+ * a card or a bank transfer, and for an advance one of [advances] with that much left of it.
  */
 export function paymentSchema(duePaise: number, advances: readonly SpendableAdvance[] = []) {
   return z
     .object({
-      method: z.enum(['cash', 'upi', 'advance']),
+      method: z.enum(['cash', 'upi', 'card', 'bank-transfer', 'advance']),
       amount: z.string(),
       reference: z.string(),
       advanceId: z.string(),
@@ -107,20 +107,21 @@ export function paymentSchema(duePaise: number, advances: readonly SpendableAdva
         }
         return;
       }
-      if (values.method === 'cash') return;
-      const reference = values.reference.trim().toUpperCase();
-      if (reference === '') issue('reference', 'referenceRequired');
-      else if (!UPI_REFERENCE.test(reference)) issue('reference', 'referenceFormat');
+      if (!takesReference(values.method)) return;
+      const referenceIssue = referenceProblem(values.method, values.reference);
+      if (referenceIssue !== undefined) issue('reference', referenceIssue);
     })
     .transform((values): NewPayment => {
       const amountPaise = parseRupees(values.amount) ?? 0;
       switch (values.method) {
         case 'cash':
           return { method: 'cash', amountPaise };
-        case 'upi':
-          return { method: 'upi', amountPaise, reference: values.reference.trim().toUpperCase() };
         case 'advance':
           return { method: 'advance', amountPaise, advanceId: values.advanceId };
+        case 'upi':
+        case 'card':
+        case 'bank-transfer':
+          return { method: values.method, amountPaise, reference: typedReference(values.reference) };
       }
     });
 }

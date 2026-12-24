@@ -1,5 +1,5 @@
 import { useListTests } from '@labos/api-client/catalog';
-import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@labos/ui';
+import { Badge, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@labos/ui';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '../../app/hooks';
@@ -14,7 +14,7 @@ export function TestsPage() {
   const { t } = useTranslation('catalog');
   useDocumentTitle(t('tests.title'));
   return (
-    <ScreenAccess feature={TESTS_FEATURE} permission={TestPermissions.view}>
+    <ScreenAccess feature={TESTS_FEATURE} readable permission={TestPermissions.view}>
       <TestList />
     </ScreenAccess>
   );
@@ -69,7 +69,10 @@ function TestList() {
                     {test.code}
                   </Link>
                 </TableCell>
-                <TableCell>{test.name}</TableCell>
+                <TableCell>
+                  {test.name}{' '}
+                  {test.retired === true ? <Badge tone="neutral">{t('tests.retirement.badge')}</Badge> : null}
+                </TableCell>
                 <TableCell>
                   {test.activeVersion === undefined ? (
                     <span className="text-muted-foreground">{t('tests.noActive')}</span>

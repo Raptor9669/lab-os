@@ -50,6 +50,7 @@ import eu.europa.esig.dss.spi.x509.CommonTrustedCertificateSource
 import eu.europa.esig.dss.validation.SignedDocumentValidator
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -125,6 +126,32 @@ internal class SignReportsTest
             labs.audited(lab.tenant, "reporting") shouldContainAll
                 listOf("reporting.signing-certificate.refused", "reporting.signing-certificate.registered")
         }
+
+        @Test
+        @Verifies("REQ-PLAT-032")
+        fun `a certificate that ends within 30 days waits for its signatory and for the lab admin, and one that ends later for neither`() {
+            val lab = readyLab()
+            val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
+            val signatory = labs.registeredSignatoryMember(lab.tenant)
+            val certificates = listOf("own-certificate-ending", "certificate-ending", "set-up-signing")
+            waiting(admin) shouldContain "set-up-signing"
+
+            lab.tenant.actAs(signatory) { registerCertificate.register(listOf(certificate)) }
+            waiting(admin).intersect(certificates).shouldBeEmpty()
+            waiting(labs.signIn.asStaff(lab.tenant, signatory)).intersect(certificates).shouldBeEmpty()
+
+            val ending = pki.issueSignatory("FIXTURE SIGNATORY", keys.public, notAfter = Instant.now() + Duration.ofDays(29))
+            lab.tenant.actAs(signatory) { registerCertificate.register(listOf(ending)) }
+            waiting(admin).intersect(certificates) shouldBe setOf("certificate-ending")
+            waiting(labs.signIn.asStaff(lab.tenant, signatory)).intersect(certificates) shouldBe setOf("own-certificate-ending")
+        }
+
+        /** The kinds of thing that wait for [staff]. */
+        private fun waiting(staff: RequestPostProcessor): List<String> =
+            JsonPath.read(
+                mvc.get("/api/v1/platform/attention") { with(staff) }.andReturn().response.contentAsString,
+                "$.items[*].kind",
+            )
 
         /** The report says [staff] may sign it now: their certificate registered, and their helper at the site. */
         private fun checkReadyToSign(

@@ -4,6 +4,7 @@ import com.labos.consent.internal.db.jooq.Tables.CAPTURE
 import com.labos.consent.internal.db.jooq.Tables.CONSENT_RECORD
 import com.labos.consent.internal.db.jooq.Tables.NOTICE_VERSION
 import com.labos.consent.internal.db.jooq.Tables.WITHDRAWAL
+import com.labos.consent.internal.domain.ConsentEnd
 import com.labos.consent.internal.domain.Withdrawal
 import com.labos.consent.internal.domain.WithdrawalChannel
 import com.labos.consent.internal.domain.WithdrawnConsent
@@ -67,6 +68,28 @@ internal class WithdrawalRepository(
             .on(NOTICE_VERSION.TENANT_ID.eq(CAPTURE.TENANT_ID), NOTICE_VERSION.ID.eq(CAPTURE.NOTICE_VERSION_ID))
             .where(CONSENT_RECORD.PATIENT_ID.eq(patient.value))
             .fetch { (purpose, at, number) -> WithdrawnConsent(purpose, at.toInstant(), number) }
+
+    /**
+     * The consents [records], the other records of one person, gave and then withdrew or left
+     * unticked when asked again: either way the person said no there.
+     */
+    fun withdrawnOnOthers(records: Collection<PatientId>): List<WithdrawnConsent> =
+        if (records.isEmpty()) {
+            emptyList()
+        } else {
+            dsl
+                .select(CONSENT_RECORD.PURPOSE, CONSENT_RECORD.ENDED_AT, NOTICE_VERSION.NUMBER)
+                .from(CONSENT_RECORD)
+                .join(CAPTURE)
+                .on(CAPTURE.TENANT_ID.eq(CONSENT_RECORD.TENANT_ID), CAPTURE.ID.eq(CONSENT_RECORD.CAPTURE_ID))
+                .join(NOTICE_VERSION)
+                .on(NOTICE_VERSION.TENANT_ID.eq(CAPTURE.TENANT_ID), NOTICE_VERSION.ID.eq(CAPTURE.NOTICE_VERSION_ID))
+                .where(CONSENT_RECORD.PATIENT_ID.`in`(records.map { it.value }))
+                .and(CONSENT_RECORD.ENDED_REASON.eq(ConsentEnd.WITHDRAWN.code))
+                .fetch { (purpose, at, number) ->
+                    WithdrawnConsent(purpose, checkNotNull(at).toInstant(), number, onOtherRecord = true)
+                }
+        }
 
     private companion object {
         const val RETENTION_CLASS = "consent.withdrawal"

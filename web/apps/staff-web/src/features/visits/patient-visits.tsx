@@ -16,6 +16,7 @@ import { Link } from '@tanstack/react-router';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
+import { MoreRows } from '../../app/more-rows';
 import { ProblemAlert } from '../../app/problem-alert';
 import { useCan } from '../../app/session';
 import { VisitPermissions } from './permissions';
@@ -46,6 +47,7 @@ export function PatientVisits({ patientId, merged = false }: { patientId: string
         ) : null}
       </CardHeader>
       <CardContent>
+        <MoreRows more={visits.data?.more} hint={t('common:list.latest')} />
         {visits.isError ? (
           <ProblemAlert problem={visits.error} onRetry={() => void visits.refetch()} />
         ) : visits.isPending ? (

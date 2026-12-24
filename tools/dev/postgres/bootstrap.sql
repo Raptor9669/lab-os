@@ -6,6 +6,11 @@
 --
 --   labos_owner  owns every schema and table, and runs the migrations
 --   labos_app    the application; owns nothing, so row-level security applies to it
+--   labos_retention  the retention engine's (ADR-115): the only role that may delete records whose
+--                    period has ended. Nobody signs in as it. The application switches to it for one
+--                    transaction, and holds none of its rights otherwise. Row-level security applies.
+--
+-- Running it again is safe, and adds the roles an older database lacks.
 
 do $$
 begin
@@ -15,6 +20,10 @@ begin
   if not exists (select 1 from pg_roles where rolname = 'labos_app') then
     create role labos_app login password 'labos_app' nobypassrls;
   end if;
+  if not exists (select 1 from pg_roles where rolname = 'labos_retention') then
+    create role labos_retention nologin nobypassrls;
+  end if;
+  grant labos_retention to labos_app with inherit false, set true;
 
   execute format('alter database %I owner to labos_owner', current_database());
   execute format('revoke all on database %I from public', current_database());

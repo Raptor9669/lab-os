@@ -8,6 +8,7 @@ import com.labos.platform.StandardRole
 import com.labos.specimen.events.SpecimenAccepted
 import com.labos.specimen.events.SpecimenCollected
 import com.labos.specimen.events.SpecimenReceived
+import com.labos.specimen.events.SpecimenSent
 import com.labos.specimen.internal.domain.SampleId
 import com.labos.test.IntegrationTest
 import com.labos.test.PricedLab
@@ -92,6 +93,47 @@ internal class SpecimenApiTest
                 jsonPath("$.items[*].tube") { value(contains("citrate", "serum", "edta", "fluoride", "urine", "other", "other")) }
             }
             labs.audited(lab.tenant, "specimen") shouldContainExactly List(7) { "specimen.sample.labelled" }
+        }
+
+        @Test
+        @Verifies("REQ-SPEC-020", "REQ-CATL-018")
+        fun `fasting and after-meal tests of one tube type are two samples, each with its own label and collection time`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val afterMeal =
+                labs.pricedTest(
+                    lab.tenant,
+                    "PPBS",
+                    PRICE,
+                    tube = "fluoride",
+                    timing = mapOf("moment" to "after-meal", "minutesAfter" to 120),
+                )
+            val fasting = labs.pricedTest(lab.tenant, "FBS", PRICE, tube = "fluoride", timing = mapOf("moment" to "fasting"))
+            val anyTime = labs.pricedTest(lab.tenant, "GLY", PRICE, tube = "fluoride")
+            val visit = labs.visit(desk, labs.patient(desk), lab.tenant.siteId, afterMeal, anyTime, fasting)
+
+            val made =
+                makeLabels(desk, visit)
+                    .andExpect {
+                        status { isCreated() }
+                        jsonPath("$.items.length()") { value(2) }
+                        jsonPath("$.items[0].timing.moment") { value("fasting") }
+                        jsonPath("$.items[0].timing.minutesAfter") { doesNotExist() }
+                        jsonPath("$.items[0].tests[*].code") { value(contains("GLY", "FBS")) }
+                        jsonPath("$.items[1].timing.moment") { value("after-meal") }
+                        jsonPath("$.items[1].timing.minutesAfter") { value(120) }
+                        jsonPath("$.items[1].tests[*].code") { value(contains("PPBS")) }
+                    }.andReturn()
+                    .response.contentAsString
+            val first = JsonPath.read<String>(made, "$.items[0].id")
+            mvc
+                .put("$SPECIMENS/$first/collection") {
+                    with(desk)
+                    with(csrfToken())
+                }.andExpect { status { isOk() } }
+            mvc.get("$SPECIMENS?visitId=$visit") { with(desk) }.andExpect {
+                jsonPath("$.items[*].status") { value(contains("collected", "labelled")) }
+            }
         }
 
         @Test
@@ -253,6 +295,108 @@ internal class SpecimenApiTest
             }
         }
 
+        @Test
+        @Verifies("REQ-SPEC-017", "REQ-SPEC-018", "REQ-CATL-013")
+        fun `a collected sample is sent at a temperature, is in transit, and is received with a warning for each test it was wrong for`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val bench = labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)
+            val chilled =
+                labs.pricedTest(lab.tenant, "CHL", PRICE, stability = mapOf("fridgeHours" to 24, "source" to "Placeholder"))
+            val any = labs.pricedTest(lab.tenant, "ANY", PRICE, stability = mapOf("roomHours" to 8, "source" to "Placeholder"))
+            val visit = labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc, chilled, any)
+            val sample = makeLabels(desk, visit).ids().single()
+
+            send(desk, sample, "room").andExpect { refused("SPECIMEN_NOT_COLLECTED") }
+            step(desk, sample, "collection").andExpect { status { isOk() } }
+            send(bench, sample, "room").andExpect { status { isForbidden() } }
+            send(desk, sample, "room").andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("in-transit") }
+                jsonPath("$.sent.temperature") { value("room") }
+                jsonPath("$.sent.by") { exists() }
+                jsonPath("$.stabilityWarnings") { doesNotExist() }
+            }
+            // Sent once: a second scan, even at another temperature, changes nothing.
+            send(desk, sample, "frozen").andExpect { jsonPath("$.sent.temperature") { value("room") } }
+            step(bench, sample, "acceptance").andExpect { refused("SPECIMEN_NOT_RECEIVED") }
+
+            step(bench, sample, "receipt").andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("received") }
+                jsonPath("$.stabilityWarnings[*].testCode") { value(contains("CHL")) }
+                jsonPath("$.stabilityWarnings[0].temperature") { value("room") }
+                jsonPath("$.stabilityWarnings[0].limitHours") { doesNotExist() }
+            }
+            step(bench, sample, "acceptance").andExpect { status { isOk() } }
+            labs.audited(lab.tenant, "specimen").filter { it.startsWith("specimen.sample") } shouldContainExactly
+                listOf(
+                    "specimen.sample.labelled",
+                    "specimen.sample.collected",
+                    "specimen.sample.sent",
+                    "specimen.sample.received",
+                    "specimen.sample.accepted",
+                )
+            events.stream(SpecimenSent::class.java).filter { it.specimenId.value == sample }.count() shouldBe 1
+        }
+
+        @Test
+        @Verifies("REQ-SPEC-021")
+        fun `a site's samples waiting for a step are listed, and one whose tests were all cancelled waits for nothing`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val bench = labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)
+            val (first, second, cancelled) =
+                List(3) { labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc) }
+                    .map { visit -> visit to sampleOf(makeLabels(desk, visit)) }
+            labs.cancelTests(desk, cancelled.first)
+
+            waiting(bench, lab.tenant.siteId, "collection") shouldBe listOf(first.second.toString(), second.second.toString())
+            step(desk, second.second, "collection").andExpect { status { isOk() } }
+            step(desk, first.second, "collection").andExpect { status { isOk() } }
+            waiting(bench, lab.tenant.siteId, "collection") shouldBe emptyList()
+            // The one collected first has waited the longest to be received.
+            waiting(bench, lab.tenant.siteId, "receipt") shouldBe listOf(second.second.toString(), first.second.toString())
+            step(bench, second.second, "receipt").andExpect { status { isOk() } }
+            waiting(bench, lab.tenant.siteId, "acceptance") shouldBe listOf(second.second.toString())
+
+            val elsewhere = labs.addSite(lab.tenant, "KOTH")
+            waiting(labs.staff(lab.tenant, StandardRole.LAB_ADMIN), elsewhere, "receipt") shouldBe emptyList()
+            mvc.get("$WAITING?siteId=${lab.tenant.siteId.value}&step=receipt") {
+                with(staffAt(lab, StandardRole.TECHNOLOGIST, elsewhere))
+            }.andExpect { status { isForbidden() } }
+        }
+
+        private fun sampleOf(labels: ResultActionsDsl): UUID =
+            UUID.fromString(JsonPath.read(labels.andReturn().response.contentAsString, "$.items[0].id"))
+
+        /** The IDs of the samples at [site] that wait for [step], as [staff] are listed them. */
+        private fun waiting(
+            staff: RequestPostProcessor,
+            site: SiteId,
+            step: String,
+        ): List<String> =
+            JsonPath.read(
+                mvc
+                    .get("$WAITING?siteId=${site.value}&step=$step") { with(staff) }
+                    .andExpect { status { isOk() } }
+                    .andReturn()
+                    .response.contentAsString,
+                "$.items[*].id",
+            )
+
+        private fun send(
+            staff: RequestPostProcessor,
+            sample: UUID,
+            temperature: String,
+        ): ResultActionsDsl =
+            mvc.put("$SPECIMENS/$sample/sending") {
+                with(staff)
+                with(csrfToken())
+                contentType = MediaType.APPLICATION_JSON
+                content = json.writeValueAsString(mapOf("temperature" to temperature))
+            }
+
         private fun staffAt(
             lab: PricedLab,
             role: StandardRole,
@@ -315,6 +459,7 @@ internal class SpecimenApiTest
 
         private companion object {
             const val SPECIMENS = "/api/v1/specimen/specimens"
+            const val WAITING = "/api/v1/specimen/waiting-specimens"
             const val PRICE = 20_000L
             const val BLOCK = 10_000
             const val UNIQUE_VIOLATION = "23505"

@@ -66,7 +66,7 @@ internal class FindPatients(
         limit: Int,
     ): PatientPage {
         require(limit in 1..MAX_PAGE_SIZE) { "A page has 1 to $MAX_PAGE_SIZE patients" }
-        entitlements.require(IdentityFeatures.PATIENTS)
+        entitlements.requireReadable(IdentityFeatures.PATIENTS)
         policy.require(IdentityPermissions.VIEW, Purpose.CARE)
         return patients.search(PatientQuery.of(query), cursor?.let(SearchCursor::decode), limit)
     }

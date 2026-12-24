@@ -20,6 +20,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
+import org.awaitility.Awaitility.await
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.junit.jupiter.api.Test
@@ -31,6 +32,7 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import tools.jackson.databind.json.JsonMapper
+import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -126,6 +128,55 @@ internal class CriticalAlertEscalationTest
             labs.audited(lab.tenant, "results.critical-alert").filter { it.endsWith("escalated") }.shouldBeEmpty()
         }
 
+        @Test
+        @Verifies("REQ-RSLT-036")
+        fun `when the contact's SMS fails the second contact is sent it once, and the board shows what became of each`() {
+            val lab = criticalLab()
+            val first = scenes.nextPerson().mobile
+            val second = scenes.nextPerson().mobile
+            setPolicy(lab, 15, null, contact("Dr Second", second)).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].field") { value("escalation.name") }
+            }
+            setPolicy(lab, 15, contact("Dr First", first), contact("Dr Second", first)).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].code") { value("Duplicate") }
+            }
+            setPolicy(lab, 15, contact("Dr First", first), contact("Dr Second", second)).andExpect {
+                status { isOk() }
+                jsonPath("$.secondEscalation.name") { value("Dr Second") }
+            }
+            val id = lab.testResult()
+            results.enter(lab.bench, id, "HB", version = 1, value = "6.2").andExpect { status { isOk() } }
+            val alert = CriticalAlertId(UUID.fromString(JsonPath.read(openBoard(lab.bench), "$.items[0].id")))
+            makeOverdue(alert)
+
+            messages.deliverQueued()
+            escalate.escalate(lab.tenant.tenantId, alert)
+            messages.failQueued()
+            await().atMost(WAIT).until { escalations(lab.bench).size == 2 }
+            escalations(lab.bench).map { it["contact"] to it.containsKey("failedAt") } shouldContainExactly
+                listOf("first" to true, "second" to false)
+            messages.sentTo(first).filter { it.template == TEMPLATE }.shouldBeEmpty()
+            messages.sentTo(second).filter { it.template == TEMPLATE }.size shouldBe 1
+
+            labs.audited(lab.tenant, "results.critical-alert") shouldContainExactly
+                listOf(
+                    "results.critical-alert.opened",
+                    "results.critical-alert.escalated",
+                    "results.critical-alert.escalation-failed",
+                    "results.critical-alert.escalated",
+                )
+        }
+
+        private fun contact(
+            name: String,
+            mobile: String,
+        ) = mapOf("name" to name, "mobile" to mobile)
+
+        private fun escalations(staff: RequestPostProcessor): List<Map<String, Any>> =
+            JsonPath.read(openBoard(staff), "$.items[0].escalations")
+
         private fun criticalLab(): CriticalLab {
             val lab = results.lab()
             val test = labs.pricedTest(lab.tenant, "CRIT", CRIT_PAISE, parameters = TestCatalog.CRITICAL_HAEMOGLOBIN)
@@ -141,13 +192,17 @@ internal class CriticalAlertEscalationTest
             lab: CriticalLab,
             minutes: Int,
             escalation: Map<String, String>?,
+            second: Map<String, String>? = null,
         ): ResultActionsDsl =
             mvc.put(POLICY) {
                 with(labs.staff(lab.tenant, StandardRole.LAB_ADMIN))
                 with(csrfToken())
                 contentType = MediaType.APPLICATION_JSON
                 content =
-                    json.writeValueAsString(mapOf("callWithinMinutes" to minutes, "escalation" to escalation).filterValues { it != null })
+                    json.writeValueAsString(
+                        mapOf("callWithinMinutes" to minutes, "escalation" to escalation, "secondEscalation" to second)
+                            .filterValues { it != null },
+                    )
             }
 
         private fun openBoard(staff: RequestPostProcessor): String = mvc.get(ALERTS) { with(staff) }.andReturn().response.contentAsString
@@ -187,6 +242,7 @@ internal class CriticalAlertEscalationTest
             const val POLICY = "/api/v1/results/critical-policy"
             const val TEMPLATE = "results.critical-overdue"
             const val CRIT_PAISE = 25_000L
+            val WAIT: Duration = Duration.ofSeconds(20)
             val SCHEDULED_TASKS = DSL.table("framework.scheduled_tasks")
             val TASK = DSL.field("task_name", String::class.java)
             val INSTANCE = DSL.field("task_instance", String::class.java)

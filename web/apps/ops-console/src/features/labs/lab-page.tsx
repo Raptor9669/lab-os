@@ -1,4 +1,5 @@
 import {
+  getGetLabEntitlementsQueryKey,
   getGetLabQueryKey,
   getListLabsQueryKey,
   type Lab,
@@ -19,7 +20,9 @@ import { labRoute } from '../../app/router';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
 import { LabPermissions } from './permissions';
+import { LabEntitlements } from './lab-entitlements';
 import { LabServices } from './lab-services';
+import { LabSites } from './lab-sites';
 import { SupportSessions } from './support-sessions';
 
 export function LabPage() {
@@ -56,7 +59,9 @@ function LabScreen() {
       </header>
       {justSetUp ? <Alert tone="success">{t('setUp.done', { name: lab.data.displayName })}</Alert> : null}
       <Details lab={lab.data} />
+      <LabSites labId={lab.data.id} />
       <Plan lab={lab.data} />
+      <LabEntitlements labId={lab.data.id} />
       <SupportSessions lab={lab.data} />
       <LabServices labId={lab.data.id} />
     </div>
@@ -98,12 +103,16 @@ function Plan({ lab }: { lab: Lab }) {
   const canChange = useCan(LabPermissions.changePlan);
   const plans = useListPlans({ query: { enabled: canChange } });
   const [choice, setChoice] = useState<string>();
+  const [atOnce, setAtOnce] = useState(false);
   const [changed, setChanged] = useState(false);
   const change = useChangeLabPlan({
     mutation: {
       onSuccess: (updated) => {
         queryClient.setQueryData(getGetLabQueryKey(updated.id), updated);
         void queryClient.invalidateQueries({ queryKey: getListLabsQueryKey() });
+        // Another plan includes other features and limits.
+        void queryClient.invalidateQueries({ queryKey: getGetLabEntitlementsQueryKey(updated.id) });
+        setAtOnce(false);
         setChanged(true);
       },
     },
@@ -152,7 +161,7 @@ function Plan({ lab }: { lab: Lab }) {
             onSubmit={(event) => {
               event.preventDefault();
               setChanged(false);
-              change.mutate({ labId: lab.id, data: { plan: chosen } });
+              change.mutate({ labId: lab.id, data: { plan: chosen, ...(atOnce ? { atOnce } : {}) } });
             }}
           >
             <Field id="plan-choice" label={t('lab.plan.change')} hint={t('lab.plan.changeHint')}>
@@ -174,6 +183,20 @@ function Plan({ lab }: { lab: Lab }) {
                 </Select>
               )}
             </Field>
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                className="mt-1 size-4 accent-primary"
+                checked={atOnce}
+                onChange={(event) => {
+                  setAtOnce(event.target.checked);
+                }}
+              />
+              <span>
+                {t('lab.plan.atOnce')}{' '}
+                <span className="block text-sm text-muted-foreground">{t('lab.plan.atOnceHint')}</span>
+              </span>
+            </label>
             {plans.isError ? <ProblemAlert problem={plans.error} onRetry={() => void plans.refetch()} /> : null}
             {change.error === null ? null : <ProblemAlert problem={change.error} />}
             {changed ? <Alert tone="success">{t('lab.plan.changed')}</Alert> : null}

@@ -4,6 +4,7 @@
 - **Date:** 2026-12-21
 - **Changes:** implementation guide §22.18 (what `analytics` owns in Phase 1) and §6.1 (how
   `rpt_*` views are made and read). Builds on ADR-048, ADR-050 and ADR-076
+- **Changed by:** ADR-151, which leaves out a visit whose every test was cancelled
 
 ## Context
 

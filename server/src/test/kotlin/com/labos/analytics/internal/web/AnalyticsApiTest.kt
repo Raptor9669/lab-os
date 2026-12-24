@@ -14,6 +14,7 @@ import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.matchers.comparables.shouldBeBetween
 import io.kotest.matchers.shouldBe
+import org.awaitility.Awaitility.await
 import org.hamcrest.Matchers.contains
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -85,6 +86,28 @@ internal class AnalyticsApiTest
         }
 
         @Test
+        @Verifies("REQ-ANLY-001", "REQ-ORDR-015")
+        fun `a cancelled test and one whose sample was rejected leave the board`() {
+            val lab = reports.lab()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val rejected = instruments.acceptedSample(lab.tenant, lab.cbc)
+            results.await(lab.bench, rejected.sampleId, count = 1)
+            val visit = labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.abo)
+            val cancelled = instruments.acceptedSampleOf(lab.tenant, visit)
+            results.await(lab.bench, cancelled.sampleId, count = 1)
+            board(lab.bench, lab).andExpect { jsonPath("$.total") { value(2) } }
+
+            reject(lab.bench, rejected.specimenId)
+            labs.cancelTests(desk, visit)
+            await().atMost(WAIT).untilAsserted {
+                board(lab.bench, lab).andExpect {
+                    jsonPath("$.total") { value(0) }
+                    jsonPath("$.items.length()") { value(0) }
+                }
+            }
+        }
+
+        @Test
         @Verifies("REQ-ANLY-001")
         fun `only the bench and those over it see the board, of a site they work at`() {
             val lab = reports.lab()
@@ -111,6 +134,8 @@ internal class AnalyticsApiTest
             pay(desk, bill, CASH_PAISE)
             val rejected = instruments.receivedSample(lab.tenant, lab.abo)
             reject(labs.staff(lab.tenant, StandardRole.TECHNOLOGIST), rejected.specimenId)
+            // A visit whose every test was cancelled was no work done, so it isn't counted (ADR-151).
+            labs.cancelTests(desk, labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.abo, priority = "urgent"))
 
             val body =
                 mis(admin, lab, TODAY.minusDays(6), TODAY)
@@ -247,6 +272,7 @@ internal class AnalyticsApiTest
         }
 
         private companion object {
+            val WAIT: Duration = Duration.ofSeconds(10)
             const val BOARD = "/api/v1/analytics/tat-board"
             const val MIS = "/api/v1/analytics/mis"
             const val ESR_PAISE = 12_000L

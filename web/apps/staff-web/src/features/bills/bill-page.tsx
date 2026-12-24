@@ -53,16 +53,21 @@ import {
   type PaymentValues,
   serverFieldError,
 } from './payment-form';
-import { type RefundAction, RefundPanel } from '../refunds/refund-panel';
+import type { RefundAction } from '../refunds/refund-form';
+import { RefundPanel } from '../refunds/refund-panel';
+import { PayerReceiptPermissions } from '../payer-receipts/permissions';
 import { groupByPackage } from '../visits/package-groups';
 import { BILLS_FEATURE, BillPermissions } from './permissions';
+import { takesReference } from './payment-reference';
+import { SupplierHeader, SupplierStatement } from './supplier';
+import { SendBill } from './send-bill';
 import { UpiQrPanel } from './upi-qr';
 import { PaymentStatus } from './visit-bill';
 
 export function BillPage() {
   const { billId } = useParams({ from: '/bills/$billId' });
   return (
-    <ScreenAccess feature={BILLS_FEATURE} permission={BillPermissions.view}>
+    <ScreenAccess feature={BILLS_FEATURE} readable permission={BillPermissions.view}>
       <BillRecord billId={billId} />
     </ScreenAccess>
   );
@@ -74,6 +79,8 @@ function BillRecord({ billId }: { billId: string }) {
   const refunds = useListRefunds({ billId });
   const issued = useRouterState({ select: (state) => state.location.state.billIssued });
   const canTakePayment = useCan(BillPermissions.takePayment);
+  const canCreate = useCan(BillPermissions.create);
+  const canRecordPayer = useCan(PayerReceiptPermissions.manage);
   const [received, setReceived] = useState<string>();
   const [printingQr, setPrintingQr] = useState(false);
   useDocumentTitle(bill.data?.number ?? t('common:status.loading'));
@@ -103,6 +110,22 @@ function BillRecord({ billId }: { billId: string }) {
         ) : issued === true ? (
           <Alert tone="success">{t('bill.issued', { number: bill.data.number })}</Alert>
         ) : null}
+        {issued === true && bill.data.supplier.address === undefined ? (
+          <Alert tone="warning">{t('bill.noAddress', { site: bill.data.site.name })}</Alert>
+        ) : null}
+        {bill.data.toBillAgain === true ? (
+          <Alert tone="info">
+            {t('bill.toBillAgain')}{' '}
+            <Link
+              to="/visits/$visitId"
+              params={{ visitId: bill.data.visit.id }}
+              className="font-medium underline underline-offset-4"
+            >
+              {t('bill.toBillAgainAt', { visit: bill.data.visit.number })}
+            </Link>
+          </Alert>
+        ) : null}
+        {bill.data.chequeWaiting === true ? <Alert tone="info">{t('bill.chequeWaiting')}</Alert> : null}
         <Button
           variant="secondary"
           className="w-fit"
@@ -112,31 +135,66 @@ function BillRecord({ billId }: { billId: string }) {
         >
           {t('bill.print')}
         </Button>
+        {canCreate && bill.data.status === 'issued' && bill.data.rateCard?.client === undefined ? (
+          <SendBill bill={bill.data} />
+        ) : null}
       </div>
       <BillOfSupply bill={bill.data} refunds={refunds.data?.items ?? []} />
-      {/* While its cancellation waits, the bill takes no payment (ADR-055); while its UPI QR waits, none another way (ADR-062). */}
-      {canTakePayment && bill.data.duePaise > 0 && !cancelling(refunds.data?.items) ? (
+      {/* While its cancellation or a cheque waits, the bill takes no payment (ADR-055, ADR-136); while its UPI QR waits, none another way (ADR-062). */}
+      {canTakePayment &&
+      bill.data.duePaise > 0 &&
+      bill.data.chequeWaiting !== true &&
+      !cancelling(refunds.data?.items) ? (
         <>
           <UpiQrPanel bill={bill.data} onPaid={setReceived} onPrint={printQr} />
           {bill.data.upiWaiting === undefined ? <TakePayment bill={bill.data} onReceived={setReceived} /> : null}
+          {bill.data.upiWaiting === undefined ? (
+            <Button asChild variant="secondary" className="w-fit print:hidden">
+              <Link to="/shared-payment" state={{ sharedPaymentFor: bill.data.id }}>
+                {t('bill.sharedPayment')}
+              </Link>
+            </Button>
+          ) : null}
+          {canRecordPayer && bill.data.upiWaiting === undefined ? (
+            <Button asChild variant="secondary" className="w-fit print:hidden">
+              <Link to="/payer-receipts/new" state={{ payerReceiptFor: { billId: bill.data.id } }}>
+                {t('bill.payerReceipt')}
+              </Link>
+            </Button>
+          ) : null}
         </>
       ) : null}
     </div>
   );
 }
 
-/** Whether a cancellation of the bill waits for approval. */
+/** Whether a cancellation of the bill, for good or to bill again, waits for approval. */
 function cancelling(refunds: readonly Refund[] | undefined): boolean {
-  return refunds?.some((refund) => refund.cancelsBill && refund.status === 'pending') ?? false;
+  return (
+    refunds?.some(({ kind, status }) => (kind === 'cancellation' || kind === 'rebill') && status === 'pending') ?? false
+  );
 }
 
-/** The refunds the desk may ask for on [bill]: its cancellation, and part of it once paid in full. */
+/**
+ * What the desk may ask for on [bill] (ADR-055, ADR-139): to bill its tests again, to take off a payment
+ * typed wrong, to lower what is due or, once it is paid, give some of it back, and to cancel it for good.
+ */
 function refundActions(bill: Bill): RefundAction[] {
-  if (bill.status === 'cancelled') return [];
-  const returnablePaise = bill.paidPaise - bill.refundedPaise;
+  // While a cheque waits for the bank, nothing is given back (ADR-136).
+  if (bill.status === 'cancelled' || bill.chequeWaiting === true) return [];
+  // Tax a payer deducted never reached the lab, so it isn't given back (ADR-136).
+  const taxPaise = bill.payments
+    .filter((payment) => payment.method === 'tax-deducted' && payment.reversedAt === undefined)
+    .reduce((sum, payment) => sum + payment.amountPaise, 0);
+  const returnablePaise = bill.paidPaise - taxPaise - bill.refundedPaise;
   return [
-    { kind: 'cancel', returnablePaise },
-    ...(bill.duePaise === 0 && returnablePaise > 0 ? [{ kind: 'bill' as const, returnablePaise }] : []),
+    { kind: 'rebill', upToPaise: 0 },
+    ...bill.payments
+      .filter((payment) => payment.reversible === true)
+      .map((payment): RefundAction => ({ kind: 'reversal', payment })),
+    ...(bill.duePaise > 0 ? [{ kind: 'credit' as const, upToPaise: bill.duePaise }] : []),
+    ...(bill.duePaise === 0 && returnablePaise > 0 ? [{ kind: 'refund' as const, upToPaise: returnablePaise }] : []),
+    { kind: 'cancellation', upToPaise: returnablePaise },
   ];
 }
 
@@ -155,11 +213,16 @@ function BillOfSupply({ bill, refunds }: { bill: Bill; refunds: readonly Refund[
   return (
     <Card className="print:border-0 print:shadow-none group-data-[printing=qr]:print:hidden">
       <CardHeader className="flex flex-col gap-1">
-        <p className="text-lg font-semibold">{bill.supplier.legalName}</p>
-        <p className="text-muted-foreground">{bill.site.name}</p>
+        <SupplierHeader supplier={bill.supplier} siteName={bill.site.name} />
         <h1 ref={heading} tabIndex={-1} className="mt-2 text-xl font-semibold outline-none">
           {t('bill.title')}
         </h1>
+        {bill.supplementary === true ? (
+          <p className="text-sm text-muted-foreground">{t('bill.supplementaryFor', { visit: bill.visit.number })}</p>
+        ) : null}
+        {bill.replaces === undefined ? null : (
+          <p className="text-sm text-muted-foreground">{t('bill.replaces', { number: bill.replaces })}</p>
+        )}
         {bill.status === 'cancelled' ? (
           <p>
             <Badge tone="danger">{t('bill.cancelled')}</Badge>
@@ -190,6 +253,25 @@ function BillOfSupply({ bill, refunds }: { bill: Bill; refunds: readonly Refund[
           {bill.rateCard === undefined ? null : (
             <Detail term={t('bill.rateCard')}>
               {t('bill.onCard', { name: bill.rateCard.name, kind: t(`pricing:cards.kinds.${bill.rateCard.kind}`) })}
+            </Detail>
+          )}
+          {bill.rateCard?.client === undefined ? null : (
+            <Detail term={t('bill.client')}>
+              <span className="whitespace-pre-line">
+                {[bill.rateCard.client.legalName, bill.rateCard.client.address]
+                  .filter((each) => each !== undefined)
+                  .join('\n')}
+              </span>
+              {bill.rateCard.client.gstin === undefined ? null : (
+                <span className="block">
+                  {t('supplier.gstin')} <span className="font-mono">{bill.rateCard.client.gstin}</span>
+                </span>
+              )}
+            </Detail>
+          )}
+          {bill.supplier.sacCode === undefined ? null : (
+            <Detail term={t('supplier.sacCode')}>
+              <span className="font-mono">{bill.supplier.sacCode}</span>
             </Detail>
           )}
           {bill.rateCard?.reference === undefined ? null : (
@@ -239,6 +321,7 @@ function BillOfSupply({ bill, refunds }: { bill: Bill; refunds: readonly Refund[
             <Sum label={t('bill.total')} paise={bill.totalPaise} />
             <Sum label={t('bill.paid')} paise={bill.paidPaise} />
             {bill.refundedPaise === 0 ? null : <Sum label={t('bill.refunded')} paise={bill.refundedPaise} />}
+            {bill.creditedPaise === 0 ? null : <Sum label={t('bill.credited')} paise={bill.creditedPaise} />}
             <Sum label={t('bill.due')} paise={bill.duePaise} />
           </TableBody>
         </Table>
@@ -249,7 +332,9 @@ function BillOfSupply({ bill, refunds }: { bill: Bill; refunds: readonly Refund[
           number={bill.number}
           refunds={refunds}
           actions={refundActions(bill)}
+          tests={bill.lines.map((line) => line.testName)}
         />
+        <SupplierStatement supplier={bill.supplier} />
       </CardContent>
     </Card>
   );
@@ -292,6 +377,7 @@ function Payments({ bill }: { bill: Bill }) {
   const { t } = useTranslation('billing');
   const clock = useLabClock();
   const titleId = useId();
+  const canOpenReceipts = useCan(PayerReceiptPermissions.manage);
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-2">
       <h2 id={titleId} className="font-medium">
@@ -317,22 +403,44 @@ function Payments({ bill }: { bill: Bill }) {
             {bill.payments.map((payment) => (
               <TableRow key={payment.id}>
                 <TableCell>{formatDateTime(payment.receivedAt, clock)}</TableCell>
-                <TableCell>{t(`method.${payment.method}`)}</TableCell>
-                <TableCell className="font-mono">{payment.reference ?? payment.advance ?? '—'}</TableCell>
+                <TableCell>
+                  {t(`method.${payment.method}`)}
+                  {payment.reversedAt === undefined ? null : (
+                    <>
+                      {' '}
+                      <Badge tone="danger">{t('bill.reversed')}</Badge>
+                    </>
+                  )}
+                </TableCell>
+                <TableCell className="font-mono">
+                  {canOpenReceipts && payment.payerReceiptId !== undefined ? (
+                    <Link
+                      to="/payer-receipts/$payerReceiptId"
+                      params={{ payerReceiptId: payment.payerReceiptId }}
+                      className="text-primary underline-offset-4 hover:underline print:text-foreground"
+                    >
+                      {payment.reference}
+                    </Link>
+                  ) : (
+                    (payment.reference ?? payment.advance ?? '—')
+                  )}
+                </TableCell>
                 <TableCell>{payment.receivedBy ?? '—'}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatRupees(payment.amountPaise)}</TableCell>
                 <TableCell className="print:hidden">
-                  <Link
-                    to="/bills/$billId/payments/$paymentId"
-                    params={{ billId: bill.id, paymentId: payment.id }}
-                    className="text-primary underline-offset-4 hover:underline"
-                    aria-label={t('bill.receiptFor', {
-                      amount: formatRupees(payment.amountPaise),
-                      time: formatDateTime(payment.receivedAt, clock),
-                    })}
-                  >
-                    {t('bill.paymentColumns.receipt')}
-                  </Link>
+                  {payment.reversedAt === undefined ? (
+                    <Link
+                      to="/bills/$billId/payments/$paymentId"
+                      params={{ billId: bill.id, paymentId: payment.id }}
+                      className="text-primary underline-offset-4 hover:underline"
+                      aria-label={t('bill.receiptFor', {
+                        amount: formatRupees(payment.amountPaise),
+                        time: formatDateTime(payment.receivedAt, clock),
+                      })}
+                    >
+                      {t('bill.paymentColumns.receipt')}
+                    </Link>
+                  ) : null}
                 </TableCell>
               </TableRow>
             ))}
@@ -353,7 +461,7 @@ function TakePayment({ bill, onReceived }: TakePaymentProps) {
   const { t } = useTranslation('common');
   const advances = useListPatientAdvances({ patientId: bill.patient.id });
   if (advances.isPending) return <p className="text-muted-foreground">{t('status.loading')}</p>;
-  // Without its advances the desk still takes cash and UPI.
+  // Without its advances the desk still takes money.
   const spendable = advances.isError ? [] : advances.data.items.filter((advance) => advance.leftPaise > 0);
   // Keyed by what is due, so each payment starts a fresh form with its own idempotency key.
   return <PaymentForm key={bill.duePaise} bill={bill} advances={spendable} onReceived={onReceived} />;
@@ -364,7 +472,7 @@ interface PaymentFormProps extends TakePaymentProps {
 }
 
 /**
- * Takes cash, records a UPI payment with its reference, or pays from one of the patient's advances,
+ * Takes cash, records a UPI, card or bank payment with its reference, or pays from one of the patient's advances,
  * up to what is due. One idempotency key covers the form, so a retry after a lost response never
  * records the payment twice.
  */
@@ -375,7 +483,7 @@ function PaymentForm({ bill, advances, onReceived }: PaymentFormProps) {
   const [idempotencyKey] = useState(newIdempotencyKey);
   const form = useForm<PaymentValues, unknown, NewPayment>({
     resolver: zodResolver(paymentSchema(bill.duePaise, advances)),
-    defaultValues: paymentDefaults(bill.duePaise, advances),
+    defaultValues: paymentDefaults(advances),
     mode: 'onTouched',
   });
   const method = useWatch({ control: form.control, name: 'method' });
@@ -436,6 +544,8 @@ function PaymentForm({ bill, advances, onReceived }: PaymentFormProps) {
                 choices={[
                   { value: 'cash', label: t('method.cash') },
                   { value: 'upi', label: t('method.upi') },
+                  { value: 'card', label: t('method.card') },
+                  { value: 'bank-transfer', label: t('method.bank-transfer') },
                   ...(advances.length === 0 ? [] : [{ value: 'advance' as const, label: t('method.advance') }]),
                 ]}
                 value={field.value}
@@ -480,11 +590,11 @@ function PaymentForm({ bill, advances, onReceived }: PaymentFormProps) {
                 <Input {...control} {...form.register('amount')} inputMode="decimal" className="max-w-40" />
               )}
             </Field>
-            {method === 'upi' ? (
+            {takesReference(method) ? (
               <Field
                 id={`${id}-reference`}
-                label={t('payment.reference')}
-                hint={t('payment.referenceHint')}
+                label={t(`payment.references.${method}.label`)}
+                hint={t(`payment.references.${method}.hint`)}
                 error={message(errors.reference?.message)}
                 required
               >

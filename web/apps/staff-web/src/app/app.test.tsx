@@ -174,7 +174,7 @@ describe('the shell', () => {
     await user.click(document.body);
     await user.keyboard('/');
     expect(await screen.findByRole('heading', { name: 'Find a patient' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Patient ID, mobile number or name' })).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'Patient ID, mobile number, ABHA or name' })).toHaveFocus();
   });
 
   it("hides what the lab's plan leaves out, and says so on its screens", async () => {

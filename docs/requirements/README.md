@@ -2,8 +2,8 @@
 
 One file per area, named by its code in lower case: `plat.yaml` holds every `REQ-PLAT-…`
 (implementation guide §13.1). Area codes follow the modules (PLAT, SAAS, INTG, CONN, IDEN, CONS,
-CATL, PRIC, ORDR, BILL, SPEC, INST, QUAL, RSLT, REPT, ANLY); cross-cutting requirements use SEC,
-PRIV, PERF and OPS.
+CATL, PRIC, ORDR, BILL, SPEC, INST, QUAL, RSLT, REPT, ANLY, STAT); cross-cutting requirements use
+SEC, PRIV, PERF and OPS.
 
 ```yaml
 - id: REQ-PLAT-007                # never reused, even after a requirement is dropped

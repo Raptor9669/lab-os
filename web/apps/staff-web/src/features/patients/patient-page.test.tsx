@@ -116,6 +116,55 @@ describe('correcting a record', () => {
   });
 });
 
+describe('changing mobile numbers', () => {
+  const path = `PUT /api/v1/identity/patients/${patient.id}/contacts`;
+
+  it('names the number that goes, needs a reason, and sends the whole list [REQ-IDEN-017]', async () => {
+    const changed = { ...patient, version: 2, contacts: [{ mobile: '9000000102', relationship: 'child' as const }] };
+    const api = fakeApi({
+      ...signedIn(),
+      ...patientRecord({ ...patient, contacts: [{ mobile: '9000000101', relationship: 'self' }] }),
+      [path]: json(changed),
+    });
+    const { user } = renderApp(`/patients/${patient.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Change mobile numbers' }));
+    const form = within(screen.getByRole('form', { name: "Change this patient's mobile numbers" }));
+    const number = form.getByRole('textbox', { name: 'Mobile number 1' });
+    expect(form.queryByText(/Report links already sent there will stop opening/)).not.toBeInTheDocument();
+
+    await user.clear(number);
+    await user.type(number, '12345');
+    await user.click(form.getByRole('button', { name: 'Save numbers' }));
+    expect(await form.findByText('Enter 10 digits starting with 6, 7, 8 or 9.')).toBeInTheDocument();
+    expect(form.getByText(/Report links already sent there will stop opening/)).toBeInTheDocument();
+
+    await user.clear(number);
+    await user.type(number, '+91 90000 00102');
+    await user.selectOptions(form.getByRole('combobox', { name: 'Whose number' }), 'child');
+    await user.click(form.getByRole('button', { name: 'Save numbers' }));
+    expect(await form.findByText('Say why the numbers are changed.')).toBeInTheDocument();
+    expect(api.sentTo(path)).toHaveLength(0);
+
+    await user.type(form.getByRole('textbox', { name: /Why are the numbers changed/ }), ' One digit was wrong ');
+    await user.click(form.getByRole('button', { name: 'Save numbers' }));
+    expect(await screen.findByText('Mobile numbers changed.')).toBeInTheDocument();
+    expect(api.sentTo(path)[0]?.body).toEqual({
+      contacts: [{ mobile: '9000000102', relationship: 'child' }],
+      reason: 'One digit was wrong',
+    });
+    expect(api.sentTo(path)[0]?.headers.get('If-Match')).toBe(`"${String(patient.version)}"`);
+  });
+
+  it("isn't offered to staff who may not correct records", async () => {
+    fakeApi({ ...signedIn(technologistSession), ...patientRecord() });
+    renderApp(`/patients/${patient.id}`);
+
+    await screen.findByRole('heading', { name: patient.fullName });
+    expect(screen.queryByRole('button', { name: 'Change mobile numbers' })).not.toBeInTheDocument();
+  });
+});
+
 describe("a patient's privacy choices", () => {
   const since = '2026-12-14T08:05:00Z';
 
@@ -127,8 +176,8 @@ describe("a patient's privacy choices", () => {
         patientConsents(
           patient,
           [
-            { purpose: 'testing-and-reporting', status: 'given', since, noticeVersion: 1 },
-            { purpose: 'report-by-sms', status: 'declined', since, noticeVersion: 1 },
+            { purpose: 'testing-and-reporting', status: 'given', onOtherRecord: false, since, noticeVersion: 1 },
+            { purpose: 'report-by-sms', status: 'declined', onOtherRecord: false, since, noticeVersion: 1 },
           ],
           consentCapture(['testing-and-reporting']),
         ),
@@ -159,6 +208,24 @@ describe("a patient's privacy choices", () => {
     await user.click(within(choices).getByRole('link', { name: 'Record new choices' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Privacy choices' })).toBeInTheDocument();
     expect(window.location.pathname).toBe(`/patients/${patient.id}/consent`);
+  });
+
+  it('says when a purpose was withdrawn on another of their merged records', async () => {
+    fakeApi({
+      ...signedIn(),
+      ...patientRecord(
+        patient,
+        patientConsents(patient, [
+          { purpose: 'report-by-sms', status: 'withdrawn', onOtherRecord: true, since, noticeVersion: 1 },
+        ]),
+      ),
+    });
+    renderApp(`/patients/${patient.id}`);
+
+    const choices = await screen.findByRole('region', { name: 'Privacy choices' });
+    expect(await within(choices).findByText('Withdrawn')).toBeInTheDocument();
+    expect(within(choices).getByText('Withdrawn on another of their merged records')).toBeInTheDocument();
+    expect(within(choices).queryByRole('link', { name: 'Withdraw consent' })).not.toBeInTheDocument();
   });
 
   it('shows staff who only view them what is still to ask', async () => {

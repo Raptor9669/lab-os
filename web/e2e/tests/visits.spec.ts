@@ -28,7 +28,7 @@ test.describe('Visits', () => {
     const visits = desk.getByRole('region', { name: 'Visits' });
     await expect(visits.getByText('No visits yet.')).toBeVisible();
     await visits.getByRole('link', { name: 'New visit' }).click();
-    const finder = desk.getByRole('searchbox', { name: 'Find a test or package' });
+    const finder = desk.getByRole('searchbox', { name: 'Find a test, panel or package' });
     await finder.fill(code);
     await finder.press('Enter');
     const tests = desk.getByRole('region', { name: 'Tests' });

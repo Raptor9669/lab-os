@@ -11,9 +11,13 @@ import com.labos.results.internal.app.AlertList
 import com.labos.results.internal.app.AlertRecord
 import com.labos.results.internal.app.CriticalCalls
 import com.labos.results.internal.domain.CallForm
+import com.labos.results.internal.domain.ContactForm
 import com.labos.results.internal.domain.CriticalAlertId
 import com.labos.results.internal.domain.CriticalCall
+import com.labos.results.internal.domain.EscalationContact
 import com.labos.results.internal.web.api.CriticalAlertsApi
+import com.labos.results.internal.web.api.model.AlertDoctor
+import com.labos.results.internal.web.api.model.AlertEscalation
 import com.labos.results.internal.web.api.model.AlertStatus
 import com.labos.results.internal.web.api.model.CallBack
 import com.labos.results.internal.web.api.model.CallRelation
@@ -32,6 +36,7 @@ import com.labos.results.internal.web.api.model.AlertList as AlertListView
 import com.labos.results.internal.web.api.model.CriticalAlert as CriticalAlertView
 import com.labos.results.internal.web.api.model.CriticalCall as CriticalCallView
 import com.labos.results.internal.web.api.model.EscalationContact as EscalationContactView
+import com.labos.results.internal.web.api.model.EscalationStep as EscalationStepView
 
 /** The critical-calls board, the call log and the lab's call time (contract: results.yaml, ADR-068). */
 @RestController
@@ -75,12 +80,20 @@ internal class CriticalAlertController(
     override fun setCriticalPolicy(criticalPolicy: CriticalPolicy): ResponseEntity<CriticalPolicy> =
         ResponseEntity.ok(
             criticalCalls
-                .setPolicy(criticalPolicy.callWithinMinutes, criticalPolicy.escalation?.name, criticalPolicy.escalation?.mobile)
+                .setPolicy(
+                    criticalPolicy.callWithinMinutes,
+                    criticalPolicy.escalation?.toForm(),
+                    criticalPolicy.secondEscalation?.toForm(),
+                )
                 .toView(),
         )
 
     private fun CriticalPolicyRule.toView(): CriticalPolicy =
-        CriticalPolicy(callWithinMinutes, escalation?.let { EscalationContactView(it.name, it.mobile) })
+        CriticalPolicy(callWithinMinutes, escalation?.toView(), secondEscalation?.toView())
+
+    private fun EscalationContactView.toForm() = ContactForm(name, mobile)
+
+    private fun EscalationContact.toView() = EscalationContactView(name, mobile)
 
     private companion object {
         const val LOG_CALL = "results.critical-calls.create"
@@ -97,6 +110,11 @@ private fun AlertRecord.toView(): CriticalAlertView =
         test = test.toSummary(),
         criticalValues = if (valuesShown) criticalValues() else emptyList(),
         calls = alert.calls.map { it.toView() },
+        escalations =
+            alert.escalations.map {
+                AlertEscalation(EscalationStepView.forValue(it.contact.code), it.sentAt.atUtc(), it.failedAt?.atUtc())
+            },
+        doctor = doctor?.let { AlertDoctor(it.fullName, it.mobile) },
         callBack = corrected?.let { earlier -> CallBack(earlier.id.value, earlier.calls.map { it.toView() }) },
     )
 
@@ -113,6 +131,7 @@ private fun AlertRecord.criticalValues(): List<CriticalValue> {
             flag = Flag.forValue(checkNotNull(current.evaluation.flag).code),
             unit = current.evaluation.unit,
             range = current.evaluation.range?.toView(definition?.decimals),
+            printed = current.evaluation.printed(definition),
         )
     }
 }

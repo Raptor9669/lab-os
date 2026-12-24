@@ -91,7 +91,7 @@ internal class FindLisVerifications(
     }
 
     private fun require() {
-        entitlements.require(QualityFeatures.LIS_VERIFICATION)
+        entitlements.requireReadable(QualityFeatures.LIS_VERIFICATION)
         policy.require(QualityPermissions.VIEW_VERIFICATIONS, Purpose.QUALITY)
     }
 

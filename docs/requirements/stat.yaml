@@ -1,0 +1,34 @@
+# Statutory: the records the law has a lab keep.
+
+- id: REQ-STAT-001
+  title: Each biomedical-waste bag goes on the register as it is closed, by category
+  statement: >
+    Staff record each bag as they close it: its bar code, its category under Schedule I (yellow,
+    red, white or blue), its weight and how the waste was treated at the site. A bar code names
+    one bag. A wrong entry is never changed or deleted: the quality manager or the lab admin
+    strikes it out with a reason while the bag is still at the site, it stays on the register
+    uncounted, and the bag is recorded again. Every plan has the register.
+  source: [plan §4.4, "Bio-Medical Waste Management Rules, 2016", ADR-109]
+  risk: high
+  verify: automated
+
+- id: REQ-STAT-002
+  title: Bags leave in a recorded handover to the treatment facility
+  statement: >
+    Staff hand bags waiting at one site to the treatment facility together, recording the
+    facility, the vehicle, who took them, the facility's receipt number when it gives one, and
+    when and by whom. A bag leaves once, and a handover is final. Staff see and hand over only
+    the bags of the sites they work at.
+  source: [plan §4.4, "Bio-Medical Waste Management Rules, 2016", ADR-109]
+  risk: high
+  verify: automated
+
+- id: REQ-STAT-003
+  title: The waste register shows each day by category, every bag and every handover
+  statement: >
+    For a site and a period of up to 31 days, the register shows each day's count and weight of
+    bags by category, in India's days, with every bag, its status, who closed it, those struck
+    out and why, and each handover.
+  source: [plan §4.4, "Bio-Medical Waste Management Rules, 2016", ADR-109]
+  risk: high
+  verify: automated

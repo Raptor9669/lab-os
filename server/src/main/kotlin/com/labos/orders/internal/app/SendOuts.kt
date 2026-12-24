@@ -4,6 +4,7 @@ import com.labos.orders.OrderItemId
 import com.labos.orders.internal.OrdersFeatures
 import com.labos.orders.internal.OrdersPermissions
 import com.labos.orders.internal.db.ListedSendOut
+import com.labos.orders.internal.db.OrderItemRepository
 import com.labos.orders.internal.db.SendOutRepository
 import com.labos.orders.internal.db.VisitRepository
 import com.labos.orders.internal.domain.InvalidSendOut
@@ -14,8 +15,10 @@ import com.labos.orders.internal.domain.PrescriptionTerms
 import com.labos.orders.internal.domain.ReferenceLabId
 import com.labos.orders.internal.domain.SendOut
 import com.labos.orders.internal.domain.SendOutId
+import com.labos.orders.internal.domain.SendOutPast
 import com.labos.orders.internal.domain.SendOutReceived
 import com.labos.orders.internal.domain.SendOutReport
+import com.labos.orders.internal.domain.SendOutReturn
 import com.labos.orders.internal.domain.SendOutStatus
 import com.labos.orders.internal.domain.SendOutTerms
 import com.labos.orders.internal.domain.Visit
@@ -27,6 +30,7 @@ import com.labos.platform.FieldError
 import com.labos.platform.FileKind
 import com.labos.platform.FileStore
 import com.labos.platform.Ids
+import com.labos.platform.Listing
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
@@ -55,13 +59,15 @@ internal class SendOutReportFile(
 
 /**
  * Tests sent to reference labs (REQ-ORDR-009, ADR-066): the bench sends out tests whose sample is
- * accepted, and records the report each reference lab sends back, kept unchanged as long as ours.
+ * accepted, and records the report each reference lab sends back, kept unchanged as long as ours, or
+ * that the test came back undone (REQ-ORDR-024, ADR-143).
  */
 @Service
 internal class SendOuts(
     private val entitlements: Entitlements,
     private val policy: Policy,
     private val visits: VisitRepository,
+    private val orderItems: OrderItemRepository,
     private val sendOuts: SendOutRepository,
     private val sites: Sites,
     private val files: FileStore,
@@ -85,6 +91,8 @@ internal class SendOuts(
             sendOuts.findReferenceLab(lab)?.takeIf { it.retiredAt == null }
                 ?: throw InvalidSendOut(listOf(FieldError("referenceLabId", "Unknown")))
         if (visit.items.filter { it.id in chosen }.any { it.status != OrderItemStatus.IN_PROCESS }) throw NotInProcess()
+        // One whose values were withdrawn is in process, and still at its reference lab until the bench takes it back.
+        if (sendOuts.ofItems(chosen).isNotEmpty()) throw NotInProcess()
         val now = clock.nowMicros()
         val by = ActorContext.current().userId
         val sent =
@@ -92,7 +100,7 @@ internal class SendOuts(
                 SendOut(SendOutId(Ids.new()), item, visit.id, visit.siteId, referenceLab, kept, now, by)
             }
         sendOuts.insert(sent)
-        visits.moveItems(chosen, OrderItemMove.SEND_OUT)
+        orderItems.move(chosen, OrderItemMove.SEND_OUT)
         sent.forEach {
             audit(
                 "orders.send-out.dispatched",
@@ -123,22 +131,48 @@ internal class SendOuts(
         val sha256 = PrescriptionTerms.sha256(content)
         listed.sendOut.report?.let { if (it.sha256 == sha256) return details(listOf(listed)).single() else throw SendOutReceived() }
         val sendOut = listed.sendOut
+        if (sendOut.returned != null) throw SendOutPast()
         val now = clock.nowMicros()
         val retainUntil = now.atOffset(ZoneOffset.UTC).plus(retention.keptFor(RETENTION_KEY)).toInstant()
         val file = files.store(REPORTS, "${sendOut.visitId}-${sendOut.id}.${type.extension}", content, retainUntil)
         val report = SendOutReport(file, type, content.size, sha256, kept, now, ActorContext.current().userId)
         sendOuts.receive(sendOut.id, report)
-        visits.moveItems(listOf(sendOut.orderItemId), OrderItemMove.RECEIVE_RESULT)
+        orderItems.move(listOf(sendOut.orderItemId), OrderItemMove.RECEIVE_RESULT)
         audit("orders.send-out.received", sendOut, mapOf("contentType" to type.mediaType, "sizeBytes" to content.size, "sha256" to sha256))
+        return details(listOf(checkNotNull(sendOuts.find(sendOut.id)))).single()
+    }
+
+    /**
+     * Records, with [reason], that the test of send-out [id] wasn't done there: the sample was lost or
+     * refused, or it went to the wrong lab. The bench has the test again, to do or to send out. One
+     * that came back already changes nothing.
+     */
+    @Transactional
+    fun giveBack(
+        id: SendOutId,
+        reason: String,
+    ): SendOutDetails {
+        allowed()
+        val kept = SendOutTerms.returnReason(reason)
+        val listed = held(id)
+        val sendOut = listed.sendOut
+        if (sendOut.returned != null) return details(listOf(listed)).single()
+        val status = orderItems.lockStatuses(listOf(sendOut.orderItemId))[sendOut.orderItemId]
+        // A test whose values from there were withdrawn is at the bench already, with its send-out still open (ADR-144).
+        if (status != OrderItemStatus.IN_PROCESS && status !in OrderItemMove.RECALL.from) throw SendOutPast()
+        sendOuts.giveBack(sendOut.id, SendOutReturn(clock.nowMicros(), ActorContext.current().userId, kept))
+        orderItems.move(listOf(sendOut.orderItemId), OrderItemMove.RECALL)
+        audit("orders.send-out.returned", sendOut, mapOf("reason" to kept))
         return details(listOf(checkNotNull(sendOuts.find(sendOut.id)))).single()
     }
 
     /** The send-outs in [status] at the sites where the staff member sends tests out. */
     @Transactional(readOnly = true)
-    fun list(status: SendOutStatus): List<SendOutDetails> {
+    fun list(status: SendOutStatus): Listing<SendOutDetails> {
         allowed()
         val atSites = sites.all().map { it.id }.filter { policy.allows(OrdersPermissions.SEND_OUT, it) }
-        return if (atSites.isEmpty()) emptyList() else details(sendOuts.list(status, atSites, SendOutTerms.MAX_LISTED))
+        if (atSites.isEmpty()) return Listing.none()
+        return Listing.first(SendOutTerms.MAX_LISTED) { sendOuts.list(status, atSites, it) }.map(::details)
     }
 
     /** Send-out [id]'s report; opening it is audited, since it holds the patient's results. */
@@ -157,7 +191,7 @@ internal class SendOuts(
      * tests out.
      */
     private fun heldVisit(items: List<OrderItemId>): Visit {
-        val owners = visits.lockItems(items)
+        val owners = orderItems.lock(items)
         if (owners.size < items.size) throw ResourceNotFound("test")
         val visitId = owners.values.toSet().singleOrNull() ?: throw InvalidSendOut(listOf(FieldError("orderItemIds", "Visits")))
         return visits.find(visitId)?.takeIf { policy.allows(OrdersPermissions.SEND_OUT, it.siteId) } ?: throw ResourceNotFound("test")
@@ -174,7 +208,12 @@ internal class SendOuts(
             ?: throw ResourceNotFound("send-out")
 
     private fun details(list: List<ListedSendOut>): List<SendOutDetails> {
-        val staff = names.of(list.flatMap { listOfNotNull(it.sendOut.dispatchedBy, it.sendOut.report?.receivedBy) }.toSet())
+        val staff =
+            names.of(
+                list.flatMap {
+                    listOfNotNull(it.sendOut.dispatchedBy, it.sendOut.report?.receivedBy, it.sendOut.returned?.by)
+                }.toSet(),
+            )
         return list.map { SendOutDetails(it, staff) }
     }
 

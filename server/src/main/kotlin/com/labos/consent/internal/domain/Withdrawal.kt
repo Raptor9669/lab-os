@@ -45,6 +45,8 @@ internal data class WithdrawnConsent(
     val purpose: String,
     val withdrawnAt: Instant,
     val noticeVersion: Int,
+    /** Whether it was given and withdrawn on another of the person's merged records (ADR-059). */
+    val onOtherRecord: Boolean = false,
 )
 
 /** A link to the patient's privacy page, sent in a message (ADR-032). Only its token's hash is kept. */
@@ -53,8 +55,10 @@ internal data class PrivacyLink(
     val patientId: PatientId,
     val issuedAt: Instant,
     val expiresAt: Instant,
+    /** When a number left the patient's record, after which it opens nothing (ADR-140). */
+    val closedAt: Instant? = null,
 ) {
-    fun isOpen(now: Instant): Boolean = now.isBefore(expiresAt)
+    fun isOpen(now: Instant): Boolean = closedAt == null && now.isBefore(expiresAt)
 
     companion object {
         /** Long enough that an old message still lets the patient withdraw. */

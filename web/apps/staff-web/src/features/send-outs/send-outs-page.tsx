@@ -4,10 +4,12 @@ import {
   getListSendOutsQueryKey,
   getVisit,
   type SendOut,
+  type SendOutStatus,
   type Visit,
   useListReferenceLabs,
   useListSendOuts,
   useReceiveSendOut,
+  useReturnSendOut,
   useSendOut,
 } from '@labos/api-client/orders';
 import { listSpecimens, type Specimen } from '@labos/api-client/specimen';
@@ -33,6 +35,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
+import { MoreRows } from '../../app/more-rows';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { type FileRefusal, PRESCRIPTION_ACCEPT, refusalOf, serverRefusal } from '../prescriptions/prescription-file';
@@ -51,6 +54,7 @@ export function SendOutsPage() {
         <SendTestsOut />
         <OutstandingSendOuts />
         <ReceivedSendOuts />
+        <ReturnedSendOuts />
       </div>
     </ScreenAccess>
   );
@@ -337,14 +341,18 @@ function SendOutForm({ found, onSent, onCancel }: SendOutFormProps) {
   );
 }
 
-/** The tests still out at reference labs, the oldest dispatch first, each with the form to record its report. */
+/** The tests still out at reference labs, the oldest dispatch first, each with the forms to record its report or that it wasn't done. */
 function OutstandingSendOuts() {
   const { t } = useTranslation(['orders', 'common']);
   const id = useId();
   const clock = useLabClock();
   const list = useListSendOuts({ status: 'sent' });
-  const [open, setOpen] = useState<string>();
+  const [open, setOpen] = useState<{ id: string; form: 'report' | 'return' }>();
   const [done, setDone] = useState<string>();
+  const close = (message?: string) => {
+    setOpen(undefined);
+    setDone(message);
+  };
   return (
     <Card aria-labelledby={`${id}-title`}>
       <CardHeader className="flex flex-col gap-2">
@@ -354,6 +362,7 @@ function OutstandingSendOuts() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {done === undefined ? null : <Alert tone="success">{done}</Alert>}
+        <MoreRows more={list.data?.more} />
         {list.isError ? (
           <ProblemAlert problem={list.error} onRetry={() => void list.refetch()} />
         ) : list.isPending ? (
@@ -362,25 +371,41 @@ function OutstandingSendOuts() {
           <p className="text-muted-foreground">{t('sendOuts.outstanding.empty')}</p>
         ) : (
           <Table>
-            <SendOutHead />
+            <SendOutHead status="sent" />
             <TableBody>
               {list.data.items.map((sendOut) => (
                 <SendOutRow key={sendOut.id} sendOut={sendOut} when={formatDateTime(sendOut.dispatchedAt, clock)}>
-                  {open === sendOut.id ? null : (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      aria-label={t('sendOuts.outstanding.recordLabel', {
-                        test: sendOut.testName,
-                        visit: sendOut.visit.number,
-                      })}
-                      onClick={() => {
-                        setDone(undefined);
-                        setOpen(sendOut.id);
-                      }}
-                    >
-                      {t('sendOuts.outstanding.record')}
-                    </Button>
+                  {open?.id === sendOut.id ? null : (
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        aria-label={t('sendOuts.outstanding.recordLabel', {
+                          test: sendOut.testName,
+                          visit: sendOut.visit.number,
+                        })}
+                        onClick={() => {
+                          setDone(undefined);
+                          setOpen({ id: sendOut.id, form: 'report' });
+                        }}
+                      >
+                        {t('sendOuts.outstanding.record')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        aria-label={t('sendOuts.outstanding.notDoneLabel', {
+                          test: sendOut.testName,
+                          visit: sendOut.visit.number,
+                        })}
+                        onClick={() => {
+                          setDone(undefined);
+                          setOpen({ id: sendOut.id, form: 'return' });
+                        }}
+                      >
+                        {t('sendOuts.outstanding.notDone')}
+                      </Button>
+                    </div>
                   )}
                 </SendOutRow>
               ))}
@@ -388,19 +413,29 @@ function OutstandingSendOuts() {
           </Table>
         )}
         {list.data?.items.map((sendOut) =>
-          open === sendOut.id ? (
+          open?.id !== sendOut.id ? null : open.form === 'report' ? (
             <ReceiveReport
               key={sendOut.id}
               sendOut={sendOut}
               onReceived={() => {
-                setOpen(undefined);
-                setDone(t('sendOuts.receive.received', { test: sendOut.testName, visit: sendOut.visit.number }));
+                close(t('sendOuts.receive.received', { test: sendOut.testName, visit: sendOut.visit.number }));
               }}
               onCancel={() => {
-                setOpen(undefined);
+                close();
               }}
             />
-          ) : null,
+          ) : (
+            <ReturnTest
+              key={sendOut.id}
+              sendOut={sendOut}
+              onReturned={() => {
+                close(t('sendOuts.return.done', { test: sendOut.testName, visit: sendOut.visit.number }));
+              }}
+              onCancel={() => {
+                close();
+              }}
+            />
+          ),
         )}
       </CardContent>
     </Card>
@@ -517,6 +552,120 @@ function ReceiveReport({ sendOut, onReceived, onCancel }: ReceiveReportProps) {
   );
 }
 
+interface ReturnTestProps {
+  sendOut: SendOut;
+  onReturned: () => void;
+  onCancel: () => void;
+}
+
+/** Records why the reference lab didn't do the test, which is then in process again (REQ-ORDR-024, ADR-143). */
+function ReturnTest({ sendOut, onReturned, onCancel }: ReturnTestProps) {
+  const { t } = useTranslation('orders');
+  const id = useId();
+  const queryClient = useQueryClient();
+  const [reason, setReason] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const giveBack = useReturnSendOut({
+    mutation: {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getListSendOutsQueryKey({ status: 'sent' }) });
+        void queryClient.invalidateQueries({ queryKey: getListSendOutsQueryKey({ status: 'returned' }) });
+        onReturned();
+      },
+    },
+  });
+  return (
+    <form
+      noValidate
+      aria-labelledby={`${id}-title`}
+      className="flex flex-col gap-4 rounded-lg border border-border p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const kept = reason.trim();
+        setInvalid(kept.length < MIN_REASON);
+        if (kept.length >= MIN_REASON) giveBack.mutate({ sendOutId: sendOut.id, data: { reason: kept } });
+      }}
+    >
+      <h3 id={`${id}-title`} className="font-medium">
+        {t('sendOuts.return.title', {
+          test: sendOut.testName,
+          visit: sendOut.visit.number,
+          lab: sendOut.referenceLab.name,
+        })}
+      </h3>
+      <p className="max-w-prose text-muted-foreground">{t('sendOuts.return.intro')}</p>
+      {giveBack.error === null ? null : <ProblemAlert problem={giveBack.error} />}
+      <Field
+        id={`${id}-reason`}
+        label={t('sendOuts.return.reason')}
+        hint={t('sendOuts.return.reasonHint')}
+        error={invalid ? t('sendOuts.return.reasonSize') : undefined}
+        required
+        className="max-w-xl"
+      >
+        {(control) => (
+          <Input
+            {...control}
+            value={reason}
+            maxLength={200}
+            onChange={(event) => {
+              setReason(event.target.value);
+            }}
+          />
+        )}
+      </Field>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={giveBack.isPending}>
+          {giveBack.isPending ? t('sendOuts.return.submitting') : t('sendOuts.return.submit')}
+        </Button>
+        <Button variant="secondary" disabled={giveBack.isPending} onClick={onCancel}>
+          {t('sendOuts.return.cancel')}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** The tests that came back undone, the latest first, each with why. */
+function ReturnedSendOuts() {
+  const { t } = useTranslation(['orders', 'common']);
+  const id = useId();
+  const clock = useLabClock();
+  const list = useListSendOuts({ status: 'returned' });
+  return (
+    <Card aria-labelledby={`${id}-title`}>
+      <CardHeader>
+        <h2 id={`${id}-title`} className="text-lg font-semibold">
+          {t('sendOuts.returned.title')}
+        </h2>
+      </CardHeader>
+      <CardContent>
+        <MoreRows more={list.data?.more} />
+        {list.isError ? (
+          <ProblemAlert problem={list.error} onRetry={() => void list.refetch()} />
+        ) : list.isPending ? (
+          <p className="text-muted-foreground">{t('common:status.loading')}</p>
+        ) : list.data.items.length === 0 ? (
+          <p className="text-muted-foreground">{t('sendOuts.returned.empty')}</p>
+        ) : (
+          <Table>
+            <SendOutHead status="returned" />
+            <TableBody>
+              {list.data.items.map((sendOut) => (
+                <SendOutRow
+                  key={sendOut.id}
+                  sendOut={sendOut}
+                  when={sendOut.returned === undefined ? '' : formatDateTime(sendOut.returned.at, clock)}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 /** The reports received, the latest first, each opened in a tab of its own. */
 function ReceivedSendOuts() {
   const { t } = useTranslation(['orders', 'common']);
@@ -532,6 +681,7 @@ function ReceivedSendOuts() {
         <p className="max-w-prose text-muted-foreground">{t('sendOuts.received.intro')}</p>
       </CardHeader>
       <CardContent>
+        <MoreRows more={list.data?.more} />
         {list.isError ? (
           <ProblemAlert problem={list.error} onRetry={() => void list.refetch()} />
         ) : list.isPending ? (
@@ -540,7 +690,7 @@ function ReceivedSendOuts() {
           <p className="text-muted-foreground">{t('sendOuts.received.empty')}</p>
         ) : (
           <Table>
-            <SendOutHead received />
+            <SendOutHead status="received" />
             <TableBody>
               {list.data.items.map((sendOut) => (
                 <SendOutRow
@@ -566,16 +716,18 @@ function ReceivedSendOuts() {
   );
 }
 
-function SendOutHead({ received = false }: { received?: boolean }) {
+function SendOutHead({ status }: { status: SendOutStatus }) {
   const { t } = useTranslation('orders');
+  const when = { sent: 'dispatched', received: 'received', returned: 'returned' } as const;
+  const detail = { sent: 'note', received: 'reference', returned: 'reason' } as const;
   return (
     <TableHead>
       <tr>
         <TableHeader>{t('sendOuts.columns.visit')}</TableHeader>
         <TableHeader>{t('sendOuts.columns.test')}</TableHeader>
         <TableHeader>{t('sendOuts.columns.referenceLab')}</TableHeader>
-        <TableHeader>{received ? t('sendOuts.columns.received') : t('sendOuts.columns.dispatched')}</TableHeader>
-        <TableHeader>{received ? t('sendOuts.columns.reference') : t('sendOuts.columns.note')}</TableHeader>
+        <TableHeader>{t(`sendOuts.columns.${when[status]}`)}</TableHeader>
+        <TableHeader>{t(`sendOuts.columns.${detail[status]}`)}</TableHeader>
         <TableHeader>
           <span className="sr-only">{t('sendOuts.columns.actions')}</span>
         </TableHeader>
@@ -587,11 +739,15 @@ function SendOutHead({ received = false }: { received?: boolean }) {
 interface SendOutRowProps {
   sendOut: SendOut;
   when: string;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }
 
 function SendOutRow({ sendOut, when, children }: SendOutRowProps) {
-  const detail = sendOut.received === undefined ? sendOut.note : sendOut.received.reference;
+  const detail = {
+    sent: sendOut.note,
+    received: sendOut.received?.reference,
+    returned: sendOut.returned?.reason,
+  }[sendOut.status];
   return (
     <TableRow>
       <TableCell>
@@ -610,3 +766,4 @@ function SendOutRow({ sendOut, when, children }: SendOutRowProps) {
 }
 
 const REPORT_INVALID = 'ORDERS_SEND_OUT_REPORT_INVALID';
+const MIN_REASON = 3;

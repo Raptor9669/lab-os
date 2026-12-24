@@ -5,6 +5,9 @@
 - **Changes:** implementation guide §22.12 (what `refund` holds, and a bill's cancellation) and §6.4
   (the refund receipt's number). Builds on ADR-040 (bills and payments), ADR-053 (discounts with
   approval) and ADR-054 (advances and dues)
+- **Changed by:** ADR-136, which keeps tax deducted out of what is refunded, and refuses a refund while a
+  cheque waits; ADR-139, which gives a refund a kind: refund,
+  cancellation, cancellation to bill again, reversal or credit
 
 ## Context
 

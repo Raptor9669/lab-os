@@ -25,6 +25,7 @@ import com.labos.reporting.internal.domain.SignBatchStatus
 import com.labos.reporting.internal.domain.SigningCertificate
 import com.labos.reporting.internal.domain.SigningEvidence
 import com.labos.reporting.internal.domain.VerificationSummary
+import com.labos.reporting.internal.domain.VersionVoiding
 import com.labos.reporting.internal.signing.CertificateChecks
 import org.jooq.DSLContext
 import org.jooq.JSONB
@@ -47,6 +48,15 @@ internal class SigningCertificateRepository(
             .where(SIGNING_CERTIFICATE.USER_ID.eq(user.value).and(SIGNING_CERTIFICATE.STATUS.eq(ACTIVE)))
             .fetchOne()
             ?.let(::toCertificate)
+
+    /** When the certificate in use of each of the lab's active signatories who has one ends. */
+    fun activeEnds(): Map<UserId, Instant> =
+        dsl
+            .select(SIGNING_CERTIFICATE.USER_ID, SIGNING_CERTIFICATE.NOT_AFTER)
+            .from(SIGNING_CERTIFICATE)
+            .where(SIGNING_CERTIFICATE.STATUS.eq(ACTIVE))
+            .fetch { (user, end) -> UserId(user) to end.toInstant() }
+            .toMap()
 
     fun find(id: UUID): SigningCertificate? =
         dsl.selectFrom(
@@ -269,6 +279,7 @@ internal class ReportVersionRepository(
             .set(REPORT_VERSION.AMENDMENT_REASON, version.amendmentReason)
             .set(REPORT_VERSION.INTERIM, version.interim)
             .set(REPORT_VERSION.FOLLOWS_INTERIM, version.followsInterim)
+            .set(REPORT_VERSION.REISSUED, version.reissued)
             .set(REPORT_VERSION.CREATED_AT, at.atUtc())
             .execute()
     }
@@ -297,7 +308,8 @@ internal class ReportVersionRepository(
 
     /**
      * The kept render models of the signed versions of [visits]' reports, latest version first, as
-     * JSON: what each version printed (ADR-077), for LIS verification (ADR-085).
+     * JSON: what each version printed (ADR-077), for LIS verification (ADR-085). A voided version
+     * stands for nothing, so it isn't among them (ADR-141).
      */
     fun printedModels(visits: Collection<UUID>): List<PrintedModel> =
         if (visits.isEmpty()) {
@@ -310,7 +322,7 @@ internal class ReportVersionRepository(
                 .on(REPORT.TENANT_ID.eq(REPORT_VERSION.TENANT_ID), REPORT.ID.eq(REPORT_VERSION.REPORT_ID))
                 .join(REPORT_VERSION_MODEL)
                 .on(REPORT_VERSION_MODEL.TENANT_ID.eq(REPORT_VERSION.TENANT_ID), REPORT_VERSION_MODEL.VERSION_ID.eq(REPORT_VERSION.ID))
-                .where(REPORT.VISIT_ID.`in`(visits))
+                .where(REPORT.VISIT_ID.`in`(visits), REPORT_VERSION.STATUS.ne(ReportVersionStatus.VOIDED.code))
                 .orderBy(REPORT.VISIT_ID, REPORT_VERSION.NUMBER.desc())
                 .fetch { row ->
                     PrintedModel(
@@ -344,6 +356,21 @@ internal class ReportVersionRepository(
                 .where(REPORT_VERSION.ID.eq(id.value), REPORT_VERSION.STATUS.eq(ReportVersionStatus.AUTHORISED.code))
                 .execute()
         check(updated == 1) { "Only the report's current version is superseded" }
+    }
+
+    /** Voids every version of [report] that isn't yet (ADR-141). */
+    fun void(
+        report: ReportId,
+        voiding: VersionVoiding,
+    ) {
+        dsl
+            .update(REPORT_VERSION)
+            .set(REPORT_VERSION.STATUS, ReportVersionStatus.VOIDED.code)
+            .set(REPORT_VERSION.VOIDED_AT, voiding.at.atUtc())
+            .set(REPORT_VERSION.VOIDED_BY, voiding.by.value)
+            .set(REPORT_VERSION.VOID_REASON, voiding.reason)
+            .where(REPORT_VERSION.REPORT_ID.eq(report.value), REPORT_VERSION.STATUS.ne(ReportVersionStatus.VOIDED.code))
+            .execute()
     }
 
     fun find(id: ReportVersionId): ReportVersion? =
@@ -405,6 +432,11 @@ internal class ReportVersionRepository(
             amendmentReason = record.amendmentReason,
             interim = record.interim,
             followsInterim = record.followsInterim,
+            reissued = record.reissued,
+            voiding =
+                record.voidedAt?.let {
+                    VersionVoiding(checkNotNull(record.voidReason), it.toInstant(), UserId(checkNotNull(record.voidedBy)))
+                },
         )
 }
 

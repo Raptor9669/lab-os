@@ -47,7 +47,7 @@ internal class RateCards(
     /** Every test and package the lab can order, by code, at its walk-in rate. */
     @Transactional(readOnly = true)
     fun walkIn(): CardPrices {
-        entitlements.require(PricingFeatures.RATES)
+        entitlements.requireReadable(PricingFeatures.RATES)
         policy.require(PricingPermissions.VIEW_RATES, Purpose.BILLING)
         return items.of(cards.walkInCard(), clock.nowMicros())
     }

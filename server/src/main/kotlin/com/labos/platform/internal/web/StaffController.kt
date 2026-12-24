@@ -17,6 +17,7 @@ import com.labos.platform.internal.app.AddStaffMember
 import com.labos.platform.internal.app.ChangeStaffMember
 import com.labos.platform.internal.app.CouncilRegistrationForm
 import com.labos.platform.internal.app.InvalidStaffCursor
+import com.labos.platform.internal.app.NcahpRegistration
 import com.labos.platform.internal.app.StaffAccount
 import com.labos.platform.internal.app.StaffAddition
 import com.labos.platform.internal.app.StaffProfileForm
@@ -27,6 +28,7 @@ import com.labos.platform.internal.web.api.StaffApi
 import com.labos.platform.internal.web.api.model.NewStaffMember
 import com.labos.platform.internal.web.api.model.RoleGrant
 import com.labos.platform.internal.web.api.model.StaffMember
+import com.labos.platform.internal.web.api.model.StaffName
 import com.labos.platform.internal.web.api.model.StaffPage
 import com.labos.platform.internal.web.api.model.StaffRole
 import com.labos.platform.internal.web.api.model.StaffRoles
@@ -40,6 +42,7 @@ import java.util.Locale
 import java.util.UUID
 import com.labos.platform.internal.web.api.model.CouncilRegistration as CouncilRegistrationView
 import com.labos.platform.internal.web.api.model.Degree as DegreeView
+import com.labos.platform.internal.web.api.model.NcahpRegistration as NcahpRegistrationView
 import com.labos.platform.internal.web.api.model.Qualification as QualificationView
 import com.labos.platform.internal.web.api.model.StaffProfile as StaffProfileView
 import com.labos.platform.internal.web.api.model.Subject as SubjectView
@@ -96,11 +99,33 @@ internal class StaffController(
         respond(changes.changeStatus(UserId(userId), ETags.expectedVersion(ifMatch), UserStatus.fromCode(staffStatusChange.status.value)))
 
     @Requires(PlatformPermissions.MANAGE_STAFF, Purpose.STATUTORY)
+    override fun renameStaffMember(
+        userId: UUID,
+        ifMatch: String,
+        staffName: StaffName,
+    ): ResponseEntity<StaffMember> =
+        respond(changes.rename(UserId(userId), ETags.expectedVersion(ifMatch), staffName.displayName.trim()))
+
+    @Requires(PlatformPermissions.MANAGE_STAFF, Purpose.STATUTORY)
     override fun changeStaffProfile(
         userId: UUID,
         ifMatch: String,
         staffProfile: StaffProfileView,
     ): ResponseEntity<StaffMember> = respond(changes.changeProfile(UserId(userId), ETags.expectedVersion(ifMatch), staffProfile.toForm()))
+
+    @Requires(PlatformPermissions.MANAGE_STAFF, Purpose.STATUTORY)
+    override fun changeNcahpRegistration(
+        userId: UUID,
+        ifMatch: String,
+        ncahpRegistration: NcahpRegistrationView,
+    ): ResponseEntity<StaffMember> =
+        respond(
+            changes.changeNcahpRegistration(
+                UserId(userId),
+                ETags.expectedVersion(ifMatch),
+                NcahpRegistration.of(ncahpRegistration.number, ncahpRegistration.validUntil),
+            ),
+        )
 
     private fun respond(account: StaffAccount): ResponseEntity<StaffMember> =
         ResponseEntity.ok().eTag(ETags.of(account.version)).body(account.toView())
@@ -135,6 +160,7 @@ internal class StaffController(
             status = StaffStatus.forValue(status.code),
             roles = roles.map { RoleGrant(role = StaffRole.forValue(it.role.code), siteId = it.siteId?.value) },
             profile = profile?.toView(),
+            ncahpRegistration = ncahpRegistration?.let { NcahpRegistrationView(number = it.number, validUntil = it.validUntil) },
             addedAt = addedAt.atUtc(),
             version = version,
         )

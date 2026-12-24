@@ -66,10 +66,12 @@ internal class VisitResults(
             collectedAt = test.collectedAt,
             receivedAt = test.receivedAt,
             acceptedAt = test.acceptedAt,
-            ageDays = test.ageDays,
+            ageDays = test.patient.ageDays,
             validatedAt = test.validatedAt,
             validatedBy = test.validatedBy,
             patientCorrected = test.patientCorrected,
+            rangesCorrected = test.rangesCorrected,
+            sampleRemarks = test.sampleRemarks,
             values =
                 test.parameters.mapNotNull { parameter ->
                     parameter.current?.let { revision ->
@@ -94,7 +96,9 @@ internal class VisitResults(
             Flag.CRITICAL_HIGH -> ValueFlag.CRITICAL_HIGH
             Flag.NO_RANGE -> ValueFlag.NO_RANGE
             Flag.NOT_NUMERIC -> ValueFlag.NOT_NUMERIC
+            Flag.NOT_MEASURABLE -> ValueFlag.NOT_MEASURABLE
             Flag.UNIT_MISMATCH -> ValueFlag.UNIT_MISMATCH
+            Flag.UNIT_MISSING -> ValueFlag.UNIT_MISSING
             Flag.ABNORMAL -> ValueFlag.ABNORMAL
             Flag.NOT_IN_LIST -> ValueFlag.NOT_IN_LIST
         }

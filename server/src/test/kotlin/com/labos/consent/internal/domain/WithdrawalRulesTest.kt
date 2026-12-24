@@ -23,6 +23,7 @@ internal class WithdrawalRulesTest {
         val consents =
             PatientConsents.of(
                 patientId = patient,
+                child = false,
                 currentPurposes = purposes,
                 open = listOf(OpenConsent("testing-and-reporting", ASKED, 1), OpenConsent("reminders", askedAgain, 2)),
                 captures = listOf(firstCapture, CaptureSummary(askedAgain, 2, setOf("reminders"))),
@@ -40,6 +41,7 @@ internal class WithdrawalRulesTest {
         val declinedLater =
             PatientConsents.of(
                 patientId = patient,
+                child = false,
                 currentPurposes = purposes,
                 open = emptyList(),
                 captures = listOf(firstCapture, CaptureSummary(askedAgain, 2, purposes.toSet())),
@@ -47,6 +49,31 @@ internal class WithdrawalRulesTest {
                 lastCapture = null,
             )
         declinedLater.purposes.map { it.status } shouldBe List(3) { ConsentStatus.DECLINED }
+    }
+
+    @Test
+    @Verifies("REQ-CONS-012")
+    fun `a withdrawal on another of the person's records ends what was given before it, and nothing given after`() {
+        val withdrawnAt = ASKED.plusSeconds(3600)
+        val standing = { given: Instant? ->
+            PatientConsents
+                .of(
+                    patientId = patient,
+                    child = false,
+                    currentPurposes = listOf("reminders"),
+                    open = listOfNotNull(given?.let { OpenConsent("reminders", it, 2) }),
+                    captures = listOfNotNull(given?.let { CaptureSummary(it, 2, setOf("reminders")) }),
+                    withdrawn = listOf(WithdrawnConsent("reminders", withdrawnAt, 1, onOtherRecord = true)),
+                    lastCapture = null,
+                ).purposes
+                .single()
+        }
+        val withdrawn = PurposeConsent("reminders", ConsentStatus.WITHDRAWN, withdrawnAt, 1, onOtherRecord = true)
+
+        standing(ASKED) shouldBe withdrawn
+        standing(null) shouldBe withdrawn
+        val later = withdrawnAt.plusSeconds(1)
+        standing(later) shouldBe PurposeConsent("reminders", ConsentStatus.GIVEN, later, 2)
     }
 
     @Test

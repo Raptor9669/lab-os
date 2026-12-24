@@ -35,6 +35,8 @@ apis:
     root: openapi/saas/saas.yaml
   specimen:
     root: openapi/specimen/specimen.yaml
+  statutory:
+    root: openapi/statutory/statutory.yaml
 
 extends:
   - recommended

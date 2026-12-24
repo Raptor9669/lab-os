@@ -10,7 +10,7 @@ import { registerWalkIn } from './support/visits';
  * each run closes the day of a newcomer of its own, and never the demo desk's.
  */
 test.describe('Day-end close', () => {
-  test('[REQ-BILL-013] a newcomer at the desk takes money, closes the day with a reason for a shortfall, and the admin sees it', async ({
+  test('[REQ-BILL-013] [REQ-PLAT-034] a newcomer at the desk takes money, closes the day with a reason for a shortfall, and the admin sees it and corrects their name', async ({
     browser,
     request,
   }) => {
@@ -33,14 +33,25 @@ test.describe('Day-end close', () => {
     await admin.getByRole('checkbox', { name: 'Front desk at Demo Diagnostics, Sector 14' }).check();
     await admin.getByRole('button', { name: 'Add' }).click();
     await expect(admin.getByText(`${newcomer.displayName} is added.`, { exact: false })).toBeVisible();
+    let knownAs = newcomer.displayName;
     try {
       await closeTheDay(browser, request, admin, newcomer);
+
+      await openStaffMember(admin, knownAs);
+      const corrected = `Cash Counter ${suffix}`;
+      const name = admin.getByRole('form', { name: 'Name' });
+      await name.getByRole('textbox', { name: 'Name' }).fill(corrected);
+      await name.getByRole('button', { name: 'Save name' }).click();
+      await expect(admin.getByRole('heading', { level: 1, name: corrected })).toBeVisible();
+      knownAs = corrected;
+      await expect(admin.getByText('The name is saved.')).toBeVisible();
+      await expectAccessible(admin);
     } finally {
       // The demo lab's plan has room for so many staff: the newcomer leaves, however the run went.
-      await openStaffMember(admin, newcomer.displayName);
+      await openStaffMember(admin, knownAs);
       await admin.getByRole('button', { name: 'Deactivate' }).click();
       await admin.getByRole('button', { name: 'Yes, deactivate' }).click();
-      await expect(admin.getByText(`${newcomer.displayName} is deactivated.`)).toBeVisible();
+      await expect(admin.getByText(`${knownAs} is deactivated.`)).toBeVisible();
       await adminBrowser.close();
     }
   });
@@ -77,6 +88,7 @@ async function closeTheDay(
   const form = desk.getByRole('form', { name: 'What you counted' });
   await form.getByRole('textbox', { name: 'Cash counted (₹)' }).fill('490');
   await form.getByRole('textbox', { name: 'UPI received (₹)' }).fill('0');
+  await form.getByRole('textbox', { name: 'Card machine total (₹)' }).fill('0');
   await expect(form.getByText('₹10 short')).toBeVisible();
   await form.getByRole('textbox', { name: 'Why it differs' }).fill('Change given short');
   await expectAccessible(desk);

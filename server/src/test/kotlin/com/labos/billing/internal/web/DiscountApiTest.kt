@@ -127,6 +127,39 @@ internal class DiscountApiTest
 
         @Test
         @Verifies("REQ-BILL-008")
+        fun `a discount given before a test was cancelled no longer bills the visit, until the desk asks for it again`() {
+            val lab = labs.withPricedTests()
+            val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
+            val visit = labs.visit(admin, labs.patient(admin), lab.tenant.siteId, lab.abo, lab.cbc)
+            setLimit(admin, "lab_admin", 15)
+            val discount = ask(admin, visit, percent = 10).andExpect { status { isCreated() } }.id()
+            val body = mvc.get("$VISITS/$visit") { with(admin) }.andReturn().response.contentAsString
+            mvc
+                .post("$VISITS/$visit/test-cancellations") {
+                    with(admin)
+                    with(csrfToken())
+                    header("Idempotency-Key", UUID.randomUUID())
+                    contentType = MediaType.APPLICATION_JSON
+                    content =
+                        json.writeValueAsString(
+                            mapOf(
+                                "orderItemIds" to listOf(JsonPath.read<String>(body, "$.items[0].id")),
+                                "reason" to "Asked for by mistake",
+                            ),
+                        )
+                }.andExpect { status { is2xxSuccessful() } }
+
+            createBill(admin, visit).andExpect { refused("BILLING_DISCOUNT_OUTDATED") }
+            withdraw(admin, discount, 1).andExpect { status { isOk() } }
+            ask(admin, visit, percent = 10).andExpect { status { isCreated() } }
+            createBill(admin, visit).andExpect {
+                status { isCreated() }
+                jsonPath("$.lines.length()") { value(1) }
+            }
+        }
+
+        @Test
+        @Verifies("REQ-BILL-008")
         fun `nobody approves their own discount, and the desk asks again once one is refused or withdrawn`() {
             val lab = labs.withPricedTests()
             val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
@@ -327,6 +360,7 @@ internal class DiscountApiTest
         private companion object {
             const val BILLS = "/api/v1/billing/bills"
             const val DISCOUNTS = "/api/v1/billing/discounts"
+            const val VISITS = "/api/v1/orders/visits"
             const val PENDING = "/api/v1/billing/pending-discounts"
         }
     }

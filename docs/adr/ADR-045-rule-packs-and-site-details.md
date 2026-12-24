@@ -5,6 +5,8 @@
 - **Changes:** implementation guide §5.7 (how rule-packs are validated and which fields they carry
   now) and §22.3 (a site follows its state's newest pack until sites are moved between versions;
   its address and registration number). Builds on plan §4.1, §4.6 and §4.8
+- **Changed by:** ADR-135, which adds the site's GSTIN and prints the registration on bills; ADR-146, under which a
+  site's state can be corrected
 
 ## Context
 

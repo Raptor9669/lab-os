@@ -1,0 +1,394 @@
+openapi: 3.0.3
+info:
+  title: Lab OS staff API, statutory module
+  version: v1
+  description: >
+    The records the law has a lab keep (implementation guide §22.19). For now, the biomedical-waste
+    register (ADR-109): each bag as it is closed, by category, and its handover to the common
+    treatment facility. No plan leaves it out.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: waste
+    description: The biomedical-waste register.
+paths:
+  /api/v1/statutory/waste-bags:
+    get:
+      tags: [waste]
+      operationId: listWaitingWasteBags
+      summary: List a site's bags waiting for the treatment facility
+      description: >
+        The bags closed at the site and neither handed over nor struck out, the longest waiting
+        first, up to 500. 404 when the staff member doesn't work at the site.
+      x-permission: statutory.waste.view
+      parameters:
+        - $ref: '#/components/parameters/SiteId'
+      responses:
+        '200':
+          description: The bags.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WasteBagList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+    post:
+      tags: [waste]
+      operationId: recordWasteBag
+      summary: Record a bag as it is closed
+      description: >
+        Puts a closed, weighed and labelled bag on the register (REQ-STAT-001).
+        STATUTORY_WASTE_BAG_INVALID names `barcode` (Required; Format unless it is 4 to 60 letters,
+        digits, spaces, dots, slashes, hyphens or underscores) or `weightGrams` (Range, outside 1 g
+        to 100 kg); STATUTORY_WASTE_BAG_EXISTS when the bar code is on the register already. 404
+        when the staff member doesn't work at the site.
+      x-permission: statutory.waste.record
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewWasteBag'
+      responses:
+        '201':
+          description: The bag.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WasteBag'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+  /api/v1/statutory/waste-bags/{bagId}/strike-out:
+    post:
+      tags: [waste]
+      operationId: strikeOutWasteBag
+      summary: Strike out a bag recorded wrongly
+      description: >
+        Strikes the entry out with a reason. It stays on the register, and is no longer counted;
+        its bar code can be recorded again. STATUTORY_STRIKE_OUT_INVALID names `reason` (Required,
+        Size); STATUTORY_WASTE_BAG_HANDED_OVER once the bag has left;
+        STATUTORY_WASTE_BAG_STRUCK_OUT when it is struck out already.
+      x-permission: statutory.waste.correct
+      parameters:
+        - name: bagId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WasteStrikeOut'
+      responses:
+        '200':
+          description: The bag, struck out.
+          headers:
+            ETag:
+              description: The bag's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WasteBag'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/statutory/waste-handovers:
+    post:
+      tags: [waste]
+      operationId: handOverWaste
+      summary: Hand bags to the treatment facility
+      description: >
+        Records that the bags left with the treatment facility's vehicle, together and now
+        (REQ-STAT-002). A handover is final. STATUTORY_HANDOVER_INVALID names each field that is
+        missing (Required) or too long (Size), or `bagIds` (Duplicate);
+        STATUTORY_WASTE_BAG_NOT_WAITING when a bag isn't waiting at the site. 404 when the staff
+        member doesn't work at the site.
+      x-permission: statutory.waste.record
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewWasteHandover'
+      responses:
+        '201':
+          description: The handover.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WasteHandover'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/statutory/waste-register:
+    get:
+      tags: [waste]
+      operationId: getWasteRegister
+      summary: Show a site's waste register over a period
+      description: >
+        The bags closed at the site over a period, both days included, in India, with each day's
+        count and weight by category, and the handovers made in the period or of those bags
+        (REQ-STAT-003). A struck-out bag is listed and not counted. STATUTORY_PERIOD_INVALID names
+        `until` when it is before `from` (Order) or after today (Future), and `from` when the
+        period is longer than 31 days (Size). 404 when the staff member doesn't work at the site.
+      x-permission: statutory.waste.view
+      parameters:
+        - $ref: '#/components/parameters/SiteId'
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: until
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The register.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WasteRegister'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: LABOS_SESSION
+  parameters:
+    SiteId:
+      name: siteId
+      in: query
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    WasteCategory:
+      type: string
+      enum: [yellow, red, white, blue]
+      description: The colour of the bag or container (Bio-Medical Waste Management Rules, 2016, Schedule I); white is translucent.
+    Pretreatment:
+      type: string
+      enum: [none, autoclave, microwave, chemical]
+      description: How the waste was treated at the site before it left.
+    NewWasteBag:
+      type: object
+      required: [siteId, barcode, category, weightGrams, pretreatment]
+      properties:
+        siteId:
+          type: string
+          format: uuid
+        barcode:
+          type: string
+          maxLength: 60
+          description: The bar code on the bag's label.
+        category:
+          $ref: '#/components/schemas/WasteCategory'
+        weightGrams:
+          type: integer
+          format: int32
+        pretreatment:
+          $ref: '#/components/schemas/Pretreatment'
+    WasteBag:
+      type: object
+      required: [id, siteId, barcode, category, weightGrams, pretreatment, closedAt, closedByName, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        siteId:
+          type: string
+          format: uuid
+        barcode:
+          type: string
+        category:
+          $ref: '#/components/schemas/WasteCategory'
+        weightGrams:
+          type: integer
+          format: int32
+        pretreatment:
+          $ref: '#/components/schemas/Pretreatment'
+        closedAt:
+          type: string
+          format: date-time
+        closedByName:
+          type: string
+        version:
+          type: integer
+          format: int32
+          description: For If-Match, to strike the entry out.
+        handoverId:
+          type: string
+          format: uuid
+          description: The handover it left in; absent while it waits.
+        struckOut:
+          $ref: '#/components/schemas/StruckOut'
+    StruckOut:
+      type: object
+      description: Why the entry doesn't count.
+      required: [reason, at, byName]
+      properties:
+        reason:
+          type: string
+        at:
+          type: string
+          format: date-time
+        byName:
+          type: string
+    WasteBagList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WasteBag'
+        more:
+          type: boolean
+          description: Whether there are more than are listed; absent from a list that is never cut.
+    WasteStrikeOut:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+    NewWasteHandover:
+      type: object
+      required: [siteId, bagIds, facility, vehicleNumber, collectorName]
+      properties:
+        siteId:
+          type: string
+          format: uuid
+        bagIds:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: string
+            format: uuid
+        facility:
+          type: string
+          maxLength: 200
+          description: The common treatment facility's name.
+        vehicleNumber:
+          type: string
+          maxLength: 20
+        collectorName:
+          type: string
+          maxLength: 100
+          description: Who took the bags, for the facility.
+        receiptNumber:
+          type: string
+          maxLength: 60
+          description: The number on the facility's receipt, when it gives one.
+    WasteHandover:
+      type: object
+      required: [id, siteId, facility, vehicleNumber, collectorName, handedOverAt, handedOverByName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        siteId:
+          type: string
+          format: uuid
+        facility:
+          type: string
+        vehicleNumber:
+          type: string
+        collectorName:
+          type: string
+        handedOverAt:
+          type: string
+          format: date-time
+        handedOverByName:
+          type: string
+        receiptNumber:
+          type: string
+    WasteTotal:
+      type: object
+      required: [day, category, bags, weightGrams]
+      properties:
+        day:
+          type: string
+          format: date
+        category:
+          $ref: '#/components/schemas/WasteCategory'
+        bags:
+          type: integer
+          format: int32
+        weightGrams:
+          type: integer
+          format: int64
+    WasteRegister:
+      type: object
+      required: [totals, bags, handovers]
+      properties:
+        totals:
+          type: array
+          description: Each day's bags by category, in order.
+          items:
+            $ref: '#/components/schemas/WasteTotal'
+        bags:
+          type: array
+          items:
+            $ref: '#/components/schemas/WasteBag'
+        handovers:
+          type: array
+          items:
+            $ref: '#/components/schemas/WasteHandover'

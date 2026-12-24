@@ -34,26 +34,47 @@ export async function fillNewTest(page: Page, code: string, name: string): Promi
   await range.getByRole('textbox', { name: 'Source' }).fill('Placeholder source, not reviewed');
 }
 
-/** A test the lab can order: the admin adds it, and the pathologist approves its first version. */
-export async function addOrderableTest(browser: Browser, code: string, name: string): Promise<void> {
+/** What the pathologist is asked when a version's ranges leave somebody out (ADR-129). */
+export const WHY_RANGE_GAPS = 'Why is it right that some patients have no range?';
+
+/**
+ * A test the lab can order: the admin adds it, filling in what [more] does besides, and the
+ * pathologist approves its first version.
+ */
+export async function addOrderableTest(
+  browser: Browser,
+  code: string,
+  name: string,
+  more?: (admin: Page) => Promise<void>,
+): Promise<void> {
   const adminBrowser = await browser.newContext();
   const admin = await adminBrowser.newPage();
   await signIn(admin, 'admin', '/tests/new');
   await fillNewTest(admin, code, name);
+  await more?.(admin);
   await admin.getByRole('button', { name: 'Save draft' }).click();
   await expect(admin.getByRole('heading', { name: 'Draft: version 1' })).toBeVisible();
   await adminBrowser.close();
   await approveFirstVersion(browser, code);
 }
 
-/** The pathologist approves the first version of test [code], which the admin drafted. */
-export async function approveFirstVersion(browser: Browser, code: string): Promise<void> {
+/**
+ * The pathologist approves the first version of test [code], which the admin drafted. The range that
+ * [fillNewTest] gives is for women only, so approving it asks why nobody else has one; a test with no
+ * [rangeGaps] doesn't ask.
+ */
+export async function approveFirstVersion(
+  browser: Browser,
+  code: string,
+  { rangeGaps = true }: { rangeGaps?: boolean } = {},
+): Promise<void> {
   const pathologistBrowser = await browser.newContext();
   const pathologist = await pathologistBrowser.newPage();
   await signIn(pathologist, 'signatory', '/tests');
   await pathologist.getByRole('row', { name: code }).getByRole('link', { name: code }).click();
   const draft = pathologist.getByRole('region', { name: 'Draft: version 1' });
   await draft.getByRole('button', { name: 'Approve' }).click();
+  if (rangeGaps) await draft.getByRole('textbox', { name: WHY_RANGE_GAPS }).fill('Placeholder range, not reviewed');
   await draft.getByRole('button', { name: 'Approve version 1' }).click();
   await expect(pathologist.getByText('Version 1 approved. It is active from now.')).toBeVisible();
   await pathologistBrowser.close();

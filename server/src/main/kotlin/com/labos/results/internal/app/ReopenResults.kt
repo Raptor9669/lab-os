@@ -25,6 +25,7 @@ internal class ReopenResults(
     private val results: TestResultRepository,
     private val orderItems: OrderItems,
     private val reread: RereadResults,
+    private val reflexes: ReflexProposals,
     private val auditLog: AuditLog,
     private val clock: Clock,
 ) : ResultReopening {
@@ -52,6 +53,7 @@ internal class ReopenResults(
                 ),
             )
         }
+        reflexes.withdraw(validated.map { it.id })
         orderItems.reopened(validated.map { it.orderItemId })
     }
 }

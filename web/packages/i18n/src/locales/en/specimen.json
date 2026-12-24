@@ -5,7 +5,9 @@
     "storage": "Store samples",
     "racks": "Racks",
     "disposals": "Disposal",
-    "downtime": "Downtime kit"
+    "downtime": "Downtime kit",
+    "sending": "Send samples",
+    "waiting": "Samples waiting"
   },
   "tubes": {
     "citrate": "Citrate (light blue top)",
@@ -17,6 +19,7 @@
     "stool": "Stool container",
     "other": "Other container"
   },
+  "timedTube": "{{tube}}, {{timing}}",
   "status": {
     "labelled": "Labelled",
     "collected": "Collected",
@@ -24,7 +27,8 @@
     "accepted": "Accepted",
     "rejected": "Rejected",
     "stored": "Stored",
-    "disposed": "Disposed"
+    "disposed": "Disposed",
+    "in-transit": "In transit"
   },
   "visitSamples": {
     "title": "Samples",
@@ -89,7 +93,8 @@
     },
     "accept": "Accept",
     "acceptLabel": "Accept sample {{sampleId}}",
-    "rejected": "Sample {{sampleId}} rejected. The desk will recollect it."
+    "rejected": "Sample {{sampleId}} rejected. The desk will recollect it.",
+    "receivedPast": "Sample {{sampleId}} received, but it is outside its stability limits. {{warnings}} Reject it, or accept it if the test still allows it."
   },
   "validation": {
     "sampleIdFormat": "Enter the 10 digits of the sample ID.",
@@ -102,7 +107,8 @@
     "insufficient": "Too little sample",
     "wrong-tube": "Wrong tube",
     "leaked": "Leaked",
-    "past-stability": "Past its stability limit"
+    "past-stability": "Past its stability limit",
+    "lost": "Lost or broken"
   },
   "reject": {
     "accepted": "This sample was accepted. Values already recorded on it are set aside, and its tests wait for the recollected sample. A validated test must be sent back to the bench first.",
@@ -115,7 +121,13 @@
     "noteHint": "Optional: what you saw.",
     "submit": "Reject sample",
     "submitting": "Rejecting…",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "aliquots": "Aliquots were poured from this sample: {{sampleIds}}. They stay as they are. If its label or the sample itself is wrong, reject each of them too.",
+    "lostAction": "Lost or broken",
+    "lostLabel": "Record sample {{sampleId}} as lost or broken",
+    "lostTitle": "Sample {{sampleId}} is lost or broken",
+    "lostIntro": "The lab hasn't received this sample. Its tests wait for the recollected one.",
+    "lostSubmit": "Record as lost or broken"
   },
   "recollections": {
     "title": "Samples to recollect",
@@ -292,7 +304,12 @@
     "submit_other": "Dispose of {{count}} samples",
     "submitting": "Disposing…",
     "done_one": "{{count}} sample disposed of: {{category}}.",
-    "done_other": "{{count}} samples disposed of: {{category}}."
+    "done_other": "{{count}} samples disposed of: {{category}}.",
+    "keep": {
+      "test-unfinished": "Keep: a test on it isn't validated yet.",
+      "critical-alert-open": "Keep: nobody was told of its critical value.",
+      "report-unsigned": "Keep: its report isn't signed yet."
+    }
   },
   "aliquot": {
     "action": "Pour aliquot",
@@ -369,26 +386,31 @@
         "tube": "Tube",
         "label": "Downtime label",
         "collectedAt": "Collected at",
-        "receivedAt": "Received at"
+        "receivedAt": "Received at",
+        "collectedBy": "Collected by"
       },
-      "footer": "Enter this form in the system once it is back: register the visit as back-entry, then enter each tube's label and times."
+      "footer": "Enter this form in the system once it is back: register the visit as back-entry, then enter each tube's label, times and collector."
     }
   },
   "backEntry": {
-    "intro": "This visit was done on paper during an outage. For each tube, enter the sample ID on its downtime label and when it was collected and received, from the paper form.",
+    "intro": "This visit was done on paper during an outage. For each tube, enter the sample ID on its downtime label, when it was collected and received, and who collected it, from the paper form.",
     "none": "This visit was done on paper. Its samples are entered by the desk or the lab admin.",
     "columns": {
       "tube": "Tube",
       "sampleId": "Downtime label",
       "collectedAt": "Collected at",
-      "receivedAt": "Received at"
+      "receivedAt": "Received at",
+      "collectedBy": "Collected by"
     },
     "labels": {
       "sampleId": "Downtime label for the {{tube}} tube",
       "collectedAt": "When the {{tube}} tube was collected",
-      "receivedAt": "When the {{tube}} tube was received"
+      "receivedAt": "When the {{tube}} tube was received",
+      "collectedBy": "Who collected the {{tube}} tube"
     },
     "timeHint": "DD-MM-YYYY HH:MM",
+    "chooseCollector": "Choose",
+    "collectorNotListed": "Not on the form, or not listed",
     "submit": "Enter samples",
     "submitting": "Entering…",
     "entered_one": "Entered {{count}} sample. The bench accepts it as usual.",
@@ -396,7 +418,8 @@
     "problems": {
       "sampleId": "Enter the 10 digits on the label.",
       "collectedAt": "Enter the date and time as DD-MM-YYYY HH:MM.",
-      "receivedAt": "Enter the date and time as DD-MM-YYYY HH:MM."
+      "receivedAt": "Enter the date and time as DD-MM-YYYY HH:MM.",
+      "collectedBy": "Choose who collected it."
     },
     "errors": {
       "Format": "Enter the 10 digits on the label.",
@@ -404,7 +427,65 @@
       "NotDowntime": "This isn't a downtime label of this visit's site.",
       "Used": "Another sample already has this label.",
       "Duplicate": "This label is entered for another tube too.",
-      "Range": "Times must run from the visit, to collection, to receipt, to now."
+      "Range": "Times must run from the visit, to collection, to receipt, to now.",
+      "Unavailable": "They don't collect samples at this visit's site."
     }
+  },
+  "sending": {
+    "title": "Send samples to the lab",
+    "intro": "Choose what the samples are kept at on the way, then scan or type each one. It is in transit until the lab receives it. A sample tested where it was collected needs no sending.",
+    "temperature": "Kept at",
+    "chooseTemperature": "Choose a temperature",
+    "temperatureRequired": "Choose what the samples are kept at.",
+    "submit": "Send",
+    "submitting": "Sending…",
+    "sent": "Sample {{sampleId}} sent.",
+    "alreadySent": "Sample {{sampleId}} was already sent or received.",
+    "sentAt": "{{temperature}}, sent {{at}}"
+  },
+  "stability": {
+    "elapsed": "{{hours}} h {{minutes}} min",
+    "tooLate_one": "{{test}}: received {{elapsed}} after collection; its limit is {{count}} hour.",
+    "tooLate_other": "{{test}}: received {{elapsed}} after collection; its limit is {{count}} hours.",
+    "tooLateAt_one": "{{test}}: received {{elapsed}} after collection; its limit at {{temperature}} is {{count}} hour.",
+    "tooLateAt_other": "{{test}}: received {{elapsed}} after collection; its limit at {{temperature}} is {{count}} hours.",
+    "wrongTemperature": "{{test}}: sent at {{temperature}}, which its sample isn't kept at."
+  },
+  "waiting": {
+    "title": "Samples waiting",
+    "intro": "Samples of the last 30 days that wait for their next step, the longest waiting first. Look through them each day, so none is lost.",
+    "step": "Waiting to be",
+    "steps": {
+      "collection": "Collected",
+      "receipt": "Received",
+      "acceptance": "Accepted"
+    },
+    "none": "No sample is waiting for this step.",
+    "columns": {
+      "since": "Since",
+      "sample": "Sample",
+      "patient": "Patient",
+      "visit": "Visit",
+      "tests": "Tests",
+      "actions": "Actions"
+    },
+    "rejected": "Sample {{sampleId}} was recorded as lost or broken. The desk will recollect it."
+  },
+  "remarks": {
+    "haemolysed": "Haemolysed",
+    "lipaemic": "Lipaemic",
+    "icteric": "Icteric",
+    "low-volume": "Less sample than required",
+    "past-stability": "Past its stability limit",
+    "on": "Accepted with remarks: {{remarks}}",
+    "action": "Accept with remarks",
+    "actionLabel": "Accept with remarks: sample {{sampleId}}",
+    "title": "Accept sample {{sampleId}} with remarks",
+    "choose": "What is wrong with it?",
+    "required": "Choose at least one remark, or accept the sample without any.",
+    "intro": "Whoever validates its tests sees the remarks, and the report prints them. They can't be changed later.",
+    "submit": "Accept with remarks",
+    "submitting": "Accepting…",
+    "cancel": "Cancel"
   }
 }

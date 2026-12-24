@@ -2,6 +2,8 @@ package com.labos.identity.internal.web
 
 import com.labos.identity.PatientId
 import com.labos.identity.internal.IdentityPermissions
+import com.labos.identity.internal.app.ChangePatientAbha
+import com.labos.identity.internal.app.ChangePatientContacts
 import com.labos.identity.internal.app.ChangePatientEmail
 import com.labos.identity.internal.app.CorrectPatient
 import com.labos.identity.internal.app.FindPatients
@@ -9,6 +11,8 @@ import com.labos.identity.internal.app.ImportPatients
 import com.labos.identity.internal.app.PatientMerges
 import com.labos.identity.internal.app.RegisterPatient
 import com.labos.identity.internal.web.api.PatientsApi
+import com.labos.identity.internal.web.api.model.PatientAbha
+import com.labos.identity.internal.web.api.model.PatientContacts
 import com.labos.identity.internal.web.api.model.PatientEmail
 import com.labos.identity.internal.web.api.model.PatientImport
 import com.labos.identity.internal.web.api.model.PatientImportSummary
@@ -39,6 +43,8 @@ internal class PatientController(
     private val importer: ImportPatients,
     private val merges: PatientMerges,
     private val emails: ChangePatientEmail,
+    private val contacts: ChangePatientContacts,
+    private val abhas: ChangePatientAbha,
     private val corrections: CorrectPatient,
     private val idempotency: Idempotency,
     private val clock: Clock,
@@ -72,6 +78,37 @@ internal class PatientController(
         patientEmail: PatientEmail,
     ): ResponseEntity<PatientView> {
         val patient = emails.change(PatientId(patientId), patientEmail.email)
+        return ResponseEntity
+            .ok()
+            .eTag(ETags.of(patient.version))
+            .body(patient.toView(clock.todayInIst()))
+    }
+
+    @Requires(IdentityPermissions.CORRECT)
+    override fun changePatientContacts(
+        patientId: UUID,
+        ifMatch: String,
+        patientContacts: PatientContacts,
+    ): ResponseEntity<PatientView> {
+        val patient =
+            contacts.change(
+                PatientId(patientId),
+                patientContacts.contacts.map { it.toForm() },
+                patientContacts.reason,
+                ETags.expectedVersion(ifMatch),
+            )
+        return ResponseEntity
+            .ok()
+            .eTag(ETags.of(patient.version))
+            .body(patient.toView(clock.todayInIst()))
+    }
+
+    @Requires(IdentityPermissions.REGISTER)
+    override fun changePatientAbha(
+        patientId: UUID,
+        patientAbha: PatientAbha,
+    ): ResponseEntity<PatientView> {
+        val patient = abhas.change(PatientId(patientId), patientAbha.abhaNumber, patientAbha.abhaAddress)
         return ResponseEntity
             .ok()
             .eTag(ETags.of(patient.version))

@@ -36,10 +36,14 @@ const received = {
 };
 
 /** The send-outs lists, answered by their status filter, each reply in turn and the last one again. */
-function lists(replies: { sent: Response[]; received: Response[] }) {
-  const queues = { sent: [...replies.sent], received: [...replies.received] };
+function lists(replies: { sent: Response[]; received: Response[]; returned?: Response[] }) {
+  const queues = {
+    sent: [...replies.sent],
+    received: [...replies.received],
+    returned: [...(replies.returned ?? [json({ items: [] })])],
+  };
   return (request: SentRequest) => {
-    const queue = request.query.get('status') === 'received' ? queues.received : queues.sent;
+    const queue = queues[request.query.get('status') as keyof typeof queues];
     const reply = queue.length > 1 ? queue.shift() : queue[0];
     return reply?.clone() ?? problem(501, 'TEST_UNEXPECTED_REQUEST');
   };
@@ -137,6 +141,39 @@ describe('send-outs', () => {
     await user.type(await screen.findByRole('textbox', { name: /Sample ID/ }), '0000000013{Enter}');
     expect(await screen.findByText(/Sent to Invented Reference Laboratory, Pune/)).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /Complete blood count/ })).toBeDisabled();
+  });
+
+  it("takes back a test the reference lab didn't do, with the reason [REQ-ORDR-024]", async () => {
+    const returned = {
+      ...cbcSendOut,
+      status: 'returned' as const,
+      returned: { at: '2026-12-15T06:00:00Z', by: 'Bench Tester', reason: 'Sample haemolysed' },
+    };
+    const path = `PUT ${SEND_OUTS_PATH}/${cbcSendOut.id}/return`;
+    const api = fakeApi({
+      ...signedIn(technologistSession),
+      [LIST]: lists({
+        sent: [json({ items: [cbcSendOut] }), json({ items: [] })],
+        received: [json({ items: [] })],
+        returned: [json({ items: [] }), json({ items: [returned] })],
+      }),
+      [path]: json(returned),
+    });
+    const { user } = renderApp('/send-outs');
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Not done there: Complete blood count, visit MAIN-261214-0001' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Take it back' }));
+    expect(screen.getByText('Give the reason in 3 to 200 characters.')).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: /Why it wasn't done/ }), ' Sample haemolysed ');
+    await user.click(screen.getByRole('button', { name: 'Take it back' }));
+
+    expect(
+      await screen.findByText('Complete blood count, visit MAIN-261214-0001, is back at your bench.'),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('row', { name: /Complete blood count .* Sample haemolysed/ })).toBeInTheDocument();
+    expect(api.sentTo(path)[0]?.body).toEqual({ reason: 'Sample haemolysed' });
   });
 
   it("records the reference lab's report with its number, and the report opens from the received list", async () => {

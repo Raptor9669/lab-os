@@ -134,6 +134,9 @@ enum class ReportVersionStatus(
 
     /** Replaced by an amendment. */
     SUPERSEDED("superseded"),
+
+    /** It should never have been signed, so it stands for nothing (ADR-141). */
+    VOIDED("voided"),
     ;
 
     companion object {
@@ -170,7 +173,24 @@ data class ReportVersion(
     val interim: Boolean = false,
     /** Whether it follows an interim version, which it supersedes (ADR-076). */
     val followsInterim: Boolean = false,
+    /** Whether it is signed afresh after the version before it was voided (ADR-141). */
+    val reissued: Boolean = false,
+    /** Why, when and by whom it was voided; null while it isn't (ADR-141). */
+    val voiding: VersionVoiding? = null,
 )
+
+/** Voiding a signed report (ADR-141): why it should never have been signed. */
+data class VersionVoiding(
+    val reason: String,
+    val at: Instant,
+    val by: UserId,
+) {
+    init {
+        require(reason.isNotBlank() && reason.length <= Amendment.MAX_REASON) { "A version is voided for a reason" }
+    }
+
+    override fun toString(): String = "VersionVoiding(at=$at)"
+}
 
 /**
  * The little of a signed version its verification page shows to whoever holds the report (guide

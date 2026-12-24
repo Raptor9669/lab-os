@@ -16,11 +16,15 @@ internal data class ItemCancellation(
     val reason: String,
     val cancelledBy: UserId,
     val cancelledAt: Instant,
+    /** Whether an amendment took it off the signed report that carried it (ADR-141). */
+    val withdrawn: Boolean = false,
 ) {
     init {
-        require(previousStatus in OrderItemMove.CANCEL.from) { "Only a test no signed report carries is cancelled" }
+        require(previousStatus in move.from) { "Only a test no signed report carries is cancelled, or one its amendment withdraws" }
         require(reason.isNotBlank() && reason.length <= MAX_REASON) { "A cancellation has a reason" }
     }
+
+    val move: OrderItemMove get() = if (withdrawn) OrderItemMove.WITHDRAW else OrderItemMove.CANCEL
 
     override fun toString(): String = "ItemCancellation($orderItemId)"
 

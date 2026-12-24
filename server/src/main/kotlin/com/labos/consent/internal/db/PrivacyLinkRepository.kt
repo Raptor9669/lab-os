@@ -8,6 +8,7 @@ import com.labos.platform.TenantContext
 import com.labos.platform.atUtc
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
+import java.time.Instant
 
 /** The current lab's links to patients' privacy pages. Row-level security limits every query to that lab. */
 @Repository
@@ -38,12 +39,25 @@ internal class PrivacyLinkRepository(
             .fetchOne()
             ?.toLink()
 
+    /** Closes every link to [patient]'s privacy page made up to [at]. */
+    fun closeAll(
+        patient: PatientId,
+        at: Instant,
+    ) {
+        dsl
+            .update(PRIVACY_LINK)
+            .set(PRIVACY_LINK.CLOSED_AT, at.atUtc())
+            .where(PRIVACY_LINK.PATIENT_ID.eq(patient.value), PRIVACY_LINK.CLOSED_AT.isNull, PRIVACY_LINK.ISSUED_AT.le(at.atUtc()))
+            .execute()
+    }
+
     private fun PrivacyLinkRecord.toLink(): PrivacyLink =
         PrivacyLink(
             id = id,
             patientId = PatientId(patientId),
             issuedAt = issuedAt.toInstant(),
             expiresAt = expiresAt.toInstant(),
+            closedAt = closedAt?.toInstant(),
         )
 
     private companion object {

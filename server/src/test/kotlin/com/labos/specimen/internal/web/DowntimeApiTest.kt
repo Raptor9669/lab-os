@@ -113,7 +113,14 @@ internal class DowntimeApiTest
             val (lab, admin, desk) = outage
             val (first, collectedAt, receivedAt) = Triple(outage.first, outage.collectedAt, outage.receivedAt)
 
-            mvc.get("$BACK_ENTRIES/${outage.visit}") { with(desk) }.andExpect {
+            val collector = labs.tenants.addStaff(lab.tenant, StandardRole.PHLEBOTOMIST).userId.value
+            val plan = mvc.get("$BACK_ENTRIES/${outage.visit}") { with(desk) }
+            val collectorName =
+                JsonPath.read<List<String>>(
+                    plan.andReturn().response.contentAsString,
+                    "$.collectors[?(@.id == '$collector')].name",
+                ).single()
+            plan.andExpect {
                 status { isOk() }
                 jsonPath("$.items[*].position") { value(contains(1, 2)) }
                 jsonPath("$.items[1].tube") { value("fluoride") }
@@ -124,7 +131,7 @@ internal class DowntimeApiTest
                     desk,
                     outage.visit,
                     tube(2, SampleId.of(first + 1).value, collectedAt, receivedAt),
-                    tube(1, SampleId.of(first).value, collectedAt, receivedAt),
+                    tube(1, SampleId.of(first).value, collectedAt, receivedAt) + ("collectedBy" to collector),
                 )
             entered.andExpect {
                 status { isCreated() }
@@ -132,6 +139,9 @@ internal class DowntimeApiTest
                 jsonPath("$.items[*].status") { value(everyItem(`is`("received"))) }
                 jsonPath("$.items[*].entryMode") { value(everyItem(`is`("back_entry"))) }
                 jsonPath("$.items[0].collected.at") { value(collectedAt.toString()) }
+                jsonPath("$.items[0].collected.by") { value(collectorName) }
+                // The form didn't say who collected the other: nobody is, least of all whoever entered it.
+                jsonPath("$.items[1].collected.by") { doesNotExist() }
                 jsonPath("$.items[0].received.at") { value(receivedAt.toString()) }
                 jsonPath("$.items[0].recordedAt") { exists() }
             }
@@ -187,6 +197,14 @@ internal class DowntimeApiTest
             backEnter(desk, outage.visit, tube(1, SampleId.of(first).value, collectedAt, receivedAt)).andExpect {
                 invalid("SPECIMEN_BACK_ENTRY_INVALID", "samples", "Tubes")
             }
+            // A technologist doesn't collect.
+            val bench = labs.tenants.addStaff(lab.tenant, StandardRole.TECHNOLOGIST).userId.value
+            backEnter(
+                desk,
+                outage.visit,
+                tube(1, SampleId.of(first).value, collectedAt, receivedAt) + ("collectedBy" to bench),
+                tube(2, SampleId.of(first + 1).value, collectedAt, receivedAt),
+            ).andExpect { invalid("SPECIMEN_BACK_ENTRY_INVALID", "samples[0].collectedBy", "Unavailable") }
             backEnter(
                 desk,
                 outage.visit,

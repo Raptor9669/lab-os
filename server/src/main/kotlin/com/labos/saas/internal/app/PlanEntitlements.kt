@@ -15,7 +15,8 @@ import java.time.Instant
 
 /**
  * The current lab's entitlements (guide §22.4): the plan version its subscription is on, then its
- * overrides, the later-starting winning. A lab on no plan has no feature, and every limit is zero.
+ * overrides, the later-starting winning, then the compliance features those come with (REQ-SAAS-005).
+ * A lab on no plan has no feature, and every limit is zero.
  * Each check reads the subscription in its own read-only transaction, or joins the caller's.
  */
 @Service
@@ -38,6 +39,11 @@ internal class PlanEntitlements(
     }
 
     @Transactional(readOnly = true)
+    override fun requireReadable(feature: String) {
+        if (!includes(feature) && feature !in current().readOnly) throw FeatureNotIncluded(feature)
+    }
+
+    @Transactional(readOnly = true)
     override fun limitOf(limit: String): Long? {
         declared.requireLimit(limit)
         return current().limits[limit]
@@ -57,6 +63,13 @@ internal class PlanEntitlements(
     @Transactional(readOnly = true)
     override fun current(): TenantEntitlements = at(clock.instant())
 
+    /** Every feature the lab has had by [instant], from a plan or an override. */
+    private fun everHeldBy(instant: Instant): Set<String> {
+        val planned = subscriptions.startedBy(instant).flatMap { catalogue.version(it.plan, it.version).features }
+        val added = overrides.featuresAddedBy(instant).filter { it in declared.features }
+        return declared.withCompliance((planned + added).toSet())
+    }
+
     private fun at(instant: Instant): TenantEntitlements {
         val plan = subscriptions.inForceAt(instant)?.let { catalogue.version(it.plan, it.version) }
         val features = plan?.features.orEmpty().toMutableSet()
@@ -72,6 +85,8 @@ internal class PlanEntitlements(
                     else -> features -= override.entitlement
                 }
             }
-        return TenantEntitlements(features, limits)
+        // Last, so that neither an old version of the plan nor an override leaves a compliance feature out.
+        val included = declared.withCompliance(features)
+        return TenantEntitlements(included, limits, readOnly = everHeldBy(instant) - included)
     }
 }

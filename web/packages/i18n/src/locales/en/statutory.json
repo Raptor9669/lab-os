@@ -1,0 +1,105 @@
+{
+  "nav": {
+    "waste": "Waste bags",
+    "register": "Waste register"
+  },
+  "categories": {
+    "yellow": "Yellow",
+    "red": "Red",
+    "white": "White (translucent)",
+    "blue": "Blue"
+  },
+  "pretreatments": {
+    "none": "None",
+    "autoclave": "Autoclaved",
+    "microwave": "Microwaved",
+    "chemical": "Chemically disinfected"
+  },
+  "weight": "{{kg}} kg",
+  "bags": {
+    "title": "Biomedical waste bags",
+    "intro": "Record each bag when it is closed, weighed and labelled. When the treatment facility's vehicle comes, choose the bags it takes and record the handover.",
+    "form": {
+      "title": "Record a bag",
+      "barcode": "Bag's bar code",
+      "barcodeHint": "Scan the label, or type it.",
+      "category": "Category",
+      "choose": "Choose",
+      "weight": "Weight in kg",
+      "weightHint": "Such as 2.350",
+      "pretreatment": "Treated here before it leaves",
+      "submit": "Record bag",
+      "saving": "Recording…",
+      "recorded": "Bag {{barcode}} recorded.",
+      "problems": {
+        "barcode": "Enter a bar code of 4 to 60 letters or digits.",
+        "exists": "A bag with this bar code is already on the register.",
+        "category": "Choose the category.",
+        "weight": "Enter a weight between 0.001 and 100 kg.",
+        "pretreatment": "Choose how it was treated, or None."
+      }
+    },
+    "waiting": "Waiting for the facility",
+    "none": "No bags are waiting.",
+    "columns": {
+      "barcode": "Bar code",
+      "category": "Category",
+      "weight": "Weight",
+      "pretreatment": "Treatment",
+      "closed": "Closed",
+      "actions": "Actions"
+    },
+    "chooseBag": "Choose bag {{barcode}}",
+    "chooseAll": "Choose every bag",
+    "chosen_one": "{{count}} bag chosen, {{kg}} kg",
+    "chosen_other": "{{count}} bags chosen, {{kg}} kg"
+  },
+  "handover": {
+    "title": "Hand over to the facility",
+    "facility": "Treatment facility",
+    "vehicle": "Vehicle number",
+    "collector": "Collected by",
+    "collectorHint": "The name of the facility's person who takes the bags.",
+    "receipt": "Receipt number (if given)",
+    "submit": "Record handover",
+    "saving": "Recording…",
+    "required": "Fill this in.",
+    "noneChosen": "Choose the bags that are leaving.",
+    "done_one": "{{count}} bag handed over to {{facility}}.",
+    "done_other": "{{count}} bags handed over to {{facility}}."
+  },
+  "strikeOut": {
+    "action": "Strike out",
+    "for": "Strike out bag {{barcode}}",
+    "title": "Strike out bag {{barcode}}",
+    "reason": "What is wrong with the entry",
+    "hint": "The entry stays on the register, crossed out. Record the bag again as it is.",
+    "required": "Say what is wrong with the entry.",
+    "submit": "Strike out",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "done": "Bag {{barcode}} struck out."
+  },
+  "register": {
+    "title": "Biomedical waste register",
+    "intro": "Every bag closed at the site, by day and category, and each handover to the treatment facility.",
+    "none": "No bags were closed or handed over in this period.",
+    "totals": "Totals by day",
+    "day": "Day",
+    "bags": "Bags",
+    "weight": "Weight",
+    "entries": "Bags",
+    "closed": "Closed",
+    "by": "By",
+    "status": "Status",
+    "waiting": "Waiting",
+    "handedOver": "Handed over {{date}}",
+    "struckOut": "Struck out: {{reason}} ({{name}}, {{date}})",
+    "handovers": "Handovers",
+    "at": "Handed over",
+    "facility": "Facility",
+    "vehicle": "Vehicle",
+    "collector": "Collected by",
+    "receipt": "Receipt"
+  }
+}

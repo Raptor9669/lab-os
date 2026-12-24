@@ -462,7 +462,7 @@ paths:
         Each test's and package's price in effect now, at the walk-in rate or on a rate card, and
         the total. PRICING_QUOTE_INVALID, naming each `testId[i]` or `packageId[i]`, when it can't
         be ordered (NotOrderable), has no price (NotPriced) or is listed twice (Duplicate; a test in
-        a chosen package, or a package sharing a test with an earlier one, counts as twice), naming
+        a chosen package, or a package whose every test is in earlier ones, counts as twice), naming
         `testId` (Size) when there is nothing to price or more than 50 tests counting each package's,
         or naming `rateCardId` when the lab has no such card or it is retired (Unavailable).
       x-permission: pricing.quote.view
@@ -597,10 +597,35 @@ components:
           type: string
           description: The name of the test's active version.
           example: Complete blood count
+        preparation:
+          type: string
+          description: What the patient does before the sample is taken; absent for nothing.
+        timing:
+          $ref: '#/components/schemas/CollectionTiming'
         current:
           $ref: '#/components/schemas/Price'
         next:
           $ref: '#/components/schemas/ScheduledPrice'
+    CollectionTiming:
+      type: object
+      description: >
+        When the sample is taken, for a test where it matters (ADR-130). Tests at different timings are
+        never collected in one sample.
+      required: [moment]
+      properties:
+        moment:
+          type: string
+          enum: [fasting, before-dose, after-meal, after-dose]
+          description: >
+            `before-dose`: just before the next dose of a medicine. `after-dose`: after one, or after a
+            drink given for the test, such as glucose.
+        minutesAfter:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1440
+          description: Minutes since the meal or the dose; with `after-meal` and `after-dose` only, and always.
+          example: 120
     ScheduledPrice:
       type: object
       description: The next change to a test's price on a card.
@@ -706,7 +731,9 @@ components:
           description: Whether the rate card has no price for the package, so it is at its walk-in price, as the card allows.
         tests:
           type: array
-          description: The package's tests, which carry no price of their own.
+          description: >
+            The package's tests, which carry no price of their own. One that an earlier package also has is listed there
+            only, because it is done once (ADR-148).
           items:
             $ref: '#/components/schemas/PackageTest'
     NewPrice:
@@ -790,7 +817,7 @@ components:
       enum: [refused, walk_in]
     RateCardSummary:
       type: object
-      required: [id, kind, name, status, unlistedTests, version]
+      required: [id, kind, name, status, unlistedTests, onCredit, version]
       properties:
         id:
           type: string
@@ -807,10 +834,41 @@ components:
           description: What the desk enters for a visit on the card, such as "CGHS card number". Absent when it asks for nothing.
         unlistedTests:
           $ref: '#/components/schemas/UnlistedTests'
+        onCredit:
+          type: boolean
+          description: >
+            Whether its payer settles later, such as a company each month, so the reports of visits on
+            the card aren't held for dues (ADR-136).
+        client:
+          $ref: '#/components/schemas/RateCardClient'
+        creditLimitPaise:
+          type: integer
+          format: int64
+          description: How much its payer may owe before the lab wants to know (ADR-156); absent for no limit.
         version:
           type: integer
           format: int32
           description: Send it back in If-Match to change the card.
+    RateCardClient:
+      type: object
+      description: >
+        Whom the card's bills are made out to, such as a company or a hospital (ADR-153); absent when they name
+        the patient only. A bill already issued keeps the details it was issued with.
+      required: [legalName]
+      properties:
+        legalName:
+          type: string
+          maxLength: 200
+          example: Fixture Hospitals Private Limited
+        address:
+          type: string
+          maxLength: 300
+          description: As bills print it, in up to 4 lines.
+        gstin:
+          type: string
+          maxLength: 15
+          description: Its GST registration; its check character is checked.
+          example: 06AAAAA0000A1Z6
     RateCardList:
       type: object
       required: [items]
@@ -850,6 +908,19 @@ components:
           description: What the desk must enter for a visit on the card. Absent, or empty, for nothing.
         unlistedTests:
           $ref: '#/components/schemas/UnlistedTests'
+        onCredit:
+          type: boolean
+          description: Whether its payer settles later; absent for no.
+        client:
+          $ref: '#/components/schemas/RateCardClient'
+        creditLimitPaise:
+          type: integer
+          format: int64
+          minimum: 100
+          maximum: 10000000000
+          description: >
+            How much the payer may owe before the lab is told, on a card on credit only; absent for no limit. It
+            stops no visit, bill or report (ADR-156).
     NewRateCard:
       allOf:
         - $ref: '#/components/schemas/RateCardSettings'

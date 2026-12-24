@@ -8,12 +8,14 @@ import com.labos.orders.internal.db.jooq.Tables.SEND_OUT
 import com.labos.orders.internal.db.jooq.Tables.VISIT
 import com.labos.orders.internal.db.jooq.tables.records.ReferenceLabRecord
 import com.labos.orders.internal.db.jooq.tables.records.SendOutRecord
+import com.labos.orders.internal.domain.OrderItemStatus
 import com.labos.orders.internal.domain.PrescriptionType
 import com.labos.orders.internal.domain.ReferenceLab
 import com.labos.orders.internal.domain.ReferenceLabId
 import com.labos.orders.internal.domain.SendOut
 import com.labos.orders.internal.domain.SendOutId
 import com.labos.orders.internal.domain.SendOutReport
+import com.labos.orders.internal.domain.SendOutReturn
 import com.labos.orders.internal.domain.SendOutStatus
 import com.labos.platform.SiteId
 import com.labos.platform.StoredFile
@@ -120,11 +122,14 @@ internal class SendOutRepository(
 
     fun find(id: SendOutId): ListedSendOut? = listed(SEND_OUT.ID.eq(id.value)).singleOrNull()
 
-    /** The send-outs of [items], with each test's details. */
+    /** The send-outs of [items] that are out or received, with each test's details. */
     fun ofItems(items: Collection<OrderItemId>): List<ListedSendOut> =
-        if (items.isEmpty()) emptyList() else listed(SEND_OUT.ORDER_ITEM_ID.`in`(items.map { it.value }))
+        if (items.isEmpty()) emptyList() else listed(SEND_OUT.ORDER_ITEM_ID.`in`(items.map { it.value }).and(SEND_OUT.RETURNED_AT.isNull))
 
-    /** The send-outs at [sites] in [status]: those out the oldest dispatch first, those received the latest first; at most [limit]. */
+    /**
+     * The send-outs at [sites] in [status]: those out the oldest dispatch first, those received or
+     * returned the latest first; at most [limit]. A cancelled test is no longer waited for.
+     */
     fun list(
         status: SendOutStatus,
         sites: Collection<SiteId>,
@@ -133,11 +138,26 @@ internal class SendOutRepository(
         val atSites = SEND_OUT.SITE_ID.`in`(sites.map { it.value })
         return when (status) {
             SendOutStatus.SENT -> {
-                listed(atSites.and(SEND_OUT.RECEIVED_AT.isNull), order = listOf(SEND_OUT.DISPATCHED_AT.asc()), limit = limit)
+                listed(
+                    atSites
+                        .and(SEND_OUT.RECEIVED_AT.isNull)
+                        .and(SEND_OUT.RETURNED_AT.isNull)
+                        .and(ORDER_ITEM.STATUS.ne(OrderItemStatus.CANCELLED.code)),
+                    order = listOf(SEND_OUT.DISPATCHED_AT.asc()),
+                    limit = limit,
+                )
             }
 
             SendOutStatus.RECEIVED -> {
-                listed(atSites.and(SEND_OUT.RECEIVED_AT.isNotNull), order = listOf(SEND_OUT.RECEIVED_AT.desc()), limit = limit)
+                listed(
+                    atSites.and(SEND_OUT.RECEIVED_AT.isNotNull).and(SEND_OUT.RETURNED_AT.isNull),
+                    order = listOf(SEND_OUT.RECEIVED_AT.desc()),
+                    limit = limit,
+                )
+            }
+
+            SendOutStatus.RETURNED -> {
+                listed(atSites.and(SEND_OUT.RETURNED_AT.isNotNull), order = listOf(SEND_OUT.RETURNED_AT.desc()), limit = limit)
             }
         }
     }
@@ -156,6 +176,20 @@ internal class SendOutRepository(
             .set(SEND_OUT.CONTENT_TYPE, report.type.mediaType)
             .set(SEND_OUT.SIZE_BYTES, report.sizeBytes)
             .set(SEND_OUT.SHA256, HexFormat.of().parseHex(report.sha256))
+            .where(SEND_OUT.ID.eq(id.value))
+            .execute()
+    }
+
+    /** Records that the test of send-out [id] came back undone; the database keeps it as recorded. */
+    fun giveBack(
+        id: SendOutId,
+        returned: SendOutReturn,
+    ) {
+        dsl
+            .update(SEND_OUT)
+            .set(SEND_OUT.RETURNED_AT, returned.at.atUtc())
+            .set(SEND_OUT.RETURNED_BY, returned.by?.value)
+            .set(SEND_OUT.RETURN_REASON, returned.reason)
             .where(SEND_OUT.ID.eq(id.value))
             .execute()
     }
@@ -224,6 +258,10 @@ internal class SendOutRepository(
                         receivedAt = checkNotNull(record.receivedAt) { "A received report has its time" }.toInstant(),
                         receivedBy = record.receivedBy?.let(::UserId),
                     )
+                },
+            returned =
+                record.returnedAt?.let {
+                    SendOutReturn(it.toInstant(), record.returnedBy?.let(::UserId), checkNotNull(record.returnReason))
                 },
         )
 

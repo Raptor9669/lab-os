@@ -73,6 +73,16 @@ export const practitionerDefaults: PractitionerValues = {
   hprId: '',
 };
 
+/** The form as [practitioner]'s details fill it, to correct them. */
+export const practitionerValuesOf = (practitioner: Practitioner): PractitionerValues => ({
+  fullName: practitioner.fullName,
+  qualification: practitioner.qualification ?? '',
+  registerKind: practitioner.registerKind,
+  registerState: practitioner.registerState,
+  registrationNumber: practitioner.registrationNumber,
+  hprId: practitioner.hprId ?? '',
+});
+
 const validationKeys = [
   'nameRequired',
   'nameFormat',

@@ -32,6 +32,7 @@ import com.labos.reporting.internal.domain.ReportContent
 import com.labos.reporting.internal.domain.ReportModel
 import com.labos.reporting.internal.domain.ReportStatus
 import com.labos.reporting.internal.domain.ReportVersion
+import com.labos.reporting.internal.domain.ReportVersionStatus
 import com.labos.reporting.internal.domain.SignatoryEngine
 import com.labos.reporting.internal.domain.SigningEligibility
 import com.labos.reporting.internal.domain.VersionReference
@@ -102,6 +103,8 @@ internal data class SignedVersion(
     val verificationUrl: String,
     /** Whether it prints a copy for the lab's pre-printed letterhead (ADR-077). */
     val letterheadCopy: Boolean = false,
+    /** Whether it is no longer in force and prints a copy that says so (ADR-151). */
+    val markedCopy: Boolean = false,
 )
 
 /**
@@ -235,13 +238,15 @@ internal class FindReports(
             } ?: false
         val readiness = signatory?.let { readiness(it, content) }
         val found = versions.ofReport(id)
-        val printable = if (reportSettings.current().letterhead == null) emptySet() else versions.withModels(found.map { it.id })
+        val copied = versions.withModels(found.map { it.id })
+        val letterhead = reportSettings.current().letterhead != null
         val signed =
             found.map { version ->
                 SignedVersion(
                     version,
                     SignedVersions.verificationUrl(this.signing, VersionReference(TenantContext.current(), version.id)),
-                    letterheadCopy = version.id in printable,
+                    letterheadCopy = letterhead && version.id in copied,
+                    markedCopy = version.status != ReportVersionStatus.AUTHORISED && version.id in copied,
                 )
             }
         val sensitive = sensitiveReports.isSensitive(content)
@@ -277,7 +282,7 @@ internal class FindReports(
      * rendered after the read's transaction ends, so no connection waits on the renderer.
      */
     fun preview(id: ReportId): ByteArray {
-        entitlements.require(ReportingFeatures.REPORTS)
+        entitlements.requireReadable(ReportingFeatures.REPORTS)
         val content = checkNotNull(readOnly.execute { contents.of(seen(id)) })
         if (sensitiveReports.isSensitive(content)) sensitiveReports.viewed(content.report, SensitiveView.PREVIEW)
         return renderer.pdf(ReportModel.of(content, preview = true))
@@ -288,7 +293,7 @@ internal class FindReports(
         id: ReportId,
         versionId: ReportVersionId,
     ): ByteArray {
-        entitlements.require(ReportingFeatures.REPORTS)
+        entitlements.requireReadable(ReportingFeatures.REPORTS)
         val (report, version, sensitive) =
             checkNotNull(
                 readOnly.execute {

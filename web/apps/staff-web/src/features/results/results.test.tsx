@@ -1,5 +1,5 @@
 import type { ParameterResult, TestResultDetails } from '@labos/api-client/results';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
 import {
   cbcResult,
@@ -47,6 +47,24 @@ describe('the results worklist', () => {
     await user.click(screen.getByRole('radio', { name: 'Validated' }));
     expect(await screen.findByText('No validated tests yet.')).toBeInTheDocument();
     expect(api.sentTo(`GET ${TEST_RESULTS_PATH}`).at(-1)?.query.get('status')).toBe('validated');
+  });
+
+  it('shows one department, and says when more wait than are listed [REQ-RSLT-037]', async () => {
+    const api = fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${TEST_RESULTS_PATH}`]: (request) =>
+        json({ items: [resultSummaryOf(cbcResult)], more: !request.query.has('department') }),
+    });
+    const { user } = renderApp('/results');
+
+    expect(
+      await screen.findByText('There are more than are listed here. Choose a department, or find a sample by its ID.'),
+    ).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Department'), 'Clinical pathology');
+    await waitFor(() => {
+      expect(screen.queryByText(/There are more/)).not.toBeInTheDocument();
+    });
+    expect(api.sentTo(`GET ${TEST_RESULTS_PATH}`).at(-1)?.query.get('department')).toBe('clinical_pathology');
   });
 
   it("marks an urgent visit's test, on the worklist and on its page [REQ-RSLT-024]", async () => {
@@ -327,9 +345,15 @@ describe('a test result', () => {
       version: 3,
       values: 2,
       reviewNeeded: true,
+      patientAgeFromDays: 6564,
+      patientAgeToDays: 6929,
       results: [
         {
-          ...withValues(haemoglobinResult, { ...enteredValue('13.2', 'normal', HB_RANGE), ...fromAnalyzer }),
+          ...withValues(haemoglobinResult, {
+            ...enteredValue('13.2', 'unit-missing'),
+            ...fromAnalyzer,
+            analyzerUnitMissing: true,
+          }),
           analyzerRepeated: true,
         },
         withValues(leucocyteResult, {
@@ -348,6 +372,8 @@ describe('a test result', () => {
     expect(
       card.getByText('The analyzer sent this value with status P, not as final. Check it before validating.'),
     ).toBeInTheDocument();
+    expect(card.getByText(/sent this value without a unit, so it is compared with nothing/)).toBeInTheDocument();
+    expect(card.getByText(/birth date is not known for certain/)).toBeInTheDocument();
   });
 
   it("says when the last value came from the lab's earlier system (ADR-093)", async () => {
@@ -401,6 +427,106 @@ describe('a test result', () => {
     expect(card.getByRole('button', { name: 'Enter Haemoglobin' })).toBeInTheDocument();
   });
 
+  it("shows a value as the report prints it, beside the bench's own unit [REQ-REPT-035]", async () => {
+    fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${CBC}`]: json({
+        ...cbcResult,
+        results: [
+          haemoglobinResult,
+          {
+            ...withValues(leucocyteResult, enteredValue('7.50', 'normal', TLC_RANGE)),
+            printed: { value: '7,500', unit: 'cells/cumm' },
+          },
+        ],
+      }),
+    });
+
+    renderApp(`/results/${cbcResult.id}`);
+
+    const row = await screen.findByRole('row', { name: /TLC/ });
+    expect(row).toHaveTextContent('On the report: 7,500 cells/cumm');
+    expect(row).toHaveTextContent('10³/µL');
+    expect(screen.getAllByText(/^On the report/)).toHaveLength(1);
+  });
+
+  it("says why a parameter can't be measured, in place of a value [REQ-RSLT-032]", async () => {
+    const clotted: ParameterResult = withValues(leucocyteResult, {
+      ...enteredValue('Not measurable: sample clotted', 'not-measurable'),
+      notMeasurable: 'clotted',
+    });
+    const api = fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${CBC}`]: json(cbcResult),
+      [`PUT ${CBC}/parameters/TLC`]: json({ ...cbcResult, version: 2, results: [haemoglobinResult, clotted] }),
+    });
+    const { user } = renderApp(`/results/${cbcResult.id}`);
+    const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
+
+    await user.click(card.getByRole('button', { name: 'Enter Total leucocyte count' }));
+    await user.click(card.getByRole('radio', { name: "Can't be measured" }));
+    expect(card.queryByRole('textbox', { name: /^Value/ })).not.toBeInTheDocument();
+    await user.click(card.getByRole('button', { name: 'Save the value' }));
+    expect(card.getByText("Choose why it can't be measured.")).toBeInTheDocument();
+    await user.selectOptions(card.getByRole('combobox', { name: "Why it can't be measured" }), 'Sample clotted');
+    await user.click(card.getByRole('button', { name: 'Save the value' }));
+
+    expect(await card.findByText('Not measurable: sample clotted')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${CBC}/parameters/TLC`)[0]?.body).toEqual({ notMeasurable: 'clotted' });
+  });
+
+  it("withdraws another sample's values with a reason, and keeps them in the history [REQ-RSLT-033]", async () => {
+    const withdrawn = {
+      reason: 'Tubes swapped',
+      at: '2026-12-15T05:30:00Z',
+      by: '7df4a5b6-c7d8-4e9f-9a0b-b1c2d3e4f5a7',
+    };
+    const api = fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${CBC}`]: json(normal),
+      [`PUT ${CBC}/withdrawal`]: json({
+        ...cbcResult,
+        version: 4,
+        results: [
+          { ...haemoglobinResult, revisions: [{ ...enteredValue('13.0', 'normal', HB_RANGE), withdrawn }] },
+          leucocyteResult,
+        ],
+      }),
+    });
+    const { user } = renderApp(`/results/${cbcResult.id}`);
+    const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
+
+    await user.click(card.getByRole('button', { name: 'Withdraw the values' }));
+    expect(card.getByRole('button', { name: 'Validate' })).toBeDisabled();
+    const form = within(card.getByRole('form', { name: 'Withdraw the values of Complete blood count' }));
+    await user.click(form.getByRole('button', { name: 'Withdraw the values' }));
+    expect(form.getByText('Say why, in 3 to 500 characters.')).toBeInTheDocument();
+    await user.type(form.getByRole('textbox', { name: "Why they aren't this sample's" }), 'Tubes swapped');
+    await user.click(form.getByRole('button', { name: 'Withdraw the values' }));
+
+    expect(await card.findByText(/^The values were withdrawn\./)).toBeInTheDocument();
+    expect(card.getByText(/^Withdrawn, .*: Tubes swapped$/)).toBeInTheDocument();
+    expect(card.queryByRole('button', { name: 'Withdraw the values' })).not.toBeInTheDocument();
+    const [sent] = api.sentTo(`PUT ${CBC}/withdrawal`);
+    expect(sent?.body).toEqual({ reason: 'Tubes swapped' });
+    expect(sent?.headers.get('If-Match')).toBe('"3"');
+  });
+
+  it('warns of values measured without QC, and holds them when the lab says so [REQ-QUAL-017]', async () => {
+    fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${CBC}`]: [json({ ...normal, qcMissing: true }), json({ ...normal, qcMissing: true, qcHeld: true })],
+    });
+    const first = renderApp(`/results/${cbcResult.id}`);
+    expect(await screen.findByText(/Check QC before validating/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Validate' })).toBeEnabled();
+    first.unmount();
+
+    renderApp(`/results/${cbcResult.id}`);
+    expect(await screen.findByText(/can't be validated until one does/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Validate' })).toBeDisabled();
+  });
+
   it('offers a first value as measured or diluted, never as a rerun', async () => {
     fakeApi({ ...signedIn(technologistSession), [`GET ${CBC}`]: json(cbcResult) });
     const { user } = renderApp(`/results/${cbcResult.id}`);
@@ -442,8 +568,21 @@ describe('a test result', () => {
 
     const card = within(await screen.findByRole('region', { name: 'Complete blood count CBC' }));
     expect(
-      card.getByText(/^The patient's sex or birth date was corrected after this test was validated\./),
+      card.getByText(/^The patient's sex, birth date or pregnancy was corrected after this test was validated\./),
     ).toBeInTheDocument();
+  });
+
+  it("shows the trimester a pregnant patient's values are read by, and warns when nobody recorded the weeks [REQ-RSLT-026]", async () => {
+    fakeApi({ ...signedIn(technologistSession), [`GET ${CBC}`]: json({ ...normal, patientPregnancy: 'second' }) });
+    const { unmount } = renderApp(`/results/${cbcResult.id}`);
+    expect(await screen.findByText('Second trimester')).toBeInTheDocument();
+    expect(screen.queryByText(/the weeks are not recorded/)).not.toBeInTheDocument();
+    unmount();
+
+    fakeApi({ ...signedIn(technologistSession), [`GET ${CBC}`]: json({ ...normal, patientPregnancy: 'unknown' }) });
+    renderApp(`/results/${cbcResult.id}`);
+    expect(await screen.findByText('Yes, weeks not recorded')).toBeInTheDocument();
+    expect(screen.getByText(/^The patient is pregnant, but the weeks are not recorded\./)).toBeInTheDocument();
   });
 
   it('shows the bench why a validated test came back [REQ-RSLT-020]', async () => {

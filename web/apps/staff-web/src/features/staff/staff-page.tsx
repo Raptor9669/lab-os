@@ -9,6 +9,7 @@ import { ScreenAccess } from '../../app/screen-access';
 import { useCan, useSession } from '../../app/session';
 import { StaffPermissions } from './permissions';
 import { grantsOf, keysOf } from './roles';
+import { EndingRegistrations } from './staff-registrations-page';
 
 const PAGE_SIZE = 50;
 
@@ -43,12 +44,18 @@ function Staff() {
           <h1 className="text-xl font-semibold">{t('staff.title')}</h1>
           <p className="text-muted-foreground">{t('staff.intro')}</p>
         </div>
-        {canManage ? (
-          <Button asChild variant="secondary">
-            <Link to="/staff/new">{t('staff.add')}</Link>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="ghost">
+            <Link to="/staff/registrations">{t('registrations.title')}</Link>
           </Button>
-        ) : null}
+          {canManage ? (
+            <Button asChild variant="secondary">
+              <Link to="/staff/new">{t('staff.add')}</Link>
+            </Button>
+          ) : null}
+        </div>
       </header>
+      <EndingRegistrations />
       {staff.isError ? (
         <ProblemAlert problem={staff.error} onRetry={() => void staff.refetch()} />
       ) : staff.isPending ? (

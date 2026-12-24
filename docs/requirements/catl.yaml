@@ -125,3 +125,103 @@
   source: [plan §3.4, guide §20.2, guide §22.9, ADR-071]
   risk: high
   verify: automated
+
+- id: REQ-CATL-012
+  title: A reference range for women may be for a trimester of pregnancy, approved with the version
+  statement: >
+    A reference range for women may name the first, second or third trimester. It may cover the same
+    ages as an ordinary range, but no two ranges of one trimester may both apply to one patient. A
+    trimester on any other range is refused.
+  source: [plan §11, guide §22.9, ADR-037, ADR-110]
+  risk: high
+  verify: automated
+
+- id: REQ-CATL-013
+  title: A test's version says how long its sample keeps, with the source
+  statement: >
+    A version may set the most hours from collection to receipt at room temperature, in the fridge and
+    frozen, from 1 to 8,760, for at least one of them, with their source. They are approved with the
+    version and never change after.
+  source: [plan §3.3, guide §22.9, ADR-111]
+  risk: high
+  verify: automated
+
+- id: REQ-CATL-014
+  title: A parameter's reflex rules name the tests its value calls for, approved with the version
+  statement: >
+    A parameter with a unit or an answer list may have up to five reflex rules, each naming another of
+    the lab's tests once, whether it is for any abnormal value or for one under or over limits given to
+    the parameter's decimals, and its source. A rule never names its own test. The rules are approved
+    with the version and never change after.
+  source: [plan §3.4, guide §22.9, ADR-112]
+  risk: high
+  verify: automated
+
+- id: REQ-CATL-015
+  title: The lab admin keeps panels, the tests reported together under one heading
+  statement: >
+    A panel has a code unique among the lab's panels, which never changes, a heading and 2 to 30 of
+    the lab's orderable tests, each once. It has no price. The lab admin changes it at its version and
+    retires it, never deletes it. Every change is audited.
+  source: [plan §8, guide §22.9, ADR-113]
+  risk: medium
+  verify: automated
+
+- id: REQ-CATL-016
+  title: A parameter may have a display unit its own unit converts to exactly
+  statement: >
+    A version's parameter may name the unit reports print it in: lakhs/cumm or cells/cumm for a count in
+    10*3/uL, millions/cumm for one in 10*6/uL. Any other is refused. The conversion never rounds, keeps
+    a limit sign and groups digits as India does. It is approved with the version.
+  source: [plan §3.8, guide §22.9, ADR-114]
+  risk: high
+  verify: automated
+
+- id: REQ-CATL-017
+  title: A version whose ranges leave someone out is approved only with why that is right
+  statement: >
+    A parameter with ranges is checked for every age, for women and men, and in each trimester where its
+    ranges name one. Whoever has no range is listed on the version. The pathologist approves such a version
+    only with a reason, which stays on it and in the audit trail.
+  source: [guide §22.9, ADR-104, ADR-129]
+  risk: high
+  verify: automated
+
+- id: REQ-CATL-018
+  title: A test may say when its sample is taken
+  statement: >
+    A version may say that its sample is taken fasting, before the next dose of a medicine, or 1 to 1,440
+    minutes after a meal or a dose. It is approved with the version. A test without one is taken at any
+    time.
+  source: [plan §3.3, guide §22.9, ADR-130]
+  risk: high
+  verify: automated
+
+- id: REQ-CATL-019
+  title: A test may have a comment every report prints under its values, with its source
+  statement: >
+    A version may carry a comment of up to 1,000 characters and where it comes from, both or neither. It is
+    the same for every patient, and nothing chooses it from a value. The pathologist approves it with the
+    version.
+  source: [plan §3.5, plan §4.5, guide §22.9, ADR-131]
+  risk: medium
+  verify: automated
+
+- id: REQ-CATL-020
+  title: The lab stops doing a test, and can do it again
+  statement: >
+    A retired test, and a package it is in, can't be ordered or priced. It keeps its code and versions, tests of it
+    already ordered are finished as before, and the lab admin can bring it back. Each change is audited.
+  source: [plan §3.3, guide §22.9, ADR-148]
+  risk: medium
+  verify: automated
+
+- id: REQ-CATL-021
+  title: A formula may use powers and the patient's age and sex
+  statement: >
+    A calculated parameter's formula may take powers, the smaller or larger of two values, the patient's completed
+    years and their sex, and may be for patients from an age only. A patient it isn't for gets no number. When the
+    patient's age or sex is corrected, the value is worked out again.
+  source: [plan §3.4, guide §22.9, ADR-149]
+  risk: high
+  verify: automated

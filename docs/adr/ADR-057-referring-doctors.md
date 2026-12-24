@@ -4,6 +4,7 @@
 - **Date:** 2026-12-17
 - **Changes:** implementation guide §22.7 (`identity` owns `practitioner`) and §22.11 (what a visit
   keeps of its referring doctor). Builds on ADR-018 (practitioner identity) and ADR-039 (visits)
+- **Changed by:** ADR-148, under which a doctor's details can be corrected
 
 ## Context
 

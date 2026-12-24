@@ -44,7 +44,7 @@ internal class DiscountRules(
     /** Every billing role's limit, the one set or the default, in [DiscountRule.BILLING_ROLES] order. */
     @Transactional(readOnly = true)
     fun list(): List<NamedDiscountRule> {
-        entitlements.require(PricingFeatures.RATES)
+        entitlements.requireReadable(PricingFeatures.RATES)
         policy.require(PricingPermissions.VIEW_RATES, Purpose.BILLING)
         return named(effective())
     }

@@ -1,0 +1,14 @@
+# Synthetic: written from the IHE LAW profile for Lab OS tests. Not captured from any analyzer, and not any model's traffic.
+# A: what the analyzer sends. H: what Lab Connect, the host, must send back on the same connection.
+# The analyzer asks for the tests of a sample the order cache has
+A <VT>MSH|^~\&|SYNTHETIC|LAB|||20261215092900||QBP^Q11^QBP_Q11|1|P|2.5.1|||NE|AL||UNICODE UTF-8|||LAB-27^IHE<CR>QPD|WOS^Work Order Step^IHELAW|T1|2612150001<CR>RCP|I||R^Real Time^HL70394<CR><FS><CR>
+H <VT>MSH|^~\&|Lab Connect||SYNTHETIC|LAB|20261215093000||RSP^K11^RSP_K11|1797307200000-1|P|2.5.1||||||UNICODE UTF-8|||LAB-27^IHE<CR>MSA|AA|1<CR>QAK|T1|OK|WOS^Work Order Step^IHELAW<CR>QPD|WOS^Work Order Step^IHELAW|T1|2612150001<CR><FS><CR>
+# It asks for a sample the order cache doesn't have, and says which rack it is in
+A <VT>MSH|^~\&|SYNTHETIC|LAB|||20261215092900||QBP^Q11^QBP_Q11|2|P|2.5.1|||NE|AL||UNICODE UTF-8|||LAB-27^IHE<CR>QPD|WOS_INFORMATIONAL_RACK^Query by WOS and Informational Rack^IHELAW|T2|2612159999|R1|3<CR>RCP|I||R^Real Time^HL70394<CR><FS><CR>
+H <VT>MSH|^~\&|Lab Connect||SYNTHETIC|LAB|20261215093000||RSP^K11^RSP_K11|1797307200000-3|P|2.5.1||||||UNICODE UTF-8|||LAB-27^IHE<CR>MSA|AA|2<CR>QAK|T2|OK|WOS_INFORMATIONAL_RACK^Query by WOS and Informational Rack^IHELAW<CR>QPD|WOS_INFORMATIONAL_RACK^Query by WOS and Informational Rack^IHELAW|T2|2612159999|R1|3<CR><FS><CR>
+# It asks for all work, which Lab Connect doesn't answer
+A <VT>MSH|^~\&|SYNTHETIC|LAB|||20261215092900||QBP^Q11^QBP_Q11|3|P|2.5.1|||NE|AL||UNICODE UTF-8|||LAB-27^IHE<CR>QPD|WOS_ALL^Work Order Step All^IHELAW|T3<CR>RCP|I||R^Real Time^HL70394<CR><FS><CR>
+H <VT>MSH|^~\&|Lab Connect||SYNTHETIC|LAB|20261215093000||RSP^K11^RSP_K11|1797307200000-5|P|2.5.1||||||UNICODE UTF-8|||LAB-27^IHE<CR>MSA|AR|3<CR>ERR|||103^Table value not found^HL70357|E||||Lab Connect answers a query for one sample by its ID, not WOS_ALL<CR>QAK|T3|AR|WOS_ALL^Work Order Step All^IHELAW<CR>QPD|WOS_ALL^Work Order Step All^IHELAW|T3<CR><FS><CR>
+# The results of a sample and of a control
+A <VT>MSH|^~\&|SYNTHETIC|LAB|||20261215092900||OUL^R22^OUL_R22|4|P|2.5.1|||NE|AL||UNICODE UTF-8|||LAB-29^IHE<CR>SPM|1|||SER|||||||P<CR>SAC|||2612150001<CR>OBR|1|A1||GLU^GLU^99SYN<CR>ORC|SC||||CM<CR>OBX|1|NM|GLU^GLU^99SYN||5.4|mmol/L|||||F|||||||SYN-1|20261215092812<CR>SPM|2|||""|||||||Q<CR>SAC|||QC-L1<CR>OBR|1|A2||GLU^GLU^99SYN<CR>ORC|SC||||CM<CR>OBX|1|NM|GLU^GLU^99SYN||5.1|mmol/L|||||F|||||||SYN-1|20261215092812<CR><FS><CR>
+H <VT>MSH|^~\&|Lab Connect||SYNTHETIC|LAB|20261215093000||ACK^R22^ACK|1797307200000-6|P|2.5.1||||||UNICODE UTF-8|||LAB-29^IHE<CR>MSA|AA|4<CR><FS><CR>

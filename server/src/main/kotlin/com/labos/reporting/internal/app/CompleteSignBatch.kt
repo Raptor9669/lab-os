@@ -118,6 +118,7 @@ internal class CompleteSignBatch(
     private val reports: ReportRepository,
     private val versions: ReportVersionRepository,
     private val coSignings: CoSigningRepository,
+    private val handovers: Handovers,
     private val contents: ReportContents,
     private val signer: PadesSigner,
     private val files: FileStore,
@@ -332,13 +333,12 @@ internal class CompleteSignBatch(
         val file = files.store(REPORTS, name, pdf, retainUntil)
         val model = ReportModel.of(content, preview = false)
         val report = content.report
-        val amendment = report.amendment
         // A co-signed version names its first signatory, then the others, as it prints them (ADR-106).
         val names = found.coSigning?.signatures?.map { it.share.name } ?: listOf(by.registeredName)
         return ReportVersion(
             id = item.versionId,
             reportId = item.reportId,
-            number = (amendment?.replaces ?: report.interimVersion)?.plus(1) ?: 1,
+            number = content.nextVersion,
             status = ReportVersionStatus.AUTHORISED,
             contentHash = item.contentHash,
             templateId = ReportTemplate.GENERAL.id,
@@ -363,9 +363,10 @@ internal class CompleteSignBatch(
                     coSignatoryNames = names.drop(1),
                 ),
             evidence = evidence,
-            amendmentReason = amendment?.reason,
+            amendmentReason = content.amendment?.reason,
             interim = report.status == ReportStatus.DRAFT,
             followsInterim = report.interimVersion != null,
+            reissued = content.replacesVoided != null,
         )
     }
 
@@ -514,7 +515,7 @@ internal class CompleteSignBatch(
             coSignings.close(completed.id, CoSigningStatus.COMPLETED, now)
         }
         // An amendment's version replaces the one signed before it (ADR-073), and any version an interim (ADR-076).
-        if (version.number > 1) versions.ofReport(report.id).lastOrNull()?.let { versions.supersede(it.id) }
+        versions.ofReport(report.id).lastOrNull { it.status == ReportVersionStatus.AUTHORISED }?.let { versions.supersede(it.id) }
         versions.insert(version, now)
         (completed?.model ?: item.model)?.let { versions.insertModel(version.id, it) }
         if (version.interim) {
@@ -522,6 +523,7 @@ internal class CompleteSignBatch(
         } else {
             reports.authorise(report.id, version.signedAt, report.version)
         }
+        handovers.signed(report, version)
         auditLog.record(
             AuditEntry(
                 "reporting.report.authorised",

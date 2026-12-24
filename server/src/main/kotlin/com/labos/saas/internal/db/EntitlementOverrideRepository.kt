@@ -49,6 +49,27 @@ internal class EntitlementOverrideRepository(
                 )
             }
 
+    /** The features an override started by [at] has included, whether or not it is still in force. */
+    fun featuresAddedBy(at: Instant): List<String> =
+        dsl
+            .selectDistinct(ENTITLEMENT_OVERRIDE.ENTITLEMENT)
+            .from(ENTITLEMENT_OVERRIDE)
+            .where(ENTITLEMENT_OVERRIDE.INCLUDED.isTrue)
+            .and(ENTITLEMENT_OVERRIDE.EFFECTIVE_FROM.le(at.atUtc()))
+            .fetch(ENTITLEMENT_OVERRIDE.ENTITLEMENT)
+
+    /** Ends override [id] at [at], if it is still in force; false if not. */
+    fun end(
+        id: UUID,
+        at: Instant,
+    ): Boolean =
+        dsl
+            .update(ENTITLEMENT_OVERRIDE)
+            .set(ENTITLEMENT_OVERRIDE.EFFECTIVE_UNTIL, at.atUtc())
+            .where(ENTITLEMENT_OVERRIDE.ID.eq(id), ENTITLEMENT_OVERRIDE.EFFECTIVE_FROM.lt(at.atUtc()))
+            .and(ENTITLEMENT_OVERRIDE.EFFECTIVE_UNTIL.isNull.or(ENTITLEMENT_OVERRIDE.EFFECTIVE_UNTIL.gt(at.atUtc())))
+            .execute() == 1
+
     fun insert(
         override: EntitlementOverride,
         at: Instant,

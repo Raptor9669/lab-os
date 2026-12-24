@@ -10,6 +10,7 @@ import com.labos.platform.FieldError
 import com.labos.platform.FileKind
 import com.labos.platform.FileStore
 import com.labos.platform.Ids
+import com.labos.platform.PngImage
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
@@ -25,7 +26,6 @@ import com.labos.quality.internal.db.AccreditationRepository
 import com.labos.quality.internal.domain.Accreditation
 import com.labos.quality.internal.domain.AccreditationExists
 import com.labos.quality.internal.domain.InvalidAccreditation
-import com.labos.quality.internal.domain.SymbolImage
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.security.MessageDigest
@@ -102,14 +102,14 @@ internal class ManageAccreditations(
         return reread(id)
     }
 
-    /** Keeps [content] as accreditation [id]'s symbol, seen at [version]: a PNG within [SymbolImage]'s limits. */
+    /** Keeps [content] as accreditation [id]'s symbol, seen at [version]: a PNG within [PngImage]'s limits. */
     @Transactional
     fun uploadSymbol(
         id: UUID,
         version: Int,
         content: ByteArray,
     ): Accreditation {
-        SymbolImage.problem(content)?.let { throw InvalidAccreditation(listOf(it)) }
+        PngImage.problem("symbol", content)?.let { throw InvalidAccreditation(listOf(it)) }
         val accreditation = locked(id, version)
         val sha256 = MessageDigest.getInstance("SHA-256").digest(content)
         val now = clock.nowMicros()
@@ -163,7 +163,7 @@ internal class ManageAccreditations(
     ): Accreditation {
         if (testIds.size > MAX_SCOPE) throw InvalidAccreditation(listOf(FieldError("testIds", "Size")))
         val accreditation = locked(id, version)
-        if (!tests.orderable(testIds).keys.containsAll(testIds)) throw InvalidAccreditation(listOf(FieldError("testIds", "Unknown")))
+        if (!tests.approved(testIds).keys.containsAll(testIds)) throw InvalidAccreditation(listOf(FieldError("testIds", "Unknown")))
         val before = accreditations.scope(id)
         val now = clock.nowMicros()
         accreditations.setScope(id, testIds, now, actor())

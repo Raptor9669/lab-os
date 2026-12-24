@@ -92,6 +92,39 @@ internal class StaffAccessApiTest
         }
 
         @Test
+        @Verifies("REQ-PLAT-034")
+        fun `the lab admin corrects a staff member's name, against the version they loaded`() {
+            val lab = tenants.create()
+            val member = tenants.addStaff(lab, StandardRole.FRONT_DESK)
+
+            rename(lab, member, "  Corrected Tester ", version = 1).andExpect {
+                status { isOk() }
+                header { string("ETag", "\"2\"") }
+                jsonPath("$.displayName") { value("Corrected Tester") }
+            }
+            rename(lab, member, "Corrected Tester", version = 2).andExpect { header { string("ETag", "\"2\"") } }
+            rename(lab, member, "Someone Else", version = 1).andExpect { status { isPreconditionFailed() } }
+            rename(lab, member, " ", version = 2).andExpect { status { isBadRequest() } }
+            rename(lab, member, "Themselves", version = 2, by = member).andExpect { status { isForbidden() } }
+            auditActions(lab).count { it == "platform.user.renamed" } shouldBe 1
+        }
+
+        private fun rename(
+            lab: TestTenant,
+            member: TestStaffMember,
+            name: String,
+            version: Int,
+            by: TestStaffMember = TestStaffMember(lab.adminUserId, lab.adminSubject),
+        ): ResultActionsDsl =
+            mvc.put("/api/v1/platform/staff/${member.userId}/name") {
+                with(signIn.asStaff(lab, by))
+                with(csrfToken())
+                header("If-Match", "\"$version\"")
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"displayName": "$name"}"""
+            }
+
+        @Test
         @Verifies("REQ-PLAT-018")
         fun `the lab keeps at least one active lab admin, who is for every site`() {
             val lab = tenants.create()

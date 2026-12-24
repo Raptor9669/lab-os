@@ -73,7 +73,7 @@ test.describe('Support sessions', () => {
         await admin
           .getByRole('row')
           .filter({ hasText: reason })
-          .getByRole('button', { name: 'End the session of Omkar Operator' })
+          .getByRole('button', { name: 'End session of Omkar Operator' })
           .click();
         await expect(admin.getByText('The session of Omkar Operator has ended.')).toBeVisible();
 

@@ -21,7 +21,7 @@ import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
-import { useCan, useIncludes } from '../../app/session';
+import { useCan, useIncludes, useReadable } from '../../app/session';
 import { BILLS_FEATURE, BillPermissions } from '../bills/permissions';
 import { VisitBill } from '../bills/visit-bill';
 import { usePatientFormat } from '../patients/format';
@@ -33,14 +33,19 @@ import { groupByPackage } from './package-groups';
 import { VISITS_FEATURE, VisitPermissions } from './permissions';
 import { doctorName } from '../practitioners/practitioner-form';
 import { VisitPrescriptions } from '../prescriptions/visit-prescriptions';
+import { PregnancyAnswerText, PregnancyCorrections } from './pregnancy-corrections';
+import { RateCardCorrections } from './rate-card-corrections';
 import { ReferrerCorrections } from './referrer-corrections';
 import { TestCancellation } from './test-cancellation';
 import { ageOn } from './visit-format';
+import { needsPreparation, Preparation } from './preparation';
+import { VisitSlip } from './visit-slip';
+import { VisitPatientMoves } from './visit-patient-moves';
 
 export function VisitPage() {
   const { visitId } = useParams({ from: '/visits/$visitId' });
   return (
-    <ScreenAccess feature={VISITS_FEATURE} permission={VisitPermissions.view}>
+    <ScreenAccess feature={VISITS_FEATURE} readable permission={VisitPermissions.view}>
       <VisitRecord visitId={visitId} />
     </ScreenAccess>
   );
@@ -50,11 +55,11 @@ function VisitRecord({ visitId }: { visitId: string }) {
   const { t } = useTranslation(['orders', 'pricing', 'common']);
   const visit = useGetVisit(visitId);
   const made = useRouterState({ select: (state) => state.location.state.visitMade });
-  const billsIncluded = useIncludes(BILLS_FEATURE);
+  const billsIncluded = useReadable(BILLS_FEATURE);
   const canViewBills = useCan(BillPermissions.view) && billsIncluded;
   const samplesIncluded = useIncludes(SAMPLES_FEATURE);
   const canViewSamples = useCan(SamplePermissions.view) && samplesIncluded;
-  const reportsIncluded = useIncludes(REPORTS_FEATURE);
+  const reportsIncluded = useReadable(REPORTS_FEATURE);
   const canDeliverReports = useCan(ReportPermissions.deliver) && reportsIncluded;
   useDocumentTitle(visit.data?.number ?? t('common:status.loading'));
 
@@ -65,20 +70,29 @@ function VisitRecord({ visitId }: { visitId: string }) {
       {t('common:status.loading')}
     </p>
   ) : (
-    <div className="flex flex-col gap-4">
-      {made === true ? <Alert tone="success">{t('visit.made', { number: visit.data.number })}</Alert> : null}
-      <VisitDetails visit={visit.data} />
-      <VisitPrescriptions visitId={visit.data.id} />
-      {canViewSamples ? (
-        <VisitSamples
-          visitId={visit.data.id}
-          siteId={visit.data.site.id}
-          backEntered={visit.data.backEntry !== undefined}
-        />
-      ) : null}
-      {canViewBills ? <VisitBill visitId={visit.data.id} subtotalPaise={visit.data.totalPaise} /> : null}
-      {canDeliverReports ? <VisitReport visitId={visit.data.id} /> : null}
-    </div>
+    <>
+      <VisitSlip visit={visit.data} />
+      <div className="mt-4 flex flex-col gap-4 print:hidden">
+        {made === true ? <Alert tone="success">{t('visit.made', { number: visit.data.number })}</Alert> : null}
+        <VisitDetails visit={visit.data} />
+        <VisitPrescriptions visitId={visit.data.id} />
+        {canViewSamples ? (
+          <VisitSamples
+            visitId={visit.data.id}
+            siteId={visit.data.site.id}
+            backEntered={visit.data.backEntry !== undefined}
+          />
+        ) : null}
+        {canViewBills ? (
+          <VisitBill
+            visitId={visit.data.id}
+            subtotalPaise={visit.data.totalPaise}
+            testCodes={visit.data.items.filter((item) => item.status !== 'cancelled').map((item) => item.testCode)}
+          />
+        ) : null}
+        {canDeliverReports ? <VisitReport visitId={visit.data.id} /> : null}
+      </div>
+    </>
   );
 }
 
@@ -120,7 +134,7 @@ function VisitDetails({ visit }: { visit: Visit }) {
           </Detail>
           {visit.patient.pregnant === undefined ? null : (
             <Detail term={t('visit.pregnant')}>
-              {t(visit.patient.pregnant ? 'visit.pregnantAnswer.yes' : 'visit.pregnantAnswer.no')}
+              <PregnancyAnswerText answer={visit.patient} />
             </Detail>
           )}
           <Detail term={t('visit.site')}>{visit.site.name}</Detail>
@@ -156,11 +170,19 @@ function VisitDetails({ visit }: { visit: Visit }) {
             {visit.createdBy === undefined ? madeAt : t('visit.madeBy', { time: madeAt, name: visit.createdBy })}
           </Detail>
         </dl>
+        <VisitPatientMoves visit={visit} />
         <ReferrerCorrections visit={visit} />
+        <RateCardCorrections visit={visit} />
+        <PregnancyCorrections visit={visit} />
         <section aria-labelledby={`${visit.id}-tests`} className="flex flex-col gap-2">
           <h2 id={`${visit.id}-tests`} className="font-medium">
             {t('visit.tests')}
           </h2>
+          {visit.testingWithdrawnAt === undefined ? null : (
+            <Alert tone="warning">
+              {t('visit.testingWithdrawn', { time: formatDateTime(visit.testingWithdrawnAt, clock) })}
+            </Alert>
+          )}
           <Table>
             <TableHead>
               <tr>
@@ -197,10 +219,33 @@ function VisitDetails({ visit }: { visit: Visit }) {
               </TableRow>
             </TableBody>
           </Table>
+          <VisitPanels visit={visit} />
           <TestCancellation visit={visit} />
         </section>
       </CardContent>
     </Card>
+  );
+}
+
+/** The panels the visit has every test of: the report prints each one's tests under its name (ADR-113). */
+function VisitPanels({ visit }: { visit: Visit }) {
+  const { t } = useTranslation('orders');
+  if (visit.panels === undefined || visit.panels.length === 0) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      {t('visit.panels')}
+      {visit.panels.map((panel) => (
+        <span key={panel.line} className="block">
+          {t('visit.panelTests', {
+            name: panel.name,
+            codes: visit.items
+              .filter((item) => item.panelLine === panel.line)
+              .map((item) => item.testCode)
+              .join(', '),
+          })}
+        </span>
+      ))}
+    </p>
   );
 }
 
@@ -210,7 +255,14 @@ function ItemRow({ item, inPackage = false }: { item: OrderItem; inPackage?: boo
   return (
     <TableRow>
       <TableCell className={inPackage ? 'pl-8' : 'font-medium'}>{item.testCode}</TableCell>
-      <TableCell>{item.testName}</TableCell>
+      <TableCell>
+        {item.testName}
+        {needsPreparation(item) ? (
+          <span className="block text-sm text-muted-foreground">
+            <Preparation test={item} />
+          </span>
+        ) : null}
+      </TableCell>
       <TableCell>
         <Badge tone="neutral">{t(`itemStatus.${item.status}`)}</Badge>
         {item.sentOutTo === undefined ? null : (
@@ -218,7 +270,9 @@ function ItemRow({ item, inPackage = false }: { item: OrderItem; inPackage?: boo
         )}
         {item.cancelReason === undefined ? null : (
           <span className="block text-sm text-muted-foreground">
-            {t('cancellation.because', { reason: item.cancelReason })}
+            {t(item.withdrawn === true ? 'cancellation.withdrawn' : 'cancellation.because', {
+              reason: item.cancelReason,
+            })}
           </span>
         )}
       </TableCell>

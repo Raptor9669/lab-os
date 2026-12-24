@@ -8,8 +8,8 @@ import com.labos.platform.Purpose
 import com.labos.platform.TenantContext
 import com.labos.results.events.ResultRecorded
 import com.labos.results.internal.db.TestResultRepository
-import com.labos.results.internal.domain.Flag
 import com.labos.results.internal.domain.ParameterResult
+import com.labos.results.internal.domain.RecordedValue
 import com.labos.results.internal.domain.ResultRules
 import com.labos.results.internal.domain.Revision
 import com.labos.results.internal.domain.TestResult
@@ -17,7 +17,7 @@ import com.labos.results.internal.domain.ValueSource
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
-import java.util.UUID
+import java.time.Instant
 
 /**
  * Works out calculated parameters again when a value they use is recorded (ADR-071), within the
@@ -26,7 +26,6 @@ import java.util.UUID
 @Component
 internal class Calculations(
     private val results: TestResultRepository,
-    private val criticalAlerts: CriticalAlertTracker,
     private val deltaChecks: DeltaChecks,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
@@ -34,14 +33,14 @@ internal class Calculations(
     /**
      * Records a new value of each calculated parameter of [test] that [changed], now at [revision],
      * feeds, once all of its inputs have values: worked out by [version]'s formula, or saying it
-     * can't be when they don't give a number. Returns the parameters given their first value.
+     * can't be when they don't give a number. Returns the values recorded.
      */
     fun recalculate(
         test: TestResult,
         version: TestVersionDetails,
         changed: ParameterResult,
         revision: Revision,
-    ): Set<UUID> {
+    ): List<RecordedValue> {
         val current = test.parameters.associate { it.code to if (it.id == changed.id) revision else it.current }
         return version.parameters
             .filter { it.calculation?.formula?.inputs?.contains(changed.code) == true }
@@ -49,8 +48,28 @@ internal class Calculations(
                 val parameter = test.parameters.first { it.code == definition.code }
                 val calculated = calculate(test, definition, parameter, current, revision) ?: return@mapNotNull null
                 record(test, parameter, calculated)
-                parameter.id.takeIf { parameter.current == null }
-            }.toSet()
+                RecordedValue(parameter, calculated)
+            }
+    }
+
+    /**
+     * Works out again each calculated parameter of [test], now read against its patient as corrected, whose
+     * formula uses their age or sex (ADR-149). Returns the values that changed, for [reason], not yet saved.
+     */
+    fun forPatient(
+        test: TestResult,
+        version: TestVersionDetails,
+        reason: String,
+        at: Instant,
+    ): List<RecordedValue> {
+        val current = test.parameters.associate { it.code to it.current }
+        return version.parameters
+            .filter { it.calculation?.formula?.usesPatient == true }
+            .mapNotNull { definition ->
+                val parameter = test.parameters.first { it.code == definition.code }
+                val before = parameter.current ?: return@mapNotNull null
+                calculate(test, definition, parameter, current, before.copy(recordedAt = at), reason)?.let { RecordedValue(parameter, it) }
+            }
     }
 
     /** [parameter]'s next revision from [current] values, or null while an input has none or the value stays the same. */
@@ -60,21 +79,22 @@ internal class Calculations(
         parameter: ParameterResult,
         current: Map<String, Revision?>,
         cause: Revision,
+        reason: String = INPUTS_CHANGED,
     ): Revision? {
         val formula = checkNotNull(definition.calculation).formula
         val inputs = formula.inputs.associateWith { current[it] }
         if (inputs.values.any { it == null }) return null
         val numbers = inputs.mapNotNull { (code, revision) -> revision?.let(::numberOf)?.let { code to it } }.toMap()
-        val value = formula.evaluate(numbers)?.toPlainString() ?: NOT_CALCULABLE
+        val value = formula.evaluate(numbers, test.patient.forFormula(test.collectedAt))?.toPlainString() ?: NOT_CALCULABLE
         if (parameter.current?.value == value) return null
-        val evaluation = ResultRules.evaluate(value, definition, test.patientSex, test.ageDays)
+        val evaluation = ResultRules.evaluate(value, definition, test.patient)
         return Revision(
             number = parameter.revisions.size + 1,
             value = value,
             evaluation = evaluation,
             source = ValueSource.CALCULATED,
             analyzer = null,
-            reason = if (parameter.current == null) null else INPUTS_CHANGED,
+            reason = parameter.reasonFor(reason),
             recordedAt = cause.recordedAt,
             recordedBy = cause.recordedBy,
             delta = deltaChecks.check(test, definition, evaluation),
@@ -88,7 +108,6 @@ internal class Calculations(
         revision: Revision,
     ) {
         results.addRevision(parameter.id, revision)
-        criticalAlerts.recorded(test, parameter, revision)
         auditLog.record(
             AuditEntry(
                 "results.result.calculated",
@@ -114,7 +133,7 @@ internal class Calculations(
     /** An input's value as a number: its reported value, unless it isn't a plain number in the parameter's unit. */
     private fun numberOf(revision: Revision): BigDecimal? =
         revision.evaluation
-            .takeUnless { it.flag == Flag.NOT_NUMERIC || it.flag == Flag.UNIT_MISMATCH }
+            .takeUnless { it.flag?.unread == true }
             ?.reported
             ?.toBigDecimalOrNull()
 

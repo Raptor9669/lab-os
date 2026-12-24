@@ -119,7 +119,8 @@ internal class InterimReportsTest
                 jsonPath("$.amendment.replaces") { value(1) }
                 jsonPath("$.interimVersion") { doesNotExist() }
             }
-            shouldThrow<InterimNotAllowed> { reports.prepare(lab, listOf(draft.id), interim = true) }
+            // Its other test is still to come, so the amendment may go out as an interim too (ADR-141).
+            JsonPath.read<Boolean>(details(labs.registeredSignatory(lab.tenant), draft), "$.signing.interimEligible") shouldBe true
         }
 
         /** The verification page of the version at [index] of [details]' versions. */

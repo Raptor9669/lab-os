@@ -171,13 +171,19 @@ internal class VisitApiTest
 
             listOf(
                 "update orders.visit set patient_name = 'Someone Else'",
-                "update orders.order_item set amount_paise = 1",
+                "update orders.order_item set test_name = 'Another test'",
                 "delete from orders.order_item",
                 "delete from orders.visit",
             ).forEach { sql ->
                 shouldThrow<SQLException> { TestDatabase.appConnection().use { it.createStatement().use { s -> s.executeUpdate(sql) } } }
                     .sqlState shouldBe INSUFFICIENT_PRIVILEGE
             }
+            // A price changes only with a rate-card correction in the same transaction (ADR-153), whoever asks.
+            shouldThrow<SQLException> {
+                TestDatabase.executeAsOwner(
+                    "update orders.order_item set amount_paise = 1 where tenant_id = '${lab.tenant.tenantId.value}'",
+                )
+            }.sqlState shouldBe INSUFFICIENT_PRIVILEGE
         }
 
         @Test
@@ -297,12 +303,129 @@ internal class VisitApiTest
             }
         }
 
+        @Test
+        @Verifies("REQ-ORDR-025", "REQ-CATL-020")
+        fun `a visit says how to prepare for each test, and takes no test the lab has stopped doing`() {
+            val lab = labs.withPricedTests()
+            val fbs = labs.pricedTest(lab.tenant, "FBS", 8_000, tube = "fluoride", timing = mapOf("moment" to "fasting"))
+            val pkg = labs.pricedPackage(lab.tenant, "HC", listOf(lab.cbc, fbs), amountPaise = 50_000)
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+            val visit =
+                lab.createVisit(desk, patient, lab.cbc, fbs).andExpect {
+                    status { isCreated() }
+                    jsonPath("$.items[0].timing") { doesNotExist() }
+                    jsonPath("$.items[1].timing.moment") { value("fasting") }
+                }.id()
+
+            fun retire(retired: Boolean) {
+                val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
+                val etag = mvc.get("/api/v1/catalog/tests/$fbs") { with(admin) }.andReturn().response.getHeader("ETag")
+                mvc.put("/api/v1/catalog/tests/$fbs/retirement") {
+                    with(admin)
+                    with(csrfToken())
+                    header("If-Match", checkNotNull(etag))
+                    contentType = MediaType.APPLICATION_JSON
+                    content = json.writeValueAsString(mapOf("retired" to retired))
+                }.andExpect {
+                    status { isOk() }
+                    jsonPath("$.retiredAt") { if (retired) exists() else doesNotExist() }
+                    jsonPath("$.active.number") { value(1) }
+                }
+            }
+
+            retire(true)
+            lab.createVisit(desk, patient, fbs, packages = listOf(pkg)).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[*].code") { value(contains("NotOrderable", "NotOrderable")) }
+            }
+            mvc.get("$VISITS/$visit") { with(desk) }.andExpect { jsonPath("$.items[1].timing.moment") { value("fasting") } }
+            retire(false)
+            lab.createVisit(desk, patient, fbs).andExpect { status { isCreated() } }
+            labs.audited(lab.tenant, "catalog.test").filter { it == "catalog.test.retired" || it == "catalog.test.restored" } shouldBe
+                listOf("catalog.test.retired", "catalog.test.restored")
+        }
+
+        @Test
+        @Verifies("REQ-ORDR-020")
+        fun `a visit with every test of a panel keeps the panel as it was, however its tests were ordered`() {
+            val lab = labs.withPricedTests()
+            val tsh = labs.pricedTest(lab.tenant, "TSH", 30_000)
+            val panel = labs.panel(lab.tenant, "BLD", "Blood panel", listOf(lab.cbc, lab.abo))
+            val pkg = labs.pricedPackage(lab.tenant, "HC", listOf(lab.cbc, lab.abo), amountPaise = 50_000)
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+
+            mvc.get(PANELS) { with(desk) }.andExpect {
+                status { isOk() }
+                jsonPath("$.items[0].panelId") { value(panel.toString()) }
+                jsonPath("$.items[0].name") { value("Blood panel") }
+                jsonPath("$.items[0].tests[*].code") { value(contains("CBC", "ABO")) }
+            }
+            mvc.get(PANELS) { with(labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)) }.andExpect { status { isForbidden() } }
+
+            val visit =
+                lab.createVisit(desk, patient, lab.abo, tsh, lab.cbc).andExpect {
+                    status { isCreated() }
+                    jsonPath("$.panels.length()") { value(1) }
+                    jsonPath("$.panels[0].code") { value("BLD") }
+                    jsonPath("$.items[0].panelLine") { value(1) }
+                    jsonPath("$.items[1].panelLine") { doesNotExist() }
+                    jsonPath("$.items[2].panelLine") { value(1) }
+                    jsonPath("$.items[2].amountPaise") { exists() }
+                }.id()
+            lab.createVisit(desk, patient, packages = listOf(pkg)).andExpect {
+                jsonPath("$.panels[0].name") { value("Blood panel") }
+                jsonPath("$.items[*].packageLine") { value(contains(1, 1)) }
+                jsonPath("$.items[*].panelLine") { value(contains(1, 1)) }
+            }
+            lab.createVisit(desk, patient, lab.cbc).andExpect { jsonPath("$.panels.length()") { value(0) } }
+
+            // Retired since, it is offered no longer, and the visit keeps it.
+            mvc
+                .put("/api/v1/catalog/panels/$panel") {
+                    with(labs.staff(lab.tenant, StandardRole.LAB_ADMIN))
+                    with(csrfToken())
+                    header("If-Match", "\"0\"")
+                    contentType = MediaType.APPLICATION_JSON
+                    content =
+                        json.writeValueAsString(mapOf("name" to "Renamed", "testIds" to listOf(lab.cbc, lab.abo), "status" to "retired"))
+                }.andExpect { status { isOk() } }
+            mvc.get(PANELS) { with(desk) }.andExpect { jsonPath("$.items.length()") { value(0) } }
+            mvc.get("$VISITS/$visit") { with(desk) }.andExpect { jsonPath("$.panels[0].name") { value("Blood panel") } }
+            lab.createVisit(desk, patient, lab.cbc, lab.abo).andExpect { jsonPath("$.panels.length()") { value(0) } }
+        }
+
+        @Test
+        @Verifies("REQ-ORDR-023")
+        fun `a day's visits at a site are listed, the latest first, for staff who work there`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val first = lab.createVisit(desk, labs.patient(desk), lab.cbc).id()
+            val second = lab.createVisit(desk, labs.patient(desk), lab.abo).id()
+            val day = LocalDate.now(IST)
+
+            fun ofDay(
+                date: LocalDate,
+                staff: RequestPostProcessor = desk,
+            ) = mvc.get("$DAY_VISITS?siteId=${lab.tenant.siteId.value}&date=$date") { with(staff) }
+
+            ofDay(day).andExpect {
+                status { isOk() }
+                jsonPath("$.items[*].id") { value(contains(second.toString(), first.toString())) }
+            }
+            ofDay(day.minusDays(1)).andExpect { jsonPath("$.items.length()") { value(0) } }
+            val elsewhere = labs.staff(lab.tenant, StandardRole.FRONT_DESK, site = labs.addSite(lab.tenant, "KOTH"))
+            ofDay(day, elsewhere).andExpect { status { isForbidden() } }
+        }
+
         private fun PricedLab.createVisit(
             staff: RequestPostProcessor,
             patient: UUID,
             vararg tests: UUID,
             site: SiteId = tenant.siteId,
             pregnant: Boolean? = null,
+            gestationWeeks: Int? = null,
             key: UUID = UUID.randomUUID(),
             rateCard: UUID? = null,
             reference: String? = null,
@@ -323,12 +446,33 @@ internal class VisitApiTest
                             "testIds" to tests.toList(),
                             "packageIds" to packages.takeIf { it.isNotEmpty() },
                             "pregnant" to pregnant,
+                            "gestationWeeks" to gestationWeeks,
                             "rateCardId" to rateCard,
                             "rateCardReference" to reference,
                             "referringPractitionerId" to referredBy,
                         ).filterValues { it != null },
                     )
             }
+
+        @Test
+        @Verifies("REQ-ORDR-018")
+        fun `a visit records how far a pregnancy is, and weeks of none are refused`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+            lab.createVisit(desk, patient, lab.cbc, pregnant = true, gestationWeeks = 20).andExpect {
+                status { isCreated() }
+                jsonPath("$.patient.pregnant") { value(true) }
+                jsonPath("$.patient.gestationWeeks") { value(20) }
+            }
+            listOf(null, false).forEach { pregnant ->
+                lab.createVisit(desk, patient, lab.cbc, pregnant = pregnant, gestationWeeks = 20).andExpect {
+                    status { isBadRequest() }
+                    jsonPath("$.errors[0].field") { value("gestationWeeks") }
+                    jsonPath("$.errors[0].code") { value("NotAllowed") }
+                }
+            }
+        }
 
         @Test
         @Verifies("REQ-ORDR-006")
@@ -456,6 +600,8 @@ internal class VisitApiTest
 
         private companion object {
             const val VISITS = "/api/v1/orders/visits"
+            const val DAY_VISITS = "/api/v1/orders/day-visits"
+            const val PANELS = "/api/v1/orders/panels"
             const val INSUFFICIENT_PRIVILEGE = "42501"
         }
     }

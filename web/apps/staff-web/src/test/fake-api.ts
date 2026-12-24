@@ -10,6 +10,11 @@ export interface SentRequest {
 
 type Reply = Response | (() => Response) | ((request: SentRequest) => Response | Promise<Response>);
 
+/** What every screen's header asks (ADR-150): nothing waits, unless a test says otherwise. */
+const EVERY_SCREEN: Record<string, Reply | Reply[]> = {
+  'GET /api/v1/platform/attention': () => json({ items: [] }),
+};
+
 /**
  * Stands in for the server: answers `METHOD /path` with a reply, records every request, and
  * answers anything unexpected with 501 so a test sees it in [unexpected].
@@ -18,7 +23,10 @@ export function fakeApi(replies: Record<string, Reply | Reply[]>) {
   const sent: SentRequest[] = [];
   const unexpected: string[] = [];
   const queues = new Map(
-    Object.entries(replies).map(([route, reply]) => [route, Array.isArray(reply) ? [...reply] : reply]),
+    Object.entries({ ...EVERY_SCREEN, ...replies }).map(([route, reply]) => [
+      route,
+      Array.isArray(reply) ? [...reply] : reply,
+    ]),
   );
 
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

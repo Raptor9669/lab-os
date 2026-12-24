@@ -15,6 +15,7 @@ import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import org.awaitility.Awaitility.await
 import org.hamcrest.Matchers.contains
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -30,6 +31,7 @@ import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import tools.jackson.databind.json.JsonMapper
 import java.sql.SQLException
+import java.time.Duration
 import java.time.LocalDate
 import java.util.UUID
 
@@ -88,6 +90,33 @@ internal class RejectionApiTest
             rejected.specimenId.value shouldBe sample
             rejected.visitId.value shouldBe visit
             rejected.reason shouldBe "haemolysed"
+        }
+
+        @Test
+        @Verifies("REQ-SPEC-023")
+        fun `a sample lost on its way is rejected as that without a receipt, and recollected`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val bench = labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)
+            val visit = labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc)
+            val sample = labelled(desk, visit)
+
+            // One never collected isn't lost: there is nothing to recollect.
+            reject(bench, sample, "lost").andExpect { refused("SPECIMEN_NOT_RECEIVED") }
+            step(desk, sample, "collection")
+            reject(bench, sample, "leaked").andExpect { refused("SPECIMEN_NOT_RECEIVED") }
+            reject(bench, sample, "lost", note = "Dropped at the counter").andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("rejected") }
+                jsonPath("$.received") { doesNotExist() }
+                jsonPath("$.rejection.reason") { value("lost") }
+                jsonPath("$.rejection.recollection.status") { value("open") }
+            }
+            recollect(desk, sample).andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("labelled") }
+                jsonPath("$.tests[*].code") { value(contains("CBC")) }
+            }
         }
 
         @Test
@@ -202,6 +231,54 @@ internal class RejectionApiTest
         }
 
         /** A new sample of [visit], received and then rejected for [reason]. */
+        @Test
+        @Verifies("REQ-SPEC-003", "REQ-ORDR-015")
+        fun `a tube whose test was cancelled is accepted for the others, and one with none left is accepted and disposed of`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val bench = labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)
+            val visit = labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc, lab.abo)
+            val sample = labelled(desk, visit)
+            step(desk, sample, "collection").andExpect { status { isOk() } }
+            labs.cancelTests(desk, visit, "ABO")
+            step(bench, sample, "receipt").andExpect { status { isOk() } }
+            step(bench, sample, "acceptance").andExpect { status { isOk() } }
+            labs.itemStatuses(desk, visit) shouldBe listOf("in_process", "cancelled")
+
+            val called = labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc)
+            val dead = labelled(desk, called)
+            step(desk, dead, "collection").andExpect { status { isOk() } }
+            step(bench, dead, "receipt").andExpect { status { isOk() } }
+            labs.cancelTests(desk, called, "CBC")
+            step(bench, dead, "acceptance").andExpect { status { isOk() } }
+            mvc
+                .post("/api/v1/specimen/disposals") {
+                    with(bench)
+                    with(csrfToken())
+                    header("Idempotency-Key", UUID.randomUUID())
+                    contentType = MediaType.APPLICATION_JSON
+                    content = json.writeValueAsString(mapOf("specimenIds" to listOf(dead), "category" to "red"))
+                }.andExpect { status { is2xxSuccessful() } }
+        }
+
+        @Test
+        @Verifies("REQ-SPEC-007", "REQ-ORDR-015")
+        fun `a recollection takes only the tests still to be done, and closes by itself once none are`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val visit = labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc, lab.abo)
+            val first = rejected(lab, visit, "clotted")
+            labs.cancelTests(desk, visit, "ABO")
+            val second = recollect(desk, first).andExpect { status { isOk() } }.andReturn().response.contentAsString
+            JsonPath.read<List<String>>(second, "$.tests[*].code") shouldBe listOf("CBC")
+
+            val called = labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc)
+            val dead = rejected(lab, called, "clotted")
+            labs.cancelTests(desk, called, "CBC")
+            await().atMost(WAIT).until { labs.audited(lab.tenant, "specimen.recollection").contains("specimen.recollection.closed") }
+            recollect(desk, dead).andExpect { refused("SPECIMEN_RECOLLECTION_CLOSED") }
+        }
+
         private fun rejected(
             lab: PricedLab,
             visit: UUID,
@@ -303,5 +380,6 @@ internal class RejectionApiTest
             const val SPECIMENS = "/api/v1/specimen/specimens"
             const val RECOLLECTIONS = "/api/v1/specimen/recollections"
             const val CHECK_VIOLATION = "23514"
+            val WAIT: Duration = Duration.ofSeconds(10)
         }
     }

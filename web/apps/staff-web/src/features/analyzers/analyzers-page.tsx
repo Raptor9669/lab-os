@@ -127,7 +127,11 @@ function AnalyzerTable({ analyzers }: { analyzers: Analyzer[] }) {
             </TableCell>
             <TableCell>{`${analyzer.make} ${analyzer.model}`}</TableCell>
             <TableCell className="font-mono text-sm">
-              {t(`analyzers.links.${analyzer.link.mode}`, { host: analyzer.link.host, port: analyzer.link.port })}
+              {t(`analyzers.links.${analyzer.link.mode}`, {
+                host: analyzer.link.host,
+                port: analyzer.link.serial?.port ?? analyzer.link.port,
+                baudRate: analyzer.link.serial?.baudRate,
+              })}
             </TableCell>
             <TableCell>
               <Badge tone={ANALYZER_TONES[analyzer.status]}>{t(`analyzers.status.${analyzer.status}`)}</Badge>

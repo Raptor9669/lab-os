@@ -11,10 +11,12 @@ import org.springframework.modulith.PackageInfo
  * send go to the [AnalyzerMessageReceiver] the instruments module provides (ADR-043). Signing
  * helpers take sign requests through [SigningHelpers] (ADR-049).
  *
- * Still to come, in Phase 1: update notices, release cohorts and offline alerts.
+ * A device that stays offline while its site is open alerts the lab by email (ADR-121).
+ *
+ * Still to come, in Phase 1: update notices and release cohorts.
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */
 @PackageInfo
-@ApplicationModule(displayName = "Connect", allowedDependencies = ["platform"])
+@ApplicationModule(displayName = "Connect", allowedDependencies = ["platform", "integration"])
 class ModuleMetadata

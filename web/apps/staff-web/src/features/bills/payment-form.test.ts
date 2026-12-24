@@ -16,15 +16,13 @@ function check(
 }
 
 describe('the payment form', () => {
-  it('starts at the whole of what is due, in cash', () => {
-    expect(paymentDefaults(60050)).toEqual({ method: 'cash', amount: '600.50', reference: '', advanceId: '' });
-    expect(paymentDefaults(45000)).toEqual({ method: 'cash', amount: '450', reference: '', advanceId: '' });
-    expect(paymentDefaults(5)).toEqual({ method: 'cash', amount: '0.05', reference: '', advanceId: '' });
+  it('starts in cash with the amount left to type, so a part payment is never recorded as the whole', () => {
+    expect(paymentDefaults()).toEqual({ method: 'cash', amount: '', reference: '', advanceId: '' });
   });
 
   it("chooses the patient's advance when they have only one", () => {
-    expect(paymentDefaults(100, [{ id: 'a1', leftPaise: 1 }]).advanceId).toBe('a1');
-    expect(paymentDefaults(100, ADVANCES).advanceId).toBe('');
+    expect(paymentDefaults([{ id: 'a1', leftPaise: 1 }]).advanceId).toBe('a1');
+    expect(paymentDefaults(ADVANCES).advanceId).toBe('');
   });
 
   it('pays from an advance, up to what is left of it', () => {

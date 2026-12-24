@@ -28,6 +28,8 @@ export interface CurrentSession {
   readonly permissions: ReadonlySet<string>;
   /** The features the lab's plan includes (guide §9.4). */
   readonly features: ReadonlySet<string>;
+  /** The features the plan leaves out now but the lab once had: its records still open (ADR-152). */
+  readonly readOnlyFeatures: ReadonlySet<string>;
   /** Opens the lab picker, to work for another lab. */
   readonly chooseLab: () => void;
   /** Set when this is our support team in a support session, seeing the lab read-only (ADR-089). */
@@ -59,6 +61,12 @@ export function useCan(permission: string): boolean {
 /** Whether the current lab's plan includes [feature]. The server checks it anyway (guide §9.4). */
 export function useIncludes(feature: string): boolean {
   return useSession().features.has(feature);
+}
+
+/** Whether the lab's records of [feature] open: its plan includes it, or once did (ADR-152). */
+export function useReadable(feature: string): boolean {
+  const { features, readOnlyFeatures } = useSession();
+  return features.has(feature) || readOnlyFeatures.has(feature);
 }
 
 export interface SessionGateProps {
@@ -129,6 +137,7 @@ export function SessionGate({ onLabChanged, children }: SessionGateProps) {
     memberships,
     permissions: new Set(permissions),
     features: new Set(entitlements.data.features),
+    readOnlyFeatures: new Set(entitlements.data.readOnlyFeatures),
     chooseLab: () => {
       setChoosing(true);
     },

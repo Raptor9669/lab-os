@@ -108,6 +108,7 @@
       "retired": "Retired"
     },
     "asksFor": "asks for the {{label}}",
+    "onCredit": "bills settled later",
     "change": "Change card",
     "retiredNote": "This card is retired: the desk can't make a visit on it. Visits made on it keep their prices."
   },
@@ -119,11 +120,22 @@
     "nameHint": "As staff will know it, such as CGHS Delhi. No other card of the lab may have it.",
     "referenceLabel": "What the desk notes for a visit",
     "referenceLabelHint": "Such as CGHS card number or Employee ID. Leave empty if the desk notes nothing.",
+    "client": {
+      "title": "Whom its bills are made out to",
+      "hint": "For a company, or a hospital, clinic or lab that pays the bill. Leave it empty when bills name the patient only. Bills already issued keep what they said.",
+      "legalName": "Legal name",
+      "address": "Address",
+      "gstin": "GSTIN"
+    },
     "unlisted": "A test with no price on this card",
     "unlistedChoices": {
       "refused": "Can't be ordered on it",
       "walk_in": "Is charged its walk-in price"
     },
+    "onCredit": "This payer settles its bills later",
+    "onCreditHint": "Reports of its patients go out while the bill is due, even when the lab holds reports for payment.",
+    "creditLimit": "Credit limit (₹)",
+    "creditLimitHint": "You are told when the client owes more than this. Nothing is refused. Leave it empty for no limit.",
     "status": "Status",
     "statusChoices": {
       "active": "In use",
@@ -134,10 +146,14 @@
     "saving": "Saving…",
     "saved": "{{name}} is saved.",
     "problems": {
+      "creditLimit": "Enter an amount from ₹1 to ₹10 crore.",
       "nameRequired": "Enter the card's name.",
       "nameTaken": "Another card of the lab has this name.",
       "nameTooLong": "A name can be up to 60 characters.",
-      "labelTooLong": "This can be up to 40 characters."
+      "labelTooLong": "This can be up to 40 characters.",
+      "legalNameRequired": "Enter the legal name the address or GSTIN belongs to.",
+      "address": "An address can be up to 4 lines and 300 characters.",
+      "gstin": "This isn't a valid GSTIN. Copy it from the registration certificate."
     }
   },
   "limits": {

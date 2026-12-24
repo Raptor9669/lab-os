@@ -7,6 +7,9 @@
 - **Changes:** ADR-059 (a merge now needs the two records to agree on sex and birth date);
   implementation guide §22.7, §22.11, §22.16 and §22.17. Builds on ADR-044 (revisions), ADR-073
   (amendments) and ADR-101 (sending a test back)
+- **Changed by:** ADR-140, which adds the patient's mobile numbers; ADR-141, which reads a visit's values again when
+  it moves to another patient; ADR-145, under which a corrected range outdates a report; ADR-149, which works a
+  calculated value out again
 
 ## Context
 
@@ -45,8 +48,13 @@ report shows one person's earlier results beside the other's.
    bench (ADR-101), or a signatory amends a signed report (ADR-073); reopening reads it again as
    in 3, and it is validated again by a person.
 5. **A signed report keeps what was signed.** The visit's copy is corrected, so the next version
-   signed, an amendment, prints the corrected details. The lab decides which signed reports to
-   amend. A bill keeps the name it was made with: bills are never rewritten.
+   signed, an amendment, prints the corrected details. A bill keeps the name it was made with:
+   bills are never rewritten.
+   **Reports to amend are listed** (REQ-REPT-033). After a correction, reporting compares what the
+   version in force printed with what the report would print now, and lists it for the signatories
+   who may amend it when the name, sex or age differs, or when the sex or birth date was corrected
+   after it was signed, since its values were read against the earlier details. A signatory amends
+   it, or keeps it as signed with a reason; a later correction that leaves it wrong lists it again.
 6. **Two records are merged only if they agree on sex and birth date:** the same date when both
    patients knew it, otherwise years of birth at most one apart, since an age is given in whole
    years. Otherwise the merge is refused (`IDENTITY_MERGE_DETAILS_DIFFER`), and the supervisor
@@ -62,9 +70,9 @@ report shows one person's earlier results beside the other's.
   read against the earlier details. Results then marks the test as in 4, so it is still caught
   before signing.
 - A signing batch prepared before a correction and completed after it signs the earlier details.
-  The report is then amended like any other signed report.
-- Nothing lists the signed reports a correction leaves behind. The patient's page lists their
-  visits, each with its report.
+  The version is checked as it is signed, so it is listed too.
+- A version whose render model wasn't kept (signed before ADR-077) can't be compared, so it is
+  listed after any correction, for a signatory to look at.
 
 ## Alternatives considered
 

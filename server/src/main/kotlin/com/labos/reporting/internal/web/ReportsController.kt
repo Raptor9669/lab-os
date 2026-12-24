@@ -9,15 +9,20 @@ import com.labos.reporting.ReportId
 import com.labos.reporting.ReportVersionId
 import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.app.AmendReports
+import com.labos.reporting.internal.app.CallOffAmendment
+import com.labos.reporting.internal.app.CommentOnReports
 import com.labos.reporting.internal.app.FindReports
-import com.labos.reporting.internal.app.PrintLetterheadCopies
+import com.labos.reporting.internal.app.PrintCopies
 import com.labos.reporting.internal.app.ReturnTests
+import com.labos.reporting.internal.app.VoidReports
 import com.labos.reporting.internal.domain.ReportStatus
 import com.labos.reporting.internal.web.api.ReportsApi
 import com.labos.reporting.internal.web.api.model.NewAmendment
 import com.labos.reporting.internal.web.api.model.NewTestReturn
+import com.labos.reporting.internal.web.api.model.ReportCommentText
 import com.labos.reporting.internal.web.api.model.ReportDetails
 import com.labos.reporting.internal.web.api.model.ReportList
+import com.labos.reporting.internal.web.api.model.ReportVoiding
 import com.labos.results.TestResultId
 import org.springframework.core.io.ByteArrayResource
 import org.springframework.core.io.Resource
@@ -35,8 +40,11 @@ import com.labos.reporting.internal.web.api.model.ReportStatus as ReportStatusVi
 internal class ReportsController(
     private val find: FindReports,
     private val amend: AmendReports,
+    private val callOff: CallOffAmendment,
+    private val voidReports: VoidReports,
     private val returnTests: ReturnTests,
-    private val letterheadCopies: PrintLetterheadCopies,
+    private val comments: CommentOnReports,
+    private val copies: PrintCopies,
     private val idempotency: Idempotency,
 ) : ReportsApi {
     @Requires(ReportingPermissions.VIEW, Purpose.CARE)
@@ -60,7 +68,30 @@ internal class ReportsController(
     ): ResponseEntity<ReportDetails> =
         idempotency
             .execute(idempotencyKey, AMEND, mapOf("report" to reportId, "amendment" to newAmendment)) {
-                amend.start(ReportId(reportId), newAmendment.reason, newAmendment.testResultIds.map(::TestResultId))
+                amend.start(
+                    ReportId(reportId),
+                    newAmendment.reason,
+                    newAmendment.testResultIds.map(::TestResultId),
+                    newAmendment.withdrawnTestResultIds.orEmpty().map(::TestResultId),
+                )
+                IdempotentResponse.ok(find.details(ReportId(reportId)).toDetails())
+            }.toResponseEntity()
+
+    @Requires(ReportingPermissions.AMEND, Purpose.CARE)
+    override fun callOffAmendment(reportId: UUID): ResponseEntity<ReportDetails> {
+        callOff.callOff(ReportId(reportId))
+        return ResponseEntity.ok(find.details(ReportId(reportId)).toDetails())
+    }
+
+    @Requires(ReportingPermissions.AMEND, Purpose.CARE)
+    override fun voidReport(
+        reportId: UUID,
+        idempotencyKey: UUID,
+        reportVoiding: ReportVoiding,
+    ): ResponseEntity<ReportDetails> =
+        idempotency
+            .execute(idempotencyKey, VOID, mapOf("report" to reportId, "voiding" to reportVoiding)) {
+                voidReports.void(ReportId(reportId), reportVoiding.reason)
                 IdempotentResponse.ok(find.details(ReportId(reportId)).toDetails())
             }.toResponseEntity()
 
@@ -75,6 +106,21 @@ internal class ReportsController(
                 returnTests.sendBack(ReportId(reportId), newTestReturn.testResultIds.map(::TestResultId), newTestReturn.reason)
                 IdempotentResponse.ok(find.details(ReportId(reportId)).toDetails())
             }.toResponseEntity()
+
+    @Requires(ReportingPermissions.AUTHORISE, Purpose.CARE)
+    override fun writeReportComment(
+        reportId: UUID,
+        reportCommentText: ReportCommentText,
+    ): ResponseEntity<ReportDetails> {
+        comments.write(ReportId(reportId), reportCommentText.text)
+        return ResponseEntity.ok(find.details(ReportId(reportId)).toDetails())
+    }
+
+    @Requires(ReportingPermissions.AUTHORISE, Purpose.CARE)
+    override fun removeReportComment(reportId: UUID): ResponseEntity<ReportDetails> {
+        comments.remove(ReportId(reportId))
+        return ResponseEntity.ok(find.details(ReportId(reportId)).toDetails())
+    }
 
     @Requires(ReportingPermissions.VIEW, Purpose.CARE)
     override fun getReportPreview(reportId: UUID): ResponseEntity<Resource> {
@@ -102,11 +148,27 @@ internal class ReportsController(
     }
 
     @Requires(ReportingPermissions.VIEW, Purpose.CARE)
+    override fun getReportVersionMarkedCopy(
+        reportId: UUID,
+        versionId: UUID,
+    ): ResponseEntity<Resource> {
+        val pdf = copies.marked(ReportId(reportId), ReportVersionId(versionId))
+        return ResponseEntity
+            .ok()
+            .contentType(MediaType.APPLICATION_PDF)
+            .cacheControl(CacheControl.noStore().cachePrivate())
+            .header(
+                HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.inline().filename("report-$versionId-not-in-force.pdf").build().toString(),
+            ).body(ByteArrayResource(pdf))
+    }
+
+    @Requires(ReportingPermissions.VIEW, Purpose.CARE)
     override fun getReportVersionLetterheadCopy(
         reportId: UUID,
         versionId: UUID,
     ): ResponseEntity<Resource> {
-        val pdf = letterheadCopies.pdf(ReportId(reportId), ReportVersionId(versionId))
+        val pdf = copies.onLetterhead(ReportId(reportId), ReportVersionId(versionId))
         return ResponseEntity
             .ok()
             .contentType(MediaType.APPLICATION_PDF)
@@ -119,6 +181,7 @@ internal class ReportsController(
 
     private companion object {
         const val AMEND = "reporting.report.amend"
+        const val VOID = "reporting.report.void"
         const val RETURN_TESTS = "reporting.report.return-tests"
     }
 }

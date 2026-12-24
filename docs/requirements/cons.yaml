@@ -193,7 +193,23 @@
     A consent stays with the patient record it was given on. Once records are merged as one
     person's, a record's consent to a purpose holds only if no other record of that person
     withdrew the purpose after it was given. A consent given after the withdrawal holds, and
-    undoing the merge leaves each record with its own consents again.
+    undoing the merge leaves each record with its own consents again. The desk and the patient's
+    privacy page show the purpose withdrawn too, and the desk is told it was on another record.
   source: [plan §4.4, guide §22.8, ADR-032, ADR-059]
+  risk: high
+  verify: automated
+
+- id: REQ-CONS-013
+  title: A parent or guardian chooses for a patient who may be under 18
+  statement: >
+    While a patient may be under 18 on any date their record allows, their privacy choices are
+    recorded only with a one-time code sent to a number the record gives as a parent's or a
+    guardian's, and with that person's name. A link to choose on a phone goes to such a number only.
+    The choices keep the name and whether they are the parent or the guardian. An adult's choices may
+    be confirmed the same way by the guardian on their record, and by themselves as before; a parent's
+    number never confirms an adult's. The patient's record says who chose, and says so when a child's
+    choices name nobody, or when the patient is 18 or older now. Missing choices never stop
+    registration or testing.
+  source: [plan §4.2, guide §22.8, ADR-132]
   risk: high
   verify: automated

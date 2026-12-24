@@ -23,6 +23,8 @@ class Fhir internal constructor(
                 listOfNotNull(
                     identifier("urn:labos:patient-number", patient.number),
                     patient.labReference?.let { identifier("urn:labos:lab-reference", it) },
+                    patient.abhaNumber?.let { identifier("urn:labos:abha-number", it) },
+                    patient.abhaAddress?.let { identifier("urn:labos:abha-address", it) },
                 ),
             "active" to (patient.mergedInto == null),
             "name" to listOf(mapOf("text" to patient.name)),
@@ -163,7 +165,7 @@ class Fhir internal constructor(
         line(
             "DocumentReference",
             document.id,
-            "status" to if (document.current) "current" else "superseded",
+            "status" to document.status.code,
             "docStatus" to "final",
             "type" to coded(LOINC, "11502-2", "Laboratory report"),
             "subject" to reference("Patient", document.patientId),
@@ -252,6 +254,9 @@ data class FhirPatient(
     val addressLine: String?,
     val pincode: String?,
     val email: String?,
+    /** As the patient gave them: not verified with ABDM (ADR-119). */
+    val abhaNumber: String?,
+    val abhaAddress: String?,
     val mergedInto: UUID?,
 ) {
     override fun toString(): String = "FhirPatient($id)"
@@ -372,6 +377,9 @@ data class FhirDiagnosticReport(
 
         /** A final version was signed before its latest one (ADR-073). */
         AMENDED("amended"),
+
+        /** The lab voided it, and has signed none in its place (ADR-141). */
+        ENTERED_IN_ERROR("entered-in-error"),
     }
 }
 
@@ -379,9 +387,19 @@ data class FhirDocumentReference(
     val id: UUID,
     val reportId: UUID,
     val patientId: UUID,
-    val current: Boolean,
+    val status: Status,
     val signedAt: Instant,
     val title: String,
     val pdfPath: String,
     val sizeBytes: Long,
-)
+) {
+    enum class Status(
+        val code: String,
+    ) {
+        CURRENT("current"),
+        SUPERSEDED("superseded"),
+
+        /** The lab voided it (ADR-141). */
+        ENTERED_IN_ERROR("entered-in-error"),
+    }
+}

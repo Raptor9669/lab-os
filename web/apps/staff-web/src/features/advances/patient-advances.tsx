@@ -37,6 +37,7 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { useCan } from '../../app/session';
 import { BillPermissions } from '../bills/permissions';
 import { rememberedSite } from '../visits/visit-format';
+import { takesReference } from '../bills/payment-reference';
 import {
   ADVANCE_DEFAULTS,
   advanceSchema,
@@ -295,6 +296,8 @@ function AdvanceForm({ patientId, sites, onCancel }: AdvanceFormProps) {
             choices={[
               { value: 'cash', label: t('method.cash') },
               { value: 'upi', label: t('method.upi') },
+              { value: 'card', label: t('method.card') },
+              { value: 'bank-transfer', label: t('method.bank-transfer') },
             ]}
             value={field.value}
             onChange={field.onChange}
@@ -306,11 +309,11 @@ function AdvanceForm({ patientId, sites, onCancel }: AdvanceFormProps) {
         <Field id={`${id}-amount`} label={t('payment.amount')} error={message(errors.amount?.message)} required>
           {(control) => <Input {...control} {...form.register('amount')} inputMode="decimal" className="max-w-40" />}
         </Field>
-        {method === 'upi' ? (
+        {takesReference(method) ? (
           <Field
             id={`${id}-reference`}
-            label={t('payment.reference')}
-            hint={t('payment.referenceHint')}
+            label={t(`payment.references.${method}.label`)}
+            hint={t(`payment.references.${method}.hint`)}
             error={message(errors.reference?.message)}
             required
           >

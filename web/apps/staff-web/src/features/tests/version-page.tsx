@@ -12,7 +12,7 @@ import { StatusBadge, VersionView } from './version-view';
 
 export function TestVersionPage() {
   return (
-    <ScreenAccess feature={TESTS_FEATURE} permission={TestPermissions.view}>
+    <ScreenAccess feature={TESTS_FEATURE} readable permission={TestPermissions.view}>
       <OneVersion />
     </ScreenAccess>
   );

@@ -14,14 +14,12 @@ import java.time.Clock
 import java.time.ZoneId
 import java.util.UUID
 
-/** Where the agent keeps its analyzers, their order cache and the messages still to go to the cloud. */
+/** Where the agent keeps its analyzers, and the encrypted buffer of their order cache and the messages still to go to the cloud. */
 internal class AnalyzerFiles(
     directory: Path,
 ) {
     val analyzers: Path = directory.resolve("analyzers.json")
-    val orderCache: Path = directory.resolve("order-cache.json")
-    val journal: Path = directory.resolve("analyzer-messages")
-    val rejected: Path = directory.resolve("analyzer-messages-refused")
+    val buffer = BufferFiles(directory)
 }
 
 /**
@@ -32,17 +30,19 @@ internal class AnalyzerFiles(
 internal class AnalyzerHub(
     private val files: AnalyzerFiles,
     clock: Clock,
+    protection: KeyProtection = KeyProtection.ofThisPc(),
     zone: ZoneId = ZoneId.systemDefault(),
     private val link: (AnalyzerSetup, (Line) -> Conversation) -> AnalyzerLink = { setup, talk -> AnalyzerLink(setup, talk) },
 ) : AutoCloseable {
     private val codec = ProtocolCodec()
     private val links = HashMap<UUID, AnalyzerLink>()
 
-    val cache = OrderCacheStore(files.orderCache, clock)
-    val journal = AnalyzerJournal(files.journal, files.rejected)
+    private val buffer = OfflineBuffer.open(files.buffer, protection, clock)
+    val cache = OrderCacheStore(buffer, clock)
+    val journal = AnalyzerJournal(buffer)
 
     private val conversation = { setup: AnalyzerSetup ->
-        { line: Line -> Conversation(line, setup, cache, journal, clock, zone) }
+        { line: Line -> Conversation.with(line, setup, cache, journal, clock, zone) }
     }
 
     /** Links to the analyzers the cloud last sent. */
@@ -61,6 +61,7 @@ internal class AnalyzerHub(
     override fun close() {
         links.values.forEach(AnalyzerLink::close)
         links.clear()
+        buffer.close()
     }
 
     @Synchronized

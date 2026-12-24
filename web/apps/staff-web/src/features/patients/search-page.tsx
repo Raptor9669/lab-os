@@ -8,7 +8,7 @@ import { useDocumentTitle } from '../../app/hooks';
 import { ScreenAccess } from '../../app/screen-access';
 import { ProblemAlert } from '../../app/problem-alert';
 import { useRememberedState } from '../../app/screen-memory';
-import { useCan, useIncludes } from '../../app/session';
+import { useCan, useReadable } from '../../app/session';
 import { shortcuts } from '../../app/shortcuts';
 import { LabReferenceLookup } from './lab-reference-lookup';
 import { PatientTable } from './patient-table';
@@ -23,7 +23,7 @@ const PAGE_SIZE = 20;
  */
 export function PatientSearchPage() {
   const { t } = useTranslation('identity');
-  const indexIncluded = useIncludes(PATIENTS_FEATURE);
+  const indexIncluded = useReadable(PATIENTS_FEATURE);
   useDocumentTitle(t(indexIncluded ? 'search.title' : 'lookup.title'));
   return (
     <ScreenAccess permission={PatientPermissions.view}>

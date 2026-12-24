@@ -80,14 +80,14 @@ class SignatoryEngineTest {
 
     @Test
     @Verifies("REQ-REPT-017")
-    fun `an interim is a draft with a validated test, not a ready report, nor a draft with none, nor one being amended`() {
+    fun `an interim is a draft with a validated test, also one being amended, but not a ready report or a draft with none`() {
         val draft = content.copy(report = content.report.copy(status = ReportStatus.DRAFT, progress = ReportProgress(2, 1, 0)))
         val empty = draft.copy(report = draft.report.copy(progress = ReportProgress(2, 0, 0)))
         val amending =
             draft.copy(report = draft.report.copy(amendment = Amendment(1, "Corrected", Instant.EPOCH, UserId(UUID.randomUUID()))))
 
-        SignatoryEngine.check(draft, pathologist(), TODAY, interim = true).eligible shouldBe true
-        listOf(content, empty, amending).forEach {
+        listOf(draft, amending).forEach { SignatoryEngine.check(it, pathologist(), TODAY, interim = true).eligible shouldBe true }
+        listOf(content, empty).forEach {
             reasons(SignatoryEngine.check(it, pathologist(), TODAY, interim = true)) shouldContainExactly
                 listOf(SigningBlockReason.REPORT_NOT_READY)
         }

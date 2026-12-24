@@ -7,6 +7,7 @@
   §22.17 (`report_version`, `signing_certificate`, `sign_batch`, the Authorised status and the
   verification page). Builds on ADR-029 (rendering), ADR-046 (reports before signing) and ADR-047
   (the signatory engine)
+- **Changed by:** ADR-141, under which a signed report can be voided; ADR-150, which warns before a certificate ends
 
 ## Context
 

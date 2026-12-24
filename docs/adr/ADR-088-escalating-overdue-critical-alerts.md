@@ -4,6 +4,7 @@
 - **Date:** 2026-12-22
 - **Changes:** ADR-068 (its consequence "messages to an escalation contact come with October's SMS
   delivery"), implementation guide §22.1 (`results` may depend on `integration`)
+- **Changed by:** ADR-146, which adds a second contact, and shows what became of each message
 
 ## Context
 

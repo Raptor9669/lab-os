@@ -43,6 +43,8 @@ import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { QUALITY_FEATURE, QualityPermissions } from './permissions';
+import { ControlIds } from './qc-control-ids';
+import { QcRequirementCard } from './qc-requirement-card';
 import { byParameterAndLevel, DECIMAL, REJECTION_RULES, useQcNames } from './qc-format';
 
 /** A material's levels (server: QcMaterial.LEVELS). */
@@ -67,7 +69,9 @@ export function QcSetupPage() {
         </header>
         <Materials />
         <Targets />
+        <ControlIds />
         <Rules />
+        <QcRequirementCard />
       </div>
     </ScreenAccess>
   );

@@ -2,10 +2,12 @@ import { devices, expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
 import { expectAccessible } from './support/accessibility';
-import { inventedFamilyName, inventedLabPhone, inventedMobile } from './support/demo-tenant';
+import { inventedFamilyName, inventedLabCode, inventedLabPhone, inventedMobile } from './support/demo-tenant';
 import { choose } from './support/forms';
 import { messageTo } from './support/messages';
 import { signIn } from './support/staff';
+import { addOrderableTest, priceWalkIn } from './support/tests';
+import { makeVisit, registerWalkIn } from './support/visits';
 
 /*
  * The demo tenant's notice text is tools/dev/demo-notices/, and its breach notices'
@@ -73,10 +75,10 @@ test.describe('The privacy kit', () => {
     await expect(desk.getByRole('heading', { level: 1, name: fullName })).toBeVisible();
 
     const choices = desk.getByRole('region', { name: 'Privacy choices' });
-    await expect(choices.getByText('Not asked')).toHaveCount(5);
+    await expect(choices.getByText('Not asked')).toHaveCount(7);
     await choices.getByRole('link', { name: 'Ask for consent' }).click();
 
-    // The patient reads the notice in Hindi, and agrees to two purposes of five.
+    // The patient reads the notice in Hindi, and agrees to two purposes of seven.
     await desk.getByRole('button', { name: 'हिन्दी' }).click();
     await desk.getByRole('checkbox', { name: 'मैं इसके लिए सहमत हूँ: आपके नमूनों की जाँच और रिपोर्ट' }).check();
     await desk.getByRole('checkbox', { name: 'मैं इसके लिए सहमत हूँ: दोबारा जाँच की याद' }).check();
@@ -100,7 +102,7 @@ test.describe('The privacy kit', () => {
 
     await desk.getByRole('link', { name: 'Back to the record' }).click();
     await expect(choices.getByText('Agreed')).toHaveCount(2);
-    await expect(choices.getByText('Declined')).toHaveCount(3);
+    await expect(choices.getByText('Declined')).toHaveCount(5);
     await deskBrowser.close();
   });
 
@@ -166,7 +168,7 @@ test.describe('The privacy kit', () => {
     await desk.getByRole('link', { name: 'Back to the record' }).click();
     const choices = desk.getByRole('region', { name: 'Privacy choices' });
     await expect(choices.getByText('Agreed')).toHaveCount(1);
-    await expect(choices.getByText('Declined')).toHaveCount(4);
+    await expect(choices.getByText('Declined')).toHaveCount(6);
     await deskBrowser.close();
   });
 
@@ -240,6 +242,138 @@ test.describe('The privacy kit', () => {
     await desk.reload();
     await expect(choices.getByText('Withdrawn')).toHaveCount(2);
     await expect(choices.getByText('Agreed')).toHaveCount(1);
+    await deskBrowser.close();
+  });
+
+  test("[REQ-CONS-013] a child's choices are their parent's, by name and by a code to the parent's own number", async ({
+    browser,
+    request,
+  }) => {
+    const mobile = inventedMobile();
+    const fullName = `Aarav ${inventedFamilyName()}`;
+    const deskBrowser = await browser.newContext();
+    const desk = await deskBrowser.newPage();
+    await signIn(desk, 'desk', '/patients/new');
+    await desk.getByLabel('Full name').fill(fullName);
+    await choose(desk, 'Sex', 'Male');
+    await choose(desk, 'Date of birth or age', 'Age');
+    await desk.getByRole('textbox', { name: 'Age' }).fill('9');
+    await desk.getByLabel('Mobile number 1').fill(mobile);
+    await desk.getByRole('combobox', { name: 'Whose number' }).selectOption({ label: 'Parent' });
+    await desk.getByRole('button', { name: 'Register patient' }).click();
+    await expect(desk.getByRole('heading', { level: 1, name: fullName })).toBeVisible();
+
+    const choices = desk.getByRole('region', { name: 'Privacy choices' });
+    await choices.getByRole('link', { name: 'Ask for consent' }).click();
+    await expect(desk.getByText(/^This patient may be under 18\./)).toBeVisible();
+    await desk.getByRole('checkbox', { name: 'I agree to: Testing your samples and reporting the results' }).check();
+    await desk.getByRole('button', { name: 'Send code' }).click();
+    const code = /\d{6}/.exec(await messageTo(request, mobile, 'consent.mobile-check'))?.[0];
+    if (code === undefined) throw new Error('No code in the message');
+    await desk.getByRole('textbox', { name: 'Code from the message' }).fill(code);
+    await desk.getByRole('button', { name: 'Record choices' }).click();
+    // The code alone is not enough: the parent says who they are.
+    await expect(desk.getByText('Enter the name of the parent or guardian.')).toBeVisible();
+    await expectAccessible(desk);
+    const parent = `Rohan ${inventedFamilyName()}`;
+    await desk.getByRole('textbox', { name: "Parent's or guardian's name" }).fill(parent);
+    await desk.getByRole('button', { name: 'Record choices' }).click();
+    await expect(desk.getByText(/^Choices recorded on /)).toBeFocused();
+
+    await desk.getByRole('link', { name: 'Back to the record' }).click();
+    await expect(choices.getByText(`Chosen by ${parent}, their parent.`)).toBeVisible();
+    await expectAccessible(desk);
+    await deskBrowser.close();
+  });
+
+  test('[REQ-ORDR-021] a patient who withdraws consent to testing is listed until the desk cancels their tests', async ({
+    browser,
+    request,
+  }) => {
+    test.slow();
+    const labCode = inventedLabCode();
+    await addOrderableTest(browser, labCode, `Blood count ${labCode}`);
+    await priceWalkIn(browser, labCode, '450');
+    const mobile = inventedMobile();
+    const deskBrowser = await browser.newContext();
+    const desk = await deskBrowser.newPage();
+    await signIn(desk, 'desk', '/');
+    await registerWalkIn(desk, mobile);
+    const record = desk.url();
+    await desk.getByRole('region', { name: 'Privacy choices' }).getByRole('link', { name: 'Ask for consent' }).click();
+    await desk.getByRole('checkbox', { name: 'I agree to: Testing your samples and reporting the results' }).check();
+    await desk.getByRole('button', { name: 'Send code' }).click();
+    const code = /\d{6}/.exec(await messageTo(request, mobile, 'consent.mobile-check'))?.[0];
+    if (code === undefined) throw new Error('No code in the message');
+    await desk.getByRole('textbox', { name: 'Code from the message' }).fill(code);
+    await desk.getByRole('button', { name: 'Record choices' }).click();
+    await desk.getByRole('link', { name: 'Back to the record' }).click();
+    await makeVisit(desk, labCode);
+    const visit = desk.url();
+    const heading = await desk.getByRole('heading', { level: 1, name: /^Visit MAIN-/ }).textContent();
+    const number = /MAIN-\d{6}-\d{4,}/.exec(heading ?? '')?.[0];
+    if (number === undefined) throw new Error('No visit number');
+
+    await desk.goto(record);
+    await desk.getByRole('region', { name: 'Privacy choices' }).getByRole('link', { name: 'Withdraw consent' }).click();
+    await desk.getByRole('checkbox', { name: 'Withdraw: Testing your samples and reporting the results' }).check();
+    await desk.getByRole('button', { name: 'Withdraw', exact: true }).click();
+    await expect(desk.getByRole('status')).toContainText('Testing your samples');
+
+    // The visit is marked once orders hears of it, and stays on the list until its test is cancelled.
+    await expect(async () => {
+      await desk.goto('/withdrawn-testing');
+      await expect(desk.getByRole('link', { name: number })).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    await expectAccessible(desk);
+    await desk.goto(visit);
+    const withdrawn = desk.getByText(/^The patient withdrew their consent to testing on /);
+    await expect(withdrawn).toBeVisible();
+    await desk.getByRole('button', { name: 'Cancel tests' }).click();
+    await desk.getByRole('checkbox', { name: new RegExp(labCode) }).check();
+    await desk.getByRole('textbox', { name: 'Why they are cancelled' }).fill('The patient withdrew their consent');
+    await expectAccessible(desk);
+    await desk.getByRole('button', { name: 'Cancel the tests chosen' }).click();
+    await expect(withdrawn).toHaveCount(0);
+    await desk.goto('/withdrawn-testing');
+    await expect(desk.getByRole('heading', { level: 1, name: 'Withdrawn consent to testing' })).toBeVisible();
+    await expect(desk.getByRole('link', { name: number })).toHaveCount(0);
+    await deskBrowser.close();
+  });
+
+  test('[REQ-BILL-032] a patient who agreed to bills by WhatsApp is sent what theirs came to, naming no test', async ({
+    browser,
+    request,
+  }) => {
+    test.slow();
+    const labCode = inventedLabCode();
+    await addOrderableTest(browser, labCode, `Blood count ${labCode}`);
+    await priceWalkIn(browser, labCode, '450');
+    const mobile = inventedMobile();
+    const deskBrowser = await browser.newContext();
+    const desk = await deskBrowser.newPage();
+    await signIn(desk, 'desk', '/');
+    await registerWalkIn(desk, mobile);
+    await desk.getByRole('region', { name: 'Privacy choices' }).getByRole('link', { name: 'Ask for consent' }).click();
+    for (const purpose of ['Testing your samples and reporting the results', 'Bills by WhatsApp'])
+      await desk.getByRole('checkbox', { name: `I agree to: ${purpose}` }).check();
+    await desk.getByRole('button', { name: 'Send code' }).click();
+    const code = /\d{6}/.exec(await messageTo(request, mobile, 'consent.mobile-check'))?.[0];
+    if (code === undefined) throw new Error('No code in the message');
+    await desk.getByRole('textbox', { name: 'Code from the message' }).fill(code);
+    await desk.getByRole('button', { name: 'Record choices' }).click();
+    await desk.getByRole('link', { name: 'Back to the record' }).click();
+    await makeVisit(desk, labCode);
+    await desk.getByRole('region', { name: 'Bill' }).getByRole('button', { name: 'Make bill' }).click();
+    await expect(desk.getByRole('heading', { level: 1, name: 'Bill of Supply' })).toBeVisible();
+
+    await desk.getByRole('button', { name: 'Send the amounts to the patient' }).click();
+
+    await expect(desk.getByText(/^Sent to the patient by WhatsApp on /)).toBeVisible();
+    await expectAccessible(desk);
+    const message = await messageTo(request, mobile, 'billing.bill-summary', 'whatsapp');
+    expect(message).toContain('is for Rs 450.00. Paid Rs 0.00, due Rs 450.00.');
+    expect(message).not.toContain(labCode);
     await deskBrowser.close();
   });
 

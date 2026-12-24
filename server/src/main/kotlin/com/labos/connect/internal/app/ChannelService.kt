@@ -96,6 +96,7 @@ internal class ChannelService(
     private val analyzerMessages: ObjectProvider<AnalyzerMessageReceiver>,
     private val signing: ObjectProvider<SigningHelperReceiver>,
     private val authority: DeviceCertificateAuthority,
+    private val watch: DeviceWatch,
     private val properties: ConnectProperties,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
@@ -132,7 +133,7 @@ internal class ChannelService(
 
     /**
      * Agrees the protocol version for the agent's [hello], sent at [sentAt] by its clock, and
-     * records its version and clock. Null when the agent speaks no version the server speaks.
+     * records its version and clock, and watches it from then on (ADR-121). Null when the agent speaks no version the server speaks.
      */
     fun greet(
         device: ConnectedDevice,
@@ -144,6 +145,7 @@ internal class ChannelService(
             val now = clock.nowMicros()
             val offset = Duration.between(sentAt, now)
             devices.greeted(device.deviceId, hello.agentVersion.take(MAX_VERSION_LENGTH), version, offset, device.address, now)
+            if (device.kind == DeviceKind.AGENT) watch.start(device.deviceId, now)
             Welcome(version, device.deviceId.value, now, properties.channel.heartbeat.toSeconds().toInt())
         }
     }

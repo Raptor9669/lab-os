@@ -6,6 +6,7 @@ import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
 import com.labos.platform.IST
 import com.labos.platform.Ids
+import com.labos.platform.ResourceNotFound
 import com.labos.platform.TenantContext
 import com.labos.platform.TenantId
 import com.labos.platform.nowMicros
@@ -15,10 +16,12 @@ import com.labos.saas.internal.db.EntitlementOverrideRepository
 import com.labos.saas.internal.db.Subscription
 import com.labos.saas.internal.db.SubscriptionRepository
 import com.labos.saas.internal.domain.AlreadySubscribed
+import com.labos.saas.internal.domain.ComplianceNotForSale
 import com.labos.saas.internal.domain.DeclaredEntitlements
 import com.labos.saas.internal.domain.InvalidOverride
 import com.labos.saas.internal.domain.NotSubscribed
 import com.labos.saas.internal.domain.PlanCatalogue
+import com.labos.saas.internal.domain.PlanMoveLosesFeatures
 import com.labos.saas.internal.domain.PlanVersion
 import com.labos.saas.internal.domain.RenewalNotInFuture
 import com.labos.saas.internal.domain.RenewalNotLater
@@ -28,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.util.UUID
 
 /** Where a lab's plan change leaves it: on [plan] version [version] from [effectiveFrom]. */
 data class PlanChange(
@@ -72,25 +76,41 @@ class Subscriptions internal constructor(
 
     /**
      * Moves a lab to [plan]: at once for a higher tier, at renewal otherwise. Moving to the version
-     * it is already on keeps it there, and cancels any move still waiting to start.
+     * it is already on keeps it there, and cancels any move still waiting to start. With [atOnce] a move
+     * that would wait starts now, such as to a newer version of the lab's own plan, if it takes nothing
+     * away (ADR-146). A term paid for while a move waited stays paid, though the move is cancelled.
      */
     fun change(
         tenant: TenantId,
         plan: String,
+        atOnce: Boolean = false,
         actor: Actor = Actor.SYSTEM,
     ): PlanChange =
         within(tenant, actor) {
             val now = clock.nowMicros()
             val current = subscriptions.inForceAt(now) ?: throw NotSubscribed()
+            val present = catalogue.version(current.plan, current.version)
             val target = catalogue.latest(plan)
+            val same = target.plan == current.plan && target.version == current.version
+            val upgrade = target.tier > present.tier
+            val losesAtOnce = atOnce && !same && !upgrade
+            if (losesAtOnce && !target.keepsAllOf(present)) throw PlanMoveLosesFeatures()
+            val paidUntil = listOfNotNull(current.renewsOn, subscriptions.startingAfter(now)?.renewsOn).max()
             cancelWaiting(now)
-            if (target.plan == current.plan && target.version == current.version) {
-                PlanChange(current.plan, current.version, current.effectiveFrom)
-            } else {
-                val upgrade = target.tier > catalogue.version(current.plan, current.version).tier
-                val renewal = current.renewsOn.atStartOfDay(IST).toInstant()
-                val from = if (upgrade || renewal.isBefore(now)) now else renewal
-                subscribe(target, from, current.renewsOn, now, "saas.subscription.changed")
+            when {
+                same && paidUntil == current.renewsOn -> {
+                    PlanChange(current.plan, current.version, current.effectiveFrom)
+                }
+
+                same -> {
+                    subscribe(target, effectiveFrom = now, paidUntil, now, "saas.subscription.renewed")
+                }
+
+                else -> {
+                    val renewal = current.renewsOn.atStartOfDay(IST).toInstant()
+                    val from = if (upgrade || atOnce || renewal.isBefore(now)) now else renewal
+                    subscribe(target, from, paidUntil, now, "saas.subscription.changed")
+                }
             }
         }
 
@@ -114,7 +134,7 @@ class Subscriptions internal constructor(
             subscribe(catalogue.version(next.plan, next.version), waiting?.effectiveFrom ?: now, renewsOn, now, "saas.subscription.renewed")
         }
 
-    /** Includes [feature] for a lab, or leaves it out, from now until [until] or for good. */
+    /** Includes [feature] for a lab, or leaves it out, from now until [until] or for good: the override's ID. */
     fun overrideFeature(
         tenant: TenantId,
         feature: String,
@@ -122,9 +142,10 @@ class Subscriptions internal constructor(
         reason: String,
         until: Instant? = null,
         actor: Actor = Actor.SYSTEM,
-    ) {
+    ): UUID {
         declared.requireFeature(feature)
-        override(tenant, feature, included, limit = null, reason, until, actor)
+        if (declared.isCompliance(feature)) throw ComplianceNotForSale()
+        return override(tenant, feature, included, limit = null, reason, until, actor)
     }
 
     /** Sets a lab's [limit] to [value], or to none when it is null, from now until [until] or for good. */
@@ -135,10 +156,10 @@ class Subscriptions internal constructor(
         reason: String,
         until: Instant? = null,
         actor: Actor = Actor.SYSTEM,
-    ) {
+    ): UUID {
         declared.requireLimit(limit)
         if (value != null && value < 0) throw InvalidOverride("A limit is never negative")
-        override(tenant, limit, included = null, value, reason, until, actor)
+        return override(tenant, limit, included = null, value, reason, until, actor)
     }
 
     private fun override(
@@ -149,7 +170,7 @@ class Subscriptions internal constructor(
         reason: String,
         until: Instant?,
         actor: Actor,
-    ) {
+    ): UUID =
         within(tenant, actor) {
             val now = clock.nowMicros()
             if (reason.isBlank()) throw InvalidOverride("Say why the lab's entitlement changes")
@@ -165,8 +186,19 @@ class Subscriptions internal constructor(
                     detail = mapOf("entitlement" to entitlement, "included" to included, "limit" to limit, "until" to until?.toString()),
                 ),
             )
+            override.id
         }
-    }
+
+    /** Ends the lab's override [id] now, so its plan decides again. */
+    fun endOverride(
+        tenant: TenantId,
+        id: UUID,
+        actor: Actor = Actor.SYSTEM,
+    ): Unit =
+        within(tenant, actor) {
+            if (!overrides.end(id, clock.nowMicros())) throw ResourceNotFound("saas.entitlement-override")
+            auditLog.record(AuditEntry("saas.entitlement-override.ended", "saas.entitlement-override", id, purpose = null))
+        }
 
     /** Cancels the move still waiting to start after [now], if there is one: another takes its place. */
     private fun cancelWaiting(now: Instant) {

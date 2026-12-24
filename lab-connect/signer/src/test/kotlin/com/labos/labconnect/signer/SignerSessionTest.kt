@@ -11,6 +11,7 @@ import com.labos.connect.protocol.SignDeclined
 import com.labos.connect.protocol.SignRequest
 import com.labos.connect.protocol.SignResponse
 import com.labos.connect.protocol.SigningCertificate
+import com.labos.connect.protocol.TestReports
 import com.labos.connect.protocol.Welcome
 import com.labos.labconnect.common.DeviceCredentials
 import com.labos.labconnect.common.DeviceKeys
@@ -124,6 +125,23 @@ internal class SignerSessionTest {
     }
 
     @Test
+    @Verifies("REQ-REPT-010")
+    fun `a batch with anything in it but reports for the token's certificate is declined whole, without asking for the PIN`() {
+        val session = welcomed()
+        val report = TestReports.toBeSigned(certificate)
+        val another = TestTokens.signatory("ANOTHER SIGNATORY", keys.public, ca.first, ca.second)
+
+        listOf("a document to sign".toByteArray(), TestReports.toBeSigned(another)).forEach { other ->
+            session.received(message(request(data = listOf(report, other))))
+            outbox.next().shouldBeInstanceOf<Ack>()
+            outbox.next().shouldBeInstanceOf<SignDeclined>().reason shouldBe DeclineReason.NOT_A_REPORT
+        }
+
+        approver.prompts.shouldBeEmpty()
+        approver.notices.last().text shouldBe "Lab OS sent something that isn't a report to sign, so nothing was signed"
+    }
+
+    @Test
     @Verifies("REQ-CONN-009")
     fun `an answer the cloud hasn't acknowledged goes again on the next connection, and not once it has`() {
         val session = welcomed()
@@ -162,16 +180,13 @@ internal class SignerSessionTest {
     private fun request(
         fingerprint: String = Signer.fingerprint(certificate),
         expiresAt: Instant = Instant.now().plusSeconds(300),
+        data: List<ByteArray> = listOf(TestReports.toBeSigned(certificate), TestReports.toBeSigned(certificate)),
     ) = SignRequest(
         batchId = UUID.randomUUID(),
         signatory = "Dr Fixture Signatory",
         certificate = fingerprint,
         expiresAt = expiresAt,
-        items =
-            listOf(
-                SignRequest.ToSign.of(UUID.randomUUID(), byteArrayOf(1, 2, 3)),
-                SignRequest.ToSign.of(UUID.randomUUID(), byteArrayOf(4, 5)),
-            ),
+        items = data.map { SignRequest.ToSign.of(UUID.randomUUID(), it) },
     )
 
     private fun message(payload: Payload) = Message(UUID.randomUUID(), ProtocolVersions.CURRENT, Instant.now(), payload)

@@ -3,6 +3,7 @@ import { ApiProblem, newIdempotencyKey } from '@labos/api-client';
 import {
   type NewPractitioner,
   type Practitioner,
+  useCorrectPractitioner,
   useRegisterPractitioner,
   useSearchPractitioners,
 } from '@labos/api-client/identity';
@@ -23,6 +24,7 @@ import {
   isPractitionerValidationKey,
   practitionerDefaults,
   practitionerSchema,
+  practitionerValuesOf,
   searchable,
   serverPractitionerError,
 } from './practitioner-form';
@@ -43,6 +45,7 @@ export function ReferringDoctorPicker({ value, onChange }: ReferringDoctorPicker
   const { t } = useTranslation('identity');
   const id = useId();
   const canRegister = useCan(PractitionerPermissions.register);
+  const [correcting, setCorrecting] = useState(false);
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
   const typed = useDebouncedValue(query.trim(), SEARCH_DELAY_MS);
@@ -66,7 +69,30 @@ export function ReferringDoctorPicker({ value, onChange }: ReferringDoctorPicker
           >
             {t('practitioners.change')}
           </Button>
+          {canRegister && !correcting ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setCorrecting(true);
+              }}
+            >
+              {t('practitioners.correct')}
+            </Button>
+          ) : null}
         </p>
+        {correcting ? (
+          <PractitionerFields
+            practitioner={value}
+            onSaved={(practitioner) => {
+              setCorrecting(false);
+              onChange(practitioner);
+            }}
+            onCancel={() => {
+              setCorrecting(false);
+            }}
+          />
+        ) : null}
       </div>
     );
   }
@@ -123,8 +149,8 @@ export function ReferringDoctorPicker({ value, onChange }: ReferringDoctorPicker
         )
       ) : null}
       {!canRegister ? null : adding ? (
-        <AddPractitioner
-          onAdded={(practitioner) => {
+        <PractitionerFields
+          onSaved={(practitioner) => {
             setAdding(false);
             setQuery('');
             onChange(practitioner);
@@ -167,19 +193,21 @@ export function RegistrationText({ practitioner }: { practitioner: Practitioner 
   );
 }
 
-interface AddPractitionerProps {
-  onAdded: (practitioner: Practitioner) => void;
+interface PractitionerFieldsProps {
+  /** The doctor whose details were taken down wrong; left out to add one. */
+  practitioner?: Practitioner;
+  onSaved: (practitioner: Practitioner) => void;
   onCancel: () => void;
 }
 
-/** Adds a practitioner to the lab's index by their registration. */
-function AddPractitioner({ onAdded, onCancel }: AddPractitionerProps) {
+/** Adds a practitioner to the lab's index by their registration, or corrects [practitioner]'s details (ADR-148). */
+function PractitionerFields({ practitioner, onSaved, onCancel }: PractitionerFieldsProps) {
   const { t } = useTranslation(['identity', 'common']);
   const id = useId();
   const [idempotencyKey] = useState(newIdempotencyKey);
   const form = useForm<PractitionerValues, unknown, NewPractitioner>({
     resolver: zodResolver(practitionerSchema),
-    defaultValues: practitionerDefaults,
+    defaultValues: practitioner === undefined ? practitionerDefaults : practitionerValuesOf(practitioner),
     mode: 'onTouched',
   });
   const errors = form.formState.errors;
@@ -189,24 +217,26 @@ function AddPractitioner({ onAdded, onCancel }: AddPractitionerProps) {
       : isPractitionerValidationKey(key)
         ? t(`practitioners.validation.${key}`)
         : t('common:errors.fallback');
-  const register = useRegisterPractitioner({
-    mutation: {
-      onSuccess: onAdded,
-      onError: (problem) => {
-        if (!(problem instanceof ApiProblem)) return;
-        problem.errors.forEach((error) => {
-          const placed = serverPractitionerError(error.field, error.code);
-          if (placed !== null) form.setError(placed.field, { message: placed.message }, { shouldFocus: true });
-        });
-      },
+  const mutation = {
+    onSuccess: onSaved,
+    onError: (problem: ApiProblem) => {
+      if (!(problem instanceof ApiProblem)) return;
+      problem.errors.forEach((error) => {
+        const placed = serverPractitionerError(error.field, error.code);
+        if (placed !== null) form.setError(placed.field, { message: placed.message }, { shouldFocus: true });
+      });
     },
-  });
+  };
+  const register = useRegisterPractitioner({ mutation });
+  const correct = useCorrectPractitioner({ mutation });
+  const problem = register.error ?? correct.error;
+  const pending = register.isPending || correct.isPending;
   const placed =
-    register.error instanceof ApiProblem &&
-    register.error.errors.some((error) => serverPractitionerError(error.field, error.code));
+    problem instanceof ApiProblem && problem.errors.some((error) => serverPractitionerError(error.field, error.code));
   const save = () => {
-    void form.handleSubmit((practitioner) => {
-      register.mutate({ data: practitioner, headers: { 'Idempotency-Key': idempotencyKey } });
+    void form.handleSubmit((data) => {
+      if (practitioner === undefined) register.mutate({ data, headers: { 'Idempotency-Key': idempotencyKey } });
+      else correct.mutate({ practitionerId: practitioner.id, data });
     })();
   };
   // Enter in a field adds the doctor, never submits the visit around it.
@@ -219,9 +249,12 @@ function AddPractitioner({ onAdded, onCancel }: AddPractitionerProps) {
   return (
     <div role="group" aria-labelledby={`${id}-title`} className="flex max-w-2xl flex-col gap-4 rounded-md border p-4">
       <h3 id={`${id}-title`} className="font-medium">
-        {t('practitioners.form.title')}
+        {t(practitioner === undefined ? 'practitioners.form.title' : 'practitioners.form.correctTitle')}
       </h3>
-      {register.error === null || placed ? null : <ProblemAlert problem={register.error} />}
+      {practitioner === undefined ? null : (
+        <p className="text-sm text-muted-foreground">{t('practitioners.form.correctHint')}</p>
+      )}
+      {problem === null || placed ? null : <ProblemAlert problem={problem} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           id={`${id}-name`}
@@ -314,8 +347,10 @@ function AddPractitioner({ onAdded, onCancel }: AddPractitionerProps) {
         </Field>
       </div>
       <div className="flex flex-wrap gap-3">
-        <Button disabled={register.isPending} onClick={save}>
-          {register.isPending ? t('practitioners.form.saving') : t('practitioners.form.save')}
+        <Button disabled={pending} onClick={save}>
+          {pending
+            ? t('practitioners.form.saving')
+            : t(practitioner === undefined ? 'practitioners.form.save' : 'practitioners.form.saveCorrection')}
         </Button>
         <Button variant="ghost" onClick={onCancel}>
           {t('practitioners.form.cancel')}

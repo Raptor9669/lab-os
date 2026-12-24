@@ -3,39 +3,17 @@ import {
   getGetLeveyJenningsQueryKey,
   getListQcRunsQueryKey,
   getListQcViolationsQueryKey,
-  type QcReading,
   type QcRun,
   type QcTarget,
-  type QcViolation,
   useGetLeveyJennings,
   useListQcTargets,
-  useListQcViolations,
   useRecordQcRun,
-  useResolveQcViolation,
 } from '@labos/api-client/quality';
-import { formatDateTime, formatDateTimeInput, formatUnit, parseDateTime } from '@labos/i18n';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  Field,
-  Input,
-  Select,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  Textarea,
-} from '@labos/ui';
+import { formatDateTimeInput, formatUnit, parseDateTime } from '@labos/i18n';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, Field, Input, Select } from '@labos/ui';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
 import { lastDays, type Period, PeriodForm } from '../../app/period-form';
 import { ProblemAlert } from '../../app/problem-alert';
@@ -43,13 +21,14 @@ import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
 import { LeveyJenningsChart } from './levey-jennings-chart';
 import { QUALITY_FEATURE, QualityPermissions } from './permissions';
-import { byParameterAndLevel, DECIMAL, formatRules, formatSds, RUN_TONES, rulesFailed, useQcNames } from './qc-format';
+import { byParameterAndLevel, DECIMAL, formatRules, RUN_TONES, rulesFailed, useQcNames } from './qc-format';
+import { Readings } from './qc-readings';
+import { OpenViolations } from './qc-violations';
+import { WaitingReadings } from './qc-waiting';
 
 /** The longest period the chart covers (server: FindQc.MAX_DAYS). */
 const MAX_CHART_DAYS = 93;
 const CHART_DAYS = 30;
-const RESOLUTION_INVALID = 'QUALITY_RESOLUTION_INVALID';
-const MAX_CORRECTIVE_ACTION = 2000;
 const ALERT_TONES = { accepted: 'success', warning: 'warning', rejected: 'danger' } as const satisfies Record<
   QcRun['status'],
   string
@@ -87,6 +66,7 @@ function QualityControl() {
         <p className="max-w-prose text-muted-foreground">{t('qc.intro')}</p>
       </header>
       <OpenViolations />
+      <WaitingReadings />
       {targets.isError ? (
         <ProblemAlert problem={targets.error} onRetry={() => void targets.refetch()} />
       ) : targets.isPending ? (
@@ -98,168 +78,6 @@ function QualityControl() {
         </>
       )}
     </div>
-  );
-}
-
-function OpenViolations() {
-  const { t } = useTranslation(['quality', 'common']);
-  const list = useListQcViolations({ status: 'open' });
-  const [done, setDone] = useState<string>();
-  return (
-    <Card>
-      <CardHeader>
-        <h2 className="text-lg font-semibold">{t('qc.violations.title')}</h2>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {done === undefined ? null : <Alert tone="success">{done}</Alert>}
-        {list.isError ? (
-          <ProblemAlert problem={list.error} onRetry={() => void list.refetch()} />
-        ) : list.isPending ? (
-          <p className="text-muted-foreground">{t('common:status.loading')}</p>
-        ) : list.data.items.length === 0 ? (
-          <p className="text-muted-foreground">{t('qc.violations.none')}</p>
-        ) : (
-          list.data.items.map((violation) => (
-            <OpenViolation key={violation.id} violation={violation} onResolved={setDone} />
-          ))
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function OpenViolation({ violation, onResolved }: { violation: QcViolation; onResolved: (done: string) => void }) {
-  const { t } = useTranslation('quality');
-  const id = useId();
-  const clock = useLabClock();
-  const names = useQcNames();
-  const canResolve = useCan(QualityPermissions.resolve);
-  const subject = { test: names.test(violation.test), analyzer: violation.analyzer.name };
-  return (
-    <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-3 rounded-lg border border-danger/40 p-4">
-      <h3 id={`${id}-heading`} className="font-semibold">
-        {t('qc.violations.heading', subject)}
-      </h3>
-      <p>
-        {t('qc.violations.raised', {
-          at: formatDateTime(violation.raisedAt, clock),
-          rules: formatRules(violation.rules),
-        })}
-      </p>
-      <p className="text-muted-foreground">{t('qc.violations.holds')}</p>
-      <Readings readings={violation.run.readings} />
-      {canResolve ? (
-        <ResolveForm
-          violation={violation}
-          onResolved={() => {
-            onResolved(t('qc.violations.resolved', subject));
-          }}
-        />
-      ) : null}
-    </section>
-  );
-}
-
-function ResolveForm({ violation, onResolved }: { violation: QcViolation; onResolved: () => void }) {
-  const { t } = useTranslation('quality');
-  const id = useId();
-  const queryClient = useQueryClient();
-  const [action, setAction] = useState('');
-  const [problem, setProblem] = useState<string>();
-  const resolve = useResolveQcViolation({
-    mutation: {
-      onSuccess: () => {
-        void queryClient.invalidateQueries({ queryKey: getListQcViolationsQueryKey({ status: 'open' }) });
-        onResolved();
-      },
-      onError: (error) => {
-        if (error.code === RESOLUTION_INVALID) setProblem(t('qc.violations.actionRequired'));
-      },
-    },
-  });
-  const shown = resolve.error !== null && resolve.error.code !== RESOLUTION_INVALID ? resolve.error : undefined;
-  return (
-    <form
-      noValidate
-      aria-label={t('qc.violations.action')}
-      className="flex flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const kept = action.trim();
-        if (kept === '') {
-          setProblem(t('qc.violations.actionRequired'));
-          return;
-        }
-        setProblem(undefined);
-        resolve.mutate({
-          violationId: violation.id,
-          data: { correctiveAction: kept },
-          headers: { 'If-Match': `"${String(violation.version)}"` },
-        });
-      }}
-    >
-      {shown === undefined ? null : <ProblemAlert problem={shown} />}
-      <Field
-        id={`${id}-action`}
-        label={t('qc.violations.action')}
-        hint={t('qc.violations.actionHint')}
-        error={problem}
-        required
-      >
-        {(control) => (
-          <Textarea
-            {...control}
-            value={action}
-            rows={3}
-            maxLength={MAX_CORRECTIVE_ACTION}
-            onChange={(event) => {
-              setAction(event.target.value);
-            }}
-          />
-        )}
-      </Field>
-      <div>
-        <Button type="submit" disabled={resolve.isPending}>
-          {resolve.isPending ? t('qc.violations.resolving') : t('qc.violations.resolve')}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-/** A run's values against their targets, and the rules each failed. */
-function Readings({ readings }: { readings: QcReading[] }) {
-  const { t } = useTranslation('quality');
-  const names = useQcNames();
-  return (
-    <Table>
-      <TableHead>
-        <TableRow>
-          <TableHeader>{t('qc.columns.parameter')}</TableHeader>
-          <TableHeader>{t('qc.columns.material')}</TableHeader>
-          <TableHeader>{t('qc.columns.value')}</TableHeader>
-          <TableHeader>{t('qc.columns.target')}</TableHeader>
-          <TableHeader>{t('qc.columns.sds')}</TableHeader>
-          <TableHeader>{t('qc.columns.rules')}</TableHeader>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {readings.map((reading) => (
-          <TableRow key={`${reading.material.id}-${reading.parameterCode}`}>
-            <TableCell>{names.parameter(reading)}</TableCell>
-            <TableCell>{names.material(reading.material)}</TableCell>
-            <TableCell className="tabular-nums">
-              {reading.value} {formatUnit(reading.unit)}
-            </TableCell>
-            <TableCell className="tabular-nums">
-              {t('target', { mean: reading.mean, sd: reading.sd, unit: formatUnit(reading.unit) })}
-            </TableCell>
-            <TableCell className="tabular-nums">{formatSds(reading.z)}</TableCell>
-            <TableCell>{formatRules(reading.rules)}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
   );
 }
 

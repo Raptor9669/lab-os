@@ -43,7 +43,7 @@ test.describe('Downtime', () => {
     const visitNumber = await test.step('the desk back-enters the paper visit, an hour after it happened', async () => {
       await registerWalkIn(desk);
       await desk.getByRole('region', { name: 'Visits' }).getByRole('link', { name: 'New visit' }).click();
-      const finder = desk.getByRole('searchbox', { name: 'Find a test or package' });
+      const finder = desk.getByRole('searchbox', { name: 'Find a test, panel or package' });
       await finder.fill(code);
       await finder.press('Enter');
       await desk.getByRole('combobox', { name: 'Site' }).selectOption({ label: MAIN_SITE });
@@ -62,6 +62,7 @@ test.describe('Downtime', () => {
       const samples = desk.getByRole('region', { name: 'Samples' });
       await expect(samples.getByRole('button', { name: 'Make labels' })).toBeHidden();
       await samples.getByRole('textbox', { name: /Downtime label for the EDTA/ }).fill(label);
+      await samples.getByRole('combobox', { name: /Who collected the EDTA/ }).selectOption({ index: 1 });
       await samples.getByRole('button', { name: 'Enter samples' }).click();
       await expect(samples.getByText('Entered 1 sample. The bench accepts it as usual.')).toBeVisible();
       await expect(samples.getByRole('row', { name: new RegExp(`${label} ${code} Received`) })).toBeVisible();
@@ -87,7 +88,7 @@ test.describe('Downtime', () => {
       const row = admin.getByRole('row', { name: new RegExp(visitNumber) });
       await expect(row).toContainText(`DT-${code}`);
       await row.getByRole('textbox', { name: `Review note for ${visitNumber}` }).fill('Matches the paper form');
-      await row.getByRole('button', { name: `Mark ${visitNumber} reviewed` }).click();
+      await row.getByRole('button', { name: `Mark reviewed: ${visitNumber}` }).click();
       await expect(admin.getByText(`${visitNumber} is marked reviewed.`)).toBeVisible();
       await expect(admin.getByRole('row', { name: new RegExp(visitNumber) })).toBeHidden();
       await expectAccessible(admin);

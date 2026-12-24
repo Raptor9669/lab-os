@@ -45,6 +45,16 @@ describe('a payment receipt', () => {
     expect(screen.getByRole('button', { name: 'Print receipt' })).toBeInTheDocument();
   });
 
+  it('says a payer deducted tax, which the lab never received', async () => {
+    const tax = { ...cash, method: 'tax-deducted' as const, amountPaise: 4500 };
+    const bill = { ...cbcBill, payments: [tax], paidPaise: 4500, duePaise: 40500 };
+    fakeApi({ ...signedIn(deskSession), [`GET ${BILLS_PATH}/${cbcBill.id}`]: json(bill) });
+
+    renderApp(`/bills/${cbcBill.id}/payments/${tax.id}`);
+
+    expect(await screen.findByText(/Acknowledges the tax the payer deducted/)).toBeInTheDocument();
+  });
+
   it('says so for a payment the bill does not have', async () => {
     fakeApi({ ...signedIn(deskSession), [`GET ${BILLS_PATH}/${cbcBill.id}`]: json(paid) });
     renderApp(`/bills/${cbcBill.id}/payments/c1000000-0000-4000-8000-000000000009`);

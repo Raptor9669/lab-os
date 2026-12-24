@@ -10,6 +10,8 @@ import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainExactly
 import org.hamcrest.Matchers.contains
+import org.hamcrest.Matchers.containsInAnyOrder
+import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -18,6 +20,7 @@ import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.MockMvcResultMatchersDsl
 import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import tools.jackson.databind.json.JsonMapper
@@ -89,6 +92,31 @@ internal class PaymentApiTest
         }
 
         @Test
+        @Verifies("REQ-BILL-018")
+        fun `a card and a bank transfer are recorded with their references, and a card's number is not`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val bill = bill(desk, lab.tenant.siteId, labs.patient(desk), lab.abo, lab.cbc)
+
+            pay(desk, bill, "card", 100).andExpect { refused("reference", "Required") }
+            listOf("4111111111111111", "61234567890A", "123456").forEach {
+                pay(desk, bill, "card", 100, reference = it).andExpect { refused("reference", "Format") }
+            }
+            pay(desk, bill, "card", 40_000, reference = "700000000001").andExpect { status { isCreated() } }
+            listOf("4111111111111111", "SBIN1").forEach {
+                pay(desk, bill, "bank-transfer", 100, reference = it).andExpect { refused("reference", "Format") }
+            }
+            pay(desk, bill, "bank-transfer", 20_050, reference = "testn52026122200").andExpect {
+                status { isCreated() }
+                jsonPath("$.duePaise") { value(0) }
+                jsonPath("$.payments[*].method") { value(contains("card", "bank-transfer")) }
+                jsonPath("$.payments[*].reference") { value(contains("700000000001", "TESTN52026122200")) }
+            }
+            val next = bill(desk, lab.tenant.siteId, labs.patient(desk), lab.abo)
+            pay(desk, next, "card", 100, reference = "700000000001").andExpect { refused("reference", "Used") }
+        }
+
+        @Test
         @Verifies("REQ-BILL-004")
         fun `cash reaching ₹2 lakh is refused, for a bill and from a patient in a day`() {
             val lab = labs.withPricedTests()
@@ -112,6 +140,31 @@ internal class PaymentApiTest
             pay(desk, evening, "cash", 10_000_000).andExpect { cashLimit() }
             pay(desk, evening, "cash", 9_999_900).andExpect { status { isCreated() } }
             pay(desk, evening, "upi", 5_000_100, reference = "612345678902").andExpect { status { isCreated() } }
+        }
+
+        @Test
+        @Verifies("REQ-BILL-014")
+        fun `a bill has what each payment's receipt shows - who took it, how, and what is due after it`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val bill = bill(desk, lab.tenant.siteId, labs.patient(desk), lab.cbc)
+            pay(desk, bill, "cash", 20_000).andExpect { status { isCreated() } }
+            pay(desk, bill, "upi", 10_000, "612345678901").andExpect { status { isCreated() } }
+
+            mvc.get("$BILLS/$bill") { with(desk) }.andExpect {
+                status { isOk() }
+                jsonPath("$.supplier.legalName") { isNotEmpty() }
+                jsonPath("$.site.name") { isNotEmpty() }
+                jsonPath("$.number") { isNotEmpty() }
+                jsonPath("$.patient.fullName") { isNotEmpty() }
+                jsonPath("$.totalPaise") { value(45_000) }
+                jsonPath("$.duePaise") { value(15_000) }
+                jsonPath("$.payments[*].amountPaise") { value(containsInAnyOrder(20_000, 10_000)) }
+                jsonPath("$.payments[*].method") { value(containsInAnyOrder("cash", "upi")) }
+                jsonPath("$.payments[*].reference") { value(contains("612345678901")) }
+                jsonPath("$.payments[*].receivedBy") { value(hasSize<String>(2)) }
+                jsonPath("$.payments[*].receivedAt") { value(hasSize<String>(2)) }
+            }
         }
 
         @Test

@@ -2,6 +2,7 @@ package com.labos.billing.internal.web
 
 import com.labos.billing.AdvanceId
 import com.labos.billing.BillId
+import com.labos.billing.PaymentId
 import com.labos.billing.RefundId
 import com.labos.billing.internal.BillingPermissions
 import com.labos.billing.internal.app.FindRefunds
@@ -11,6 +12,7 @@ import com.labos.billing.internal.domain.InvalidRefund
 import com.labos.billing.internal.domain.PaymentMethod
 import com.labos.billing.internal.domain.Refund
 import com.labos.billing.internal.domain.RefundForm
+import com.labos.billing.internal.domain.RefundKind
 import com.labos.billing.internal.web.api.RefundsApi
 import com.labos.billing.internal.web.api.model.NewRefund
 import com.labos.billing.internal.web.api.model.RefundList
@@ -31,9 +33,9 @@ import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 import com.labos.billing.internal.web.api.model.BillPatient as BillPatientView
 import com.labos.billing.internal.web.api.model.BillSite as BillSiteView
-import com.labos.billing.internal.web.api.model.BillSupplier as BillSupplierView
-import com.labos.billing.internal.web.api.model.MoneyMethod as MoneyMethodView
+import com.labos.billing.internal.web.api.model.PaymentMethod as PaymentMethodView
 import com.labos.billing.internal.web.api.model.Refund as RefundView
+import com.labos.billing.internal.web.api.model.RefundKind as RefundKindView
 import com.labos.billing.internal.web.api.model.RefundStatus as RefundStatusView
 
 /** Refunds and cancellations of bills (contract: contracts/openapi/billing/billing.yaml, ADR-055). */
@@ -69,10 +71,11 @@ internal class RefundController(
                     RefundForm(
                         billId = newRefund.billId?.let(::BillId),
                         advanceId = newRefund.advanceId?.let(::AdvanceId),
-                        cancelBill = newRefund.cancelBill == true,
+                        kind = newRefund.kind?.let { RefundKind.fromCode(it.value) } ?: RefundKind.REFUND,
                         amount = newRefund.amountPaise?.let(::Paise),
                         method = newRefund.method?.let { PaymentMethod.fromCode(it.value) },
                         reason = newRefund.reason,
+                        paymentId = newRefund.paymentId?.let(::PaymentId),
                     )
                 IdempotentResponse.created(view(refunds.request(form)))
             }.toResponseEntity { refund -> header(HttpHeaders.ETAG, ETags.of(refund.version)) }
@@ -90,7 +93,8 @@ internal class RefundController(
     override fun approveRefund(
         refundId: UUID,
         ifMatch: String,
-    ): ResponseEntity<RefundView> = respond(refunds.approve(RefundId(refundId), ETags.expectedVersion(ifMatch)))
+        handedBackByMe: Boolean?,
+    ): ResponseEntity<RefundView> = respond(refunds.approve(RefundId(refundId), ETags.expectedVersion(ifMatch), handedBackByMe == true))
 
     @Requires(BillingPermissions.APPROVE_REFUNDS, Purpose.BILLING)
     override fun refuseRefund(
@@ -119,13 +123,15 @@ private fun RefundDetails.toView(): RefundView =
     RefundView(
         id = refund.id.value,
         number = refund.number,
-        supplier = BillSupplierView(legalName = supplier.legalName),
+        supplier = supplier.toView(),
         site = BillSiteView(id = site.id.value, code = site.code, name = site.name),
         patient = BillPatientView(id = refund.patientId.value, number = voucher.patientNumber, fullName = voucher.patientName),
         bill = refund.billId?.let { RefundOf(id = it.value, number = voucher.number) },
         advance = refund.advanceId?.let { RefundOf(id = it.value, number = voucher.number) },
-        cancelsBill = refund.cancelsBill,
-        method = refund.method?.let { MoneyMethodView.forValue(it.code) },
+        kind = RefundKindView.forValue(refund.kind.code),
+        tests = tests.takeIf { refund.kind.cancelsBill },
+        movedTo = movedTo?.let { RefundOf(id = it.id.value, number = it.number) },
+        method = refund.method?.let { PaymentMethodView.forValue(it.code) },
         amountPaise = refund.amount.value,
         reason = refund.reason,
         status = RefundStatusView.forValue(refund.status.code),

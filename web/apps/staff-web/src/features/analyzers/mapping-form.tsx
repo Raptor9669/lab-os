@@ -1,6 +1,7 @@
 import { ApiProblem, newIdempotencyKey } from '@labos/api-client';
 import { type TestSummary, useGetTest } from '@labos/api-client/catalog';
 import { type Analyzer, type TestMapping, useDraftTestMapping } from '@labos/api-client/instruments';
+import { formatUnit } from '@labos/i18n';
 import { Button, Field, Input, Select } from '@labos/ui';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +10,19 @@ import { ProblemAlert } from '../../app/problem-alert';
 /** An analyzer's test code as the server takes it: printable, without ASTM's delimiters (server: ManageMappings.CODE). */
 const CODE = /^[^|\\^&\p{Cc}]{1,40}$/u;
 
-type Problems = Partial<Record<'code' | 'testId' | 'parameterCode', true>>;
+type Problems = Partial<Record<'code' | 'testId' | 'parameterCode' | 'unitWhenNone' | 'unitSpellings', true>>;
+
+/** The spellings of a unit the server takes, and the longest (server: TestMapping). */
+const MAX_SPELLINGS = 5;
+const MAX_SPELLING = 40;
+
+/** The spellings typed, separated by commas. */
+function spellingsOf(typed: string): string[] {
+  return typed
+    .split(',')
+    .map((each) => each.trim())
+    .filter((each) => each !== '');
+}
 
 interface MappingFormProps {
   analyzer: Analyzer;
@@ -28,9 +41,12 @@ export function MappingForm({ analyzer, tests, onDrafted, onCancel }: MappingFor
   const [code, setCode] = useState('');
   const [testId, setTestId] = useState('');
   const [parameterCode, setParameterCode] = useState('');
+  const [vouched, setVouched] = useState(false);
+  const [spellings, setSpellings] = useState('');
   const [problems, setProblems] = useState<Problems>({});
   const test = useGetTest(testId, { query: { enabled: testId !== '' } });
   const parameters = testId === '' ? [] : (test.data?.active?.parameters ?? []);
+  const unit = parameters.find((each) => each.code === parameterCode)?.baseTest.unit;
   const draft = useDraftTestMapping({
     mutation: {
       onSuccess: onDrafted,
@@ -55,14 +71,26 @@ export function MappingForm({ analyzer, tests, onDrafted, onCancel }: MappingFor
       onSubmit={(event) => {
         event.preventDefault();
         const typed = { code: code.trim(), testId, parameterCode };
+        const alsoSent = unit === undefined ? [] : spellingsOf(spellings);
         const found: Problems = {
           ...(CODE.test(typed.code) ? {} : { code: true }),
           ...(typed.testId === '' ? { testId: true } : {}),
           ...(typed.parameterCode === '' ? { parameterCode: true } : {}),
+          ...(alsoSent.length > MAX_SPELLINGS || alsoSent.some((each) => each.length > MAX_SPELLING)
+            ? { unitSpellings: true }
+            : {}),
         };
         setProblems(found);
         if (Object.keys(found).length > 0) return;
-        draft.mutate({ analyzerId: analyzer.id, data: typed, headers: { 'Idempotency-Key': idempotencyKey } });
+        draft.mutate({
+          analyzerId: analyzer.id,
+          data: {
+            ...typed,
+            ...(vouched && unit !== undefined ? { unitWhenNone: unit } : {}),
+            ...(alsoSent.length === 0 ? {} : { unitSpellings: alsoSent }),
+          },
+          headers: { 'Idempotency-Key': idempotencyKey },
+        });
       }}
     >
       <h3 id={`${id}-title`} className="font-medium">
@@ -105,6 +133,8 @@ export function MappingForm({ analyzer, tests, onDrafted, onCancel }: MappingFor
               onChange={(event) => {
                 setTestId(event.target.value);
                 setParameterCode('');
+                setVouched(false);
+                setSpellings('');
               }}
             >
               <option value="">{t('mappings.form.chooseTest')}</option>
@@ -132,6 +162,8 @@ export function MappingForm({ analyzer, tests, onDrafted, onCancel }: MappingFor
               className="max-w-xs"
               onChange={(event) => {
                 setParameterCode(event.target.value);
+                setVouched(false);
+                setSpellings('');
               }}
             >
               <option value="">{t('mappings.form.chooseParameter')}</option>
@@ -144,6 +176,51 @@ export function MappingForm({ analyzer, tests, onDrafted, onCancel }: MappingFor
           )}
         </Field>
       </div>
+      {unit === undefined ? null : (
+        <div className="flex flex-col gap-1">
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={vouched}
+              aria-describedby={`${id}-unit-hint`}
+              onChange={(event) => {
+                setVouched(event.target.checked);
+              }}
+            />
+            {t('mappings.form.unitWhenNone', { unit: formatUnit(unit) })}
+          </label>
+          <p id={`${id}-unit-hint`} className="text-sm text-muted-foreground">
+            {t('mappings.form.unitWhenNoneHint')}
+          </p>
+          {problems.unitWhenNone === undefined ? null : (
+            <p role="alert" className="text-sm text-danger">
+              {t('mappings.form.problems.unitWhenNone')}
+            </p>
+          )}
+        </div>
+      )}
+      {unit === undefined ? null : (
+        <Field
+          id={`${id}-spellings`}
+          label={t('mappings.form.unitSpellings', { unit: formatUnit(unit) })}
+          hint={t('mappings.form.unitSpellingsHint')}
+          error={problems.unitSpellings === undefined ? undefined : t('mappings.form.problems.unitSpellings')}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              value={spellings}
+              autoComplete="off"
+              spellCheck={false}
+              className="max-w-sm font-mono"
+              onChange={(event) => {
+                setSpellings(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+      )}
       {test.error === null ? null : <ProblemAlert problem={test.error} />}
       {draft.error === null || placed ? null : <ProblemAlert problem={draft.error} />}
       <div className="flex gap-3">

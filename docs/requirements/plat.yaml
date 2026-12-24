@@ -233,14 +233,15 @@
   verify: automated
 
 - id: REQ-PLAT-022
-  title: The lab admin gives each site its address, and its registration number where its rule-pack names a law
+  title: The lab admin gives each site its address and GSTIN, and its registration number where its rule-pack names a law
   statement: >
     The lab admin sets a site's postal address, up to 4 lines and 300 characters, with each line
     trimmed and blank lines dropped. Where the site's rule-pack names a registration law, the admin
     also sets its registration number, of letters, digits, spaces and . / -; where it names none, a
-    number is refused. Each change is made against the version loaded, and audited without the
+    number is refused. A site may have a GSTIN, which is refused when its form or its check character
+    is wrong. Each change is made against the version loaded, and audited without the
     values themselves.
-  source: [plan §4.1, plan §4.6, guide §22.3, ADR-045]
+  source: [plan §4.1, plan §4.6, guide §22.3, ADR-045, ADR-135]
   risk: high
   verify: automated
 
@@ -280,4 +281,111 @@
     whose files are never overwritten.
   source: [plan §4.7, guide §15.3, guide §22.3, ADR-048]
   risk: high
+  verify: automated
+
+- id: REQ-PLAT-026
+  title: Records are deleted only once their confirmed period has ended
+  statement: >
+    Every night, for each lab, the retention engine finds the records past the period the retention
+    schedule gives their kind: signed reports with their versions, deliveries and signing records;
+    test results; results imported from an earlier system; prescriptions; bills with their payments
+    and refunds; and waste handovers and struck-off bags. It counts them, and the lab admin sees the
+    counts beside each period. It deletes them, with all their parts and files, only when the
+    deployment turns deletion on and the schedule's entry is confirmed. Results and prescriptions
+    wait until their visit's report has gone. A bill stays while money is due on it, a payment for
+    it is unmatched, or an advance paid it. Each deletion is audited by kind and ID. The application
+    can't delete these records except under the retention engine's own database role, which sees one
+    lab at a time.
+  source: [plan §4.7, guide §6.2, guide §22.3, ADR-115]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-027
+  title: A legal hold keeps records past their period
+  statement: >
+    The lab admin places a hold on one patient's records, or on every record of one entry of the
+    retention schedule, with a reason and the case's number if it has one. While it is in force the
+    retention engine deletes nothing it covers; a hold on a patient covers the records merged with
+    theirs. It is released once, with a reason. Holds are never changed or deleted otherwise, and
+    placing and releasing them is audited. Nobody but the lab's own lab admin sees them.
+  source: [plan §4.7, guide §22.3, ADR-115]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-028
+  title: A restricted result opens in an emergency, and someone else reviews it
+  statement: >
+    A staff member who sees that a sensitive report or test result exists, but whose role withholds
+    its values, opens that one record with a written reason of 10 to 500 characters. It is open to
+    them alone, for an hour, to see on screen: it can't be printed or downloaded as a letterhead copy.
+    Each view is audited with the access it was made under. The access waits for a review by a lab
+    admin or quality manager other than whoever opened it, who says once whether it was justified,
+    and why. The list names the visit, never the patient or a value. Nothing else opens: not a record
+    whose values aren't restricted, one the role shows anyway, or another lab's.
+  source: [plan §6.5, guide §8.4, ADR-015, ADR-079, ADR-116]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-029
+  title: The lab records each technologist's registration, and is warned before any registration ends
+  statement: >
+    The lab admin records a staff member's registration with the allied and healthcare council, its
+    number and its last day, against the version of the account loaded. The registrations page lists
+    active technologists, signatories and anyone else with a registration, and says whether each council and
+    allied-council registration is valid, ends within 90 days or has ended, those ending first. The
+    staff list says how many are ending. A registration is valid through its last day. The change is
+    audited without the number. A registration that has ended blocks no work here.
+  source: [plan §4.3, guide §22.3, ADR-117]
+  risk: medium
+  verify: automated
+
+- id: REQ-PLAT-030
+  title: The lab records the training its technologists complete, and counts the last twelve months
+  statement: >
+    The lab admin records training a staff member completed: what it was, who gave it, the day, which
+    isn't in the future, and 15 minutes to 100 hours. The staff member's page shows the hours completed in the
+    last twelve months against the 15 the council asks for each year, never rounded up. An entry is
+    never changed: a wrong one is struck out once, with a reason, stays listed and stops counting. A
+    retry with the same key records it once.
+  source: [plan §4.3, guide §22.3, ADR-117]
+  risk: medium
+  verify: automated
+
+- id: REQ-PLAT-031
+  title: Our team adds a lab's sites, and renames, moves, closes and opens them
+  statement: >
+    A site's code is its own in the lab and never changes. Another state gives a site that state's
+    rule-pack and clears its registration number and GSTIN. A closed site takes no new visit, and a lab
+    always keeps one open. Each change is audited in the lab's own trail.
+  source: [plan §4.8, guide §22.3, ADR-146]
+  risk: medium
+  verify: automated
+
+- id: REQ-PLAT-032
+  title: Staff see on every screen what needs their attention
+  statement: >
+    Open breaches, drills aside, and rights requests near or past their limit wait for whoever manages them; a
+    signing certificate that ends within 30 days for its signatory and the lab admin; and, until each is done, what a
+    new lab still has to set up: a site's address and registration, the privacy notice, tests, prices, signing and
+    who to call about critical values. Each is shown only to staff who may act on it, and names no patient.
+  source: [plan §4.1, plan §4.3, ADR-150]
+  risk: medium
+  verify: automated
+
+- id: REQ-PLAT-033
+  title: Our team finds an event given up on, and has it delivered again
+  statement: >
+    An event a listener didn't finish within a day is listed in the ops console with its lab, its name and what failed.
+    Delivering it again tries it for another day, and is in the lab's audit trail. Nobody at a lab sees the list.
+  source: [guide §5.4, ADR-150]
+  risk: high
+  verify: automated
+
+- id: REQ-PLAT-034
+  title: The lab admin corrects a staff member's name
+  statement: >
+    The name changes against the version loaded, and the change is audited without it. What the staff member did already keeps
+    the name it was recorded with. Their email can't be changed.
+  source: [guide §22.3, ADR-151]
+  risk: low
   verify: automated

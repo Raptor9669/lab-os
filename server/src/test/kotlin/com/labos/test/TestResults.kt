@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import tools.jackson.databind.json.JsonMapper
@@ -62,12 +63,10 @@ class TestResults(
         id: UUID,
         check: (String) -> Boolean,
     ): String {
-        var body = ""
-        await().atMost(WAIT).until {
-            body = mvc.get("$TEST_RESULTS/$id") { with(bench) }.andReturn().response.contentAsString
-            check(body)
-        }
-        return body
+        val read = { mvc.get("$TEST_RESULTS/$id") { with(bench) }.andReturn().response.contentAsString }
+        await().atMost(WAIT).until { check(read()) }
+        // The read that first passed may straddle the change it waited for, and name the version before it.
+        return read()
     }
 
     /**
@@ -100,6 +99,61 @@ class TestResults(
                 )
         }
 
+    /** [staff] says [parameter] of test result [id] can't be measured, for [why], at [version] (ADR-144). */
+    fun notMeasurable(
+        staff: RequestPostProcessor,
+        id: UUID,
+        parameter: String,
+        version: Int,
+        why: String,
+        more: Map<String, Any> = emptyMap(),
+    ): ResultActionsDsl =
+        mvc.put("$TEST_RESULTS/$id/parameters/$parameter") {
+            with(staff)
+            with(csrfToken())
+            header("If-Match", "\"$version\"")
+            contentType = MediaType.APPLICATION_JSON
+            content = json.writeValueAsString(mapOf("notMeasurable" to why) + more)
+        }
+
+    /** [staff] withdraws the values of test result [id], at [version], for [reason] (ADR-144). */
+    fun withdraw(
+        staff: RequestPostProcessor,
+        id: UUID,
+        version: Int,
+        reason: String,
+    ): ResultActionsDsl =
+        mvc.put("$TEST_RESULTS/$id/withdrawal") {
+            with(staff)
+            with(csrfToken())
+            header("If-Match", "\"$version\"")
+            contentType = MediaType.APPLICATION_JSON
+            content = json.writeValueAsString(mapOf("reason" to reason))
+        }
+
+    /** What [staff] is shown of the results of [test] its active version's ranges change (ADR-145). */
+    fun affected(
+        staff: RequestPostProcessor,
+        test: UUID,
+    ): ResultActionsDsl = mvc.get("$RANGE_CORRECTIONS?testId=$test") { with(staff) }
+
+    /** [staff] has the results [ids] of [test] read against the ranges of its version [version], for [reason]. */
+    fun correctRanges(
+        staff: RequestPostProcessor,
+        test: UUID,
+        version: UUID,
+        ids: List<UUID>,
+        reason: String,
+    ): ResultActionsDsl =
+        mvc.post(RANGE_CORRECTIONS) {
+            with(staff)
+            with(csrfToken())
+            header("Idempotency-Key", UUID.randomUUID())
+            contentType = MediaType.APPLICATION_JSON
+            content =
+                json.writeValueAsString(mapOf("testId" to test, "versionId" to version, "testResultIds" to ids, "reason" to reason))
+        }
+
     /** [staff] validates test result [id], at [version]. */
     fun validate(
         staff: RequestPostProcessor,
@@ -114,6 +168,7 @@ class TestResults(
 
     companion object {
         const val TEST_RESULTS = "/api/v1/results/test-results"
+        const val RANGE_CORRECTIONS = "/api/v1/results/range-corrections"
         private const val CBC_PAISE = 45_000L
         private const val ABO_PAISE = 15_050L
         private val WAIT: Duration = Duration.ofSeconds(10)

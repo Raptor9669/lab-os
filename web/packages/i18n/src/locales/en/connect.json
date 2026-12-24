@@ -28,7 +28,8 @@
     "revokeQuestion": "Revoke {{name}}? It disconnects at once, its waiting print jobs are cancelled, and it can connect again only with a new code.",
     "revokeConfirm": "Revoke the PC",
     "revoking": "Revoking…",
-    "revoked": "{{name}} is revoked."
+    "revoked": "{{name}} is revoked.",
+    "offlineAlerted": "The lab was emailed that this PC is offline on {{time}}."
   },
   "enrol": {
     "title": "Add a PC",
@@ -150,5 +151,37 @@
       "actions": "Actions"
     },
     "revokeConfirm": "Revoke the signing helper"
+  },
+  "offlineAlerts": {
+    "title": "Offline alerts",
+    "intro": "When a PC stays offline for 10 minutes while its site is open, this address gets one email.",
+    "none": "No one is told.",
+    "hours": "{{email}}, on {{days}} from {{opens}} to {{closes}}",
+    "allDay": "{{email}}, on {{days}} all day",
+    "change": "Change",
+    "changeLabel": "Change who hears for {{site}}",
+    "saved": "Alerts for {{site}} are saved.",
+    "days": {
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat",
+      "sun": "Sun"
+    },
+    "form": {
+      "title": "Offline alerts for {{site}}",
+      "email": "Email address",
+      "emailHint": "Leave it empty to tell no one.",
+      "emailInvalid": "Enter one email address.",
+      "days": "Days the site is open",
+      "daysRequired": "Choose at least one day.",
+      "opens": "Opens at",
+      "hoursRequired": "Enter both times.",
+      "closes": "Closes at",
+      "closesHint": "An earlier time is on the next day. The same time as opening means open all day.",
+      "save": "Save"
+    }
   }
 }

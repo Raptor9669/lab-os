@@ -1,11 +1,16 @@
 package com.labos.labconnect.agent
 
+import com.labos.labconnect.agent.analyzers.KeyProtection
+import com.labos.labconnect.agent.analyzers.OfflineBuffer
+import com.labos.labconnect.common.OwnerOnly
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.http.HttpClient
+import java.nio.file.Files
 import java.nio.file.Path
+import java.security.GeneralSecurityException
 import java.time.Clock
 import java.time.Duration
 import kotlin.system.exitProcess
@@ -18,6 +23,9 @@ private const val USAGE = """Lab Connect, the agent that links a lab's analyzers
       Enrols this PC with the one-time code the lab admin made in Lab OS.
   lab-connect run [--home <folder>]
       Keeps the connection to Lab OS open, prints the jobs it sends, and talks to the lab's analyzers.
+  lab-connect refused [--export <folder>] [--home <folder>]
+      Lists the analyzer messages Lab OS refused, with why, for support. With --export it writes them
+      to the folder as they were received: they are patients' data, so delete them when done.
 
 The folder defaults to LAB_CONNECT_HOME, or .lab-connect in the user's home folder."""
 
@@ -34,6 +42,7 @@ fun main(args: Array<String>) {
     when (command) {
         "enrol" -> enrol(home, options)
         "run" -> run(home)
+        "refused" -> refused(home, options["export"]?.let(Path::of))
         else -> usage()
     }
 }
@@ -63,6 +72,29 @@ private fun run(home: AgentHome) {
     Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().name("lab-connect-stop").unstarted(agent::stop))
     log.info("Lab Connect {} starting, with its files in {}", agentVersion, home.directory)
     agent.run()
+}
+
+private fun refused(
+    home: AgentHome,
+    export: Path?,
+) {
+    val files = home.analyzerFiles.buffer
+    if (!Files.exists(files.database)) return println("No messages were refused.")
+    try {
+        OfflineBuffer.existing(files, KeyProtection.ofThisPc()).use { buffer ->
+            val refused = buffer.refused()
+            println("Messages refused: ${refused.size}")
+            refused.forEach { message ->
+                println("${message.id}  ${message.reason}")
+                val content = message.content
+                if (export != null && content != null) OwnerOnly.write(export.resolve("${message.id}.json"), content)
+            }
+        }
+    } catch (failure: GeneralSecurityException) {
+        fail("The messages can't be opened: ${failure.message}. Run this as the account the agent runs as.")
+    } catch (failure: IOException) {
+        fail("The messages can't be read: ${failure.message}")
+    }
 }
 
 /** `--name value` pairs; null when they aren't. */

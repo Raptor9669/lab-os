@@ -42,6 +42,9 @@ data class PatientForm(
     val labReference: String? = null,
     /** The patient's own email address (ADR-081). */
     val email: String? = null,
+    /** The patient's ABHA number and address, if they give them (ADR-119). */
+    val abhaNumber: String? = null,
+    val abhaAddress: String? = null,
 ) {
     data class ContactForm(
         val mobile: String,
@@ -50,8 +53,6 @@ data class PatientForm(
 
     /** The checked details, with birth dates worked out on [today] in IST. */
     fun toDetails(today: LocalDate): PatientDetails {
-        val contacts = contacts.map { Contact(MobileNumber.of(it.mobile), it.relationship) }
-        if (contacts.map { it.mobile }.toSet().size < contacts.size) throw DuplicateContact()
         val line = addressLine?.trim()?.takeIf { it.isNotEmpty() }
         line?.let {
             if (it.length > Address.MAX_LINE_LENGTH) throw AddressTooLong()
@@ -62,12 +63,20 @@ data class PatientForm(
             name = PatientName.of(fullName),
             sex = sex,
             birthDate = BirthDate.of(birth, today),
-            contacts = contacts,
+            contacts = contacts.toContacts(),
             address = Address(line, pincode).takeIf { line != null || pincode != null },
             labReference = labReference?.let(LabReference::of),
             email = email?.takeIf { it.isNotBlank() }?.let(EmailAddress::of),
+            abha = Abha.of(abhaNumber, abhaAddress),
         )
     }
+}
+
+/** The checked numbers, in order, each given once. */
+internal fun List<PatientForm.ContactForm>.toContacts(): List<Contact> {
+    val contacts = map { Contact(MobileNumber.of(it.mobile), it.relationship) }
+    if (contacts.map { it.mobile }.toSet().size < contacts.size) throw DuplicateContact()
+    return contacts
 }
 
 /** A patient's checked details. */
@@ -79,6 +88,7 @@ data class PatientDetails(
     val address: Address?,
     val labReference: LabReference? = null,
     val email: EmailAddress? = null,
+    val abha: Abha = Abha(),
 ) {
     val mobiles: Set<MobileNumber> get() = contacts.map { it.mobile }.toSet()
 }

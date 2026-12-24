@@ -19,6 +19,7 @@ const modules = [
   'results',
   'saas',
   'specimen',
+  'statutory',
 ] as const;
 
 /** The shared definitions every module's contract may reference, and nothing else outside it. */

@@ -3,7 +3,10 @@ package com.labos.connect.protocol
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.labos.astm.Dialect
+import com.labos.astm.Dialects
 import com.labos.astm.ResultLine
+import com.labos.hl7.Hl7Dialect
+import com.labos.hl7.Hl7Dialects
 import java.time.Instant
 import java.util.Base64
 import java.util.UUID
@@ -17,22 +20,101 @@ enum class LinkMode {
     /** The agent listens on the port, and accepts a connection from the analyzer's address only. */
     @JsonProperty("listen")
     LISTEN,
+
+    /** The analyzer is on a serial port of the agent's PC (ADR-124). */
+    @JsonProperty("serial")
+    SERIAL,
 }
 
-/** Where an analyzer is on the lab's network, and which side connects. */
-data class AnalyzerLink(
-    val mode: LinkMode,
-    val host: String,
-    val port: Int,
+/** A serial line's parity bit. */
+enum class Parity {
+    @JsonProperty("none")
+    NONE,
+
+    @JsonProperty("odd")
+    ODD,
+
+    @JsonProperty("even")
+    EVEN,
+}
+
+/** How each end of a serial line tells the other to wait. */
+enum class FlowControl {
+    @JsonProperty("none")
+    NONE,
+
+    @JsonProperty("rts-cts")
+    RTS_CTS,
+
+    @JsonProperty("xon-xoff")
+    XON_XOFF,
+}
+
+/** A serial port of the agent's PC, and how the analyzer on it is set. */
+data class SerialSettings(
+    val port: String,
+    val baudRate: Int,
+    val dataBits: Int,
+    val parity: Parity,
+    val stopBits: Int,
+    val flowControl: FlowControl,
 )
 
-/** An analyzer the device reaches: how, and the dialect it speaks. */
+/**
+ * Where an analyzer is: a [host] and [port] of the lab's network and which side connects, or a [serial]
+ * port. [ordersPort] is where it takes the tests it is told, on a connection of their own (ADR-134).
+ */
+@JsonInclude(JsonInclude.Include.NON_NULL)
+data class AnalyzerLink(
+    val mode: LinkMode,
+    val host: String? = null,
+    val port: Int? = null,
+    val serial: SerialSettings? = null,
+    val ordersPort: Int? = null,
+) {
+    init {
+        val network = host != null && port != null
+        val whole = if (mode == LinkMode.SERIAL) serial != null && host == null && port == null else serial == null && network
+        require(whole) { "A serial link has serial settings, and any other a host and a port" }
+        require(ordersPort == null || mode == LinkMode.LISTEN) { "Only an analyzer that connects to the agent has a port for its orders" }
+    }
+}
+
+/** An analyzer the device reaches: how, and the dialect it speaks, an ASTM one or an [hl7] one (ADR-125). */
+@JsonInclude(JsonInclude.Include.NON_NULL)
 data class AnalyzerSetup(
     val id: UUID,
     val name: String,
     val link: AnalyzerLink,
-    val dialect: Dialect,
-)
+    val dialect: Dialect? = null,
+    val hl7: Hl7Dialect? = null,
+) {
+    init {
+        require((dialect == null) != (hl7 == null)) { "An analyzer speaks one dialect" }
+        require((hl7?.orders != null) == (link.ordersPort != null)) {
+            "An analyzer told its tests on a connection of their own has a port for them"
+        }
+    }
+
+    companion object {
+        /** The codes of every dialect an analyzer may speak. */
+        val dialects: Set<String> = Dialects.codes + Hl7Dialects.codes
+
+        /** Whether an analyzer speaking the dialect with [code] takes the tests it is told on a port of its own (ADR-134). */
+        fun takesOrders(code: String): Boolean = Hl7Dialects.find(code)?.orders != null
+
+        /** The analyzer [id], speaking the dialect with [code]. */
+        fun of(
+            id: UUID,
+            name: String,
+            link: AnalyzerLink,
+            code: String,
+        ): AnalyzerSetup {
+            require(code in dialects) { "There is no dialect $code" }
+            return AnalyzerSetup(id, name, link, Dialects.find(code), Hl7Dialects.find(code))
+        }
+    }
+}
 
 /** Every analyzer the device reaches (cloud to agent): it replaces the last the agent had. */
 data class Analyzers(

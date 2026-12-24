@@ -159,6 +159,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FailedMessage'
+        more:
+          type: boolean
+          description: Whether there are more than are listed; absent from a list that is never cut.
     PaymentProvider:
       type: string
       enum: [simulator]

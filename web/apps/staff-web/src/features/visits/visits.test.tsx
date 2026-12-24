@@ -1,3 +1,4 @@
+import type { OrderablePanel } from '@labos/api-client/orders';
 import type { Quote } from '@labos/api-client/pricing';
 import { screen, within } from '@testing-library/react';
 import { fakeApi, json, problem, type SentRequest } from '../../test/fake-api';
@@ -21,6 +22,7 @@ import {
   patientRecord,
   PRACTITIONERS_PATH,
   prescriptionsPath,
+  ORDERABLE_PANELS_PATH,
   RATE_CARDS_PATH,
   RATES_PATH,
   schemeCard,
@@ -34,6 +36,16 @@ import { ageOn } from './visit-format';
 const NEW_VISIT = `/patients/${patient.id}/visits/new`;
 const CREATE = `POST ${VISITS_PATH}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+/** An invented panel of the CBC and the blood group (ADR-113). */
+const bloodPanel: OrderablePanel = {
+  panelId: '8b9c0d1e-2f3a-4b4c-9d5e-6f7a8b9c0d1e',
+  code: 'BLD',
+  name: 'Fixture blood panel',
+  tests: [
+    { testId: cbcRate.testId, code: 'CBC' },
+    { testId: aboRate.testId, code: 'ABO' },
+  ],
+};
 const pricedAbo = { ...aboRate, current: { amountPaise: 15050, effectiveFrom: '2026-12-01T04:30:00Z' } };
 
 /** The quote the server gives for the tests a request names, at the fixtures' prices on the card it names. */
@@ -79,6 +91,7 @@ function newVisitReplies() {
     [`GET ${SITES_PATH}`]: json({ items: [mainSite, collectionCentre] }),
     [`GET ${RATES_PATH}`]: json({ items: [pricedAbo, cbcRate], packages: [hcPackageRate] }),
     [`GET ${RATE_CARDS_PATH}`]: json({ items: [] }),
+    [`GET ${ORDERABLE_PANELS_PATH}`]: json({ items: [] }),
     'GET /api/v1/pricing/quote': quoteOf,
   };
 }
@@ -137,7 +150,7 @@ describe('making a visit', () => {
     });
     const { user } = renderApp(NEW_VISIT);
 
-    const finder = await screen.findByRole('searchbox', { name: 'Find a test or package' });
+    const finder = await screen.findByRole('searchbox', { name: 'Find a test, panel or package' });
     expect(finder).toHaveFocus();
     await user.type(finder, 'cbc{Enter}');
     await user.type(finder, 'blood gr');
@@ -188,7 +201,7 @@ describe('making a visit', () => {
     });
     const { user } = renderApp(NEW_VISIT);
 
-    await user.type(await screen.findByRole('searchbox', { name: 'Find a test or package' }), 'cbc{Enter}');
+    await user.type(await screen.findByRole('searchbox', { name: 'Find a test, panel or package' }), 'cbc{Enter}');
     const doctor = screen.getByRole('searchbox', { name: 'Referring doctor' });
     await user.type(doctor, 'anil');
     await user.click(await screen.findByRole('button', { name: /^Choose ?Dr Anil Fixturemehta, MBBS, MD/ }));
@@ -229,7 +242,7 @@ describe('making a visit', () => {
     await user.click(screen.getByRole('button', { name: 'Make visit' }));
 
     expect(screen.getByText('Add at least one test.')).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: 'Find a test or package' })).toHaveFocus();
+    expect(screen.getByRole('searchbox', { name: 'Find a test, panel or package' })).toHaveFocus();
     expect(api.sentTo(CREATE)).toEqual([]);
   });
 
@@ -237,7 +250,7 @@ describe('making a visit', () => {
     const api = fakeApi({ ...newVisitReplies(), [CREATE]: problem(400, 'ORDERS_VISIT_INVALID') });
     const { user } = renderApp(NEW_VISIT);
 
-    const finder = await screen.findByRole('searchbox', { name: 'Find a test or package' });
+    const finder = await screen.findByRole('searchbox', { name: 'Find a test, panel or package' });
     await user.type(finder, 'CBC{Enter}');
     await user.type(finder, 'health');
     expect(screen.getByRole('button', { name: 'Add HC' })).toHaveTextContent('CBC, ABO');
@@ -247,7 +260,7 @@ describe('making a visit', () => {
     expect(tests.getByRole('row', { name: /HC Fixture health check Package CBC, ABO ₹500/ })).toBeInTheDocument();
     expect(await tests.findAllByText('₹500')).toHaveLength(2);
     await user.type(finder, 'ABO');
-    expect(screen.getByText('No priced test or package matches.')).toBeInTheDocument();
+    expect(screen.getByText('No priced test, panel or package matches.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Make visit' }));
 
@@ -255,6 +268,104 @@ describe('making a visit', () => {
       hcPackageRate.packageId,
     ]);
     expect(api.sentTo(CREATE)[0]?.body).toMatchObject({ testIds: [], packageIds: [hcPackageRate.packageId] });
+  });
+
+  it('takes a package that shares a test with an earlier one, and says the test is done once [REQ-PRIC-006]', async () => {
+    const tsh = { testId: '6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f', code: 'TSH', name: 'Fixture TSH' };
+    const thyroid = {
+      ...hcPackageRate,
+      packageId: '7d8e9f0a-1b2c-4d3e-9f4a-5b6c7d8e9f0a',
+      code: 'THY',
+      name: 'Fixture thyroid check',
+      tests: [tsh, { testId: cbcRate.testId, code: 'CBC', name: 'Complete blood count' }],
+    };
+    const api = fakeApi({
+      ...newVisitReplies(),
+      [`GET ${RATES_PATH}`]: json({ items: [pricedAbo, cbcRate], packages: [hcPackageRate, thyroid] }),
+      [CREATE]: problem(400, 'ORDERS_VISIT_INVALID'),
+    });
+    const { user } = renderApp(NEW_VISIT);
+
+    const finder = await screen.findByRole('searchbox', { name: 'Find a test, panel or package' });
+    await user.type(finder, 'health{Enter}');
+    await user.type(finder, 'thyroid{Enter}');
+    expect(screen.getByText(/^CBC is in an earlier package too: done once/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Make visit' }));
+
+    expect(api.sentTo(CREATE)[0]?.body).toMatchObject({ packageIds: [hcPackageRate.packageId, thyroid.packageId] });
+  });
+
+  it('says how the patient prepares for the tests chosen, and that they have a visit today [REQ-ORDR-025]', async () => {
+    const today = { ...cbcVisit, createdAt: new Date().toISOString() };
+    fakeApi({
+      ...newVisitReplies(),
+      ...patientRecord(patient, undefined, undefined, [today]),
+      [`GET ${RATES_PATH}`]: json({
+        items: [{ ...cbcRate, timing: { moment: 'fasting' }, preparation: 'No food for 10 hours; water is fine' }],
+        packages: [],
+      }),
+    });
+    const { user } = renderApp(NEW_VISIT);
+
+    const warning = (await screen.findByText(/^This patient already has a visit today/)).closest('[role=status]');
+    expect(warning).toHaveTextContent('MAIN-261214-0001 CBC');
+    expect(screen.queryByText('Tell the patient before the sample is taken:')).not.toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Find a test, panel or package' }), 'cbc{Enter}');
+
+    expect(screen.getByText('Tell the patient before the sample is taken:').parentElement).toHaveTextContent(
+      'Complete blood count: Fasting. No food for 10 hours; water is fine',
+    );
+  });
+
+  it("corrects a chosen doctor's details without leaving the visit [REQ-IDEN-018]", async () => {
+    const path = `PUT ${PRACTITIONERS_PATH}/${fixtureDoctor.id}`;
+    const api = fakeApi({
+      ...newVisitReplies(),
+      [`GET ${PRACTITIONERS_PATH}`]: json({ items: [fixtureDoctor] }),
+      [path]: json({ ...fixtureDoctor, fullName: 'Anita Fixturemehta' }),
+    });
+    const { user } = renderApp(NEW_VISIT);
+
+    await user.type(await screen.findByRole('searchbox', { name: 'Referring doctor' }), 'anil');
+    await user.click(await screen.findByRole('button', { name: /^Choose/ }));
+    await user.click(screen.getByRole('button', { name: 'Correct details' }));
+    const correcting = within(screen.getByRole('group', { name: "Correct the doctor's details" }));
+    const name = correcting.getByRole('textbox', { name: 'Name' });
+    expect(name).toHaveValue(fixtureDoctor.fullName);
+    await user.clear(name);
+    await user.type(name, 'Anita Fixturemehta');
+    await user.click(correcting.getByRole('button', { name: 'Save details' }));
+
+    expect(await screen.findByText(/^Dr Anita Fixturemehta/)).toBeInTheDocument();
+    expect(api.sentTo(path)[0]?.body).toMatchObject({
+      fullName: 'Anita Fixturemehta',
+      registrationNumber: fixtureDoctor.registrationNumber,
+    });
+    expect(screen.queryByRole('group', { name: "Correct the doctor's details" })).not.toBeInTheDocument();
+  });
+
+  it('adds a panel as its tests, each at its own price, and leaves out those already chosen [REQ-ORDR-020]', async () => {
+    const api = fakeApi({
+      ...newVisitReplies(),
+      [`GET ${ORDERABLE_PANELS_PATH}`]: json({ items: [bloodPanel] }),
+      [CREATE]: json(cbcVisit, 201),
+    });
+    const { user } = renderApp(NEW_VISIT);
+
+    const finder = await screen.findByRole('searchbox', { name: 'Find a test, panel or package' });
+    await user.type(finder, 'CBC{Enter}');
+    await user.type(finder, 'blood panel');
+    expect(screen.getByRole('button', { name: 'Add BLD' })).toHaveTextContent('Fixture blood panel Panel CBC, ABO');
+    await user.click(screen.getByRole('button', { name: 'Add BLD' }));
+
+    const tests = within(screen.getByRole('region', { name: 'Tests' }));
+    expect(tests.getByRole('row', { name: /CBC Complete blood count ₹450/ })).toBeInTheDocument();
+    expect(tests.getByRole('row', { name: /ABO Blood group ₹150.50/ })).toBeInTheDocument();
+    await user.type(finder, 'blood panel');
+    expect(screen.queryByRole('button', { name: 'Add BLD' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Make visit' }));
+
+    expect(api.sentTo(CREATE)[0]?.body).toMatchObject({ testIds: [cbcRate.testId, aboRate.testId] });
   });
 
   it("doesn't ask a man whether he is pregnant, and shows why a visit can't be made", async () => {
@@ -265,7 +376,7 @@ describe('making a visit', () => {
     });
     const { user } = renderApp(NEW_VISIT);
 
-    await user.type(await screen.findByRole('searchbox', { name: 'Find a test or package' }), 'CBC{Enter}');
+    await user.type(await screen.findByRole('searchbox', { name: 'Find a test, panel or package' }), 'CBC{Enter}');
     expect(screen.queryByRole('radiogroup', { name: 'Pregnant?' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Make visit' }));
 
@@ -285,9 +396,9 @@ describe('making a visit on a rate card', () => {
     const card = await screen.findByLabelText('Rate card');
     expect(card).toHaveValue('');
     await user.selectOptions(card, 'Fixture Scheme');
-    const finder = await screen.findByRole('searchbox', { name: 'Find a test or package' });
+    const finder = await screen.findByRole('searchbox', { name: 'Find a test, panel or package' });
     await user.type(finder, 'ABO');
-    expect(screen.getByText('No priced test or package matches.')).toBeInTheDocument();
+    expect(screen.getByText('No priced test, panel or package matches.')).toBeInTheDocument();
     await user.clear(finder);
     await user.type(finder, 'CBC{Enter}');
     const tests = within(screen.getByRole('region', { name: 'Tests' }));
@@ -318,7 +429,7 @@ describe('making a visit on a rate card', () => {
     const { user } = renderApp(NEW_VISIT);
 
     await user.selectOptions(await screen.findByLabelText('Rate card'), 'Fixture Company');
-    await user.type(await screen.findByRole('searchbox', { name: 'Find a test or package' }), 'ABO{Enter}');
+    await user.type(await screen.findByRole('searchbox', { name: 'Find a test, panel or package' }), 'ABO{Enter}');
     const tests = within(screen.getByRole('region', { name: 'Tests' }));
     expect(tests.getByRole('row', { name: /ABO Blood group ₹150.50 Walk-in rate/ })).toBeInTheDocument();
     expect(screen.queryByLabelText(/card number/)).not.toBeInTheDocument();
@@ -341,7 +452,8 @@ describe('a visit', () => {
     expect(await screen.findByRole('heading', { name: 'Visit MAIN-261214-0001' })).toHaveFocus();
     expect(screen.getByRole('link', { name: patient.fullName })).toHaveAttribute('href', `/patients/${patient.id}`);
     expect(screen.getByText('Female, 36 years')).toBeInTheDocument();
-    expect(screen.getByText('Demo Diagnostics, Main Road')).toBeInTheDocument();
+    // The slip names the site too, on paper only.
+    expect(screen.getAllByText('Demo Diagnostics, Main Road')).toHaveLength(2);
     expect(screen.getByText('Routine')).toBeInTheDocument();
     expect(screen.getByText('14-12-2026 10:00 AM by Desk Tester')).toBeInTheDocument();
     expect(screen.getByRole('row', { name: 'CBC Complete blood count Ordered ₹450' })).toBeInTheDocument();
@@ -366,6 +478,30 @@ describe('the age at a visit', () => {
 });
 
 describe('a visit on a rate card', () => {
+  it("prints the patient's slip with how to prepare for each test [REQ-ORDR-025]", async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const prepared = cbcVisit.items.map((item) => ({
+      ...item,
+      preparation: 'No food for 10 hours',
+      timing: { moment: 'fasting' as const },
+    }));
+    fakeApi({
+      ...signedIn(deskSession),
+      [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json({ ...cbcVisit, items: prepared }),
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+    });
+    const { user } = renderApp(`/visits/${cbcVisit.id}`);
+
+    await user.click(await screen.findByRole('button', { name: "Print the patient's slip" }));
+
+    expect(print).toHaveBeenCalledOnce();
+    // On the page and on the slip.
+    expect(screen.getAllByText('Fasting. No food for 10 hours')).toHaveLength(2);
+    print.mockRestore();
+  });
+
   it('shows the card it was priced on, and the reference the desk noted', async () => {
     fakeApi({
       ...signedIn(deskSession),
@@ -412,6 +548,27 @@ describe('a visit with a package', () => {
     expect(screen.getByRole('row', { name: /HC Fixture health check Package ₹500/ })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /CBC Complete blood count Ordered In package/ })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /Total ₹800/ })).toBeInTheDocument();
+  });
+});
+
+describe('a visit with a panel', () => {
+  it('says which of its tests are reported together, and under what name [REQ-ORDR-020]', async () => {
+    fakeApi({
+      ...signedIn(deskSession),
+      [`GET ${VISITS_PATH}/${hcVisit.id}`]: json({
+        ...hcVisit,
+        items: hcVisit.items.map((item) => (item.testCode === 'TSH' ? item : { ...item, panelLine: 1 })),
+        panels: [{ line: 1, panelId: bloodPanel.panelId, code: 'BLD', name: bloodPanel.name }],
+      }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
+      [`GET ${prescriptionsPath(hcVisit.id)}`]: json({ items: [], maxFiles: 5 }),
+    });
+
+    renderApp(`/visits/${hcVisit.id}`);
+
+    expect(await screen.findByText(/^Fixture blood panel: CBC, ABO/)).toBeInTheDocument();
   });
 });
 
@@ -488,6 +645,165 @@ describe('a referred visit', () => {
     const [sent] = api.sentTo(`POST ${corrections}`);
     expect(sent?.body).toEqual({ referringPractitionerId: other.id, reason });
     expect(sent?.headers.get('Idempotency-Key')).not.toBeNull();
+  });
+
+  it('corrects the rate card with a reason, and names a test the card has no price for [REQ-ORDR-026]', async () => {
+    const desk = { ...deskSession, permissions: [...deskSession.permissions, 'orders.visit.correct'] };
+    const corrections = `${VISITS_PATH}/${cbcVisit.id}/rate-card-corrections`;
+    const reason = 'Company card shown late';
+    const api = fakeApi({
+      ...signedIn(desk),
+      [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json(cbcVisit),
+      [`GET ${RATE_CARDS_PATH}`]: json({ items: [cardSummaryOf(companyCard), cardSummaryOf(schemeCard)] }),
+      [`POST ${corrections}`]: [
+        problem(400, 'ORDERS_RATE_CARD_CORRECTION_INVALID', [{ field: 'tests[1]', code: 'NotPriced' }]),
+        json(
+          {
+            ...cbcVisit,
+            totalPaise: 35000,
+            rateCardCorrections: [
+              {
+                id: 'b8c9d0e1-f2a3-4b4c-9d5e-6f7a8b9c0d17',
+                previousTotalPaise: 45000,
+                card: companyCard.name,
+                totalPaise: 35000,
+                reason,
+                correctedAt: '2026-12-15T05:00:00Z',
+                correctedBy: 'Desk Tester',
+              },
+            ],
+          },
+          201,
+        ),
+      ],
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+    });
+    const { user } = renderApp(`/visits/${cbcVisit.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Correct the rate card' }));
+    const form = within(await screen.findByRole('form', { name: 'Correct the rate card' }));
+    const card = await form.findByRole('combobox', { name: 'Rate card' });
+    await user.selectOptions(card, schemeCard.name);
+    await user.click(form.getByRole('button', { name: 'Save the correction' }));
+    expect(form.getByText('Enter why the rate card is corrected.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${corrections}`)).toHaveLength(0);
+
+    await user.type(form.getByRole('textbox', { name: /^Scheme card number/ }), 'SC-1');
+    await user.type(form.getByRole('textbox', { name: /Why it is corrected/ }), reason);
+    await user.click(form.getByRole('button', { name: 'Save the correction' }));
+    expect(await form.findByText(/These have no price on that card: Complete blood count/)).toBeInTheDocument();
+
+    await user.selectOptions(card, companyCard.name);
+    await user.click(form.getByRole('button', { name: 'Save the correction' }));
+    expect(
+      await screen.findByText('Corrected from Walk-in rates (₹450) to Fixture Company (₹350)'),
+    ).toBeInTheDocument();
+    expect(api.sentTo(`POST ${corrections}`)[1]?.body).toEqual({ rateCardId: companyCard.id, reason });
+  });
+
+  it('moves a visit made on the wrong patient to the right one, with a reason [REQ-ORDR-022]', async () => {
+    const admin = { ...deskSession, permissions: [...deskSession.permissions, 'orders.visit.move'] };
+    const right = { ...patient, id: 'e3f4a5b6-c7d8-4e9f-8a1b-2c3d4e5f6071', patientNumber: 'P00000077' };
+    const reason = 'Registered on a patient of the same name';
+    const moves = `${VISITS_PATH}/${cbcVisit.id}/patient-moves`;
+    let visit: typeof cbcVisit = cbcVisit;
+    const api = fakeApi({
+      ...signedIn(admin),
+      [`GET ${VISITS_PATH}/${cbcVisit.id}`]: () => json(visit),
+      'POST /api/v1/identity/patient-searches': json({ items: [patient, right] }),
+      [`POST ${moves}`]: () => {
+        visit = {
+          ...cbcVisit,
+          patient: { ...cbcVisit.patient, id: right.id, number: right.patientNumber },
+          patientMoves: [
+            {
+              fromPatientId: cbcVisit.patient.id,
+              fromPatientNumber: cbcVisit.patient.number,
+              reason,
+              movedAt: '2026-12-15T05:00:00Z',
+              movedBy: 'Admin Tester',
+            },
+          ],
+        };
+        return json(visit, 201);
+      },
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+    });
+    const { user } = renderApp(`/visits/${cbcVisit.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Move to another patient' }));
+    await user.type(screen.getByRole('textbox', { name: /Find the right patient/ }), 'asha');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    // The visit's own patient isn't offered.
+    await user.click(await screen.findByRole('button', { name: /P00000077/ }));
+    expect(screen.queryByRole('button', { name: new RegExp(patient.patientNumber) })).toBeNull();
+
+    const form = screen.getByRole('form', { name: 'Move to another patient' });
+    expect(within(form).getByText(/Print its tube labels again/)).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Move the visit' }));
+    expect(await within(form).findByText('Enter why the visit moves.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${moves}`)).toHaveLength(0);
+    await user.type(within(form).getByRole('textbox', { name: /Why it moves/ }), reason);
+    await user.click(within(form).getByRole('button', { name: 'Move the visit' }));
+
+    expect(await screen.findByText(`Moved here from patient ${cbcVisit.patient.number}`)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`^${reason} · .*, by Admin Tester$`))).toBeInTheDocument();
+    const [sent] = api.sentTo(`POST ${moves}`);
+    expect(sent?.body).toEqual({ patientId: right.id, reason });
+    expect(sent?.headers.get('Idempotency-Key')).toMatch(UUID);
+  });
+
+  it('lets the desk correct the weeks of a pregnancy with a reason, and lists each correction [REQ-ORDR-018]', async () => {
+    const desk = { ...deskSession, permissions: [...deskSession.permissions, 'orders.visit.correct'] };
+    const reason = 'The desk did not ask for the weeks';
+    const corrections = `${VISITS_PATH}/${cbcVisit.id}/pregnancy-corrections`;
+    const api = fakeApi({
+      ...signedIn(desk),
+      [`GET ${VISITS_PATH}/${cbcVisit.id}`]: json({ ...cbcVisit, patient: { ...cbcVisit.patient, pregnant: true } }),
+      [`POST ${corrections}`]: json(
+        {
+          ...cbcVisit,
+          patient: { ...cbcVisit.patient, pregnant: true, gestationWeeks: 20 },
+          pregnancyCorrections: [
+            {
+              id: 'b8c9d0e1-f2a3-4b4c-9d5e-6f7a8b9c0d17',
+              previous: { pregnant: true },
+              corrected: { pregnant: true, gestationWeeks: 20 },
+              reason,
+              correctedAt: '2026-12-15T05:00:00Z',
+              correctedBy: 'Desk Tester',
+            },
+          ],
+        },
+        201,
+      ),
+      [`GET ${BILLS_PATH}`]: json({ items: [] }),
+      [`GET ${DISCOUNTS_PATH}`]: json({ items: [] }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [] }),
+    });
+    const { user } = renderApp(`/visits/${cbcVisit.id}`);
+
+    expect(await screen.findByText('Yes, weeks not known')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Correct the pregnancy' }));
+    const form = within(screen.getByRole('form', { name: 'Correct the pregnancy' }));
+    await user.type(form.getByRole('textbox', { name: /Weeks of pregnancy/ }), '43');
+    await user.click(form.getByRole('button', { name: 'Save the correction' }));
+    expect(await form.findByText('Enter whole weeks from 1 to 42, or leave it blank.')).toBeInTheDocument();
+    expect(form.getByText('Enter why it is corrected.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${corrections}`)).toHaveLength(0);
+
+    await user.clear(form.getByRole('textbox', { name: /Weeks of pregnancy/ }));
+    await user.type(form.getByRole('textbox', { name: /Weeks of pregnancy/ }), '20');
+    await user.type(form.getByRole('textbox', { name: /Why it is corrected/ }), reason);
+    await user.click(form.getByRole('button', { name: 'Save the correction' }));
+
+    expect(await screen.findByText(new RegExp(`^${reason} · .*, by Desk Tester$`))).toBeInTheDocument();
+    expect(screen.getByText('Yes, 20 weeks')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${corrections}`)[0]?.body).toEqual({ pregnant: true, gestationWeeks: 20, reason });
   });
 
   it("doesn't offer correcting the referring doctor without the permission", async () => {

@@ -4,6 +4,7 @@ import com.labos.platform.Ids
 import com.labos.platform.Paise
 import com.labos.platform.TenantContext
 import com.labos.platform.atUtc
+import com.labos.pricing.RateCardClient
 import com.labos.pricing.RateCardId
 import com.labos.pricing.RateCardKind
 import com.labos.pricing.internal.db.jooq.Tables.RATE_CARD
@@ -96,6 +97,11 @@ internal class RateCardRepository(
             .set(RATE_CARD.STATUS, card.status.code)
             .set(RATE_CARD.REFERENCE_LABEL, card.referenceLabel)
             .set(RATE_CARD.UNLISTED_TESTS, card.unlisted.code)
+            .set(RATE_CARD.ON_CREDIT, card.onCredit)
+            .set(RATE_CARD.CLIENT_NAME, card.client?.legalName)
+            .set(RATE_CARD.CLIENT_ADDRESS, card.client?.address)
+            .set(RATE_CARD.CLIENT_GSTIN, card.client?.gstin)
+            .set(RATE_CARD.CREDIT_LIMIT_PAISE, card.creditLimit?.value)
             .set(RATE_CARD.VERSION, card.version)
             .set(RATE_CARD.CREATED_AT, card.createdAt.atUtc())
             .set(RATE_CARD.CREATED_BY, by)
@@ -118,6 +124,11 @@ internal class RateCardRepository(
             .set(RATE_CARD.STATUS, card.status.code)
             .set(RATE_CARD.REFERENCE_LABEL, card.referenceLabel)
             .set(RATE_CARD.UNLISTED_TESTS, card.unlisted.code)
+            .set(RATE_CARD.ON_CREDIT, card.onCredit)
+            .set(RATE_CARD.CLIENT_NAME, card.client?.legalName)
+            .set(RATE_CARD.CLIENT_ADDRESS, card.client?.address)
+            .set(RATE_CARD.CLIENT_GSTIN, card.client?.gstin)
+            .set(RATE_CARD.CREDIT_LIMIT_PAISE, card.creditLimit?.value)
             .set(RATE_CARD.VERSION, card.version)
             .set(RATE_CARD.UPDATED_AT, at.atUtc())
             .set(RATE_CARD.UPDATED_BY, by)
@@ -195,6 +206,9 @@ internal class RateCardRepository(
             status = RateCardStatus.fromCode(record.status),
             referenceLabel = record.referenceLabel,
             unlisted = UnlistedTests.fromCode(record.unlistedTests),
+            onCredit = record.onCredit,
+            client = record.clientName?.let { RateCardClient(it, record.clientAddress, record.clientGstin) },
+            creditLimit = record.creditLimitPaise?.let(::Paise),
             version = record.version,
             createdAt = record.createdAt.toInstant(),
         )

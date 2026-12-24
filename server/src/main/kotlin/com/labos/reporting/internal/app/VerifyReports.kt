@@ -27,14 +27,17 @@ enum class VerifiedStatus(
 
     /** A later version replaced it: the page leads to the current version. */
     SUPERSEDED("superseded"),
+
+    /** The lab voided it: it should never have been signed (ADR-141). */
+    VOIDED("voided"),
     ;
 
     /** Whether the page warns against relying on the version. */
-    val caution: Boolean get() = this == BEING_AMENDED || this == SUPERSEDED
+    val caution: Boolean get() = this == BEING_AMENDED || this == SUPERSEDED || this == VOIDED
 
     companion object {
         /**
-         * What the page says of a version: [superseded] by a later one, the current one while the lab
+         * What the page says of a version: [voided], [superseded] by a later one, the current one while the lab
          * is [beingAmended], an [interim], or an [amendment]. An interim says so even when it is an
          * amendment too: its reader must know that tests are still to come.
          */
@@ -43,8 +46,10 @@ enum class VerifiedStatus(
             beingAmended: Boolean,
             interim: Boolean,
             amendment: Boolean,
+            voided: Boolean,
         ): VerifiedStatus =
             when {
+                voided -> VOIDED
                 superseded -> SUPERSEDED
                 beingAmended -> BEING_AMENDED
                 interim -> INTERIM
@@ -83,8 +88,12 @@ internal class VerifyReports(
                 beingAmended = reports.find(version.reportId)?.amendment != null,
                 interim = version.interim,
                 amendment = version.amendmentReason != null,
+                voided = version.status == ReportVersionStatus.VOIDED,
             )
-        val newer = current?.takeIf { status == VerifiedStatus.SUPERSEDED }?.let { VersionReference(reference.tenantId, it.id) }
+        val newer =
+            current?.takeIf {
+                status == VerifiedStatus.SUPERSEDED || status == VerifiedStatus.VOIDED
+            }?.let { VersionReference(reference.tenantId, it.id) }
         return VerifiedVersion(version, status, newer)
     }
 }

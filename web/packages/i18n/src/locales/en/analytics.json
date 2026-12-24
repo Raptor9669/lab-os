@@ -60,7 +60,10 @@
       "methods": {
         "cash": "Cash",
         "upi": "UPI",
-        "upi-gateway": "UPI (online)"
+        "upi-gateway": "UPI (online)",
+        "card": "Card",
+        "bank-transfer": "Bank transfer",
+        "cheque": "Cheque"
       }
     },
     "turnaround": {

@@ -40,6 +40,7 @@ internal fun DeviceDetails.toView(): Device =
         clockOffsetSeconds = clockOffset?.toSeconds()?.toInt(),
         certificateExpiresAt = certificateExpiresAt?.atUtc(),
         revokedAt = device.revokedAt?.atUtc(),
+        offlineAlertedAt = offlineAlertedAt?.atUtc(),
     )
 
 internal fun PrinterState.toView(): Printer =

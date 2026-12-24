@@ -5,6 +5,7 @@
 - **Changes:** implementation guide §22.15 (what `quality` owns in Phase 1, and its API), §22.14
   (`instruments` offers the values analyzers sent), §22.16 and §22.17 (`results` and `reporting`
   provide what verification compares). Builds on ADR-044, ADR-070, ADR-077 and ADR-083
+- **Changed by:** ADR-147, which reads a printed value in the unit it is printed in
 
 ## Context
 

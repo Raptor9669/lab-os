@@ -1,6 +1,7 @@
 package com.labos.platform.internal.db
 
 import com.labos.platform.Ids
+import com.labos.platform.SiteChange
 import com.labos.platform.SiteId
 import com.labos.platform.StandardRole
 import com.labos.platform.TenantContext
@@ -52,11 +53,47 @@ internal class SiteRepository(
 
     fun findById(id: SiteId): SiteRecord? = dsl.selectFrom(SITE).where(SITE.ID.eq(id.value)).fetchOne()
 
+    /** Holds the lab's sites still until the transaction ends, for a rule about all of them. */
+    fun lockAll() {
+        dsl
+            .select(
+                DSL.field("pg_advisory_xact_lock(hashtextextended({0}, 0))", Any::class.java, "platform.sites:${TenantContext.current()}"),
+            )
+            .fetch()
+    }
+
+    /**
+     * Makes [change] to [id], if it is still at [expectedVersion]; false if not. [clearStateDetails] takes
+     * away what its old state gave it: its registration number and GSTIN.
+     */
+    fun change(
+        id: SiteId,
+        change: SiteChange,
+        clearStateDetails: Boolean,
+        expectedVersion: Int,
+        at: OffsetDateTime,
+        by: UUID?,
+    ): Boolean =
+        dsl
+            .update(SITE)
+            .set(SITE.NAME, change.name)
+            .set(SITE.STATE_CODE, change.stateCode)
+            .set(SITE.PINCODE, change.pincode)
+            .set(SITE.STATUS, if (change.open) "active" else "closed")
+            .set(SITE.REGISTRATION_NUMBER, if (clearStateDetails) DSL.castNull(SITE.REGISTRATION_NUMBER) else SITE.REGISTRATION_NUMBER)
+            .set(SITE.GSTIN, if (clearStateDetails) DSL.castNull(SITE.GSTIN) else SITE.GSTIN)
+            .set(SITE.UPDATED_AT, at)
+            .set(SITE.UPDATED_BY, by)
+            .set(SITE.VERSION, SITE.VERSION.plus(1))
+            .where(SITE.ID.eq(id.value).and(SITE.VERSION.eq(expectedVersion)))
+            .execute() == 1
+
     /** Sets the details documents print about [id], if it is still at [expectedVersion]; false if not. */
     fun updateDetails(
         id: SiteId,
         address: String?,
         registrationNumber: String?,
+        gstin: String?,
         expectedVersion: Int,
         at: OffsetDateTime,
         by: UUID?,
@@ -65,6 +102,7 @@ internal class SiteRepository(
             .update(SITE)
             .set(SITE.ADDRESS, address)
             .set(SITE.REGISTRATION_NUMBER, registrationNumber)
+            .set(SITE.GSTIN, gstin)
             .set(SITE.UPDATED_AT, at)
             .set(SITE.UPDATED_BY, by)
             .set(SITE.VERSION, SITE.VERSION.plus(1))
@@ -184,6 +222,24 @@ internal class AppUserRepository(
             .and(APP_USER.VERSION.eq(expectedVersion))
             .execute() == 1
     }
+
+    /** Names the account at [expectedVersion] [displayName]; false when it has moved on. */
+    fun rename(
+        id: UserId,
+        expectedVersion: Int,
+        displayName: String,
+        at: OffsetDateTime,
+        by: UUID?,
+    ): Boolean =
+        dsl
+            .update(APP_USER)
+            .set(APP_USER.DISPLAY_NAME, displayName)
+            .set(APP_USER.UPDATED_AT, at)
+            .set(APP_USER.UPDATED_BY, by)
+            .set(APP_USER.VERSION, APP_USER.VERSION.plus(1))
+            .where(APP_USER.ID.eq(id.value))
+            .and(APP_USER.VERSION.eq(expectedVersion))
+            .execute() == 1
 
     /**
      * Holds the tenant's staff still until the transaction ends, so two changes at once can't both

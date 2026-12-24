@@ -1,5 +1,8 @@
 package com.labos.reporting.internal.render
 
+import com.labos.platform.FileStore
+import com.labos.platform.StoredFile
+import com.labos.reporting.internal.domain.ReportFormat
 import com.labos.reporting.internal.domain.ReportModel
 import org.springframework.stereotype.Component
 
@@ -8,11 +11,14 @@ import org.springframework.stereotype.Component
 internal class ReportRenderer(
     private val templates: ReportTemplates,
     private val gotenberg: GotenbergClient,
+    private val files: FileStore,
 ) {
     fun pdf(
         model: ReportModel,
         layout: PageLayout = PageLayout.STANDARD,
-    ): ByteArray = gotenberg.pdf(templates.render(model), layout)
+    ): ByteArray = gotenberg.pdf(templates.render(model, logoOf(model)), layout)
+
+    private fun logoOf(model: ReportModel): String? = model.appearance?.logo?.let { ReportFormat.pngDataUri(files.read(StoredFile(it))) }
 }
 
 /**

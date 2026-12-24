@@ -1,13 +1,17 @@
 import type { ApiProblem } from '@labos/api-client';
-import { Department, RangeSex, Tube } from '@labos/api-client/catalog';
+import { CollectionTimingMoment, Department, RangeSex, Trimester, Tube } from '@labos/api-client/catalog';
+import { formatUnit } from '@labos/i18n';
 import { Button, ChoiceGroup, Field, Input, Select, Textarea } from '@labos/ui';
 import { useId, useState } from 'react';
 import { Controller, type FieldError, useFieldArray, type UseFormReturn, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { BaseTestDetails } from '../catalogue/base-test-details';
 import { BaseTestPicker } from '../catalogue/base-test-picker';
+import { FieldMessage } from './field-message';
+import { ReflexFields } from './reflex-fields';
 import {
   AGE_UNITS,
+  countsFrom,
   emptyAnswer,
   emptyParameter,
   ENTRIES,
@@ -24,7 +28,7 @@ import {
 const PARAMETER_CODE = /^[A-Z][A-Z0-9-]{0,15}$/;
 
 /** The message for a field: the form's own rule it breaks, or else what the server said of it. */
-type Message = (error: FieldError | undefined, serverField: string) => string | undefined;
+export type Message = (error: FieldError | undefined, serverField: string) => string | undefined;
 
 function useMessage(problem: ApiProblem | null): Message {
   const { t } = useTranslation(['catalog', 'common']);
@@ -56,6 +60,7 @@ export function VersionFields<Output>({ form, problem, disabled }: VersionFields
   const { errors } = form.formState;
   const { register } = form;
   const parameters = useFieldArray({ control: form.control, name: 'parameters' });
+  const moment = useWatch({ control: form.control, name: 'timing.moment' });
   const parametersError = errors.parameters?.root ?? (errors.parameters as FieldError | undefined);
 
   return (
@@ -129,6 +134,82 @@ export function VersionFields<Output>({ form, problem, disabled }: VersionFields
           </label>
           <p className="text-xs text-muted-foreground">{t('tests.editor.sensitiveHint')}</p>
         </div>
+        <Field
+          id={`${id}-timing`}
+          label={t('tests.editor.timing')}
+          hint={t('tests.editor.timingHint')}
+          error={message(errors.timing?.moment, 'timing.moment')}
+        >
+          {(control) => (
+            <Select {...control} {...register('timing.moment')}>
+              <option value="">{t('tests.editor.anyTime')}</option>
+              {Object.values(CollectionTimingMoment).map((each) => (
+                <option key={each} value={each}>
+                  {t(`tests.editor.moments.${each}`)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        {countsFrom(moment) ? (
+          <Field
+            id={`${id}-timing-minutes`}
+            label={t('tests.editor.timingMinutes')}
+            error={message(errors.timing?.minutesAfter, 'timing.minutesAfter')}
+            required
+          >
+            {(control) => <Input {...control} {...register('timing.minutesAfter')} inputMode="numeric" maxLength={4} />}
+          </Field>
+        ) : null}
+        <fieldset className="flex flex-col gap-3 sm:col-span-2">
+          <legend className="mb-1 text-sm font-medium">{t('tests.editor.stability')}</legend>
+          <p className="max-w-prose text-sm text-muted-foreground">{t('tests.editor.stabilityHint')}</p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {(['roomHours', 'fridgeHours', 'frozenHours'] as const).map((field) => (
+              <Field
+                key={field}
+                id={`${id}-stability-${field}`}
+                label={t(`tests.editor.stabilityHours.${field}`)}
+                error={message(errors.stability?.[field], `stability.${field}`)}
+              >
+                {(control) => (
+                  <Input {...control} {...register(`stability.${field}`)} inputMode="numeric" maxLength={4} />
+                )}
+              </Field>
+            ))}
+          </div>
+          <Field
+            id={`${id}-stability-source`}
+            label={t('tests.editor.stabilitySource')}
+            error={message(errors.stability?.source, 'stability.source')}
+          >
+            {(control) => (
+              <Input {...control} {...register('stability.source')} maxLength={limits.source} autoComplete="off" />
+            )}
+          </Field>
+        </fieldset>
+        <fieldset className="flex flex-col gap-3 sm:col-span-2">
+          <legend className="mb-1 text-sm font-medium">{t('tests.editor.reportComment')}</legend>
+          <p className="max-w-prose text-sm text-muted-foreground">{t('tests.editor.reportCommentHint')}</p>
+          <Field
+            id={`${id}-report-comment`}
+            label={t('tests.editor.reportCommentText')}
+            error={message(errors.reportComment?.text, 'reportComment.text')}
+          >
+            {(control) => (
+              <Textarea {...control} {...register('reportComment.text')} rows={3} maxLength={limits.reportComment} />
+            )}
+          </Field>
+          <Field
+            id={`${id}-report-comment-source`}
+            label={t('tests.editor.reportCommentSource')}
+            error={message(errors.reportComment?.source, 'reportComment.source')}
+          >
+            {(control) => (
+              <Input {...control} {...register('reportComment.source')} maxLength={limits.source} autoComplete="off" />
+            )}
+          </Field>
+        </fieldset>
       </div>
 
       <fieldset className="flex flex-col gap-4">
@@ -238,6 +319,9 @@ function ParameterFields<Output>({ form, index, message, disabled, onRemove }: P
                 }}
                 onPick={(picked) => {
                   field.onChange(picked);
+                  // A rule reads the base test it was written for.
+                  form.setValue(`parameters.${index}.reflexes`, []);
+                  form.setValue(`parameters.${index}.displayUnit`, '');
                   // A result without a unit is text: it has no decimals and no ranges.
                   if (picked.unit === undefined) {
                     form.setValue(`parameters.${index}.decimals`, '');
@@ -298,6 +382,26 @@ function ParameterFields<Output>({ form, index, message, disabled, onRemove }: P
               <Input {...control} {...register(`parameters.${index}.decimals`)} inputMode="numeric" maxLength={1} />
             )}
           </Field>
+          {baseTest.displayUnits === undefined ? null : (
+            <Field
+              id={`${id}-display-unit`}
+              label={t('tests.editor.displayUnit')}
+              hint={t('tests.editor.displayUnitHint', { unit: formatUnit(baseTest.unit ?? '') })}
+              error={message(errors?.displayUnit, `${at}.displayUnit`)}
+              className="max-w-xs"
+            >
+              {(control) => (
+                <Select {...control} {...register(`parameters.${index}.displayUnit`)}>
+                  <option value="">{formatUnit(baseTest.unit ?? '')}</option>
+                  {baseTest.displayUnits?.map((unit) => (
+                    <option key={unit} value={unit}>
+                      {unit}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
           <fieldset className="flex flex-col gap-3">
             <legend className="mb-1 text-sm font-medium">{t('tests.editor.ranges')}</legend>
             {ranges.fields.length === 0 ? (
@@ -333,6 +437,7 @@ function ParameterFields<Output>({ form, index, message, disabled, onRemove }: P
           </fieldset>
           <CalculationFields form={form} index={index} message={message} />
           <DeltaFields form={form} index={index} unit={baseTest.unit ?? ''} message={message} />
+          <ReflexFields form={form} index={index} unit={baseTest.unit} message={message} disabled={disabled} />
         </>
       ) : (
         <EntryFields form={form} index={index} message={message} disabled={disabled} />
@@ -607,6 +712,9 @@ function EntryFields<Output>({ form, index, message, disabled }: EntryFieldsProp
           ) : null}
         </fieldset>
       ) : null}
+      {entry === 'answers' ? (
+        <ReflexFields form={form} index={index} unit={undefined} message={message} disabled={disabled} />
+      ) : null}
     </div>
   );
 }
@@ -700,6 +808,24 @@ function RangeFields<Output>({ form, parameter, index, message, disabled, onRemo
       </div>
       <p className="text-sm text-muted-foreground">{t('tests.editor.criticalHint')}</p>
       <Field
+        id={`${id}-trimester`}
+        label={t('tests.editor.trimester')}
+        hint={t('tests.editor.trimesterHint')}
+        error={message(errors?.trimester, `${at}.trimester`)}
+        className="max-w-md"
+      >
+        {(control) => (
+          <Select {...control} {...register(`${name}.trimester`)}>
+            <option value="">{t('tests.editor.noTrimester')}</option>
+            {Object.values(Trimester).map((trimester) => (
+              <option key={trimester} value={trimester}>
+                {t(`tests.trimesters.${trimester}`)}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <Field
         id={`${id}-source`}
         label={t('tests.editor.source')}
         hint={t('tests.editor.sourceHint')}
@@ -727,9 +853,4 @@ function UnitLabel({ of }: { of: string }) {
       <span className="sr-only"> ({of})</span>
     </>
   );
-}
-
-function FieldMessage({ text }: { text: string | undefined }) {
-  if (text === undefined) return null;
-  return <p className="text-sm font-medium text-danger">{text}</p>;
 }

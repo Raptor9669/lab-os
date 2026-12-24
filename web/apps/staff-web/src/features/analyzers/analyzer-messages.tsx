@@ -28,6 +28,7 @@ export const OUTCOME_TONES: Record<ResultOutcome, NonNullable<BadgeProps['tone']
   unmatched: 'warning',
   unmapped: 'warning',
   'not-ordered': 'warning',
+  ambiguous: 'warning',
   'quality-control': 'neutral',
   dismissed: 'neutral',
 };

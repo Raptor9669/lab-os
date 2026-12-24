@@ -1,5 +1,6 @@
 plugins {
     id("labos.kotlin-conventions")
+    id("labos.sbom-conventions")
     application
 }
 
@@ -18,6 +19,7 @@ dependencies {
 
     testImplementation(project(":libs:testkit"))
     testImplementation(testFixtures(project(":lab-connect:common")))
+    testImplementation(testFixtures(project(":libs:connect-protocol")))
 }
 
 tasks.jar {

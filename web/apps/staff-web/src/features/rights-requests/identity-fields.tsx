@@ -133,6 +133,7 @@ export function IdentityFields({
         ) : (
           <CodeCheck
             patient={patient}
+            contacts={patient.contacts}
             language={language}
             check={check}
             onSent={onSent}

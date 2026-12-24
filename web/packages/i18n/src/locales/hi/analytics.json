@@ -60,7 +60,10 @@
       "methods": {
         "cash": "नकद",
         "upi": "UPI",
-        "upi-gateway": "UPI (ऑनलाइन)"
+        "upi-gateway": "UPI (ऑनलाइन)",
+        "card": "कार्ड",
+        "bank-transfer": "बैंक ट्रांसफ़र",
+        "cheque": "चेक"
       }
     },
     "turnaround": {

@@ -34,16 +34,16 @@ internal class IdentityConfiguration {
                 ),
                 // A supervisor merges duplicates after seeing both, and undoes merges (ADR-059).
                 PermissionDefinition(IdentityPermissions.MERGE, setOf(Purpose.CARE), setOf(StandardRole.LAB_ADMIN)),
-                // The desk names referring doctors at the visit; the admin keeps the index (ADR-057).
+                // Whoever makes a visit names its referring doctor, at the desk or on a round (ADR-057, ADR-148).
                 PermissionDefinition(
                     IdentityPermissions.REGISTER_PRACTITIONERS,
                     setOf(Purpose.CARE),
-                    setOf(StandardRole.FRONT_DESK, StandardRole.LAB_ADMIN),
+                    setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
                 ),
                 PermissionDefinition(
                     IdentityPermissions.VIEW_PRACTITIONERS,
                     setOf(Purpose.CARE),
-                    setOf(StandardRole.FRONT_DESK, StandardRole.LAB_ADMIN),
+                    setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.LAB_ADMIN),
                     support = true,
                 ),
                 PermissionDefinition(

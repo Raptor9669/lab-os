@@ -17,7 +17,7 @@ import { acceptAndOpenResult, labelAndCollect, makeVisit, makeWalkInVisit, regis
  * address and registration number, and the signatory's council registration, are demo data.
  */
 test.describe('Reports', () => {
-  test("[REQ-PLAT-022] [REQ-PLAT-023] [REQ-PLAT-024] [REQ-CATL-006] [REQ-REPT-002] [REQ-REPT-003] [REQ-REPT-004] [REQ-REPT-005] [REQ-REPT-006] [REQ-REPT-031] the admin gives the site the details its reports print and registers the signatory, and a visit's haematology report is ready for the signatory once its test is validated, with a watermarked preview, for them to sign", async ({
+  test("[REQ-PLAT-022] [REQ-PLAT-023] [REQ-PLAT-024] [REQ-CATL-006] [REQ-REPT-002] [REQ-REPT-003] [REQ-REPT-004] [REQ-REPT-005] [REQ-REPT-006] [REQ-REPT-031] [REQ-REPT-045] the admin gives the site the details its reports print and registers the signatory, and a visit's haematology report is ready for the signatory once its test is validated, with their comment and a watermarked preview, for them to sign", async ({
     browser,
   }) => {
     // Four people and a test made for the run: three times a journey's usual time.
@@ -37,7 +37,9 @@ test.describe('Reports', () => {
     await admin.getByRole('textbox', { name: 'Address' }).fill('14 Demo Road, Sector 14\nGurugram 122001');
     await admin.getByRole('textbox', { name: 'CE Registration No.' }).fill('DEMO/GGN/0001');
     await admin.getByRole('button', { name: 'Save' }).click();
-    await expect(admin.getByText("The site's details are saved. Reports drawn from now on print them.")).toBeVisible();
+    await expect(
+      admin.getByText("The site's details are saved. Reports and bills made from now on print them."),
+    ).toBeVisible();
     await expectAccessible(admin);
 
     await registerSignatory(admin);
@@ -70,6 +72,13 @@ test.describe('Reports', () => {
         .getByText('You may sign this report: the signatory engine finds nothing in the way.'),
     ).toBeVisible();
     await expectAccessible(signatory);
+    await signatory.getByRole('button', { name: 'Add a comment' }).click();
+    const comment = 'Suggest a repeat count if symptoms continue.';
+    await signatory.getByRole('textbox', { name: 'Comment' }).fill(comment);
+    await signatory.getByRole('button', { name: 'Save the comment' }).click();
+    await expect(signatory.getByText(comment)).toBeVisible();
+    await expect(signatory.getByRole('button', { name: 'Change the comment' })).toBeVisible();
+    await expectAccessible(signatory);
     const preview = signatory.getByRole('link', { name: 'Preview the PDF' });
     await expect(preview).toHaveAttribute('target', '_blank');
     const response = await signatory.request.get((await preview.getAttribute('href')) ?? '');
@@ -80,7 +89,7 @@ test.describe('Reports', () => {
     await signatoryBrowser.close();
   });
 
-  test("[REQ-CONN-008] [REQ-CONN-009] [REQ-REPT-007] [REQ-REPT-008] [REQ-REPT-010] [REQ-REPT-011] [REQ-REPT-012] [REQ-REPT-013] [REQ-REPT-015] [REQ-REPT-024] [REQ-CONN-010] [REQ-INTG-002] the signatory pairs a signing helper on a PC at the site and authorises a report by entering their token's PIN in it, the patient gets its link by WhatsApp and opens it with a code sent to their number, the report goes to the site PC's report printer, and the signatory amends the report, whose new version reaches the patient too", async ({
+  test("[REQ-CONN-008] [REQ-CONN-009] [REQ-REPT-007] [REQ-REPT-008] [REQ-REPT-010] [REQ-REPT-011] [REQ-REPT-012] [REQ-REPT-013] [REQ-REPT-015] [REQ-REPT-024] [REQ-REPT-036] [REQ-REPT-046] [REQ-CONN-010] [REQ-INTG-002] the signatory pairs a signing helper on a PC at the site and authorises a report by entering their token's PIN in it, the patient gets its link by WhatsApp, opens it with a code sent to their number and reads the results on the page, the report goes to the site PC's report printer, and the signatory amends the report, whose new version reaches the patient too", async ({
     browser,
     baseURL,
     request,
@@ -107,6 +116,7 @@ test.describe('Reports', () => {
       await signIn(admin, 'admin', '/');
       await registerSignatory(admin);
       await enrolPc(admin, agent, baseURL ?? '', pc);
+      await showResultsOnThePage(admin);
 
       const visitNumber = await validatedVisit(browser, code, name, { request, mobile });
 
@@ -141,6 +151,8 @@ test.describe('Reports', () => {
       const queued = await findInQueue(signatory, visitNumber);
       await queued.getByRole('link').click();
       const signing = signatory.getByRole('region', { name: 'Signing' });
+      await expect(signing).toBeVisible();
+      const reportPage = signatory.url();
       // Presence rests on the helper's and the PC's heartbeats, so it can take a moment to show.
       await expect(async () => {
         await signatory.reload();
@@ -219,6 +231,13 @@ test.describe('Reports', () => {
         .click();
       await expect(await findInQueue(signatory, visitNumber)).toContainText('Authorised');
 
+      // The lab admin draws the signed version's data for an evidence certificate: the file is unchanged.
+      await admin.goto(new URL(reportPage).pathname);
+      await admin.getByRole('link', { name: 'Evidence data' }).first().click();
+      await expect(admin.getByRole('heading', { level: 1, name: 'Evidence data for a signed report' })).toBeVisible();
+      await expect(admin.getByText(/^The file in storage now is the file that was signed/)).toBeVisible();
+      await expectAccessible(admin);
+
       // The signatory revokes the helper, and the lab admin the PC, as when they leave the lab.
       await signatory.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Signing helper' }).click();
       await helperCard.getByRole('button', { name: `Revoke ${helperName}` }).click();
@@ -238,9 +257,9 @@ test.describe('Reports', () => {
     }
   });
 
-  // Holding and releasing a report is proved against the server (ReportDeliveryTest): saving the
+  // Holding and releasing a report, and quiet hours, are proved against the server (ReportDeliveryTest): saving the
   // setting here would hold the demo lab's reports in the journeys running alongside this one.
-  test('[REQ-REPT-014] the lab admin finds, with the delivery settings, whether reports are held while their bills are due, never one with a critical value', async ({
+  test('[REQ-REPT-014] [REQ-REPT-043] the lab admin finds, with the delivery settings, quiet hours, and whether reports are held while their bills are due, never one with a critical value', async ({
     page,
   }) => {
     await signIn(page, 'admin', '/');
@@ -249,12 +268,18 @@ test.describe('Reports', () => {
     await expect(hold.getByRole('radio', { name: 'Hold until paid' })).toBeVisible();
     await expect(hold.getByRole('radio', { name: "Don't hold" })).toBeVisible();
     await expect(page.getByText('A report with a critical value is never held.', { exact: false })).toBeVisible();
+    await page
+      .getByRole('radiogroup', { name: 'Quiet hours' })
+      .getByRole('radio', { name: 'Wait until morning' })
+      .check();
+    await expect(page.getByRole('textbox', { name: 'From' })).toHaveValue('22:00');
+    await expect(page.getByRole('textbox', { name: 'Until' })).toHaveValue('07:00');
     await expectAccessible(page);
   });
 
   // Earlier results and letterhead copies are proved against the server (ReportCumulativeTest,
   // ReportLetterheadTest): saving the settings here would change the journeys running alongside.
-  test('[REQ-REPT-016] [REQ-REPT-018] [REQ-REPT-019] the lab admin finds, with the report settings, how many earlier results each test shows, how tests are laid out, and the paper reports print on', async ({
+  test('[REQ-REPT-016] [REQ-REPT-018] [REQ-REPT-019] [REQ-REPT-044] the lab admin finds, with the report settings, how many earlier results each test shows, how tests are laid out, the paper reports print on, how they look, and a sample of one', async ({
     page,
   }) => {
     await signIn(page, 'admin', '/');
@@ -267,7 +292,12 @@ test.describe('Reports', () => {
     const paper = page.getByRole('radiogroup', { name: 'Paper the lab prints reports on' });
     await expect(paper.getByRole('radio', { name: 'Plain paper only' })).toBeVisible();
     await expect(paper.getByRole('radio', { name: 'Also pre-printed letterhead' })).toBeVisible();
+    await expect(page.getByRole('radiogroup', { name: 'Typeface' })).toBeVisible();
+    await expect(page.getByRole('form', { name: "The lab's logo" })).toBeVisible();
     await expectAccessible(page);
+    const sample = await page.getByRole('link', { name: 'See a sample report' }).getAttribute('href');
+    const pdf = await page.request.get(sample ?? '');
+    expect(pdf.headers()['content-type']).toBe('application/pdf');
   });
 });
 
@@ -293,9 +323,20 @@ async function registerSignatory(admin: Page): Promise<void> {
   await expectAccessible(admin);
 }
 
+/** The lab admin, on [admin], has report links show the results on the page too. No other journey opens a report's link. */
+async function showResultsOnThePage(admin: Page): Promise<void> {
+  await admin.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Report delivery' }).click();
+  await admin
+    .getByRole('radiogroup', { name: 'What a link shows' })
+    .getByRole('radio', { name: 'The PDF, and the results on the page' })
+    .check();
+  await admin.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(admin.getByText('The delivery settings are saved.')).toBeVisible();
+}
+
 /**
  * The patient opens, on their phone, the link to their signed report that came by WhatsApp: their
- * record has only an age, so a code sent to their [mobile] opens it. They download the signed PDF.
+ * record has only an age, so a code sent to their [mobile] opens it. They read the results and download the signed PDF.
  */
 async function openReportLink(browser: Browser, request: APIRequestContext, mobile: string): Promise<void> {
   const ready = await messageTo(request, mobile, 'reporting.report-ready', 'whatsapp');
@@ -319,6 +360,8 @@ async function openReportLink(browser: Browser, request: APIRequestContext, mobi
   await phone.getByRole('button', { name: 'Open my report' }).click();
 
   await expect(phone.getByRole('heading', { name: 'Your report is ready' })).toBeVisible();
+  await expect(phone.getByRole('heading', { name: 'Your results' })).toBeVisible();
+  await expect(phone.getByText("Below the lab's range")).toBeVisible();
   await expectAccessible(phone);
   const download = phone.waitForEvent('download');
   await phone.getByRole('button', { name: 'Download the report (PDF)' }).click();

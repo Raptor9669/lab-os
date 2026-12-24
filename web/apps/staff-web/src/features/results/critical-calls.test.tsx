@@ -1,3 +1,4 @@
+import type { CriticalAlert } from '@labos/api-client/results';
 import { screen, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
 import {
@@ -199,10 +200,11 @@ describe('the critical-calls board', () => {
     ).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Change' }));
     const form = within(screen.getByRole('form', { name: 'Call time and escalation' }));
-    await user.type(form.getByRole('textbox', { name: 'Name' }), 'Dr On Call');
+    const contact = within(form.getByRole('group', { name: 'Escalation contact' }));
+    await user.type(contact.getByRole('textbox', { name: 'Name' }), 'Dr On Call');
     await user.click(form.getByRole('button', { name: 'Save' }));
     expect(form.getByText('Give a 10-digit mobile number starting 6 to 9, or clear the name.')).toBeInTheDocument();
-    await user.type(form.getByRole('textbox', { name: /^Mobile number/ }), '9000000001');
+    await user.type(contact.getByRole('textbox', { name: /^Mobile number/ }), '9000000001');
     await user.click(form.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('Overdue alerts are sent to Dr On Call by SMS.')).toBeInTheDocument();
@@ -210,6 +212,22 @@ describe('the critical-calls board', () => {
       callWithinMinutes: 30,
       escalation: { name: 'Dr On Call', mobile: '9000000001' },
     });
+  });
+
+  it('shows what became of each escalation SMS, and whom to phone [REQ-RSLT-036]', async () => {
+    const alert: CriticalAlert = {
+      ...criticalAlertOf('overdue'),
+      escalations: [{ contact: 'first', sentAt: '2026-12-14T05:30:00Z', failedAt: '2026-12-14T05:46:00Z' }],
+      doctor: { fullName: 'Dr Invented', mobile: '9000000003' },
+    };
+    fakeApi({ ...signedIn(technologistSession), ...board([alert]) });
+    renderApp('/critical-calls');
+
+    expect(
+      await screen.findByText('The SMS to the escalation contact failed on 14-12-2026 11:16 AM.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('No SMS about this alert got through. Tell the pathologist yourself.')).toBeInTheDocument();
+    expect(screen.getByText('Referred by Dr Invented: 9000000003')).toBeInTheDocument();
   });
 
   it('lists the alerts closed this week with whom was told, or that the value was replaced', async () => {

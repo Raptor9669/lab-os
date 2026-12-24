@@ -1,0 +1,71 @@
+{
+  "messages": [
+    {
+      "results": [
+        {
+          "record": 4,
+          "sampleId": "2612150001",
+          "test": "WBC",
+          "value": "7.50",
+          "units": "10*3/uL",
+          "referenceRange": "4.00-11.00",
+          "flags": "N",
+          "status": "F",
+          "completedAt": "20261215092812",
+          "instrument": "SYN-1",
+          "qc": false
+        },
+        {
+          "record": 5,
+          "sampleId": "2612150001",
+          "test": "HGB",
+          "value": "9.8",
+          "units": "g/dL",
+          "referenceRange": "12.0-16.0",
+          "flags": "L",
+          "status": "F",
+          "completedAt": "20261215092812",
+          "instrument": "SYN-1",
+          "qc": false
+        },
+        {
+          "record": 6,
+          "sampleId": "2612150001",
+          "test": "CRP",
+          "value": "<5",
+          "units": "mg/L",
+          "referenceRange": "",
+          "flags": "N",
+          "status": "F",
+          "completedAt": "20261215092812",
+          "instrument": "SYN-1",
+          "qc": false
+        }
+      ],
+      "queries": []
+    },
+    {
+      "results": [],
+      "queries": [],
+      "problem": "Lab Connect takes only results over HL7, not QRY^Q02"
+    },
+    {
+      "results": [
+        {
+          "record": 4,
+          "sampleId": "QC-L1",
+          "test": "HGB",
+          "value": "13.0",
+          "units": "g/dL",
+          "referenceRange": "",
+          "flags": "N",
+          "status": "F",
+          "completedAt": "20261215092812",
+          "instrument": "SYN-1",
+          "qc": true
+        }
+      ],
+      "queries": []
+    }
+  ]
+}

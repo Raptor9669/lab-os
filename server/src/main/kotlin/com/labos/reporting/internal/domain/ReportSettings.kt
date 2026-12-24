@@ -16,6 +16,8 @@ data class ReportSettings(
     val letterhead: Letterhead? = null,
     /** How a report lays out its departments (ADR-078). */
     val departments: DepartmentLayout = DepartmentLayout.TOGETHER,
+    /** How the lab's reports look (ADR-155). */
+    val appearance: ReportAppearance = ReportAppearance(),
 ) {
     init {
         require(earlierResults in EARLIER_RESULTS) { "A report shows $EARLIER_RESULTS earlier results" }

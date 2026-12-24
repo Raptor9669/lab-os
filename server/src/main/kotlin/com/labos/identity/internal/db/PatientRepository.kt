@@ -7,6 +7,9 @@ import com.labos.identity.internal.db.jooq.Tables.PATIENT_CONTACT
 import com.labos.identity.internal.db.jooq.Tables.PATIENT_NAME_TOKEN
 import com.labos.identity.internal.db.jooq.Tables.PATIENT_NUMBER_SERIES
 import com.labos.identity.internal.db.jooq.tables.records.PatientRecord
+import com.labos.identity.internal.domain.Abha
+import com.labos.identity.internal.domain.AbhaAddress
+import com.labos.identity.internal.domain.AbhaNumber
 import com.labos.identity.internal.domain.Address
 import com.labos.identity.internal.domain.BirthDate
 import com.labos.identity.internal.domain.BirthDatePrecision
@@ -122,6 +125,8 @@ internal class PatientRepository(
             details.address?.pincode?.value,
             details.labReference?.value,
             details.email?.value,
+            details.abha.number?.digits,
+            details.abha.address?.value,
             importId,
             RETENTION_CLASS,
             patient.version,
@@ -138,7 +143,7 @@ internal class PatientRepository(
             dsl
                 .select(PATIENT_CONTACT.MOBILE, PATIENT_CONTACT.RELATIONSHIP)
                 .from(PATIENT_CONTACT)
-                .where(PATIENT_CONTACT.PATIENT_ID.eq(id.value))
+                .where(PATIENT_CONTACT.PATIENT_ID.eq(id.value), PATIENT_CONTACT.REMOVED_AT.isNull)
                 .orderBy(PATIENT_CONTACT.POSITION)
                 .fetch { Contact(MobileNumber.of(it.value1()), ContactRelationship.fromCode(it.value2())) }
         return record.toPatient(contacts)
@@ -156,6 +161,21 @@ internal class PatientRepository(
     }
 
     fun hasLabReference(reference: LabReference): Boolean = dsl.fetchExists(PATIENT, PATIENT.LAB_REFERENCE.eq(reference.value))
+
+    /** Whether a patient whose record isn't merged, other than [except], has [abha]'s number or address. */
+    fun hasAbha(
+        abha: Abha,
+        except: PatientId? = null,
+    ): Boolean {
+        val same =
+            listOfNotNull(
+                abha.number?.let { PATIENT.ABHA_NUMBER.eq(it.digits) },
+                abha.address?.let { PATIENT.ABHA_ADDRESS.eq(it.value) },
+            )
+        if (same.isEmpty()) return false
+        val others = except?.let { PATIENT.ID.ne(it.value) } ?: DSL.noCondition()
+        return dsl.fetchExists(PATIENT, DSL.or(same).and(NOT_MERGED).and(others))
+    }
 
     /** Those of [references] that a patient of the lab has. */
     fun knownLabReferences(references: Collection<LabReference>): Set<LabReference> =
@@ -217,7 +237,7 @@ internal class PatientRepository(
             dsl
                 .select(PATIENT_CONTACT.PATIENT_ID, PATIENT_CONTACT.MOBILE, PATIENT_CONTACT.RELATIONSHIP)
                 .from(PATIENT_CONTACT)
-                .where(PATIENT_CONTACT.PATIENT_ID.`in`(ids.map { it.value }))
+                .where(PATIENT_CONTACT.PATIENT_ID.`in`(ids.map { it.value }), PATIENT_CONTACT.REMOVED_AT.isNull)
                 .orderBy(PATIENT_CONTACT.PATIENT_ID, PATIENT_CONTACT.POSITION)
                 .fetchGroups(
                     { PatientId(it.value1()) },
@@ -240,6 +260,14 @@ internal class PatientRepository(
                 // Only a patient ID leads to a merged record, which shows the one kept (ADR-059).
                 is PatientQuery.ByMobile -> {
                     hasMobile(listOf(query.mobile.digits)).and(NOT_MERGED) to EXACT
+                }
+
+                is PatientQuery.ByAbhaNumber -> {
+                    PATIENT.ABHA_NUMBER.eq(query.number.digits).and(NOT_MERGED) to EXACT
+                }
+
+                is PatientQuery.ByAbhaAddress -> {
+                    PATIENT.ABHA_ADDRESS.eq(query.address.value).and(NOT_MERGED) to EXACT
                 }
 
                 is PatientQuery.ByName -> {
@@ -318,6 +346,24 @@ internal class PatientRepository(
             .execute()
     }
 
+    /** Makes [patient]'s ABHA exactly [abha]. */
+    fun setAbha(
+        patient: PatientId,
+        abha: Abha,
+        at: Instant,
+        by: UserId?,
+    ) {
+        dsl
+            .update(PATIENT)
+            .set(PATIENT.ABHA_NUMBER, abha.number?.digits)
+            .set(PATIENT.ABHA_ADDRESS, abha.address?.value)
+            .set(PATIENT.VERSION, PATIENT.VERSION.plus(1))
+            .set(PATIENT.UPDATED_AT, at.atUtc())
+            .set(PATIENT.UPDATED_BY, by?.value)
+            .where(PATIENT.ID.eq(patient.value))
+            .execute()
+    }
+
     /** Marks [patient] merged into [kept], or its own again when [kept] is null: a change to its record, by [by] at [at]. */
     fun markMerged(
         patient: PatientId,
@@ -373,7 +419,10 @@ internal class PatientRepository(
                 .and(sameSexAndAge)
         val byMobile =
             mobiles.takeIf { it.isNotEmpty() }?.let {
-                DSL.select(PATIENT_CONTACT.PATIENT_ID).from(PATIENT_CONTACT).where(PATIENT_CONTACT.MOBILE.`in`(it))
+                DSL
+                    .select(PATIENT_CONTACT.PATIENT_ID)
+                    .from(PATIENT_CONTACT)
+                    .where(PATIENT_CONTACT.MOBILE.`in`(it), PATIENT_CONTACT.REMOVED_AT.isNull)
             }
         val byPincode =
             details.address?.pincode?.let {
@@ -389,7 +438,8 @@ internal class PatientRepository(
                 .from(PATIENT_CONTACT)
                 .where(PATIENT_CONTACT.TENANT_ID.eq(PATIENT.TENANT_ID))
                 .and(PATIENT_CONTACT.PATIENT_ID.eq(PATIENT.ID))
-                .and(PATIENT_CONTACT.MOBILE.`in`(mobiles)),
+                .and(PATIENT_CONTACT.MOBILE.`in`(mobiles))
+                .and(PATIENT_CONTACT.REMOVED_AT.isNull),
         )
 
     /**
@@ -413,7 +463,7 @@ internal class PatientRepository(
         return dsl
             .select(PATIENT_CONTACT.PATIENT_ID, ending)
             .from(PATIENT_CONTACT)
-            .where(PATIENT_CONTACT.PATIENT_ID.`in`(patientIds))
+            .where(PATIENT_CONTACT.PATIENT_ID.`in`(patientIds), PATIENT_CONTACT.REMOVED_AT.isNull)
             .orderBy(PATIENT_CONTACT.PATIENT_ID, PATIENT_CONTACT.POSITION)
             .fetchGroups(PATIENT_CONTACT.PATIENT_ID, ending)
     }
@@ -446,6 +496,7 @@ internal class PatientRepository(
                     address = if (addressLine == null && pincode == null) null else Address(addressLine, pincode?.let(Pincode::of)),
                     labReference = labReference?.let(LabReference::fromStored),
                     email = email?.let(EmailAddress::fromStored),
+                    abha = Abha(abhaNumber?.let(AbhaNumber::fromStored), abhaAddress?.let(AbhaAddress::fromStored)),
                 ),
             registeredAt = createdAt.toInstant(),
             version = version,
@@ -509,6 +560,8 @@ internal class PatientRepository(
                 PATIENT.PINCODE,
                 PATIENT.LAB_REFERENCE,
                 PATIENT.EMAIL,
+                PATIENT.ABHA_NUMBER,
+                PATIENT.ABHA_ADDRESS,
                 PATIENT.IMPORT_ID,
                 PATIENT.RETENTION_CLASS,
                 PATIENT.VERSION,

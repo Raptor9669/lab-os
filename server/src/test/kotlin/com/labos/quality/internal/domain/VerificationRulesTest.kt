@@ -32,6 +32,16 @@ class VerificationRulesTest {
     }
 
     @Test
+    fun `a count printed in lakhs matches the value stored in thousands, and only that value`() {
+        platelets(printed = "2,50,000", unit = "cells/cumm").outcome shouldBe ValueOutcome.MATCH
+        platelets(printed = "2.50", unit = "lakhs/cumm").outcome shouldBe ValueOutcome.MATCH
+        platelets(printed = "2.51", unit = "lakhs/cumm").outcome shouldBe ValueOutcome.MISMATCH
+        // Printed as it is kept, with no display unit; and never the kept value under a unit that isn't its own.
+        platelets(printed = "250", unit = "10³/µL").outcome shouldBe ValueOutcome.MATCH
+        platelets(printed = "250", unit = "lakhs/cumm").outcome shouldBe ValueOutcome.MISMATCH
+    }
+
+    @Test
     fun `a run passes with 10 test types compared and every value matching`() {
         val ten = (1..10).map { value(test = TestId(UUID.randomUUID())) }
 
@@ -81,6 +91,15 @@ class VerificationRulesTest {
             analyzer = analyzer?.let { AnalyzerReading(it, "g/dL", AT) },
             stored = StoredReading("9.8", "9.8", "g/dL"),
             printed = printedVersion?.let { PrintedReading(it, AT, printed, printed?.let { "g/dL" }) },
+        )
+
+    private fun platelets(
+        printed: String,
+        unit: String,
+    ): VerifiedValue =
+        value(analyzer = "250").copy(
+            stored = StoredReading("250", "250", "10*3/uL"),
+            printed = PrintedReading(1, AT, printed, unit),
         )
 
     private companion object {

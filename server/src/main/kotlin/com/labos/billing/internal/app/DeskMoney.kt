@@ -3,6 +3,8 @@ package com.labos.billing.internal.app
 import com.labos.billing.internal.db.AdvanceRepository
 import com.labos.billing.internal.db.BillRepository
 import com.labos.billing.internal.db.DayCloseRepository
+import com.labos.billing.internal.db.PayerReceiptRepository
+import com.labos.billing.internal.db.PaymentRepository
 import com.labos.billing.internal.domain.CashLimitReached
 import com.labos.billing.internal.domain.DayClosed
 import com.labos.billing.internal.domain.PaymentMethod
@@ -19,14 +21,16 @@ import java.util.Locale
 
 /**
  * The rules money taken at the desk shares, as a bill's payment or as an advance (ADR-040, ADR-054):
- * a UPI reference recorded once, cash within the legal limit, and none once the day is closed
+ * a UPI, card or bank reference recorded once, cash within the legal limit, and none once the day is closed
  * (ADR-056). The caller holds the payer's lock from [lockPayer], so the cash counted stays true until
  * its money is recorded. A payer is a person: the record kept and those merged into it (ADR-059).
  */
 @Component
 internal class DeskMoney(
     private val bills: BillRepository,
+    private val paymentRecords: PaymentRepository,
     private val advances: AdvanceRepository,
+    private val receipts: PayerReceiptRepository,
     private val closes: DayCloseRepository,
     private val properties: BillingProperties,
     private val patients: Patients,
@@ -41,6 +45,20 @@ internal class DeskMoney(
         bills.lockPayer(payer.kept)
         return payer
     }
+
+    /** Holds the payments of the people [patients] are, each once and in one order, so two receipts never wait on each other. */
+    fun lockPayers(patients: Collection<PatientId>) {
+        patients
+            .distinct()
+            .map { this.patients.records(it)?.kept ?: it }
+            .distinct()
+            .sortedBy { it.value }
+            .forEach(bills::lockPayer)
+    }
+
+    /** Whether money with this UPI, card or bank reference is recorded already: a payment, an advance or a payer's transfer. */
+    fun isRecorded(reference: String): Boolean =
+        paymentRecords.isRecorded(reference) || advances.isRecorded(reference) || receipts.isRecorded(reference)
 
     /**
      * Refuses money [user] would take or give back at [site] at [at] once they have closed that day
@@ -58,7 +76,7 @@ internal class DeskMoney(
     }
 
     /**
-     * The UPI reference [raw] in capitals, for [method], and why it can't be taken at the field
+     * The reference [raw] in capitals, for [method], and why it can't be taken at the field
      * `reference`: null when it can.
      */
     fun reference(
@@ -66,12 +84,13 @@ internal class DeskMoney(
         raw: String?,
     ): Pair<String?, String?> {
         val reference = raw?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+        val format = method.deskReference
         val problem =
             when {
-                method != PaymentMethod.UPI -> if (reference == null) null else "NotAllowed"
+                format == null -> if (reference == null) null else "NotAllowed"
                 reference == null -> "Required"
-                !UPI_REFERENCE.matches(reference) -> "Format"
-                bills.isRecorded(reference) || advances.isRecorded(reference) -> "Used"
+                !format.matches(reference) -> "Format"
+                isRecorded(reference) -> "Used"
                 else -> null
             }
         return reference to problem
@@ -90,13 +109,8 @@ internal class DeskMoney(
         val day = now.atZone(IST).toLocalDate()
         val from = day.atStartOfDay(IST).toInstant()
         val until = day.plusDays(1).atStartOfDay(IST).toInstant()
-        val fromPatient = bills.cashFrom(payer.all, from, until) + advances.cashFrom(payer.all, from, until)
+        val fromPatient = paymentRecords.cashFrom(payer.all, from, until) + advances.cashFrom(payer.all, from, until)
         val limit = properties.cashLimit
         if (inTransaction + amount >= limit || fromPatient + amount >= limit) throw CashLimitReached()
-    }
-
-    private companion object {
-        /** What UPI apps show as the payment's reference, as the desk copies it (ADR-040). */
-        val UPI_REFERENCE = Regex("^[A-Z0-9]{6,35}$")
     }
 }

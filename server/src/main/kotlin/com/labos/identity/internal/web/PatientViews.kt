@@ -5,6 +5,7 @@ import com.labos.identity.internal.app.MergeDetails
 import com.labos.identity.internal.app.PatientMatch
 import com.labos.identity.internal.domain.AgeUnit
 import com.labos.identity.internal.domain.BirthDate
+import com.labos.identity.internal.domain.BirthDatePrecision
 import com.labos.identity.internal.domain.BirthInput
 import com.labos.identity.internal.domain.ContactRelationship
 import com.labos.identity.internal.domain.CorrectionForm
@@ -35,11 +36,19 @@ internal fun PatientRegistration.toForm(): PatientForm =
         fullName = fullName,
         sex = Sex.fromCode(sex.value),
         birth = birth.toInput(),
-        contacts = contacts.orEmpty().map { PatientForm.ContactForm(it.mobile, ContactRelationship.fromCode(it.relationship.value)) },
+        contacts = contacts.orEmpty().map { it.toForm() },
         addressLine = address?.line,
         pincode = address?.pincode,
         labReference = labReference,
         email = email,
+        abhaNumber = abhaNumber,
+        abhaAddress = abhaAddress,
+    )
+
+internal fun ContactView.toForm(): PatientForm.ContactForm =
+    PatientForm.ContactForm(
+        mobile,
+        ContactRelationship.fromCode(relationship.value),
     )
 
 internal fun PatientCorrectionView.toForm(): CorrectionForm =
@@ -72,6 +81,8 @@ internal fun Patient.toView(
         address = details.address?.let { AddressView(line = it.line, pincode = it.pincode?.value) },
         labReference = details.labReference?.value,
         email = details.email?.value,
+        abhaNumber = details.abha.number?.digits,
+        abhaAddress = details.abha.address?.value,
         registeredAt = registeredAt.atUtc(),
         version = version,
         mergedInto =
@@ -110,6 +121,11 @@ internal fun PatientMatch.toView(today: LocalDate): PatientMatchView =
 
 private fun Sex.toView(): SexView = SexView.forValue(code)
 
-private fun BirthDate.toView(): BirthDateView = BirthDateView(date, BirthDateView.Precision.forValue(precision.code))
+private fun BirthDate.toView(): BirthDateView =
+    BirthDateView(
+        date,
+        // The contract says only that it was worked out from an age, not from which unit.
+        BirthDateView.Precision.forValue(if (precision.fromAge) BirthDatePrecision.ESTIMATED.code else precision.code),
+    )
 
 private fun BirthDate.ageToday(today: LocalDate): AgeView = ageOn(today).let { AgeView(it.years, it.months, it.days) }

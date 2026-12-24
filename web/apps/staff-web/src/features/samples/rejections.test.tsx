@@ -48,6 +48,22 @@ const summary: RejectionSummary = {
 };
 
 describe('rejecting a sample', () => {
+  it('names the aliquots poured from it, which stay as they are [REQ-SPEC-024]', async () => {
+    const poured = {
+      ...sampleAt(cbcSample, 'accepted'),
+      aliquots: [{ specimenId: recollectedSample.id, sampleId: recollectedSample.sampleId }],
+    };
+    fakeApi({ ...signedIn(technologistSession), [`GET ${SPECIMENS_PATH}`]: json({ items: [poured] }) });
+    const { user } = renderApp('/samples');
+
+    await user.type(await screen.findByRole('textbox', { name: /Sample ID/ }), '0000000013{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Reject sample 0000000013' }));
+    const form = within(screen.getByRole('form', { name: 'Reject sample 0000000013' }));
+    expect(
+      form.getByText(new RegExp(`Aliquots were poured from this sample: ${recollectedSample.sampleId}`)),
+    ).toBeInTheDocument();
+  });
+
   it('takes a coded reason and an optional note, at the bench', async () => {
     const api = fakeApi({
       ...signedIn(technologistSession),

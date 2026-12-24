@@ -1,6 +1,6 @@
 import type { PrintJob } from '@labos/api-client/connect';
-import type { Delivery, ReportDeliveries, ReportDetails, ReportPrint } from '@labos/api-client/reporting';
-import { screen, within } from '@testing-library/react';
+import type { Delivery, Handover, ReportDeliveries, ReportDetails, ReportPrint } from '@labos/api-client/reporting';
+import { screen, waitFor, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
 import {
   adminSession,
@@ -22,7 +22,7 @@ import { renderApp } from '../../test/render-app';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const SETTINGS = '/api/v1/reporting/delivery-settings';
-const UNSENT = '/api/v1/reporting/unsent-versions';
+const HANDOVERS = '/api/v1/reporting/handovers';
 const deliveriesPath = (visitId: string) => `/api/v1/reporting/visits/${visitId}/deliveries`;
 const PATIENT_ID = '6071829a-3b4c-4d5e-8f60-718293a4b5c6';
 
@@ -65,6 +65,21 @@ const automatic: Delivery = {
   expiresAt: '2027-01-13T18:30:00Z',
 };
 
+/** An amended version the patient, who agreed to no channel, still has to get (ADR-142). */
+const amendedHandover: Handover = {
+  id: '2c3d4e5f-6071-4829-ab3c-4d5e6f708192',
+  reportId: signedReport.id,
+  visitId: signedReport.visitId,
+  visitNumber: signedReport.visitNumber,
+  patientName: signedReport.patientName,
+  patientNumber: signedReport.patientNumber,
+  versionNumber: 2,
+  signedAt: '2026-12-14T06:10:00Z',
+  cause: 'amended',
+  waitingFor: 'no-consent',
+  openedAt: '2026-12-14T06:10:00Z',
+};
+
 const deliveries: ReportDeliveries = {
   reportId: signedReport.id,
   reportStatus: 'authorised',
@@ -75,6 +90,7 @@ const deliveries: ReportDeliveries = {
   ],
   channels: ['whatsapp', 'sms'],
   language: 'hi',
+  handovers: [],
   items: [automatic],
 };
 
@@ -146,46 +162,58 @@ describe("a signed report's delivery", () => {
     expect(within(delivery).queryByRole('button', { name: 'Withdraw link' })).not.toBeInTheDocument();
   });
 
-  it('lists the amended reports no one was sent for the desk, each opening its visit [REQ-REPT-030]', async () => {
-    fakeApi({
+  it('lists who still has to get a report and why, and records one given on paper [REQ-REPT-030]', async () => {
+    const api = fakeApi({
       ...signedIn(desk),
-      [`GET ${UNSENT}`]: json({
-        items: [
-          {
-            reportId: signedReport.id,
-            visitId: signedReport.visitId,
-            visitNumber: signedReport.visitNumber,
-            patientName: signedReport.patientName,
-            patientNumber: signedReport.patientNumber,
-            versionNumber: 2,
-            signedAt: '2026-12-14T06:10:00Z',
-          },
-        ],
-      }),
+      [`GET ${HANDOVERS}`]: [json({ items: [amendedHandover] }), json({ items: [] })],
+      [`POST ${HANDOVERS}/${amendedHandover.id}/record`]: new Response(null, { status: 204 }),
     });
     const { user } = renderApp('/');
 
-    await user.click(await screen.findByRole('link', { name: 'Reports to send again' }));
-
-    const row = await screen.findByRole('row', {
-      name: new RegExp(`^${signedReport.patientName} .* 2 14-12-2026 11:40 AM$`),
-    });
+    await user.click(await screen.findByRole('link', { name: 'Reports to give' }));
+    const row = await screen.findByRole('row', { name: new RegExp(`^${signedReport.patientName} .*Version 2`) });
+    expect(within(row).getByText('Amended')).toBeInTheDocument();
+    expect(within(row).getByText("The patient hasn't agreed to reports by message.")).toBeInTheDocument();
     expect(within(row).getByRole('link', { name: signedReport.visitNumber })).toHaveAttribute(
       'href',
       `/visits/${signedReport.visitId}`,
     );
+
+    await user.click(within(row).getByRole('button', { name: 'Record as given' }));
+    await user.click(within(row).getByRole('radio', { name: 'Told, such as by phone' }));
+    await user.click(within(row).getByRole('button', { name: 'Save' }));
+    expect(await within(row).findByText('Say whom you told, and how.')).toBeInTheDocument();
+    await user.click(within(row).getByRole('radio', { name: 'Given on paper' }));
+    await user.click(within(row).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Every signed report has reached whoever it is for.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${HANDOVERS}/${amendedHandover.id}/record`)[0]?.body).toEqual({ how: 'handed-over' });
   });
 
-  it('says at the report that its amended version has gone to no one [REQ-REPT-030]', async () => {
-    fakeApi({
+  it('says at the report who is to be told that it was voided [REQ-REPT-030]', async () => {
+    const voided: Handover = { ...amendedHandover, versionNumber: 1, cause: 'voided', waitingFor: 'voided' };
+    const record = `POST ${HANDOVERS}/${voided.id}/record`;
+    const api = fakeApi({
       ...signedIn(signatory),
       [`GET ${REPORTS_PATH}/${signedReport.id}`]: json(signedReport),
-      [`GET ${deliveriesPath(signedReport.visitId)}`]: json({ ...deliveries, sensitive: true, versionUnsent: true }),
+      [`GET ${deliveriesPath(signedReport.visitId)}`]: json({
+        ...deliveries,
+        reportStatus: 'ready',
+        handovers: [voided, { ...amendedHandover, id: PATIENT_ID }],
+      }),
+      [record]: new Response(null, { status: 204 }),
     });
-    renderApp(`/reports/${signedReport.id}`);
+    const { user } = renderApp(`/reports/${signedReport.id}`);
 
     const delivery = await screen.findByRole('region', { name: 'Sending to the patient' });
-    expect(await within(delivery).findByText(/the new version has gone to no one/)).toBeInTheDocument();
+    expect(await within(delivery).findByText(/Tell them not to use this report/)).toBeInTheDocument();
+    expect(within(delivery).queryByText('Amended')).toBeNull();
+    await user.click(within(delivery).getByRole('button', { name: 'Record as told' }));
+    await user.type(within(delivery).getByRole('textbox', { name: /Whom did you tell, and how/ }), 'Told by phone');
+    await user.click(within(delivery).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(api.sentTo(record)[0]?.body).toEqual({ how: 'told', note: 'Told by phone' });
+    });
   });
 
   it('says why nothing can be sent: no consent to either channel, or a sensitive test', async () => {
@@ -565,8 +593,42 @@ describe('the delivery settings', () => {
 
     expect(await screen.findByText('The delivery settings are saved.')).toBeInTheDocument();
     const [sent] = api.sentTo(`PUT ${SETTINGS}`);
-    expect(sent?.body).toEqual({ automatic: false, linkDays: 7, holdForDues: false });
+    expect(sent?.body).toEqual({
+      automatic: false,
+      linkDays: 7,
+      holdForDues: false,
+      resultsOnPage: false,
+    });
     expect(sent?.headers.get('If-Match')).toBe('"0"');
+  });
+
+  it('let the lab admin set quiet hours for routine reports [REQ-REPT-043]', async () => {
+    const api = fakeApi({
+      ...signedIn(admin),
+      [`GET ${SETTINGS}`]: json({ automatic: true, linkDays: 30, version: 0 }),
+      [`PUT ${SETTINGS}`]: json({
+        automatic: true,
+        linkDays: 30,
+        version: 1,
+        quietHours: { from: '22:00', until: '08:00' },
+      }),
+    });
+    const { user } = renderApp('/report-delivery');
+
+    await user.click(await screen.findByRole('radio', { name: 'Wait until morning' }));
+    const until = screen.getByLabelText(/^Until/);
+    await user.clear(until);
+    await user.type(until, '22:00');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Give two different times.')).toBeVisible();
+    expect(api.sentTo(`PUT ${SETTINGS}`)).toHaveLength(0);
+
+    await user.clear(until);
+    await user.type(until, '08:00');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('The delivery settings are saved.')).toBeVisible();
+    expect(api.sentTo(`PUT ${SETTINGS}`)[0]?.body).toMatchObject({ quietHours: { from: '22:00', until: '08:00' } });
   });
 
   it('let the lab admin hold reports while their bills are due [REQ-REPT-014]', async () => {
@@ -584,7 +646,29 @@ describe('the delivery settings', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('The delivery settings are saved.')).toBeInTheDocument();
-    expect(api.sentTo(`PUT ${SETTINGS}`)[0]?.body).toEqual({ automatic: true, linkDays: 30, holdForDues: true });
+    expect(api.sentTo(`PUT ${SETTINGS}`)[0]?.body).toEqual({
+      automatic: true,
+      linkDays: 30,
+      holdForDues: true,
+      resultsOnPage: false,
+    });
+  });
+
+  it('let the lab admin show results on the page a link opens [REQ-REPT-046]', async () => {
+    const api = fakeApi({
+      ...signedIn(admin),
+      [`GET ${SETTINGS}`]: json({ automatic: true, linkDays: 30, version: 0 }),
+      [`PUT ${SETTINGS}`]: json({ automatic: true, linkDays: 30, resultsOnPage: true, version: 1 }),
+    });
+    const { user } = renderApp('/report-delivery');
+
+    const results = await screen.findByRole('radiogroup', { name: 'What a link shows' });
+    expect(within(results).getByRole('radio', { name: 'The PDF only' })).toBeChecked();
+    await user.click(within(results).getByRole('radio', { name: 'The PDF, and the results on the page' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('The delivery settings are saved.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${SETTINGS}`)[0]?.body).toMatchObject({ resultsOnPage: true });
   });
 
   it("aren't in the navigation of anyone but the lab admin", async () => {

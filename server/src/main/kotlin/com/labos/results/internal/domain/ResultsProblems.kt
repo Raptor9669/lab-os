@@ -9,6 +9,14 @@ class InvalidValue(
     errors: List<FieldError>,
 ) : InvalidInput("RESULTS_VALUE_INVALID", "The value or reason isn't valid", errors)
 
+/** A reason that can't say why values are withdrawn from their test (ADR-144). */
+class InvalidWithdrawal(
+    errors: List<FieldError>,
+) : InvalidInput("RESULTS_WITHDRAWAL_INVALID", "The reason isn't valid", errors)
+
+/** The test has no value to withdraw (ADR-144). */
+class NothingToWithdraw : BusinessRuleViolation("RESULTS_NOTHING_TO_WITHDRAW", "The test has no values to withdraw")
+
 /** A batch of validations breaks a rule: empty, too long, or naming a test twice. */
 class InvalidBatch(
     errors: List<FieldError>,
@@ -31,6 +39,10 @@ class ValuesMissing : BusinessRuleViolation("RESULTS_VALUES_MISSING", "Every par
 class UnitMismatch :
     BusinessRuleViolation("RESULTS_UNIT_MISMATCH", "A value came in another unit: enter it in the test's unit before validating")
 
+/** An analyzer sent a value without a unit, and no approved mapping says which it is in, so a person enters it (REQ-RSLT-030). */
+class UnitMissing :
+    BusinessRuleViolation("RESULTS_UNIT_MISSING", "A value came without a unit: enter it in the test's unit before validating")
+
 /** An analyzer sent a value outside the parameter's answer list, so the test can't be validated until an answer is entered (ADR-067). */
 class NotInList :
     BusinessRuleViolation("RESULTS_NOT_IN_LIST", "A value isn't one of its answers: enter one of them before validating")
@@ -41,6 +53,10 @@ class QcGateClosed :
         "RESULTS_QC_GATE_CLOSED",
         "QC of the test failed on the analyzer: validate once the violation is resolved",
     )
+
+/** No QC run of the test passed on the analyzer in the hours the lab asks for, and the lab holds results without one (ADR-145). */
+class QcMissing :
+    BusinessRuleViolation("RESULTS_QC_MISSING", "No QC of the test passed on the analyzer in time: run QC, then validate")
 
 /** A test in a batch has a value that needs looking at on its own (REQ-RSLT-006). */
 class ReviewNeeded :

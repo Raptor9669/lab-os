@@ -1,6 +1,7 @@
 package com.labos.billing.internal.db
 
 import com.labos.billing.AdvanceId
+import com.labos.billing.BillId
 import com.labos.billing.internal.db.jooq.Tables.ADVANCE
 import com.labos.billing.internal.db.jooq.Tables.ADVANCE_SERIES
 import com.labos.billing.internal.db.jooq.Tables.PAYMENT
@@ -8,6 +9,7 @@ import com.labos.billing.internal.db.jooq.tables.records.AdvanceRecord
 import com.labos.billing.internal.domain.Advance
 import com.labos.billing.internal.domain.FinancialYear
 import com.labos.billing.internal.domain.PaymentMethod
+import com.labos.identity.PatientDemographics
 import com.labos.identity.PatientId
 import com.labos.platform.Paise
 import com.labos.platform.SiteId
@@ -61,6 +63,7 @@ internal class AdvanceRepository(
             .set(ADVANCE.REFERENCE, advance.reference)
             .set(ADVANCE.RECEIVED_AT, advance.receivedAt.atUtc())
             .set(ADVANCE.RECEIVED_BY, advance.receivedBy?.value)
+            .set(ADVANCE.FROM_BILL_ID, advance.fromBill?.value)
             .execute()
     }
 
@@ -83,6 +86,7 @@ internal class AdvanceRepository(
                 .select(PAYMENT.ADVANCE_ID, DSL.sum(PAYMENT.AMOUNT_PAISE))
                 .from(PAYMENT)
                 .where(PAYMENT.ADVANCE_ID.`in`(advances.map { it.value }))
+                .and(PAYMENT.REVERSED_AT.isNull)
                 .groupBy(PAYMENT.ADVANCE_ID)
                 .fetch()
                 .associate { (advance, spent) -> AdvanceId(advance) to Paise(spent.longValueExact()) }
@@ -101,20 +105,50 @@ internal class AdvanceRepository(
                 .associate { (id, number) -> AdvanceId(id) to number }
         }
 
+    /** The advance the money of each of [bills] was moved to, for those cancelled to be billed again (ADR-139). */
+    fun movedFrom(bills: Collection<BillId>): Map<BillId, Advance> =
+        if (bills.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .selectFrom(ADVANCE)
+                .where(ADVANCE.FROM_BILL_ID.`in`(bills.map { it.value }))
+                .fetch(::toAdvance)
+                .associateBy { checkNotNull(it.fromBill) }
+        }
+
+    /** Makes [advance] [patient]'s, whose details are [details], as the visit it was paid for moved to them (ADR-141). */
+    fun moveTo(
+        advance: AdvanceId,
+        patient: PatientId,
+        details: PatientDemographics,
+    ) {
+        dsl
+            .update(ADVANCE)
+            .set(ADVANCE.PATIENT_ID, patient.value)
+            .set(ADVANCE.PATIENT_NUMBER, details.number)
+            .set(ADVANCE.PATIENT_NAME, details.fullName)
+            .where(ADVANCE.ID.eq(advance.value))
+            .execute()
+    }
+
     /** The receipt number of each of [advances], with the patient as it recorded them. */
     fun vouchers(advances: Collection<AdvanceId>): Map<AdvanceId, Voucher> =
         if (advances.isEmpty()) {
             emptyMap()
         } else {
             dsl
-                .select(ADVANCE.ID, ADVANCE.NUMBER, ADVANCE.PATIENT_NUMBER, ADVANCE.PATIENT_NAME)
+                .select(ADVANCE.ID, ADVANCE.NUMBER, ADVANCE.PATIENT_ID, ADVANCE.PATIENT_NUMBER, ADVANCE.PATIENT_NAME)
                 .from(ADVANCE)
                 .where(ADVANCE.ID.`in`(advances.map { it.value }))
                 .fetch()
-                .associate { (id, number, patientNumber, patientName) -> AdvanceId(id) to Voucher(number, patientNumber, patientName) }
+                .associate {
+                    AdvanceId(it[ADVANCE.ID]) to
+                        Voucher(it[ADVANCE.NUMBER], PatientId(it[ADVANCE.PATIENT_ID]), it[ADVANCE.PATIENT_NUMBER], it[ADVANCE.PATIENT_NAME])
+                }
         }
 
-    /** Whether an advance with this UPI reference is already recorded. */
+    /** Whether an advance with this reference is already recorded. */
     fun isRecorded(reference: String): Boolean = dsl.fetchExists(ADVANCE, ADVANCE.REFERENCE.eq(reference))
 
     /** The cash [patients] paid in advances from [from] until [until]. */
@@ -153,5 +187,6 @@ internal class AdvanceRepository(
             reference = record.reference,
             receivedAt = record.receivedAt.toInstant(),
             receivedBy = record.receivedBy?.let(::UserId),
+            fromBill = record.fromBillId?.let(::BillId),
         )
 }

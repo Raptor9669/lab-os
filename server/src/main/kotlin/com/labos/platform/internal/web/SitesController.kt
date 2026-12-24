@@ -54,7 +54,7 @@ internal class SitesController(
         respond(
             sites.changeDetails(
                 SiteId(siteId),
-                SiteDetailsForm(siteDetailsForm.address, siteDetailsForm.registrationNumber),
+                SiteDetailsForm(siteDetailsForm.address, siteDetailsForm.registrationNumber, siteDetailsForm.gstin),
                 ETags.expectedVersion(ifMatch),
             ),
         )
@@ -71,6 +71,7 @@ internal class SitesController(
             status = SiteDetails.Status.forValue(status(this).value),
             address = address,
             registrationNumber = registrationNumber,
+            gstin = gstin,
             rules =
                 SiteRules(
                     id = rules.id,

@@ -106,7 +106,7 @@ internal class Storing(
             SpecimenStatus.ACCEPTED, SpecimenStatus.STORED -> Unit
             SpecimenStatus.REJECTED -> throw SampleRejected()
             SpecimenStatus.DISPOSED -> throw SampleDisposed()
-            SpecimenStatus.LABELLED, SpecimenStatus.COLLECTED, SpecimenStatus.RECEIVED -> throw NotAccepted()
+            SpecimenStatus.LABELLED, SpecimenStatus.COLLECTED, SpecimenStatus.IN_TRANSIT, SpecimenStatus.RECEIVED -> throw NotAccepted()
         }
     }
 }

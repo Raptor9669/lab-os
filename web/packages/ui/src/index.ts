@@ -4,6 +4,7 @@ export { Button, type ButtonProps } from './components/button';
 export { type Choice, ChoiceGroup, type ChoiceGroupProps } from './components/choice-group';
 export { Field, type FieldControlProps, type FieldProps } from './components/field';
 export { controlClasses, Input, Select, Textarea } from './components/input';
+export { ScrollBox } from './components/scroll-box';
 export {
   Alert,
   type AlertProps,

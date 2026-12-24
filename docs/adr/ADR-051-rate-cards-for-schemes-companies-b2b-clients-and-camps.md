@@ -6,6 +6,8 @@
   quote's API), §22.11 (a visit holds the rate card it was priced on) and §22.12 (a bill copies it).
   Builds on ADR-038 (the walk-in rate card and quotes), ADR-039 (visits) and ADR-040 (bills), and
   defers ADR-038's per-site walk-in card
+- **Changed by:** ADR-136, which lets a rate card be on credit; ADR-153, which has a card name its client, and a
+  visit's card corrected
 
 ## Context
 

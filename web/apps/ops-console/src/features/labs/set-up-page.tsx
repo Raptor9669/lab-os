@@ -1,7 +1,7 @@
 import { ApiProblem, newIdempotencyKey } from '@labos/api-client';
 import { getListLabsQueryKey, type LabSetUp, useListPlans, useSetUpLab } from '@labos/api-client/saas';
 import { formatDate, parseDate, todayInIst } from '@labos/i18n';
-import { Button, Field, Input, Select } from '@labos/ui';
+import { Button, Field, Select } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { type ComponentProps, useRef, useState } from 'react';
@@ -10,6 +10,8 @@ import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert, useProblemMessage } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { LabPermissions } from './permissions';
+import { PINCODE, SITE_CODE, STATE_CODE } from './site-rules';
+import { TextField } from './text-field';
 
 export function SetUpLabPage() {
   return (
@@ -53,9 +55,6 @@ const FIELDS: readonly SetUpField[] = [
 
 // The same rules as the contract's, so most mistakes are caught before the request.
 const SLUG = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
-const SITE_CODE = /^[A-Z][A-Z0-9]{1,5}$/;
-const STATE_CODE = /^IN-[A-Z]{2}$/;
-const PINCODE = /^[1-9][0-9]{5}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const MAX_LEGAL_NAME = 200;
@@ -266,51 +265,5 @@ function SetUp() {
         </Button>
       </form>
     </div>
-  );
-}
-
-interface TextFieldProps {
-  id: string;
-  label: string;
-  hint?: string | undefined;
-  error?: string | undefined;
-  value: string;
-  onChange: (value: string) => void;
-  maxLength: number;
-  mono?: boolean;
-  type?: 'text' | 'email';
-  inputMode?: 'numeric';
-}
-
-function TextField({
-  id,
-  label,
-  hint,
-  error,
-  value,
-  onChange,
-  maxLength,
-  mono = false,
-  type = 'text',
-  inputMode,
-}: TextFieldProps) {
-  return (
-    <Field id={id} label={label} hint={hint} error={error} required>
-      {(control) => (
-        <Input
-          {...control}
-          type={type}
-          value={value}
-          maxLength={maxLength}
-          spellCheck={false}
-          autoComplete="off"
-          className={mono ? 'font-mono' : undefined}
-          {...(inputMode === undefined ? {} : { inputMode })}
-          onChange={(event) => {
-            onChange(event.target.value);
-          }}
-        />
-      )}
-    </Field>
   );
 }

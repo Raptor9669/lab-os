@@ -20,11 +20,13 @@
     },
     "modes": {
       "connect": "The PC connects to the analyzer",
-      "listen": "The analyzer connects to the PC"
+      "listen": "The analyzer connects to the PC",
+      "serial": "The analyzer is on the PC's serial port"
     },
     "links": {
       "connect": "The PC connects to {{host}}, port {{port}}",
-      "listen": "{{host}} connects to the PC, port {{port}}"
+      "listen": "{{host}} connects to the PC, port {{port}}",
+      "serial": "Serial port {{port}}, {{baudRate}} baud"
     },
     "form": {
       "addTitle": "Add an analyzer",
@@ -43,18 +45,55 @@
         "listen": "The only address the PC accepts the analyzer from."
       },
       "port": "Port",
-      "dialect": "It speaks ASTM (CLSI LIS02-A2) over TCP.",
+      "ordersPort": "Port for its tests",
+      "ordersPortHint": "The port the analyzer listens on for orders, from its own settings.",
       "problems": {
         "name": "Enter a name.",
         "make": "Enter the make.",
         "model": "Enter the model.",
         "deviceId": "Choose the PC.",
+        "mode": "An analyzer of the LAW profile connects to the PC. Choose that.",
         "host": "Enter an IP address or a host name.",
-        "port": "Enter a port from 1 to 65535."
+        "port": "Enter a port from 1 to 65535.",
+        "serialPort": "Enter a port such as COM3 or /dev/ttyUSB0."
       },
       "add": "Add the analyzer",
       "save": "Save",
-      "saving": "Saving…"
+      "saving": "Saving…",
+      "dialect": "It speaks",
+      "dialectHint": {
+        "lis02-a2": "The analyzer's interface manual says ASTM, LIS2-A2 or E1394.",
+        "hl7-v2-obr": "For most HL7 analyzers. It sends results, but Lab Connect can't tell it which tests to run. A control sample is recognised only when the analyzer marks it as the standard says, in OBR-15; check with a control before going live.",
+        "hl7-v2-spm": "For HL7 analyzers whose manual has an SPM segment. It sends results and marks controls, but Lab Connect can't tell it which tests to run.",
+        "ihe-law": "For analyzers whose manual says they follow the IHE LAW profile. It asks for each sample's tests and is told them, and marks its controls. It connects to the PC, and takes its tests on a port of its own."
+      },
+      "serial": {
+        "legend": "Serial port settings",
+        "hint": "Set these exactly as the analyzer's own settings have them.",
+        "port": "Serial port",
+        "portHint": "As the PC names it, such as COM3.",
+        "baudRate": "Baud rate",
+        "dataBits": "Data bits",
+        "parity": "Parity",
+        "stopBits": "Stop bits",
+        "flowControl": "Flow control",
+        "parities": {
+          "none": "None",
+          "odd": "Odd",
+          "even": "Even"
+        },
+        "flowControls": {
+          "none": "None",
+          "rts-cts": "RTS/CTS",
+          "xon-xoff": "XON/XOFF"
+        }
+      }
+    },
+    "dialects": {
+      "lis02-a2": "ASTM (CLSI LIS02-A2)",
+      "hl7-v2-obr": "HL7 v2, sample ID in OBR-3",
+      "hl7-v2-spm": "HL7 v2.5 or later, sample ID in SPM-2",
+      "ihe-law": "HL7 v2.5.1, IHE LAW profile"
     }
   },
   "analyzer": {
@@ -64,7 +103,7 @@
       "model": "Make and model",
       "link": "Connection",
       "dialect": "Dialect",
-      "astm": "ASTM (CLSI LIS02-A2)",
+      "ordersPort": "Port for its tests",
       "liveSince": "Live since"
     },
     "change": "Change settings",
@@ -108,6 +147,7 @@
     "retireLabel": "Retire code {{code}}",
     "retired": "Code {{code}} retired.",
     "drafted": "Code {{code}} drafted. A signatory approves it.",
+    "unitWhenNone": "Sent without a unit: read in {{unit}}",
     "form": {
       "title": "Add a test code to {{name}}",
       "code": "Analyzer's code",
@@ -116,14 +156,21 @@
       "chooseTest": "Choose a test",
       "parameter": "Parameter",
       "chooseParameter": "Choose a parameter",
+      "unitWhenNone": "The analyzer sends no unit with this code, and is set to report in {{unit}}",
+      "unitWhenNoneHint": "Tick this only after checking the setting on the analyzer. The signatory approves it with the code. Otherwise, each value sent without a unit is checked on its own.",
       "problems": {
         "code": "Enter the code, without | \\ ^ or &.",
         "testId": "Choose a test.",
-        "parameterCode": "Choose a parameter."
+        "parameterCode": "Choose a parameter.",
+        "unitWhenNone": "The parameter's unit has changed. Choose the parameter again.",
+        "unitSpellings": "Give up to 5, each of up to 40 characters."
       },
       "save": "Draft the code",
-      "saving": "Saving…"
-    }
+      "saving": "Saving…",
+      "unitSpellings": "Other ways the analyzer writes {{unit}}",
+      "unitSpellingsHint": "Only if it means the same unit, such as m[IU]/L for mIU/L. Separate them with commas. The signatory approves them with the code."
+    },
+    "unitSpellings": "Also sent as {{spellings}}"
   },
   "messages": {
     "title": "What it sent",
@@ -153,7 +200,8 @@
       "unmapped": "Code not mapped",
       "not-ordered": "Not ordered",
       "quality-control": "Quality control",
-      "dismissed": "Dismissed"
+      "dismissed": "Dismissed",
+      "ambiguous": "Two tests match"
     }
   },
   "unmatched": {
@@ -163,7 +211,7 @@
     "resultTitle": "{{code}} for sample ID {{sampleId}}",
     "sent": "From {{analyzer}}, {{at}}",
     "assign": "Assign to a sample",
-    "assignLabel": "Assign {{code}} for {{sampleId}} to a sample",
+    "assignLabel": "Assign to a sample: {{code}} for {{sampleId}}",
     "assignTitle": "Assign to a sample",
     "sampleId": "The sample's ID",
     "sampleIdHint": "From the tube's label. The result is matched to that sample's test.",
@@ -179,6 +227,7 @@
     "reasonRequired": "Give a reason.",
     "dismissConfirm": "Dismiss the result",
     "dismissing": "Dismissing…",
-    "dismissed": "{{code}} for {{sampleId}} dismissed."
+    "dismissed": "{{code}} for {{sampleId}} dismissed.",
+    "takenBack": "Its value was withdrawn from a test of the sample above on {{at}}, as another sample's. Assign it to the sample it belongs to."
   }
 }

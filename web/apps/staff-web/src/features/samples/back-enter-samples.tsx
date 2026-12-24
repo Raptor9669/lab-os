@@ -1,22 +1,29 @@
 import { newIdempotencyKey } from '@labos/api-client';
 import {
   type BackEntryTube,
+  type Collector,
   type SpecimenList,
   useBackEnterSpecimens,
   useGetBackEntryTubes,
 } from '@labos/api-client/specimen';
 import { formatDateTimeInput, parseDateTime } from '@labos/i18n';
-import { Button, Field, Input, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@labos/ui';
+import { Button, Field, Input, Select, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@labos/ui';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProblemAlert } from '../../app/problem-alert';
+import { useTubeName } from './tube-name';
 
 /** What staff type for one tube, from the paper form. */
 interface TubeDraft {
   sampleId: string;
   collectedAt: string;
   receivedAt: string;
+  /** The collector's ID, NOT_LISTED, or empty while nothing is chosen. */
+  collectedBy: string;
 }
+
+/** The choice for a form that names no collector, or one who isn't on the list any more. */
+const NOT_LISTED = 'not-listed';
 
 type TubeField = keyof TubeDraft;
 
@@ -25,7 +32,8 @@ const SAMPLE_ID = /^[0-9]{10}$/;
 
 /**
  * Entering a back-entered visit's samples (ADR-092): for each tube it needs, the pre-printed
- * downtime label's sample ID and its real times of collection and receipt, from the paper form.
+ * downtime label's sample ID, its real times of collection and receipt and who collected it, from
+ * the paper form.
  * One idempotency key covers the form, so a retry never enters them twice.
  */
 export function BackEnterSamples({ visitId, onEntered }: { visitId: string; onEntered: (list: SpecimenList) => void }) {
@@ -34,7 +42,13 @@ export function BackEnterSamples({ visitId, onEntered }: { visitId: string; onEn
   if (plan.isError) return <ProblemAlert problem={plan.error} onRetry={() => void plan.refetch()} />;
   if (plan.isPending) return <p className="text-muted-foreground">{t('common:status.loading')}</p>;
   return (
-    <BackEntryForm visitId={visitId} occurredAt={plan.data.occurredAt} tubes={plan.data.items} onEntered={onEntered} />
+    <BackEntryForm
+      visitId={visitId}
+      occurredAt={plan.data.occurredAt}
+      tubes={plan.data.items}
+      collectors={plan.data.collectors}
+      onEntered={onEntered}
+    />
   );
 }
 
@@ -42,11 +56,13 @@ interface BackEntryFormProps {
   visitId: string;
   occurredAt: string;
   tubes: BackEntryTube[];
+  collectors: Collector[];
   onEntered: (list: SpecimenList) => void;
 }
 
-function BackEntryForm({ visitId, occurredAt, tubes, onEntered }: BackEntryFormProps) {
+function BackEntryForm({ visitId, occurredAt, tubes, collectors, onEntered }: BackEntryFormProps) {
   const { t } = useTranslation(['specimen', 'common']);
+  const tubeName = useTubeName();
   const id = useId();
   const [key] = useState(newIdempotencyKey);
   const [drafts, setDrafts] = useState<TubeDraft[]>(() =>
@@ -54,6 +70,7 @@ function BackEntryForm({ visitId, occurredAt, tubes, onEntered }: BackEntryFormP
       sampleId: '',
       collectedAt: formatDateTimeInput(occurredAt),
       receivedAt: formatDateTimeInput(occurredAt),
+      collectedBy: '',
     })),
   );
   const [problems, setProblems] = useState<Record<string, TubeField[]>>({});
@@ -80,12 +97,14 @@ function BackEntryForm({ visitId, occurredAt, tubes, onEntered }: BackEntryFormP
       if (!SAMPLE_ID.test(draft.sampleId.trim())) fields.push('sampleId');
       if (collectedAt === undefined) fields.push('collectedAt');
       if (receivedAt === undefined) fields.push('receivedAt');
+      if (draft.collectedBy === '') fields.push('collectedBy');
       if (fields.length > 0) found[index] = fields;
       return {
         position: tubes[index]?.position ?? index + 1,
         sampleId: draft.sampleId.trim(),
         collectedAt: collectedAt ?? '',
         receivedAt: receivedAt ?? '',
+        ...(draft.collectedBy === NOT_LISTED ? {} : { collectedBy: draft.collectedBy }),
       };
     });
     setProblems(found);
@@ -111,13 +130,14 @@ function BackEntryForm({ visitId, occurredAt, tubes, onEntered }: BackEntryFormP
             <TableHeader>{t('backEntry.columns.sampleId')}</TableHeader>
             <TableHeader>{t('backEntry.columns.collectedAt')}</TableHeader>
             <TableHeader>{t('backEntry.columns.receivedAt')}</TableHeader>
+            <TableHeader>{t('backEntry.columns.collectedBy')}</TableHeader>
           </tr>
         </TableHead>
         <TableBody>
           {tubes.map((tube, index) => {
             const draft = drafts[index];
             if (draft === undefined) return null;
-            const name = t(`tubes.${tube.tube}`);
+            const name = tubeName(tube);
             return (
               <TableRow key={tube.position}>
                 <TableCell>
@@ -149,6 +169,32 @@ function BackEntryForm({ visitId, occurredAt, tubes, onEntered }: BackEntryFormP
                     </Field>
                   </TableCell>
                 ))}
+                <TableCell>
+                  <Field
+                    id={`${id}-${String(tube.position)}-collectedBy`}
+                    label={<span className="sr-only">{t('backEntry.labels.collectedBy', { tube: name })}</span>}
+                    error={problemOf(index, 'collectedBy')}
+                    className="w-48"
+                  >
+                    {(control) => (
+                      <Select
+                        {...control}
+                        value={draft.collectedBy}
+                        onChange={(event) => {
+                          change(index, 'collectedBy', event.target.value);
+                        }}
+                      >
+                        <option value="">{t('backEntry.chooseCollector')}</option>
+                        {collectors.map((collector) => (
+                          <option key={collector.id} value={collector.id}>
+                            {collector.name}
+                          </option>
+                        ))}
+                        <option value={NOT_LISTED}>{t('backEntry.collectorNotListed')}</option>
+                      </Select>
+                    )}
+                  </Field>
+                </TableCell>
               </TableRow>
             );
           })}

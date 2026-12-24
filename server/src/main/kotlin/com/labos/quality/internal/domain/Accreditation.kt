@@ -1,11 +1,9 @@
 package com.labos.quality.internal.domain
 
 import com.labos.catalog.TestId
-import com.labos.platform.FieldError
 import com.labos.platform.SiteId
 import com.labos.platform.StoredFile
 import com.labos.platform.UserId
-import java.nio.ByteBuffer
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -71,46 +69,3 @@ internal data class ScopeEntry(
     val removedAt: Instant?,
     val removedBy: UserId?,
 )
-
-/**
- * The symbol's image as the lab uploads it: a PNG, known by its bytes, of at most [MAX_BYTES] and
- * [MAX_SIDE] pixels a side, so it prints on a report as NABL issued it and no larger file passes.
- */
-internal object SymbolImage {
-    const val MAX_BYTES = 256 * 1024
-    const val MAX_SIDE = 2000
-    private val SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
-    private val HEADER = "IHDR".toByteArray(Charsets.US_ASCII)
-
-    /** The field error [content] earns, or null for a PNG within the limits. */
-    fun problem(content: ByteArray): FieldError? =
-        when {
-            content.isEmpty() -> {
-                FieldError("symbol", "Empty")
-            }
-
-            content.size > MAX_BYTES -> {
-                FieldError("symbol", "Size")
-            }
-
-            !isPng(content) -> {
-                FieldError("symbol", "Type")
-            }
-
-            else -> {
-                val header = ByteBuffer.wrap(content, WIDTH_AT, Int.SIZE_BYTES * 2)
-                val width = header.int
-                val height = header.int
-                if (width in 1..MAX_SIDE && height in 1..MAX_SIDE) null else FieldError("symbol", "Size")
-            }
-        }
-
-    private fun isPng(content: ByteArray): Boolean =
-        content.size >= WIDTH_AT + Int.SIZE_BYTES * 2 &&
-            content.copyOfRange(0, SIGNATURE.size).contentEquals(SIGNATURE) &&
-            content.copyOfRange(HEADER_AT, HEADER_AT + HEADER.size).contentEquals(HEADER)
-
-    /** The first chunk's type follows the signature and its length; its width and height follow that. */
-    private const val HEADER_AT = 12
-    private const val WIDTH_AT = 16
-}

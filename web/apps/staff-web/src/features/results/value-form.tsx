@@ -2,6 +2,7 @@ import { formatUnit } from '@labos/i18n';
 import { ApiProblem } from '@labos/api-client';
 import {
   type EnteredValue,
+  NotMeasurable,
   type ParameterResult,
   type TestResultDetails,
   useEnterValue,
@@ -20,8 +21,12 @@ const REASON_LENGTH = 500;
 const MIN_DILUTION = 2;
 const MAX_DILUTION = 10_000;
 
-/** How a value came about: as measured, a rerun of the same sample, or a reading on a diluted one (ADR-069). */
-type Kind = 'entry' | 'rerun' | 'dilution';
+/** How a value came about: as measured, a rerun of the same sample, a reading on a diluted one
+ * (ADR-069), or not at all, since it can't be measured (ADR-144).
+ */
+type Kind = 'entry' | 'rerun' | 'dilution' | 'not-measurable';
+
+const WHYS = Object.values(NotMeasurable);
 
 interface ValueFormProps {
   test: TestResultDetails;
@@ -37,6 +42,7 @@ interface Problems {
   value?: 'valueRequired' | 'answer' | 'readingNumber' | 'measurement';
   reason?: 'reasonRequired';
   dilutionFactor?: 'factorRange';
+  notMeasurable?: 'whyRequired';
 }
 
 /** The server's reason for a field, as the form's own key. */
@@ -48,6 +54,7 @@ function problemsOf(error: ApiProblem): Problems {
     ...(fields.has('value') ? { value } : {}),
     ...(fields.has('reason') ? { reason: 'reasonRequired' } : {}),
     ...(fields.has('dilutionFactor') ? { dilutionFactor: 'factorRange' } : {}),
+    ...(fields.has('notMeasurable') ? { notMeasurable: 'whyRequired' } : {}),
   };
 }
 
@@ -56,7 +63,8 @@ function problemsOf(error: ApiProblem): Problems {
  * reason, kept with it (plan §3.4); the server rounds and flags it against the range. A parameter
  * with an answer list is entered by choosing an answer, and a narrative over several lines (ADR-067).
  * A value may be a rerun of the same sample, or, for a measurement, a reading on a diluted sample
- * with its factor, which the server multiplies (ADR-069).
+ * with its factor, which the server multiplies (ADR-069). One that can't be measured on the sample is
+ * given why instead, which the report prints (ADR-144).
  */
 export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormProps) {
   const { t } = useTranslation(['results', 'common']);
@@ -75,10 +83,12 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
   const kinds: Kind[] = [
     ...(replaces ? (['entry', 'rerun'] as const) : (['entry'] as const)),
     ...(measured ? (['dilution'] as const) : []),
+    ...(measured || answers.length > 0 ? (['not-measurable'] as const) : []),
   ];
   const [kind, setKind] = useState<Kind>('entry');
   const [value, setValue] = useState('');
   const [factor, setFactor] = useState('');
+  const [why, setWhy] = useState<NotMeasurable>();
   const [reason, setReason] = useState('');
   const [problems, setProblems] = useState<Problems>({});
   const enter = useEnterValue({
@@ -90,6 +100,7 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
     },
   });
   const diluted = kind === 'dilution';
+  const unmeasurable = kind === 'not-measurable';
   const placed = enter.error instanceof ApiProblem && enter.error.errors.length > 0;
 
   // The value is ready to type as the form opens.
@@ -106,13 +117,17 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
         event.preventDefault();
         const typed = { value: value.trim(), reason: reason.trim(), factor: Number(factor.trim()) };
         const found: Problems = {
-          ...(typed.value === ''
-            ? { value: 'valueRequired' as const }
-            : diluted && !/^-?\d+(\.\d+)?$/.test(typed.value)
-              ? { value: 'readingNumber' as const }
-              : measured && !MEASUREMENT.test(typed.value)
-                ? { value: 'measurement' as const }
-                : {}),
+          ...(unmeasurable
+            ? why === undefined
+              ? { notMeasurable: 'whyRequired' as const }
+              : {}
+            : typed.value === ''
+              ? { value: 'valueRequired' as const }
+              : diluted && !/^-?\d+(\.\d+)?$/.test(typed.value)
+                ? { value: 'readingNumber' as const }
+                : measured && !MEASUREMENT.test(typed.value)
+                  ? { value: 'measurement' as const }
+                  : {}),
           ...(replaces && typed.reason === '' ? { reason: 'reasonRequired' as const } : {}),
           ...(diluted &&
           !(Number.isInteger(typed.factor) && typed.factor >= MIN_DILUTION && typed.factor <= MAX_DILUTION)
@@ -125,9 +140,9 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
           return;
         }
         const data: EnteredValue = {
-          value: typed.value,
+          ...(unmeasurable && why !== undefined ? { notMeasurable: why } : { value: typed.value }),
           ...(replaces ? { reason: typed.reason } : {}),
-          ...(kind === 'entry' ? {} : { repeat: kind }),
+          ...(kind === 'rerun' || kind === 'dilution' ? { repeat: kind } : {}),
           ...(diluted ? { dilutionFactor: typed.factor } : {}),
         };
         enter.mutate({
@@ -177,73 +192,101 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
           )}
         </Field>
       ) : null}
-      <Field
-        id={`${id}-value`}
-        label={
-          answers.length > 0
-            ? t('entry.answer')
-            : parameter.unit === undefined
-              ? t('entry.value')
-              : diluted
-                ? t('entry.readingIn', { unit: formatUnit(parameter.unit) })
-                : t('entry.valueIn', { unit: formatUnit(parameter.unit) })
-        }
-        hint={
-          answers.length > 0
-            ? undefined
-            : narrative
-              ? t('entry.narrativeHint')
-              : diluted
-                ? t('entry.readingHint')
-                : t('entry.valueHint')
-        }
-        error={problems.value === undefined ? undefined : t(`entry.problems.${problems.value}`)}
-        required
-      >
-        {(control) =>
-          answers.length > 0 ? (
+      {unmeasurable ? (
+        <Field
+          id={`${id}-why`}
+          label={t('entry.notMeasurable')}
+          hint={t('entry.notMeasurableHint')}
+          error={problems.notMeasurable === undefined ? undefined : t(`entry.problems.${problems.notMeasurable}`)}
+          required
+        >
+          {(control) => (
             <Select
               {...control}
-              ref={answerSelect}
-              value={value}
+              value={why ?? ''}
               className="max-w-64"
               onChange={(event) => {
-                setValue(event.target.value);
+                setWhy(WHYS.find((each) => each === event.target.value));
               }}
             >
-              <option value="">{t('entry.chooseAnswer')}</option>
-              {answers.map((answer) => (
-                <option key={answer.label} value={answer.label}>
-                  {answer.label}
+              <option value="">{t('entry.chooseWhy')}</option>
+              {WHYS.map((each) => (
+                <option key={each} value={each}>
+                  {t(`entry.whys.${each}`)}
                 </option>
               ))}
             </Select>
-          ) : narrative ? (
-            <Textarea
-              {...control}
-              ref={narrativeBox}
-              value={value}
-              rows={6}
-              maxLength={NARRATIVE_LENGTH}
-              onChange={(event) => {
-                setValue(event.target.value);
-              }}
-            />
-          ) : (
-            <Input
-              {...control}
-              ref={valueInput}
-              value={value}
-              autoComplete="off"
-              maxLength={VALUE_LENGTH}
-              className="max-w-64 tabular-nums"
-              onChange={(event) => {
-                setValue(event.target.value);
-              }}
-            />
-          )
-        }
-      </Field>
+          )}
+        </Field>
+      ) : (
+        <Field
+          id={`${id}-value`}
+          label={
+            answers.length > 0
+              ? t('entry.answer')
+              : parameter.unit === undefined
+                ? t('entry.value')
+                : diluted
+                  ? t('entry.readingIn', { unit: formatUnit(parameter.unit) })
+                  : t('entry.valueIn', { unit: formatUnit(parameter.unit) })
+          }
+          hint={
+            answers.length > 0
+              ? undefined
+              : narrative
+                ? t('entry.narrativeHint')
+                : diluted
+                  ? t('entry.readingHint')
+                  : t('entry.valueHint')
+          }
+          error={problems.value === undefined ? undefined : t(`entry.problems.${problems.value}`)}
+          required
+        >
+          {(control) =>
+            answers.length > 0 ? (
+              <Select
+                {...control}
+                ref={answerSelect}
+                value={value}
+                className="max-w-64"
+                onChange={(event) => {
+                  setValue(event.target.value);
+                }}
+              >
+                <option value="">{t('entry.chooseAnswer')}</option>
+                {answers.map((answer) => (
+                  <option key={answer.label} value={answer.label}>
+                    {answer.label}
+                  </option>
+                ))}
+              </Select>
+            ) : narrative ? (
+              <Textarea
+                {...control}
+                ref={narrativeBox}
+                value={value}
+                rows={6}
+                maxLength={NARRATIVE_LENGTH}
+                onChange={(event) => {
+                  setValue(event.target.value);
+                }}
+              />
+            ) : (
+              <Input
+                {...control}
+                ref={valueInput}
+                value={value}
+                autoComplete="off"
+                maxLength={VALUE_LENGTH}
+                className="max-w-64 tabular-nums"
+                onChange={(event) => {
+                  setValue(event.target.value);
+                }}
+              />
+            )
+          }
+        </Field>
+      )}
       {replaces ? (
         <Field
           id={`${id}-reason`}

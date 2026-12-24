@@ -5,19 +5,28 @@ import com.labos.instruments.AnalyzerId
 import com.labos.platform.atUtc
 import com.labos.quality.internal.app.LeveyJennings
 import com.labos.quality.internal.app.QcNames
+import com.labos.quality.internal.app.ResultsAtRisk
 import com.labos.quality.internal.app.RunRecord
 import com.labos.quality.internal.app.ViolationRecord
+import com.labos.quality.internal.domain.QcControlId
 import com.labos.quality.internal.domain.QcMaterial
+import com.labos.quality.internal.domain.QcReading
 import com.labos.quality.internal.domain.QcRule
 import com.labos.quality.internal.domain.QcRuleSet
 import com.labos.quality.internal.domain.QcTarget
 import com.labos.quality.internal.domain.QcValue
 import com.labos.quality.internal.web.api.model.LeveyJenningsPoint
 import com.labos.quality.internal.web.api.model.QcAnalyzer
+import com.labos.quality.internal.web.api.model.QcAnalyzerReading
+import com.labos.quality.internal.web.api.model.QcReadingStatus
+import com.labos.quality.internal.web.api.model.QcResultAtRisk
+import com.labos.quality.internal.web.api.model.QcResultsAtRisk
 import com.labos.quality.internal.web.api.model.QcRuleCode
 import com.labos.quality.internal.web.api.model.QcRunStatus
 import com.labos.quality.internal.web.api.model.QcTest
+import com.labos.quality.internal.web.api.model.QcWaitingFor
 import com.labos.quality.internal.web.api.model.LeveyJennings as LeveyJenningsView
+import com.labos.quality.internal.web.api.model.QcControlId as QcControlIdView
 import com.labos.quality.internal.web.api.model.QcMaterial as QcMaterialView
 import com.labos.quality.internal.web.api.model.QcReading as QcReadingView
 import com.labos.quality.internal.web.api.model.QcRuleSet as QcRuleSetView
@@ -69,6 +78,23 @@ internal fun RunRecord.toView(names: QcNames): QcRunView =
         recordedAt = run.recordedAt.atUtc(),
         readings = run.values.map { it.toView(run.testId, names) },
         violationId = violation?.id,
+        fromAnalyzer = run.fromAnalyzer,
+    )
+
+internal fun QcControlId.toView(names: QcNames): QcControlIdView =
+    QcControlIdView(names.analyzer(analyzerId), sampleId, names.materials.getValue(materialId).toView())
+
+internal fun QcReading.toView(names: QcNames): QcAnalyzerReading =
+    QcAnalyzerReading(
+        id = id,
+        analyzer = names.analyzer(analyzerId),
+        receivedAt = receivedAt.atUtc(),
+        sampleId = sampleId,
+        code = code,
+        value = value,
+        units = units,
+        status = QcReadingStatus.forValue(status.code),
+        waitingFor = waitingFor?.let { QcWaitingFor.forValue(it.code) },
     )
 
 internal fun ViolationRecord.toView(names: QcNames): QcViolationView =
@@ -79,10 +105,22 @@ internal fun ViolationRecord.toView(names: QcNames): QcViolationView =
         rules = codesOf(violation.rules),
         raisedAt = violation.raisedAt.atUtc(),
         run = RunRecord(run, violation).toView(names),
-        resolvedAt = violation.resolvedAt?.atUtc(),
-        correctiveAction = violation.correctiveAction,
-        resolvingRunId = violation.resolvingRunId,
+        resolvedAt = violation.resolution?.at?.atUtc(),
+        correctiveAction = violation.action?.text,
+        actionRecordedAt = violation.action?.recordedAt?.atUtc(),
+        countsAfresh = violation.action?.countsAfresh,
+        resultsReview = violation.resolution?.resultsReview,
+        resolvingRunId = violation.resolution?.runId,
         version = violation.version,
+    )
+
+internal fun ResultsAtRisk.toView(): QcResultsAtRisk =
+    QcResultsAtRisk(
+        from = from.atUtc(),
+        items = results.map { QcResultAtRisk(it.id, it.sampleId, it.parameterCodes, it.measuredAt.atUtc(), it.validatedAt?.atUtc()) },
+        more = more,
+        lastGoodRunAt = lastGoodRunAt?.atUtc(),
+        until = until?.atUtc(),
     )
 
 internal fun LeveyJennings.toView(names: QcNames): LeveyJenningsView =

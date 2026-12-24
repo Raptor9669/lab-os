@@ -1,0 +1,21 @@
+{
+  "synthetic": true,
+  "dialect": "ihe-law",
+  "clock": "2026-12-15T04:00:00Z",
+  "zone": "Asia/Kolkata",
+  "sessions": [
+    {
+      "recording": "workflow.hl7",
+      "golden": "workflow.golden.json",
+      "orderCache": [
+        {
+          "sampleId": "2612150001",
+          "tests": [
+            "GLU",
+            "UREA"
+          ]
+        }
+      ]
+    }
+  ]
+}

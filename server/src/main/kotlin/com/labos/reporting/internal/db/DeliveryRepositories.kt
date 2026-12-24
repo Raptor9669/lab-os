@@ -6,7 +6,6 @@ import com.labos.identity.PractitionerId
 import com.labos.integration.MessageChannel
 import com.labos.integration.MessageId
 import com.labos.orders.VisitId
-import com.labos.platform.SiteId
 import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
@@ -17,26 +16,33 @@ import com.labos.reporting.internal.db.jooq.Tables.DELIVERY_CODE
 import com.labos.reporting.internal.db.jooq.Tables.DELIVERY_SETTINGS
 import com.labos.reporting.internal.db.jooq.Tables.REPORT
 import com.labos.reporting.internal.db.jooq.Tables.REPORT_PRINT
-import com.labos.reporting.internal.db.jooq.Tables.REPORT_VERSION
 import com.labos.reporting.internal.db.jooq.tables.records.DeliveryCodeRecord
 import com.labos.reporting.internal.db.jooq.tables.records.DeliveryRecord
 import com.labos.reporting.internal.domain.Delivery
 import com.labos.reporting.internal.domain.DeliveryCode
 import com.labos.reporting.internal.domain.DeliverySettings
 import com.labos.reporting.internal.domain.DeliveryStatus
+import com.labos.reporting.internal.domain.QuietHours
 import com.labos.reporting.internal.domain.ReportVersion
-import com.labos.reporting.internal.domain.ReportVersionStatus
 import org.jooq.Condition
 import org.jooq.DSLContext
+import org.jooq.UpdateSetMoreStep
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Repository
 import java.time.Instant
 import java.util.UUID
 
-/** A delivery just marked sent: its report's visit, and whether it was the referring doctor's copy (ADR-080). */
-internal data class SentDelivery(
+/** A delivery just marked sent or failed: its version, its report's visit, and the doctor whose copy it was (ADR-080), if one's. */
+internal data class SettledDelivery(
     val visitId: VisitId,
-    val doctorsCopy: Boolean,
+    val versionId: ReportVersionId,
+    val practitionerId: PractitionerId?,
+)
+
+/** A report's version, printed for its visit. */
+internal data class PrintedReport(
+    val visitId: VisitId,
+    val versionId: ReportVersionId,
 )
 
 /** The print jobs that carry a report, so a job that came out is traced to its visit (ADR-098). */
@@ -59,16 +65,16 @@ internal class ReportPrintRepository(
             .execute()
     }
 
-    /** The visit of the report [job] printed, or null when the job carried no report. */
-    fun visitOf(job: PrintJobId): VisitId? =
+    /** What [job] printed, or null when it carried no report. */
+    fun ofJob(job: PrintJobId): PrintedReport? =
         dsl
-            .select(REPORT.VISIT_ID)
+            .select(REPORT.VISIT_ID, REPORT_PRINT.VERSION_ID)
             .from(REPORT_PRINT)
             .join(REPORT)
             .on(REPORT.TENANT_ID.eq(REPORT_PRINT.TENANT_ID), REPORT.ID.eq(REPORT_PRINT.REPORT_ID))
             .where(REPORT_PRINT.PRINT_JOB_ID.eq(job.value))
             .fetchOne()
-            ?.let { VisitId(it.value1()) }
+            ?.let { PrintedReport(VisitId(it.value1()), ReportVersionId(it.value2())) }
 }
 
 /** The current lab's delivery settings (ADR-050). */
@@ -81,7 +87,16 @@ internal class DeliverySettingsRepository(
         dsl
             .selectFrom(DELIVERY_SETTINGS)
             .fetchOne()
-            ?.let { DeliverySettings(it.automatic, it.linkDays, it.version, it.holdForDues) }
+            ?.let { record ->
+                DeliverySettings(
+                    record.automatic,
+                    record.linkDays,
+                    record.version,
+                    record.holdForDues,
+                    record.quietFrom?.let { QuietHours(it, checkNotNull(record.quietUntil)) },
+                    record.resultsOnPage,
+                )
+            }
             ?: DeliverySettings.DEFAULT
 
     /** Keeps [settings] if the lab's are still at [expectedVersion]; whether they were. */
@@ -98,6 +113,9 @@ internal class DeliverySettingsRepository(
                 .set(DELIVERY_SETTINGS.AUTOMATIC, settings.automatic)
                 .set(DELIVERY_SETTINGS.LINK_DAYS, settings.linkDays)
                 .set(DELIVERY_SETTINGS.HOLD_FOR_DUES, settings.holdForDues)
+                .set(DELIVERY_SETTINGS.QUIET_FROM, settings.quietHours?.from)
+                .set(DELIVERY_SETTINGS.QUIET_UNTIL, settings.quietHours?.until)
+                .set(DELIVERY_SETTINGS.RESULTS_ON_PAGE, settings.resultsOnPage)
                 .set(DELIVERY_SETTINGS.UPDATED_AT, at.atUtc())
                 .set(DELIVERY_SETTINGS.UPDATED_BY, by.value)
                 .set(DELIVERY_SETTINGS.VERSION, 1)
@@ -110,6 +128,9 @@ internal class DeliverySettingsRepository(
                 .set(DELIVERY_SETTINGS.AUTOMATIC, settings.automatic)
                 .set(DELIVERY_SETTINGS.LINK_DAYS, settings.linkDays)
                 .set(DELIVERY_SETTINGS.HOLD_FOR_DUES, settings.holdForDues)
+                .set(DELIVERY_SETTINGS.QUIET_FROM, settings.quietHours?.from)
+                .set(DELIVERY_SETTINGS.QUIET_UNTIL, settings.quietHours?.until)
+                .set(DELIVERY_SETTINGS.RESULTS_ON_PAGE, settings.resultsOnPage)
                 .set(DELIVERY_SETTINGS.UPDATED_AT, at.atUtc())
                 .set(DELIVERY_SETTINGS.UPDATED_BY, by.value)
                 .set(DELIVERY_SETTINGS.VERSION, expectedVersion + 1)
@@ -117,14 +138,6 @@ internal class DeliverySettingsRepository(
                 .execute() == 1
         }
 }
-
-/** A report's signed version that replaced one sent to someone, and has itself gone to no one (REQ-REPT-030). */
-internal data class UnsentVersion(
-    val reportId: ReportId,
-    val visitId: VisitId,
-    val number: Int,
-    val signedAt: Instant,
-)
 
 /**
  * The current lab's deliveries of signed reports (REQ-REPT-012). Row-level security limits every
@@ -189,88 +202,67 @@ internal class DeliveryRepository(
             .orderBy(DELIVERY.QUEUED_AT, DELIVERY.ID)
             .fetch(::toDelivery)
 
-    /** The reports at [sites] whose signed version is unsent, the longest signed first, at most [limit]. */
-    fun unsentVersions(
-        sites: Collection<SiteId>,
-        limit: Int,
-    ): List<UnsentVersion> =
+    /** [patient]'s own links that would still open at [now], locked until the transaction ends. */
+    fun openLinksOf(
+        patient: PatientId,
+        now: Instant,
+    ): List<Delivery> = openLinks(DSL.and(DELIVERY.PATIENT_ID.eq(patient.value), DELIVERY.PRACTITIONER_ID.isNull), now)
+
+    /** [report]'s links, the patient's and their doctor's, that would still open at [now], locked until the transaction ends. */
+    fun openLinksOf(
+        report: ReportId,
+        now: Instant,
+    ): List<Delivery> = openLinks(DELIVERY.REPORT_ID.eq(report.value), now)
+
+    private fun openLinks(
+        whose: Condition,
+        now: Instant,
+    ): List<Delivery> =
         dsl
-            .select(REPORT.ID, REPORT.VISIT_ID, REPORT_VERSION.NUMBER, REPORT_VERSION.SIGNED_AT)
-            .from(REPORT)
-            .join(REPORT_VERSION)
-            .on(REPORT_VERSION.REPORT_ID.eq(REPORT.ID))
-            .where(REPORT.SITE_ID.`in`(sites.map { it.value }), unsent())
-            .orderBy(REPORT_VERSION.SIGNED_AT, REPORT.ID)
-            .limit(limit)
-            .fetch { UnsentVersion(ReportId(it.value1()), VisitId(it.value2()), it.value3(), it.value4().toInstant()) }
-
-    /** Whether [report]'s signed version is unsent. */
-    fun hasUnsentVersion(report: ReportId): Boolean =
-        dsl.fetchExists(
-            dsl
-                .selectOne()
-                .from(REPORT)
-                .join(REPORT_VERSION)
-                .on(REPORT_VERSION.REPORT_ID.eq(REPORT.ID))
-                .where(REPORT.ID.eq(report.value), unsent()),
-        )
-
-    /**
-     * A report's version in force that is unsent: it replaced a version that went to someone, by a
-     * link not since withdrawn, and has itself gone to no one. One being amended has no version to
-     * send, and a delivery that failed went to no one.
-     */
-    private fun unsent(): Condition {
-        val earlier = REPORT_VERSION.`as`("earlier")
-        val went = DELIVERY.STATUS.ne(DeliveryStatus.FAILED.code)
-        return DSL.and(
-            REPORT_VERSION.STATUS.eq(ReportVersionStatus.AUTHORISED.code),
-            REPORT_VERSION.NUMBER.gt(1),
-            REPORT.AMENDS.isNull,
-            DSL.exists(
-                dsl
-                    .selectOne()
-                    .from(DELIVERY)
-                    .join(earlier)
-                    .on(earlier.ID.eq(DELIVERY.VERSION_ID))
-                    .where(DELIVERY.REPORT_ID.eq(REPORT.ID), earlier.NUMBER.lt(REPORT_VERSION.NUMBER), DELIVERY.WITHDRAWN_AT.isNull, went),
-            ),
-            DSL.notExists(dsl.selectOne().from(DELIVERY).where(DELIVERY.VERSION_ID.eq(REPORT_VERSION.ID), went)),
-        )
-    }
-
-    /** Whether [version] has gone out on its own already. */
-    fun hasAutomatic(version: ReportVersionId): Boolean =
-        dsl.fetchExists(DELIVERY, DELIVERY.VERSION_ID.eq(version.value).and(DELIVERY.REQUESTED_BY.isNull))
+            .selectFrom(DELIVERY)
+            .where(whose, DELIVERY.WITHDRAWN_AT.isNull, DELIVERY.EXPIRES_AT.gt(now.atUtc()))
+            .orderBy(DELIVERY.ID)
+            .forUpdate()
+            .fetch(::toDelivery)
 
     /** Marks the delivery that [message] carries sent at [at], if it is still queued; what was sent if it was, else null. */
     fun markSent(
         message: MessageId,
         at: Instant,
-    ): SentDelivery? =
-        dsl
-            .update(DELIVERY)
-            .set(DELIVERY.STATUS, DeliveryStatus.SENT.code)
-            .set(DELIVERY.SENT_AT, at.atUtc())
-            .where(DELIVERY.MESSAGE_ID.eq(message.value), DELIVERY.STATUS.eq(DeliveryStatus.QUEUED.code))
-            .returningResult(DELIVERY.REPORT_ID, DELIVERY.PRACTITIONER_ID)
-            .fetchOne()
-            ?.let { sent ->
-                val visit = dsl.select(REPORT.VISIT_ID).from(REPORT).where(REPORT.ID.eq(sent.value1())).fetchSingle().value1()
-                SentDelivery(VisitId(visit), doctorsCopy = sent.value2() != null)
-            }
+    ): SettledDelivery? =
+        settled(
+            dsl
+                .update(DELIVERY)
+                .set(DELIVERY.STATUS, DeliveryStatus.SENT.code)
+                .set(DELIVERY.SENT_AT, at.atUtc()),
+            message,
+        )
 
-    /** Marks the delivery that [message] carries failed at [at], if it is still queued; whether it was. */
+    /** Marks the delivery that [message] carries failed at [at], if it is still queued; what failed if it was, else null. */
     fun markFailed(
         message: MessageId,
         at: Instant,
-    ): Boolean =
-        dsl
-            .update(DELIVERY)
-            .set(DELIVERY.STATUS, DeliveryStatus.FAILED.code)
-            .set(DELIVERY.FAILED_AT, at.atUtc())
+    ): SettledDelivery? =
+        settled(
+            dsl
+                .update(DELIVERY)
+                .set(DELIVERY.STATUS, DeliveryStatus.FAILED.code)
+                .set(DELIVERY.FAILED_AT, at.atUtc()),
+            message,
+        )
+
+    private fun settled(
+        marked: UpdateSetMoreStep<DeliveryRecord>,
+        message: MessageId,
+    ): SettledDelivery? =
+        marked
             .where(DELIVERY.MESSAGE_ID.eq(message.value), DELIVERY.STATUS.eq(DeliveryStatus.QUEUED.code))
-            .execute() == 1
+            .returningResult(DELIVERY.REPORT_ID, DELIVERY.VERSION_ID, DELIVERY.PRACTITIONER_ID)
+            .fetchOne()
+            ?.let { link ->
+                val visit = dsl.select(REPORT.VISIT_ID).from(REPORT).where(REPORT.ID.eq(link.value1())).fetchSingle().value1()
+                SettledDelivery(VisitId(visit), ReportVersionId(link.value2()), link.value3()?.let(::PractitionerId))
+            }
 
     /** Records a wrong date of birth or code: the failures and locks since the last success, and the lock, if they reached it. */
     fun recordFailedCheck(

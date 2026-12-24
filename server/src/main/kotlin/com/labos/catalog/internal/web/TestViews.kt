@@ -1,5 +1,7 @@
 package com.labos.catalog.internal.web
 
+import com.labos.catalog.SampleStability
+import com.labos.catalog.SampleTemperature
 import com.labos.catalog.internal.app.TestDetails
 import com.labos.catalog.internal.app.TestReferences
 import com.labos.catalog.internal.domain.AnswerForm
@@ -7,13 +9,20 @@ import com.labos.catalog.internal.domain.CalculationForm
 import com.labos.catalog.internal.domain.DeltaForm
 import com.labos.catalog.internal.domain.ParameterForm
 import com.labos.catalog.internal.domain.RangeForm
+import com.labos.catalog.internal.domain.RangeGap
+import com.labos.catalog.internal.domain.RangeGaps
 import com.labos.catalog.internal.domain.ReferenceRange
+import com.labos.catalog.internal.domain.ReflexForm
+import com.labos.catalog.internal.domain.ReflexRule
+import com.labos.catalog.internal.domain.ReportCommentForm
+import com.labos.catalog.internal.domain.StabilityForm
 import com.labos.catalog.internal.domain.TestContentForm
 import com.labos.catalog.internal.domain.TestListing
 import com.labos.catalog.internal.domain.TestParameter
 import com.labos.catalog.internal.domain.TestVersion
 import com.labos.catalog.internal.domain.TestVersionStatus
 import com.labos.catalog.internal.domain.TestVersionSummary
+import com.labos.catalog.internal.domain.TimingForm
 import com.labos.catalog.internal.web.api.model.Parameter
 import com.labos.catalog.internal.web.api.model.RangeSex
 import com.labos.catalog.internal.web.api.model.Test
@@ -24,13 +33,19 @@ import com.labos.catalog.internal.web.api.model.TurnaroundTime
 import com.labos.platform.atUtc
 import com.labos.catalog.internal.web.api.model.Answer as AnswerView
 import com.labos.catalog.internal.web.api.model.Calculation as CalculationView
+import com.labos.catalog.internal.web.api.model.CollectionTiming as CollectionTimingView
 import com.labos.catalog.internal.web.api.model.DeltaRule as DeltaRuleView
 import com.labos.catalog.internal.web.api.model.Department as DepartmentView
 import com.labos.catalog.internal.web.api.model.ParameterForm as ParameterFormView
+import com.labos.catalog.internal.web.api.model.RangeGap as RangeGapView
 import com.labos.catalog.internal.web.api.model.ReferenceRange as ReferenceRangeView
+import com.labos.catalog.internal.web.api.model.ReflexRule as ReflexRuleView
+import com.labos.catalog.internal.web.api.model.ReportComment as ReportCommentView
+import com.labos.catalog.internal.web.api.model.SampleStability as SampleStabilityView
 import com.labos.catalog.internal.web.api.model.TestVersion as TestVersionView
 import com.labos.catalog.internal.web.api.model.TestVersionStatus as TestVersionStatusView
 import com.labos.catalog.internal.web.api.model.TestVersionSummary as TestVersionSummaryView
+import com.labos.catalog.internal.web.api.model.Trimester as TrimesterView
 
 internal fun TestVersionForm.toForm(): TestContentForm =
     TestContentForm(
@@ -43,6 +58,9 @@ internal fun TestVersionForm.toForm(): TestContentForm =
         preparation = preparation,
         parameters = parameters.map { it.toForm() },
         sensitive = sensitive ?: false,
+        stability = stability?.let { StabilityForm(it.roomHours, it.fridgeHours, it.frozenHours, it.source) },
+        timing = timing?.let { TimingForm(it.moment.value, it.minutesAfter) },
+        reportComment = reportComment?.let { ReportCommentForm(it.text, it.source) },
     )
 
 private fun ParameterFormView.toForm(): ParameterForm =
@@ -56,6 +74,8 @@ private fun ParameterFormView.toForm(): ParameterForm =
         narrative ?: false,
         delta?.let { DeltaForm(it.maxChange, it.maxPercent, it.withinDays, it.source) },
         calculation?.let { CalculationForm(it.formula, it.source) },
+        reflexes.orEmpty().map { ReflexForm(it.testId, it.whenAbnormal, it.below, it.above, it.source) },
+        displayUnit,
     )
 
 private fun ReferenceRangeView.toForm(): RangeForm =
@@ -68,6 +88,7 @@ private fun ReferenceRangeView.toForm(): RangeForm =
         source,
         criticalLow,
         criticalHigh,
+        trimester?.value,
     )
 
 internal fun TestDetails.toView(): Test =
@@ -78,6 +99,7 @@ internal fun TestDetails.toView(): Test =
         versions = record.versions.map { it.toView() },
         active = record.active?.toView(references),
         draft = record.draft?.toView(references),
+        retiredAt = record.test.retiredAt?.atUtc(),
     )
 
 internal fun TestVersion.toView(references: TestReferences): TestVersionView {
@@ -96,13 +118,25 @@ internal fun TestVersion.toView(references: TestReferences): TestVersionView {
         method = content.method,
         preparation = content.preparation,
         sensitive = content.sensitive,
+        stability = content.stability?.toView(),
+        timing = content.timing?.let { CollectionTimingView(CollectionTimingView.Moment.forValue(it.moment.code), it.minutesAfter) },
+        reportComment = content.reportComment?.let { ReportCommentView(it.text, it.source) },
         approvedAt = reviewedAt?.takeIf { approved }?.atUtc(),
         approvedBy = reviewer?.takeIf { approved },
         reviewNote = reviewNote,
+        rangeGapsReason = rangeGapsReason,
         rejectedAt = reviewedAt?.takeIf { rejected }?.atUtc(),
         rejectedBy = reviewer?.takeIf { rejected },
     )
 }
+
+private fun SampleStability.toView(): SampleStabilityView =
+    SampleStabilityView(
+        source = source,
+        roomHours = hours[SampleTemperature.ROOM],
+        fridgeHours = hours[SampleTemperature.FRIDGE],
+        frozenHours = hours[SampleTemperature.FROZEN],
+    )
 
 private fun TestParameter.toView(references: TestReferences): Parameter =
     Parameter(
@@ -115,7 +149,26 @@ private fun TestParameter.toView(references: TestReferences): Parameter =
         narrative = narrative.takeIf { it },
         delta = delta?.let { DeltaRuleView(it.withinDays, it.source, it.maxChange, it.maxPercent) },
         calculation = calculation?.let { CalculationView(it.formula.text, it.source) },
+        reflexes = reflexes.takeIf { it.isNotEmpty() }?.map { it.toView(references) },
+        displayUnit = displayUnit?.label,
+        rangeGaps = RangeGaps.of(this).takeIf { it.isNotEmpty() }?.map { it.toView() },
     )
+
+private fun RangeGap.toView(): RangeGapView =
+    RangeGapView(RangeSex.forValue(sex.code), ageFromDays, ageToDays, trimester?.let { TrimesterView.forValue(it.code) })
+
+private fun ReflexRule.toView(references: TestReferences): ReflexRuleView {
+    val test = checkNotNull(references.reflexTests[testId]) { "A test is never removed" }
+    return ReflexRuleView(
+        testId = testId,
+        testCode = test.code,
+        testName = test.name,
+        whenAbnormal = abnormal,
+        source = source,
+        below = below,
+        above = above,
+    )
+}
 
 private fun ReferenceRange.toView(): ReferenceRangeView =
     ReferenceRangeView(
@@ -127,10 +180,12 @@ private fun ReferenceRange.toView(): ReferenceRangeView =
         high,
         criticalLow,
         criticalHigh,
+        trimester?.let { TrimesterView.forValue(it.code) },
     )
 
 private fun TestVersionSummary.toView(): TestVersionSummaryView = TestVersionSummaryView(number, status.toView(), approvedAt?.atUtc())
 
 private fun TestVersionStatus.toView(): TestVersionStatusView = TestVersionStatusView.forValue(code)
 
-internal fun TestListing.toView(): TestSummary = TestSummary(id, code, name, activeVersion, draftStatus?.toView())
+internal fun TestListing.toView(): TestSummary =
+    TestSummary(id, code, name, activeVersion, draftStatus?.toView(), retired.takeIf { it })

@@ -80,6 +80,14 @@ internal class ConsentScenes(
         desk: RequestPostProcessor,
         mobile: String?,
         labReference: String? = null,
+    ): UUID = register(desk, BIRTH_YEAR, listOfNotNull(mobile?.let { it to "self" }), labReference)
+
+    /** Registers a patient born in [birthYear], with each of [contacts], a number and whose it is, on their record. */
+    fun register(
+        desk: RequestPostProcessor,
+        birthYear: Int,
+        contacts: List<Pair<String, String>>,
+        labReference: String? = null,
     ): UUID =
         mvc
             .post("/api/v1/identity/patients") {
@@ -89,8 +97,8 @@ internal class ConsentScenes(
                     mapOf(
                         "fullName" to "Test Patient",
                         "sex" to "female",
-                        "birth" to mapOf("birthYear" to BIRTH_YEAR),
-                        "contacts" to listOfNotNull(mobile?.let { mapOf("mobile" to it, "relationship" to "self") }),
+                        "birth" to mapOf("birthYear" to birthYear),
+                        "contacts" to contacts.map { (mobile, whose) -> mapOf("mobile" to mobile, "relationship" to whose) },
                     ) + listOfNotNull(labReference?.let { "labReference" to it }),
                 )
             }.andExpect { status { isCreated() } }
@@ -206,6 +214,18 @@ internal class ConsentScenes(
         )
 
     companion object {
+        /** The purposes of the test notice's latest version, in its order (consent/test-notices/patient). */
+        val PURPOSES =
+            arrayOf(
+                "testing-and-reporting",
+                "report-by-sms",
+                "reminders",
+                "report-by-whatsapp",
+                "report-by-email",
+                "bill-by-sms",
+                "bill-by-whatsapp",
+            )
+
         const val PATIENTS = "/api/v1/consent/patients"
         const val NOTICES = "/api/v1/consent/notices"
         private const val BIRTH_YEAR = 1980

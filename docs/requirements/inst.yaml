@@ -131,3 +131,90 @@
   source: [guide §11.4, ADR-092]
   risk: high
   verify: automated
+
+- id: REQ-INST-013
+  title: What the agent holds of patients while offline is encrypted, and nothing is lost
+  statement: >
+    The agent keeps unsent analyzer messages and its order cache encrypted, with a key the PC's
+    operating system protects. A message is on the disk before the analyzer is told it is safe,
+    survives a restart, goes in the order it came and is deleted once the cloud stores it. One the
+    cloud refuses, or that can't be opened, is set aside with the reason. A buffer that can't be
+    opened is moved aside whole and a new one starts. It holds at least 72 hours of results.
+  source: [plan §6.4, plan §6.6, guide §11.4, ADR-122]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-014
+  title: An analyzer on a serial port of the Lab Connect PC is reached with the line set as the analyzer is
+  statement: >
+    The lab admin names the PC's serial port and its baud rate, data bits, parity, stop bits and flow
+    control. Only a serial port can be named, and one port of a device has one analyzer. The agent
+    talks to the analyzer over it as over the network, and opens it again when it has gone.
+  source: [guide §11.5, ADR-124]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-015
+  title: Results sent over HL7 v2 are kept before they are acknowledged, and never half-read
+  statement: >
+    Results in ORU and OUL messages of any HL7 v2 version are read by the analyzer's dialect, each as
+    its exact text. A message is kept before it is acknowledged, as the analyzer asks. One cut short
+    is kept but not read or acknowledged, one that can't be read is answered with an error, and one
+    that isn't results is rejected. One repeated because its answer was lost is kept once. A control is
+    told by the specimen's role `Q`, in SPM-11 or, in older messages, in OBR-15.
+  source: [guide §11.5, HL7 v2 §2.9, ADR-125]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-016
+  title: A value with no unit is read only in the unit the approved mapping says the analyzer means
+  statement: >
+    An analyzer may leave a value's unit out. The mapping of its test may say which unit it then means,
+    which must be the parameter's own, and the signatory approves it with the mapping. A unit the analyzer
+    does send always wins, and a value keeps that its unit was assumed. Without such a mapping, a value with
+    no unit isn't assumed to be in any.
+  source: [guide §22.14, ADR-044, ADR-127]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-017
+  title: An HL7 analyzer that asks for a sample's tests is told them, once, on its own port for orders
+  statement: >
+    An analyzer set up with IHE's LAW profile asks for one sample's tests by its ID. It is answered on
+    the connection it asked on, then sent each of the tests the order cache has as an order with an ID
+    of its own, or told there is no work, on a connection the agent makes to the port the lab gave for
+    it. No detail of the patient is sent. A query of another kind is refused. A query repeated because
+    its answer was lost brings no second order. What the analyzer answers is kept, and says how many
+    tests it refused.
+  source: [guide §11.5, IHE PaLM TF-2b §3.27 and §3.28, ADR-134]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-018
+  title: An analyzer's own spelling of a unit is read as the parameter's unit once approved
+  statement: >
+    A mapping may list up to five spellings of the parameter's unit, which the signatory approves with it.
+    A value sent in one of them is in the parameter's unit, and is never converted. A value in any other
+    unit is compared with nothing.
+  source: [guide §22.14, ADR-144]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-019
+  title: One analyzer code may serve several tests, and the sample says which
+  statement: >
+    A code may be mapped to a parameter of each of several tests. A result is of the one the sample was
+    accepted for. When the sample has more than one of them, the result is marked as such and attaches to
+    none. The tests share the analyzer's quality control of the code.
+  source: [guide §22.14, ADR-144]
+  risk: high
+  verify: automated
+
+- id: REQ-INST-020
+  title: Cancelled tests and rejected samples leave the order cache
+  statement: >
+    When a test is cancelled or its sample rejected, the order-cache entry of each analyzer that had it is
+    replaced by one without it, empty when nothing is left to do.
+  source: [guide §11.4, ADR-144]
+  risk: medium
+  verify: automated

@@ -61,7 +61,7 @@ test.describe('Rate cards', () => {
     await admin.getByRole('link', { name: 'New rate card' }).click();
     const form = admin.getByRole('form', { name: 'New rate card' });
     await choose(admin, 'Kind', 'Company');
-    await form.getByRole('textbox', { name: 'Name' }).fill(card);
+    await form.getByRole('textbox', { name: 'Name', exact: true }).fill(card);
     await form.getByRole('textbox', { name: 'What the desk notes for a visit' }).fill('Employee ID');
     await expectAccessible(admin);
     await form.getByRole('button', { name: 'Make card' }).click();
@@ -86,7 +86,7 @@ test.describe('Rate cards', () => {
     await registerWalkIn(desk);
     await desk.getByRole('region', { name: 'Visits' }).getByRole('link', { name: 'New visit' }).click();
     await desk.getByRole('combobox', { name: 'Rate card' }).selectOption({ label: card });
-    const finder = desk.getByRole('searchbox', { name: 'Find a test or package' });
+    const finder = desk.getByRole('searchbox', { name: 'Find a test, panel or package' });
     await finder.fill(code);
     await finder.press('Enter');
     await expect(
@@ -164,7 +164,7 @@ test.describe('Packages', () => {
     await signIn(desk, 'desk', '/');
     await registerWalkIn(desk);
     await desk.getByRole('region', { name: 'Visits' }).getByRole('link', { name: 'New visit' }).click();
-    const tests = desk.getByRole('searchbox', { name: 'Find a test or package' });
+    const tests = desk.getByRole('searchbox', { name: 'Find a test, panel or package' });
     await tests.fill(pkg);
     await tests.press('Enter');
     await expect(

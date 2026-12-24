@@ -120,3 +120,56 @@ Number new records from the next free number.
 | [ADR-104](ADR-104-values-no-one-range-settles.md) | Values that no one range settles | Proposed |
 | [ADR-105](ADR-105-calling-back-when-a-called-critical-value-is-corrected.md) | Calling back when a called critical value is corrected | Proposed |
 | [ADR-106](ADR-106-co-signing-a-report-across-subjects.md) | Co-signing a report across signatories' subjects | Proposed |
+| [ADR-107](ADR-107-which-forwarded-headers-the-server-believes.md) | Which forwarded headers the server believes | Proposed |
+| [ADR-108](ADR-108-what-the-signing-helper-lets-its-token-sign.md) | What the signing helper lets its token sign | Proposed |
+| [ADR-109](ADR-109-the-biomedical-waste-register.md) | The biomedical-waste register | Proposed |
+| [ADR-110](ADR-110-reference-ranges-by-trimester.md) | Reference ranges by trimester | Proposed |
+| [ADR-111](ADR-111-samples-in-transit-and-stability-limits.md) | Samples in transit, and stability limits | Proposed |
+| [ADR-112](ADR-112-reflex-tests.md) | Reflex tests | Proposed |
+| [ADR-113](ADR-113-panels.md) | Panels | Proposed |
+| [ADR-114](ADR-114-display-units.md) | Display units | Proposed |
+| [ADR-115](ADR-115-retention-engine-and-legal-holds.md) | The retention engine and legal holds | Proposed |
+| [ADR-116](ADR-116-emergency-access.md) | Emergency access to restricted results | Proposed |
+| [ADR-117](ADR-117-technologist-registration-and-training.md) | Technologist registration and training hours | Proposed |
+| [ADR-118](ADR-118-data-for-an-evidence-certificate.md) | The data for an evidence certificate | Proposed |
+| [ADR-119](ADR-119-abha-on-the-patients-record.md) | An optional ABHA number and address on the patient's record | Proposed |
+| [ADR-120](ADR-120-card-and-bank-transfer-payments.md) | Card and bank transfer payments, recorded by hand | Proposed |
+| [ADR-121](ADR-121-offline-alerts.md) | Offline alerts for a site's Lab Connect PC | Proposed |
+| [ADR-122](ADR-122-the-agents-encrypted-buffer.md) | The agent's encrypted buffer | Proposed |
+| [ADR-123](ADR-123-qc-values-from-analyzers.md) | QC values read from analyzers' messages | Proposed |
+| [ADR-124](ADR-124-analyzers-on-a-serial-port.md) | Analyzers on a serial port | Proposed |
+| [ADR-125](ADR-125-hl7-v2-results-over-mllp.md) | HL7 v2 results over MLLP | Proposed |
+| [ADR-126](ADR-126-what-follows-a-qc-failure.md) | What follows a QC failure | Proposed |
+| [ADR-127](ADR-127-analyzer-values-without-a-unit.md) | Analyzer values that come without a unit | Proposed |
+| [ADR-128](ADR-128-ages-a-patient-may-be.md) | The ages a patient may be | Proposed |
+| [ADR-129](ADR-129-ranges-that-leave-someone-out.md) | Ranges that leave someone out | Proposed |
+| [ADR-130](ADR-130-samples-taken-at-different-times.md) | Samples taken at different times | Proposed |
+| [ADR-131](ADR-131-what-a-report-says-of-each-test.md) | What a report says of each test | Proposed |
+| [ADR-132](ADR-132-a-childs-consent.md) | A child's consent is their parent's or guardian's | Proposed |
+| [ADR-133](ADR-133-testing-consent-withdrawn.md) | What happens when consent to testing is withdrawn | Proposed |
+| [ADR-134](ADR-134-hl7-queries-and-controls.md) | HL7 analyzers that ask for their tests, and controls in older messages | Proposed |
+| [ADR-135](ADR-135-what-a-bill-says-of-the-lab.md) | What a bill says of the lab | Proposed |
+| [ADR-136](ADR-136-cheques-one-receipt-for-many-bills-and-tax-deducted.md) | Cheques, one receipt for many bills, and tax deducted | Proposed |
+| [ADR-137](ADR-137-registers-for-the-accountant.md) | Registers for the accountant | Proposed |
+| [ADR-138](ADR-138-what-support-looks-at-is-audited.md) | What our support team looks at is audited | Proposed |
+| [ADR-139](ADR-139-correcting-bills-and-payments.md) | Correcting bills and payments, and closing the gaps in a day's money | Proposed |
+| [ADR-140](ADR-140-changing-a-patients-mobile-numbers.md) | Changing a patient's mobile numbers | Proposed |
+| [ADR-141](ADR-141-ways-back-from-a-visit-or-report-made-by-mistake.md) | Ways back from a visit or a signed report made by mistake | Proposed |
+| [ADR-142](ADR-142-lists-of-what-has-still-to-be-done.md) | Lists of what has still to be done: reports to give, samples waiting, a day's visits | Proposed |
+| [ADR-143](ADR-143-tests-that-come-back-from-a-reference-lab-undone.md) | Tests that come back from a reference lab undone | Proposed |
+| [ADR-144](ADR-144-values-that-cannot-be-measured-and-values-of-another-sample.md) | Values that can't be measured, values of another sample, and what analyzers call things | Proposed |
+| [ADR-145](ADR-145-missing-quality-control-remarks-on-samples-and-corrected-ranges.md) | Missing quality control, remarks on samples, and corrected ranges | Proposed |
+| [ADR-146](ADR-146-sites-add-ons-and-failed-escalations.md) | Sites, add-ons and compliance features, and escalations that fail | Proposed |
+| [ADR-147](ADR-147-what-a-bench-keeps-and-sees.md) | What the bench keeps and sees | Proposed |
+| [ADR-148](ADR-148-the-front-desk-tests-packages-and-doctors.md) | The front desk: retired tests, preparation, shared package tests and doctors' details | Proposed |
+| [ADR-149](ADR-149-formulas-by-age-and-sex.md) | Formulas by age and sex | Proposed |
+| [ADR-150](ADR-150-what-needs-attention.md) | What needs attention, and events given up on | Proposed |
+| [ADR-151](ADR-151-smaller-corrections-to-daily-work.md) | Smaller corrections: marked copies, quiet hours, names, and what stays as it is | Proposed |
+| [ADR-152](ADR-152-records-stay-readable-after-a-downgrade.md) | Records stay readable after a downgrade | Accepted |
+| [ADR-153](ADR-153-client-details-and-correcting-a-rate-card.md) | Whom a bill is made out to, and correcting a visit's rate card | Proposed |
+| [ADR-154](ADR-154-collection-centres-and-the-lab-that-tests.md) | Collection centres and the lab that tests their samples | Proposed |
+| [ADR-155](ADR-155-how-a-labs-reports-look.md) | How a lab's reports look: logo, typeface, sides and footer | Proposed |
+| [ADR-156](ADR-156-clients-running-accounts-and-statements.md) | Clients' running accounts, statements and credit limits | Proposed |
+| [ADR-157](ADR-157-a-signatorys-comment-on-one-report.md) | A signatory's comment on one patient's report | Proposed |
+| [ADR-158](ADR-158-results-on-the-patients-page.md) | Results on the page a patient's link opens | Proposed |
+| [ADR-159](ADR-159-telling-a-patient-what-their-bill-came-to.md) | Telling a patient by message what their bill came to | Proposed |

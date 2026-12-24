@@ -8,18 +8,22 @@ import com.labos.instruments.AnalyzerSummary
 import com.labos.instruments.Analyzers
 import com.labos.platform.FieldError
 import com.labos.platform.IST
+import com.labos.platform.Listing
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
 import com.labos.platform.todayInIst
 import com.labos.quality.QcSubject
-import com.labos.quality.Quality
 import com.labos.quality.internal.QualityPermissions
 import com.labos.quality.internal.db.ChartPoint
+import com.labos.quality.internal.db.QcReadingRepository
 import com.labos.quality.internal.db.QcRunRepository
 import com.labos.quality.internal.db.QcSetupRepository
 import com.labos.quality.internal.domain.InvalidPeriod
+import com.labos.quality.internal.domain.QcControlId
 import com.labos.quality.internal.domain.QcMaterial
+import com.labos.quality.internal.domain.QcReading
+import com.labos.quality.internal.domain.QcRequirement
 import com.labos.quality.internal.domain.QcRuleSet
 import com.labos.quality.internal.domain.QcRun
 import com.labos.quality.internal.domain.QcTarget
@@ -77,6 +81,7 @@ internal class FindQc(
     private val policy: Policy,
     private val setup: QcSetupRepository,
     private val runs: QcRunRepository,
+    private val readings: QcReadingRepository,
     private val analyzers: Analyzers,
     private val tests: Tests,
     private val clock: Clock,
@@ -109,8 +114,15 @@ internal class FindQc(
     @Transactional(readOnly = true)
     fun ruleSet(test: TestId): QcRuleSet {
         policy.require(QualityPermissions.VIEW, Purpose.QUALITY)
-        if (tests.orderable(listOf(test)).isEmpty()) throw ResourceNotFound("test")
+        if (tests.approved(listOf(test)).isEmpty()) throw ResourceNotFound("test")
         return setup.ruleSet(test)
+    }
+
+    /** What the lab does with results measured without QC that passed (REQ-QUAL-017). */
+    @Transactional(readOnly = true)
+    fun requirement(): QcRequirement {
+        policy.require(QualityPermissions.VIEW, Purpose.QUALITY)
+        return setup.requirement()
     }
 
     /** [subject]'s latest runs, latest first. */
@@ -132,12 +144,11 @@ internal class FindQc(
 
     /** The open violations, oldest first, or the latest resolved ones. */
     @Transactional(readOnly = true)
-    fun violations(open: Boolean): Named<List<ViolationRecord>> {
+    fun violations(open: Boolean): Named<Listing<ViolationRecord>> {
         policy.require(QualityPermissions.VIEW, Purpose.QUALITY)
-        val all = runs.violations(open, LATEST_VIOLATIONS)
-        val shown = all.filter { visible(it.analyzerId) }
-        val byRun = runs.findAll(shown.map { it.runId })
-        return Named(shown.map { ViolationRecord(it, byRun.getValue(it.runId)) }, namesOfRuns(byRun.values))
+        val shown = Listing.first(LATEST_VIOLATIONS) { runs.violations(open, it) }.map { all -> all.filter { visible(it.analyzerId) } }
+        val byRun = runs.findAll(shown.items.map { it.runId })
+        return Named(shown.map { items -> items.map { ViolationRecord(it, byRun.getValue(it.runId)) } }, namesOfRuns(byRun.values))
     }
 
     @Transactional(readOnly = true)
@@ -178,6 +189,34 @@ internal class FindQc(
         return Named(LeveyJennings(subject, parameterCode, material, first, last, points), names)
     }
 
+    /** The control IDs in use on the analyzers the staff member sees, by analyzer and sample ID (ADR-123). */
+    @Transactional(readOnly = true)
+    fun controls(): Named<List<QcControlId>> {
+        policy.require(QualityPermissions.VIEW, Purpose.QUALITY)
+        val all = readings.controls()
+        val names = namesOf(all.map { it.analyzerId }, emptyList(), all.map { it.materialId })
+        val seen = all.filter { it.analyzerId in names.analyzers }
+        return Named(seen.sortedWith(compareBy({ names.nameOf(it.analyzerId) }, { it.sampleId })), names)
+    }
+
+    /** The latest QC values from the analyzers the staff member sees that wait to be recorded, latest first. */
+    @Transactional(readOnly = true)
+    fun waiting(): Named<Listing<QcReading>> {
+        policy.require(QualityPermissions.VIEW, Purpose.QUALITY)
+        val all = Listing.first(LATEST_WAITING, readings::waiting)
+        val names = namesOf(all.items.map { it.analyzerId }, emptyList(), emptyList())
+        return Named(all.map { items -> items.filter { it.analyzerId in names.analyzers } }, names)
+    }
+
+    /** [reading] with the names it shows. */
+    @Transactional(readOnly = true)
+    fun named(reading: QcReading): Named<QcReading> {
+        policy.require(QualityPermissions.VIEW, Purpose.QUALITY)
+        return Named(reading, namesOf(listOf(reading.analyzerId), emptyList(), emptyList()))
+    }
+
+    private fun QcNames.nameOf(analyzer: AnalyzerId): String = analyzers.getValue(analyzer).name
+
     private fun seen(analyzer: AnalyzerId) {
         if (!visible(analyzer)) throw ResourceNotFound("analyzer")
     }
@@ -194,7 +233,7 @@ internal class FindQc(
         materialIds: Collection<UUID>,
     ): QcNames {
         val seen = analyzers.find(analyzerIds.toSet()).filterValues { policy.allows(QualityPermissions.VIEW, it.siteId) }
-        val orderable = tests.orderable(testIds.toSet())
+        val orderable = tests.approved(testIds.toSet())
         val versions = tests.versions(orderable.values.map { it.versionId })
         val parameters =
             orderable.mapValues { (_, test) -> versions[test.versionId]?.parameters.orEmpty().associate { it.code to it.name } }
@@ -204,17 +243,9 @@ internal class FindQc(
     private companion object {
         const val LATEST_RUNS = 50
         const val LATEST_VIOLATIONS = 200
+        const val LATEST_WAITING = 500
         const val DEFAULT_DAYS = 30L
         const val MAX_DAYS = 93L
         const val MAX_POINTS = 1000
     }
-}
-
-/** The QC gate: a test on an analyzer is held while one of its violations is open (REQ-QUAL-005). */
-@Service
-internal class QcGate(
-    private val runs: QcRunRepository,
-) : Quality {
-    @Transactional(readOnly = true)
-    override fun held(subjects: Collection<QcSubject>): Set<QcSubject> = runs.held(subjects)
 }

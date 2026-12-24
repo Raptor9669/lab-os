@@ -5,11 +5,14 @@ import com.labos.instruments.internal.db.AcceptedSampleRepository
 import com.labos.instruments.internal.domain.AcceptedSample
 import com.labos.instruments.internal.domain.AcceptedTest
 import com.labos.orders.VisitId
+import com.labos.orders.events.OrderItemsCancelled
 import com.labos.platform.SiteId
 import com.labos.platform.TenantEventListener
 import com.labos.specimen.SpecimenId
 import com.labos.specimen.events.SpecimenAccepted
 import com.labos.specimen.events.SpecimenAliquoted
+import com.labos.specimen.events.SpecimenRejected
+import com.labos.specimen.events.SpecimenTestAdded
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -42,6 +45,42 @@ internal class OrderCacheFeed(
         samples.find(event.aliquotOf)?.let(devices::sendOrders)
     }
 
+    /**
+     * Records the test [event]'s sample took (ADR-112), with the sample if its acceptance is still to
+     * be heard of, and sends the sample's entry again with it.
+     */
+    @Transactional
+    fun testAdded(event: SpecimenTestAdded) {
+        if (record(event.specimenId, event.sampleId, event.siteId, event.visitId, event.acceptedAt, event.items)) return
+        val added = event.items.filter { it.orderItemId == event.added }
+        if (!samples.addTests(event.specimenId, accepted(added))) return
+        samples.find(event.specimenId)?.let(devices::sendOrders)
+    }
+
+    /**
+     * Takes the tests cancelled at their visit out of the order caches (ADR-144): each sample that had
+     * one is sent again without them, so no analyzer runs what nobody waits for.
+     */
+    @Transactional
+    fun cancelled(event: OrderItemsCancelled) {
+        if (event.items.isEmpty()) return
+        samples.dropTests(event.items, event.occurredAt).sortedBy { it.value }.mapNotNull(samples::find).forEach(devices::sendOrders)
+    }
+
+    /** Takes the rejected sample of [event] out of the order caches (ADR-144). */
+    @Transactional
+    fun rejected(event: SpecimenRejected) {
+        if (samples.dropSample(event.specimenId, event.occurredAt)) samples.find(event.specimenId)?.let(devices::sendOrders)
+    }
+
+    private fun accepted(items: List<SpecimenAccepted.Item>): List<AcceptedTest> {
+        val versions = tests.versions(items.map { it.testVersionId })
+        return items.map { item ->
+            val version = checkNotNull(versions[item.testVersionId]) { "Test version ${item.testVersionId} stays" }
+            AcceptedTest(item.orderItemId, item.testVersionId, version.testId, version.parameters.map { it.code })
+        }
+    }
+
     private fun record(
         specimen: SpecimenId,
         sampleId: String,
@@ -50,18 +89,13 @@ internal class OrderCacheFeed(
         acceptedAt: Instant,
         items: List<SpecimenAccepted.Item>,
     ): Boolean {
-        val versions = tests.versions(items.map { it.testVersionId })
         val sample =
             AcceptedSample(
                 specimenId = specimen,
                 sampleId = sampleId,
                 siteId = site,
                 acceptedAt = acceptedAt,
-                tests =
-                    items.map { item ->
-                        val version = checkNotNull(versions[item.testVersionId]) { "Test version ${item.testVersionId} stays" }
-                        AcceptedTest(item.orderItemId, item.testVersionId, version.testId, version.parameters.map { it.code })
-                    },
+                tests = accepted(items),
             )
         if (!samples.insert(sample, visit.value)) return false
         // Sent as recorded: without the tests a later aliquot of it holds.
@@ -74,7 +108,7 @@ internal class OrderCacheFeed(
     }
 }
 
-/** Hears of each accepted sample, and each aliquot, from specimen. */
+/** Hears of each accepted sample, each aliquot and each rejection from specimen, and of cancelled tests from orders. */
 @Component
 internal class SpecimenAcceptedListener(
     private val feed: OrderCacheFeed,
@@ -84,4 +118,13 @@ internal class SpecimenAcceptedListener(
 
     @TenantEventListener
     fun on(event: SpecimenAliquoted) = feed.aliquoted(event)
+
+    @TenantEventListener
+    fun on(event: SpecimenTestAdded) = feed.testAdded(event)
+
+    @TenantEventListener
+    fun on(event: SpecimenRejected) = feed.rejected(event)
+
+    @TenantEventListener
+    fun on(event: OrderItemsCancelled) = feed.cancelled(event)
 }

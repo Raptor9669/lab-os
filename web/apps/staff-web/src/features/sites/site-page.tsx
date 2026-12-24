@@ -22,6 +22,7 @@ const MAX_ADDRESS_LINES = 4;
 /** A registration number as the server takes it (server: SiteRules.REGISTRATION_NUMBER). */
 const REGISTRATION_NUMBER = /^[A-Za-z0-9][A-Za-z0-9 ./-]{0,39}$/;
 const MAX_REGISTRATION_NUMBER = 40;
+const GSTIN_LENGTH = 15;
 
 export function SitePage() {
   const { t } = useTranslation('platform');
@@ -70,11 +71,12 @@ function SiteCard({ site }: { site: SiteDetails }) {
   );
 }
 
-type Problem = 'address' | 'registrationNumber' | 'notApplicable';
+type Problem = 'address' | 'registrationNumber' | 'notApplicable' | 'gstin';
 
 interface Problems {
   address?: Problem;
   registrationNumber?: Problem;
+  gstin?: Problem;
 }
 
 interface DetailsFormProps {
@@ -89,14 +91,17 @@ function DetailsForm({ site, registration }: DetailsFormProps) {
   const queryClient = useQueryClient();
   const addressInput = useRef<HTMLTextAreaElement>(null);
   const numberInput = useRef<HTMLInputElement>(null);
+  const gstinInput = useRef<HTMLInputElement>(null);
   const [address, setAddress] = useState(site.address ?? '');
   const [number, setNumber] = useState(site.registrationNumber ?? '');
+  const [gstin, setGstin] = useState(site.gstin ?? '');
   const [problems, setProblems] = useState<Problems>({});
   const [saved, setSaved] = useState(false);
   const show = (found: Problems) => {
     setProblems(found);
     if (found.address !== undefined) addressInput.current?.focus();
     else if (found.registrationNumber !== undefined) numberInput.current?.focus();
+    else if (found.gstin !== undefined) gstinInput.current?.focus();
   };
   const save = useChangeSiteDetails({
     mutation: {
@@ -105,6 +110,7 @@ function DetailsForm({ site, registration }: DetailsFormProps) {
         // As the server keeps them: lines trimmed, spaces collapsed, blank lines dropped.
         setAddress(updated.address ?? '');
         setNumber(updated.registrationNumber ?? '');
+        setGstin(updated.gstin ?? '');
         setSaved(true);
       },
       onError: (error) => {
@@ -134,6 +140,8 @@ function DetailsForm({ site, registration }: DetailsFormProps) {
           data: {
             address,
             ...(registration === undefined || typedNumber === '' ? {} : { registrationNumber: typedNumber }),
+            // The server checks its form and check character; leaving it out clears it.
+            ...(gstin.trim() === '' ? {} : { gstin: gstin.trim() }),
           },
           headers: { 'If-Match': `"${String(site.version)}"` },
         });
@@ -189,6 +197,26 @@ function DetailsForm({ site, registration }: DetailsFormProps) {
           )}
         </Field>
       )}
+      <Field
+        id={`${id}-gstin`}
+        label={t('site.form.gstin')}
+        hint={t('site.form.gstinHint')}
+        error={problems.gstin === undefined ? undefined : t('site.problems.gstin')}
+      >
+        {(control) => (
+          <Input
+            {...control}
+            ref={gstinInput}
+            value={gstin}
+            maxLength={GSTIN_LENGTH}
+            autoComplete="off"
+            className="max-w-sm font-mono uppercase"
+            onChange={(event) => {
+              setGstin(event.target.value);
+            }}
+          />
+        )}
+      </Field>
       <Button type="submit" className="w-fit" disabled={save.isPending}>
         {save.isPending ? t('site.form.submitting') : t('site.form.submit')}
       </Button>
@@ -216,6 +244,7 @@ function fromServer(problem: ApiProblem): Problems {
   const found: Problems = {};
   for (const error of problem.errors) {
     if (error.field === 'address') found.address = 'address';
+    if (error.field === 'gstin') found.gstin = 'gstin';
     if (error.field === 'registrationNumber')
       found.registrationNumber = error.code === 'NotApplicable' ? 'notApplicable' : 'registrationNumber';
   }

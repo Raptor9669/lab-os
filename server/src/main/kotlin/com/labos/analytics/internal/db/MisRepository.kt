@@ -49,7 +49,7 @@ import kotlin.math.roundToInt
 internal class MisRepository(
     private val dsl: DSLContext,
 ) {
-    /** Visits registered at the site in the period, by day in India and priority. */
+    /** Visits registered at the site in the period, by day in India and priority, but not one whose every test was cancelled. */
     fun registrations(
         site: SiteId,
         period: MisPeriod,
@@ -62,6 +62,7 @@ internal class MisRepository(
             .from(RPT_VISIT)
             .where(RPT_VISIT.SITE_ID.eq(site.value))
             .and(within(RPT_VISIT.REGISTERED_AT, period))
+            .and(RPT_VISIT.CANCELLED.isFalse)
             .groupBy(day)
             .orderBy(day)
             .fetch { DailyRegistrations(it[day], it[routine], it[urgent]) }
@@ -173,8 +174,8 @@ internal class MisRepository(
             .asTable("tests")
 
     /**
-     * Visits registered at the site in the period by priority, those whose report was sent, and the
-     * median minutes to the first sending.
+     * Visits registered at the site in the period by priority, but not one whose every test was cancelled,
+     * those whose report was sent, and the median minutes to the first sending.
      */
     fun patientTurnaround(
         site: SiteId,
@@ -193,6 +194,7 @@ internal class MisRepository(
                 .from(RPT_VISIT)
                 .where(RPT_VISIT.SITE_ID.eq(site.value))
                 .and(within(RPT_VISIT.REGISTERED_AT, period))
+                .and(RPT_VISIT.CANCELLED.isFalse)
                 .asTable("visits")
         val priority = column(visits, RPT_VISIT.PRIORITY)
         val sent = column(visits, firstSent)

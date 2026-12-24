@@ -10,9 +10,12 @@ import com.labos.instruments.internal.db.jooq.tables.records.TestMappingRecord
 import com.labos.instruments.internal.domain.Analyzer
 import com.labos.instruments.internal.domain.AnalyzerSettings
 import com.labos.instruments.internal.domain.AnalyzerStatus
+import com.labos.instruments.internal.domain.FlowControl
+import com.labos.instruments.internal.domain.Link
 import com.labos.instruments.internal.domain.LinkMode
 import com.labos.instruments.internal.domain.MappedCode
 import com.labos.instruments.internal.domain.MappingStatus
+import com.labos.instruments.internal.domain.Parity
 import com.labos.instruments.internal.domain.TestMapping
 import com.labos.platform.DeviceId
 import com.labos.platform.SiteId
@@ -126,6 +129,13 @@ internal class AnalyzerRepository(
             other(except),
         )
 
+    /** Whether another analyzer is on [device]'s serial [port]. */
+    fun serialPortTaken(
+        device: DeviceId,
+        port: String,
+        except: AnalyzerId? = null,
+    ): Boolean = dsl.fetchExists(ANALYZER, inUse(), ANALYZER.DEVICE_ID.eq(device.value), ANALYZER.SERIAL_PORT.eq(port), other(except))
+
     /** Records a signatory's approval of [analyzer]'s interface validation, with its evidence. */
     fun insertValidation(
         id: UUID,
@@ -156,9 +166,18 @@ internal class AnalyzerRepository(
         name = settings.name
         make = settings.make
         model = settings.model
-        linkMode = settings.mode.code
-        host = settings.host
-        port = settings.port
+        val network = settings.link as? Link.Network
+        val serial = settings.link as? Link.Serial
+        linkMode = settings.link.mode.code
+        host = network?.host
+        port = network?.port
+        ordersPort = network?.ordersPort
+        serialPort = serial?.port
+        baudRate = serial?.baudRate
+        dataBits = serial?.dataBits
+        parity = serial?.parity?.code
+        stopBits = serial?.stopBits
+        flowControl = serial?.flowControl?.code
         dialect = settings.dialect
         status = analyzer.status.code
         liveSince = analyzer.liveSince?.atUtc()
@@ -175,13 +194,36 @@ internal class AnalyzerRepository(
                     make = record.make,
                     model = record.model,
                     deviceId = DeviceId(record.deviceId),
-                    mode = checkNotNull(LinkMode.fromCode(record.linkMode)) { "Link mode ${record.linkMode}" },
-                    host = record.host,
-                    port = record.port,
+                    link = toLink(record),
                     dialect = record.dialect,
                 ),
             status = AnalyzerStatus.fromCode(record.status),
             liveSince = record.liveSince?.toInstant(),
             version = record.version,
         )
+
+    private fun toLink(record: AnalyzerRecord): Link =
+        when (checkNotNull(LinkMode.fromCode(record.linkMode)) { "Link mode ${record.linkMode}" }) {
+            LinkMode.CONNECT -> {
+                Link.Network(listens = false, record.host.present(), record.port.present())
+            }
+
+            LinkMode.LISTEN -> {
+                Link.Network(listens = true, record.host.present(), record.port.present(), record.ordersPort)
+            }
+
+            LinkMode.SERIAL -> {
+                Link.Serial(
+                    record.serialPort.present(),
+                    record.baudRate.present(),
+                    record.dataBits.present(),
+                    Parity.fromCode(record.parity.present()),
+                    record.stopBits.present(),
+                    FlowControl.fromCode(record.flowControl.present()),
+                )
+            }
+        }
+
+    /** A column its link has, as the table's constraint makes sure. */
+    private fun <T : Any> T?.present(): T = checkNotNull(this) { "An analyzer's link is incomplete" }
 }

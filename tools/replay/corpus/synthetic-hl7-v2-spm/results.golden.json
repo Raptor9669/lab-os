@@ -1,0 +1,53 @@
+{
+  "messages": [
+    {
+      "results": [
+        {
+          "record": 4,
+          "sampleId": "2612150001",
+          "test": "GLU",
+          "value": "5.4",
+          "units": "mmol/L",
+          "referenceRange": "",
+          "flags": "",
+          "status": "F",
+          "completedAt": "20261215092812",
+          "instrument": "SYN-1",
+          "qc": false
+        },
+        {
+          "record": 7,
+          "sampleId": "QC-L1",
+          "test": "GLU",
+          "value": "5.1",
+          "units": "mmol/L",
+          "referenceRange": "",
+          "flags": "",
+          "status": "F",
+          "completedAt": "20261215092812",
+          "instrument": "SYN-1",
+          "qc": true
+        }
+      ],
+      "queries": []
+    },
+    {
+      "results": [
+        {
+          "record": 4,
+          "sampleId": "2612150002",
+          "test": "GLU",
+          "value": "6.2",
+          "units": "mmol/L",
+          "referenceRange": "",
+          "flags": "",
+          "status": "F",
+          "completedAt": "20261215092812",
+          "instrument": "SYN-1",
+          "qc": false
+        }
+      ],
+      "queries": []
+    }
+  ]
+}

@@ -23,6 +23,7 @@ object ResultRules {
     /** The longest value kept: an analyzer's longer value stays in instruments only. */
     const val MAX_VALUE = 200
     const val MAX_REASON = 500
+    private const val MIN_WITHDRAWAL_REASON = 3
 
     /** The dilutions a lab makes, from 1 in 2 to 1 in 10,000 (ADR-069). */
     const val MIN_DILUTION = 2
@@ -42,22 +43,24 @@ object ResultRules {
     fun plainNumber(text: String): BigDecimal? = if (NUMBER.matches(text)) BigDecimal(text) else null
 
     /**
-     * [value] of [parameter] for a patient of [sex] aged [ageDays], sent in [analyzerUnits] by an
-     * analyzer, or null when staff entered it in the parameter's unit.
+     * [value] of [parameter] for [patient], sent in [analyzerUnits] by an analyzer, or null when staff
+     * entered it in the parameter's unit. One sent in another unit, or in none that the lab vouched for,
+     * is compared with nothing (ADR-127).
      */
     fun evaluate(
         value: String,
         parameter: TestVersionDetails.Parameter,
-        sex: Sex,
-        ageDays: Int,
+        patient: PatientBasis,
         analyzerUnits: String? = null,
     ): Evaluation {
         val text = value.trim()
         if (parameter.answers.isNotEmpty()) return answer(text, parameter.answers)
         val unit = parameter.unit ?: return Evaluation(text, null, null, null)
-        if (!analyzerUnits.isNullOrBlank() && analyzerUnits.trim() != unit) return Evaluation(text, unit, Flag.UNIT_MISMATCH, null)
-        val range = rangeUsed(parameter, sex, ageDays)
-        val limits = range ?: criticalLimits(parameter, ageDays)
+        if (analyzerUnits != null && analyzerUnits.trim() != unit) {
+            return Evaluation(text, unit, if (analyzerUnits.isBlank()) Flag.UNIT_MISSING else Flag.UNIT_MISMATCH, null)
+        }
+        val range = rangeUsed(parameter, patient)
+        val limits = range ?: criticalLimits(parameter, patient)
         val decimals = checkNotNull(parameter.decimals) { "A parameter with a unit has decimals" }
         val reading = reading(text, decimals) ?: return Evaluation(text, unit, Flag.NOT_NUMERIC, limits)
         val reported = if (reading.exact) reading.number.toPlainString() else text
@@ -65,24 +68,67 @@ object ResultRules {
     }
 
     /**
-     * The limits a value of [parameter] is flagged against for a patient of [sex] aged [ageDays], or
-     * null when no range applies: what the bench sees before a value is in, and what a value keeps.
+     * The limits a value of [parameter] is flagged against for [patient], or null when no range
+     * applies: what the bench sees before a value is in, and what a value keeps.
      */
     fun rangeUsed(
         parameter: TestVersionDetails.Parameter,
-        sex: Sex,
-        ageDays: Int,
-    ): RangeUsed? = range(parameter, sex, ageDays)?.let { RangeUsed(it.low, it.high, it.criticalLow, it.criticalHigh) }
+        patient: PatientBasis,
+    ): RangeUsed? = range(parameter, patient)?.let { RangeUsed(it.low, it.high, it.criticalLow, it.criticalHigh) }
 
-    /** The one range of [parameter] for a patient of [sex] aged [ageDays], or null when none applies. */
+    /**
+     * The one range of [parameter] for [patient], or null when none applies. Where the version has
+     * ranges by trimester for a pregnant patient's age, only the one for their trimester applies
+     * (ADR-110): never an ordinary range, which would read a pregnancy as if there were none. For a
+     * patient whose age isn't known for certain, the ranges of every age they may be must give the
+     * same limits (ADR-128).
+     */
     fun range(
         parameter: TestVersionDetails.Parameter,
-        sex: Sex,
+        patient: PatientBasis,
+    ): TestVersionDetails.Range? {
+        val ofAge = parameter.ranges.filter { ofAge(it, patient) }
+        val byTrimester = patient.pregnancy != PregnancyStage.NONE && ofAge.any { it.trimester != null }
+        val trimester = if (byTrimester) patient.pregnancy.trimester ?: return null else null
+        val applying = ofAge.filter { covers(it.sex, patient.sex) && it.trimester == trimester }
+        val one = applying.firstOrNull { ofAge(it, patient.ageDays) } ?: return null
+        return one.takeIf { applying.all { other -> sameLimits(one, other) } && coverEveryAge(applying, patient) }
+    }
+
+    private fun sameLimits(
+        one: TestVersionDetails.Range,
+        other: TestVersionDetails.Range,
+    ): Boolean =
+        sameLimit(one.low, other.low) && sameLimit(one.high, other.high) &&
+            sameLimit(one.criticalLow, other.criticalLow) && sameLimit(one.criticalHigh, other.criticalHigh)
+
+    private fun sameLimit(
+        one: BigDecimal?,
+        other: BigDecimal?,
+    ): Boolean = if (one == null || other == null) one == other else one.compareTo(other) == 0
+
+    /** Whether [ranges] leave no age [patient] may be without one. */
+    private fun coverEveryAge(
+        ranges: List<TestVersionDetails.Range>,
+        patient: PatientBasis,
+    ): Boolean {
+        val covered =
+            ranges.sortedBy { it.ageFromDays }.fold(patient.ageFromDays) { from, range ->
+                if (range.ageFromDays > from) from else maxOf(from, range.ageToDays ?: Int.MAX_VALUE)
+            }
+        return covered > patient.ageToDays
+    }
+
+    /** Whether [range] is for any age [patient] may be. */
+    private fun ofAge(
+        range: TestVersionDetails.Range,
+        patient: PatientBasis,
+    ): Boolean = patient.ageToDays >= range.ageFromDays && patient.ageFromDays < (range.ageToDays ?: Int.MAX_VALUE)
+
+    private fun ofAge(
+        range: TestVersionDetails.Range,
         ageDays: Int,
-    ): TestVersionDetails.Range? =
-        parameter.ranges
-            .filter { covers(it.sex, sex) && ageDays >= it.ageFromDays && ageDays < (it.ageToDays ?: Int.MAX_VALUE) }
-            .singleOrNull()
+    ): Boolean = ageDays >= range.ageFromDays && ageDays < (range.ageToDays ?: Int.MAX_VALUE)
 
     /**
      * [entered] as staff typed it for [parameter], checked, and [reason], which a value that replaces
@@ -106,12 +152,50 @@ object ResultRules {
             buildList {
                 valueError(value, parameter)?.let(::add)
                 addAll(repeatErrors(value, replaces, parameter, kind, dilutionFactor))
-                if (replaces && why == null) add(FieldError("reason", "Required"))
-                if (why != null && (why.length > MAX_REASON || CONTROL.containsMatchIn(why))) add(FieldError("reason", "Format"))
+                addAll(reasonErrors(why, replaces))
             }
         if (errors.isNotEmpty()) throw InvalidValue(errors)
         return value to (if (replaces) why else null)
     }
+
+    /**
+     * [parameter] as not measurable for [why] (ADR-144), and [reason], checked as a value's is: any
+     * parameter with a unit or an answer list, since staff write what they need in the others.
+     */
+    fun notMeasurable(
+        why: NotMeasurable,
+        reason: String?,
+        replaces: Boolean,
+        parameter: TestVersionDetails.Parameter,
+    ): Pair<Evaluation, String?> {
+        val kept = reason?.trim()?.takeIf { it.isNotEmpty() }
+        val errors =
+            buildList {
+                if (parameter.calculation != null) add(FieldError("notMeasurable", "Calculated"))
+                if (parameter.unit == null && parameter.answers.isEmpty()) add(FieldError("notMeasurable", "NotAllowed"))
+                addAll(reasonErrors(kept, replaces))
+            }
+        if (errors.isNotEmpty()) throw InvalidValue(errors)
+        return Evaluation(why.words, parameter.unit, Flag.NOT_MEASURABLE, null) to (if (replaces) kept else null)
+    }
+
+    /** [raw] trimmed, or the reason it can't say why values are withdrawn (ADR-144). */
+    fun withdrawalReason(raw: String): String {
+        val kept = raw.trim()
+        if (kept.length !in MIN_WITHDRAWAL_REASON..MAX_REASON || CONTROL.containsMatchIn(kept)) {
+            throw InvalidWithdrawal(listOf(FieldError("reason", if (kept.isEmpty()) "Required" else "Format")))
+        }
+        return kept
+    }
+
+    private fun reasonErrors(
+        reason: String?,
+        replaces: Boolean,
+    ): List<FieldError> =
+        buildList {
+            if (replaces && reason == null) add(FieldError("reason", "Required"))
+            if (reason != null && (reason.length > MAX_REASON || CONTROL.containsMatchIn(reason))) add(FieldError("reason", "Format"))
+        }
 
     /**
      * The reported value of a dilution (ADR-069): [reading], a plain number checked by [checkEntry],
@@ -230,14 +314,15 @@ object ResultRules {
     /**
      * The critical limits a value is still held to when no one range applies to the patient
      * (ADR-104): the tightest of the ranges for the patient's age, whatever the sex, or of every
-     * range when none is for that age. Null when none of them has a critical limit.
+     * range when none is for that age. A range by trimester counts for a pregnant patient only
+     * (ADR-110). Null when none of them has a critical limit.
      */
     private fun criticalLimits(
         parameter: TestVersionDetails.Parameter,
-        ageDays: Int,
+        patient: PatientBasis,
     ): RangeUsed? {
-        val ofAge = parameter.ranges.filter { ageDays >= it.ageFromDays && ageDays < (it.ageToDays ?: Int.MAX_VALUE) }
-        val candidates = ofAge.ifEmpty { parameter.ranges }
+        val ranges = parameter.ranges.filter { it.trimester == null || patient.pregnancy != PregnancyStage.NONE }
+        val candidates = ranges.filter { ofAge(it, patient) }.ifEmpty { ranges }
         val low = candidates.mapNotNull { it.criticalLow }.maxOrNull()
         val high = candidates.mapNotNull { it.criticalHigh }.minOrNull()
         return if (low == null && high == null) null else RangeUsed(null, null, low, high)
@@ -263,6 +348,27 @@ object ResultRules {
             oneRange -> Flag.NORMAL
             else -> Flag.NO_RANGE
         }
+
+    /**
+     * Whether a value, as it was [evaluated], calls for the test of [rule] (ADR-112): flagged beyond a
+     * limit or an abnormal answer, or past the rule's own limits as far as the value settles it. A
+     * value nobody could compare, such as one with no range, calls for nothing.
+     */
+    fun callsFor(
+        rule: TestVersionDetails.Reflex,
+        evaluated: Evaluation,
+        decimals: Int?,
+    ): Boolean {
+        if (rule.abnormal) return evaluated.flag in ABNORMAL
+        if (evaluated.unit == null || decimals == null || evaluated.flag in UNREADABLE) return false
+        val reading = reading(evaluated.reported, decimals) ?: return false
+        return rule.below?.let(reading::below) == true || rule.above?.let(reading::above) == true
+    }
+
+    /** The flags of values that say nothing of the parameter, where one behind a limit sign may (ADR-104). */
+    private val UNREADABLE = Flag.UNREAD - Flag.NOT_NUMERIC
+
+    private val ABNORMAL = setOf(Flag.LOW, Flag.HIGH, Flag.CRITICAL_LOW, Flag.CRITICAL_HIGH, Flag.ABNORMAL)
 
     private fun covers(
         range: RangeSex,

@@ -4,6 +4,8 @@
 - **Date:** 2026-12-20
 - **Changes:** implementation guide §22.17 (the delivery settings say whether reports are held for
   dues). Builds on ADR-050 and ADR-068
+- **Changed by:** ADR-136, which doesn't hold the reports of a rate card on credit; ADR-139, which holds a visit on
+  credit until it is billed; ADR-142, which sends a held report once what held it ends
 
 ## Context
 

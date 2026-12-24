@@ -5,6 +5,7 @@ import com.labos.platform.StandardRole
 import com.labos.reporting.internal.domain.PatientCorrectedSinceValidation
 import com.labos.reporting.internal.domain.SigningHelperNotConnected
 import com.labos.test.IntegrationTest
+import com.labos.test.TestCatalog
 import com.labos.test.TestInstruments
 import com.labos.test.TestLabs
 import com.labos.test.TestReports
@@ -70,7 +71,8 @@ internal class PatientCorrectionTest
             JsonPath.read<String>(reread, "$.patientSex") shouldBe "male"
             JsonPath.read<String>(reread, "$.results[0].value.flag") shouldBe "low"
             JsonPath.read<String>(reread, "$.results[0].value.reportedValue") shouldBe "12.5"
-            JsonPath.read<String>(reread, "$.results[0].revisions[1].reason") shouldBe "The patient's sex or birth date was corrected"
+            JsonPath.read<String>(reread, "$.results[0].revisions[1].reason") shouldBe
+                "The patient, or their sex, birth date or pregnancy, was corrected"
             // A range for any sex reads the same, so that value has no new revision.
             JsonPath.read<List<Any>>(reread, "$.results[1].revisions") shouldHaveSize 1
             mvc.get("/api/v1/orders/visits/$visit") { with(desk) }.andExpect {
@@ -103,6 +105,29 @@ internal class PatientCorrectionTest
             labs.audited(lab.tenant, "orders") shouldContain "orders.visit.patient-corrected"
             labs.audited(lab.tenant, "results").filter { it == "results.test-result.reread" } shouldHaveSize 2
             labs.audited(lab.tenant, "results").filter { it == "results.test-result.patient-corrected" } shouldHaveSize 1
+        }
+
+        @Test
+        @Verifies("REQ-CATL-021", "REQ-RSLT-021")
+        fun `a value calculated by sex and age is worked out again when the patient is corrected`() {
+            val lab = reports.lab()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val patient = labs.patient(desk)
+            val test = labs.pricedTest(lab.tenant, "BYSEX", 30_000, parameters = TestCatalog.CALCULATED_BY_SEX)
+            val tube = instruments.acceptedSample(lab.tenant, test, patient = patient)
+            val id = results.await(lab.bench, tube.sampleId, count = 1).getValue("BYSEX")
+            results.enter(lab.bench, id, "A", version = 1, value = "12.0").andExpect {
+                jsonPath("$.results[1].value.reportedValue") { value("24.0") }
+            }
+
+            correct(desk, patient, mapOf("fullName" to "Corrected Patient", "sex" to "male", "reason" to "Sex chosen wrongly at the desk"))
+                .andExpect { status { isOk() } }
+
+            val again = results.awaitDetails(lab.bench, id) { JsonPath.read<List<Any>>(it, "$.results[1].revisions").size == 2 }
+            JsonPath.read<String>(again, "$.results[1].value.reportedValue") shouldBe "36.0"
+            JsonPath.read<String>(again, "$.results[1].value.source") shouldBe "calculated"
+            JsonPath.read<String>(again, "$.results[1].value.reason") shouldBe
+                "The patient, or their sex, birth date or pregnancy, was corrected"
         }
 
         private fun correct(

@@ -27,11 +27,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '../../app/hooks';
+import { MoreRows } from '../../app/more-rows';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { SAMPLES_FEATURE, SamplePermissions } from './permissions';
 import { SampleNote } from './sample-note';
 import { SampleStatus } from './sample-status';
+import { useTubeName } from './tube-name';
 
 const CATEGORIES = Object.values(WasteCategory);
 /** A sample ID as a scanner or a person types it: 10 digits; the server checks the last one. */
@@ -67,7 +69,7 @@ function Disposal() {
     ...added,
     ...(due.data?.items ?? []).filter((sample) => !added.some((each) => each.id === sample.id)),
   ];
-  const chosen = listed.filter((sample) => !left.has(sample.id));
+  const chosen = listed.filter((sample) => sample.keptFor === undefined && !left.has(sample.id));
   const dispose = useDisposeSpecimens({
     mutation: {
       onSuccess: (disposed, { data }) => {
@@ -128,6 +130,7 @@ function Disposal() {
               });
             }}
           >
+            <MoreRows more={due.data.more} />
             <DueTable
               samples={listed}
               left={left}
@@ -231,6 +234,7 @@ interface DueTableProps {
 
 function DueTable({ samples, left, onToggle }: DueTableProps) {
   const { t } = useTranslation('specimen');
+  const tubeName = useTubeName();
   return (
     <Table>
       <TableHead>
@@ -251,7 +255,8 @@ function DueTable({ samples, left, onToggle }: DueTableProps) {
               <input
                 type="checkbox"
                 className="size-5 shrink-0 accent-primary"
-                checked={!left.has(sample.id)}
+                checked={sample.keptFor === undefined && !left.has(sample.id)}
+                disabled={sample.keptFor !== undefined}
                 aria-label={t('disposal.choose', { sampleId: sample.sampleId })}
                 onChange={(event) => {
                   onToggle(sample, event.target.checked);
@@ -260,9 +265,12 @@ function DueTable({ samples, left, onToggle }: DueTableProps) {
             </TableCell>
             <TableCell className="font-mono tabular-nums">{sample.sampleId}</TableCell>
             <TableCell>{sample.patient.fullName}</TableCell>
-            <TableCell>{t(`tubes.${sample.tube}`)}</TableCell>
+            <TableCell>{tubeName(sample)}</TableCell>
             <TableCell>
               <SampleStatus status={sample.status} /> <SampleNote sample={sample} />
+              {sample.keptFor === undefined ? null : (
+                <p className="text-sm text-muted-foreground">{t(`disposal.keep.${sample.keptFor}`)}</p>
+              )}
             </TableCell>
           </TableRow>
         ))}

@@ -1,5 +1,5 @@
 import type { OperatorSession } from '@labos/api-client/platform';
-import type { Lab, LabPage, PlanList } from '@labos/api-client/saas';
+import type { Lab, LabEntitlements, LabPage, LabSite, PlanList } from '@labos/api-client/saas';
 import { json } from './fake-api';
 
 // Invented labs and plans only. The plans aren't the catalogue's: screens never depend on which
@@ -14,9 +14,11 @@ export const operatorSession: OperatorSession = {
   permissions: [
     'connect.device.oversee',
     'integration.failed-message.view',
+    'platform.undelivered-event.recover',
     'saas.lab.set-up',
     'saas.lab.view',
     'saas.plan.change',
+    'saas.site.manage',
     'saas.support-session.request',
   ],
 };
@@ -58,9 +60,32 @@ export const plans: PlanList = {
   ],
 };
 
-/** A lab with no support sessions, no Lab Connect PCs and no failed messages. */
+export const mainSite: LabSite = {
+  id: '7e2a0c63-9d4f-4b80-9c35-4f6e8a0b2c34',
+  code: 'MAIN',
+  name: 'Sharma Diagnostics, Main Road',
+  stateCode: 'IN-MH',
+  pincode: '411001',
+  status: 'active',
+  rules: 'Invented state rules',
+  version: 1,
+};
+
+/** What a lab has by its plan alone: an add-on it may buy, a compliance feature and a limit. */
+export const planOnly: LabEntitlements = {
+  features: [
+    { key: 'analytics.mis', description: 'Basic MIS', included: false, compliance: false },
+    { key: 'quality.qc', description: 'Internal QC', included: false, compliance: true },
+  ],
+  limits: [{ key: 'platform.users', description: 'Active staff accounts', value: 3 }],
+  overrides: [],
+};
+
+/** A lab with one site, nothing beyond its plan, no support sessions, no Lab Connect PCs and no failed messages. */
 export function quietLab(labId: string) {
   return {
+    [`GET ${LABS_PATH}/${labId}/sites`]: json({ items: [mainSite] }),
+    [`GET ${LABS_PATH}/${labId}/entitlements`]: json(planOnly),
     [`GET ${LABS_PATH}/${labId}/support-sessions`]: json({ items: [] }),
     [`GET /ops/v1/connect/labs/${labId}/devices`]: json({ items: [] }),
     [`GET /ops/v1/integration/labs/${labId}/failed-messages`]: json({ items: [] }),

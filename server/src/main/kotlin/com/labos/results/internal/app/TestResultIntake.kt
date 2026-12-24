@@ -8,6 +8,7 @@ import com.labos.instruments.events.InstrumentResultReceived
 import com.labos.orders.OrderItems
 import com.labos.orders.Visits
 import com.labos.orders.events.OrderItemsCancelled
+import com.labos.orders.events.VisitMoved
 import com.labos.orders.events.VisitPatientCorrected
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -24,7 +25,8 @@ import com.labos.results.internal.db.TestResultRepository
 import com.labos.results.internal.domain.AnalyzerSource
 import com.labos.results.internal.domain.LateValue
 import com.labos.results.internal.domain.ParameterResult
-import com.labos.results.internal.domain.PatientAge
+import com.labos.results.internal.domain.PatientBasis
+import com.labos.results.internal.domain.RecordedValue
 import com.labos.results.internal.domain.ResultRules
 import com.labos.results.internal.domain.Revision
 import com.labos.results.internal.domain.RevisionKind
@@ -35,6 +37,7 @@ import com.labos.specimen.SpecimenId
 import com.labos.specimen.Specimens
 import com.labos.specimen.events.SpecimenAccepted
 import com.labos.specimen.events.SpecimenAliquoted
+import com.labos.specimen.events.SpecimenTestAdded
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
@@ -52,6 +55,7 @@ internal class TestResultIntake(
     private val specimens: Specimens,
     private val visits: Visits,
     private val tests: Tests,
+    private val readingVersions: ReadingVersions,
     private val instrumentResults: InstrumentResults,
     private val results: TestResultRepository,
     private val dropped: DroppedTestResultRepository,
@@ -59,6 +63,7 @@ internal class TestResultIntake(
     private val deltaChecks: DeltaChecks,
     private val calculations: Calculations,
     private val orderItems: OrderItems,
+    private val reflexes: ReflexProposals,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -86,9 +91,17 @@ internal class TestResultIntake(
      */
     @Transactional
     fun cancelled(event: OrderItemsCancelled) {
-        dropped.cancel(event.items).forEach { test ->
+        val cancelled = dropped.cancel(event.items)
+        cancelled.forEach { test ->
             auditLog.record(AuditEntry("results.test-result.cancelled", ENTITY, test.value, Purpose.CARE))
         }
+        reflexes.withdraw(cancelled)
+    }
+
+    /** Makes the test result of the test an accepted sample took after it was accepted (ADR-112). */
+    @Transactional
+    fun testAdded(specimen: SpecimenId) {
+        make(specimen, always = true)
     }
 
     @Transactional
@@ -100,7 +113,7 @@ internal class TestResultIntake(
             results.lockAndFindByOrderItem(received.orderItemId)
                 ?: return log.warn("Instrument result {} is for an order item with no test result", received.id)
         val parameter = test.parameters.firstOrNull { it.code == received.parameterCode }
-        val version = checkNotNull(tests.versions(listOf(test.testVersionId))[test.testVersionId]) { "A test result's version exists" }
+        val version = readingVersions.of(test)
         val value = received.value.trim()
         when {
             // The value is of the rejected tube, not of the sample the test now waits on (ADR-102).
@@ -171,15 +184,17 @@ internal class TestResultIntake(
         value: String,
     ) {
         val definition = version.parameters.first { it.code == parameter.code }
-        val evaluation = ResultRules.evaluate(value, definition, test.patientSex, test.ageDays, received.units)
+        val source =
+            AnalyzerSource(received.id, received.analyzerId, received.units, received.flags, received.status, received.assumedUnit)
+        val evaluation = ResultRules.evaluate(value, definition, test.patient, source.unit)
         val revision =
             Revision(
                 number = parameter.revisions.size + 1,
                 value = value,
                 evaluation = evaluation,
                 source = ValueSource.ANALYZER,
-                analyzer = AnalyzerSource(received.id, received.analyzerId, received.units, received.flags, received.status),
-                reason = if (parameter.current == null) null else REPEATED,
+                analyzer = source,
+                reason = parameter.reasonFor(REPEATED),
                 recordedAt = clock.nowMicros(),
                 recordedBy = null,
                 // The analyzer ran the sample again (ADR-069).
@@ -187,7 +202,6 @@ internal class TestResultIntake(
                 delta = deltaChecks.check(test, definition, evaluation),
             )
         results.addRevision(parameter.id, revision)
-        criticalAlerts.recorded(test, parameter, revision)
         auditLog.record(
             AuditEntry(
                 "results.result.recorded",
@@ -208,8 +222,10 @@ internal class TestResultIntake(
                 revision.number,
             ),
         )
-        val calculated = calculations.recalculate(test, version, parameter, revision)
-        val values = test.parameters.count { it.current != null || it.id == parameter.id || it.id in calculated }
+        val recorded = listOf(RecordedValue(parameter, revision)) + calculations.recalculate(test, version, parameter, revision)
+        criticalAlerts.recorded(test, recorded)
+        val given = recorded.map { it.parameter.id }.toSet()
+        val values = test.parameters.count { it.current != null || it.id in given }
         val status = test.statusWith(values)
         results.updateStatus(test.id, status, test.version)
         if (status == TestResultStatus.TO_VALIDATE) orderItems.resulted(listOf(test.orderItemId))
@@ -230,7 +246,7 @@ internal class TestResultIntake(
         val visit = checkNotNull(visits.find(specimen.visitId)) { "A sample's visit is the lab's" }
         val items = visit.items.filter { it.id in specimen.items }
         val versions = tests.versions(items.map { it.testVersionId }.toSet())
-        val ageDays = PatientAge.inDays(visit.patientBirthDate, collectedAt)
+        val patient = PatientBasis.of(visit, collectedAt)
         val now = clock.nowMicros()
         items.forEach { item ->
             val version = checkNotNull(versions[item.testVersionId]) { "An ordered test's version is the lab's" }
@@ -243,8 +259,7 @@ internal class TestResultIntake(
                     siteId = specimen.siteId,
                     sampleId = specimen.sampleId,
                     testVersionId = item.testVersionId,
-                    patientSex = visit.patientSex,
-                    ageDays = ageDays,
+                    patient = patient,
                     collectedAt = collectedAt,
                     receivedAt = receivedAt,
                     acceptedAt = acceptedAt,
@@ -252,6 +267,7 @@ internal class TestResultIntake(
                     patientId = visit.patientId,
                     testId = version.testId,
                     urgent = visit.urgent,
+                    sampleRemarks = specimen.remarks,
                 ),
                 now,
             )
@@ -280,14 +296,20 @@ internal class ResultsListener(
     fun on(event: SpecimenAliquoted) = intake.aliquoted(event)
 
     @TenantEventListener
+    fun on(event: SpecimenTestAdded) = intake.testAdded(event.specimenId)
+
+    @TenantEventListener
     fun on(event: InstrumentResultReceived) = intake.received(event)
 
     @TenantEventListener
     fun on(event: OrderItemsCancelled) = intake.cancelled(event)
 
-    /** Only a corrected sex or birth date changes how a value reads (ADR-103). */
+    /** Only a corrected sex, birth date or pregnancy changes how a value reads (ADR-103, ADR-110). */
     @TenantEventListener
     fun on(event: VisitPatientCorrected) {
         if (event.clinical) reread.corrected(event.visitId)
     }
+
+    @TenantEventListener
+    fun on(event: VisitMoved) = reread.moved(event.visitId, event.from, event.to)
 }

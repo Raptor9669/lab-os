@@ -246,7 +246,8 @@ paths:
       description: >
         Sends a six-digit code, valid for ten minutes, to a mobile number on the patient's record,
         by SMS or WhatsApp, in the language the patient reads the notice in. A patient is sent at
-        most five codes an hour.
+        most five codes an hour. The code that records a child's consent must go to a parent's or
+        guardian's number, which recording it checks.
       x-permission: consent.record.capture
       parameters:
         - $ref: '#/components/parameters/PatientId'
@@ -285,7 +286,9 @@ paths:
         Records what the patient chose on the latest version of the lab's notice, with the code
         they were sent. Each purpose they ticked is consented to from now, replacing their earlier
         consent; each they left unticked ends any consent they had given to it. They are sent a
-        receipt. Five wrong codes need a new code; each code records one capture.
+        receipt. Five wrong codes need a new code; each code records one capture. When the patient
+        may be under 18, a parent or guardian chooses for them: the code went to a number on the
+        record that is a parent's or guardian's, and `guardianName` says who they are.
       x-permission: consent.record.capture
       parameters:
         - $ref: '#/components/parameters/PatientId'
@@ -1700,6 +1703,14 @@ components:
         code:
           type: string
           pattern: '^[0-9]{6}$'
+        guardianName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: >
+            The parent or lawful guardian who chose for the patient, who says they are 18 or older.
+            Needed when the patient may be under 18; for an adult, only with a code sent to their
+            guardian's number.
     CaptureChannel:
       type: string
       enum: [desk, qr, web]
@@ -1742,6 +1753,19 @@ components:
           description: Every purpose the notice version offered, in its order.
           items:
             $ref: '#/components/schemas/PurposeChoice'
+        guardian:
+          $ref: '#/components/schemas/ConsentGuardian'
+    ConsentGuardian:
+      type: object
+      description: The parent or lawful guardian who chose for the patient; absent when the patient chose for themselves.
+      required: [name, relationship]
+      properties:
+        name:
+          type: string
+        relationship:
+          type: string
+          enum: [parent, guardian]
+          description: Whose number the code went to, as the patient's record has it.
     InvitationChannel:
       type: string
       enum: [qr, web]
@@ -1823,12 +1847,17 @@ components:
         offered the purpose yet.
     PurposeConsent:
       type: object
-      required: [purpose, status]
+      required: [purpose, status, onOtherRecord]
       properties:
         purpose:
           type: string
         status:
           $ref: '#/components/schemas/ConsentStatus'
+        onOtherRecord:
+          type: boolean
+          description: >
+            Whether they withdrew it on another of their merged records, after any consent on this
+            one, which counts for the person (ADR-059). Only ever true when withdrawn.
         since:
           type: string
           format: date-time
@@ -1877,11 +1906,16 @@ components:
             type: string
     PatientConsents:
       type: object
-      required: [patientId, purposes]
+      required: [patientId, child, purposes]
       properties:
         patientId:
           type: string
           format: uuid
+        child:
+          type: boolean
+          description: >
+            Whether the patient may be under 18 today, going by the latest day they may have been
+            born on, so that a parent or guardian chooses for them.
         purposes:
           type: array
           items:

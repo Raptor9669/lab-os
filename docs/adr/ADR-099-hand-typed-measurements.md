@@ -3,7 +3,8 @@
 - **Status:** Proposed. It changes what the bench may enter, so it needs the owner's and the
   pathologist's approval before a lab goes live (implementation guide §23.3)
 - **Date:** 2026-12-20
-- **Changed by:** ADR-104 (a value behind a limit sign is flagged where the sign settles it)
+- **Changed by:** ADR-104 (a value behind a limit sign is flagged where the sign settles it); ADR-144, under which a
+  parameter may say why it has no number
 - **Changes:** REQ-RSLT-004, implementation guide §22.16 (must always hold). Narrows ADR-044 for values entered by
   hand; analyzers' values are as ADR-044 has them
 

@@ -14,13 +14,14 @@ import org.springframework.modulith.PackageInfo
  * ([VerifiableResults], [PrintedValues], ADR-085). The parallel run's comparisons of the old LIS's
  * results with Lab OS's, through what results provides ([ComparableResults], ADR-094).
  *
- * Still to come, in Phase 1: QC values read from analyzers.
+ * QC values are entered, or read from the analyzers' own messages by the control IDs the lab sets up;
+ * one that can't be recorded waits, with what it needs (ADR-123).
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */
 @PackageInfo
 @ApplicationModule(
     displayName = "Quality",
-    allowedDependencies = ["platform", "catalog", "instruments"],
+    allowedDependencies = ["platform", "catalog", "instruments", "instruments :: events"],
 )
 class ModuleMetadata

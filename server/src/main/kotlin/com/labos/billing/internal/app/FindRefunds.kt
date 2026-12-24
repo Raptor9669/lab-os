@@ -9,12 +9,13 @@ import com.labos.billing.internal.db.AdvanceRepository
 import com.labos.billing.internal.db.BillRepository
 import com.labos.billing.internal.db.RefundRepository
 import com.labos.billing.internal.db.Voucher
+import com.labos.billing.internal.domain.Advance
+import com.labos.billing.internal.domain.BillSupplier
 import com.labos.billing.internal.domain.Refund
+import com.labos.billing.internal.domain.RefundKind
 import com.labos.billing.internal.domain.RefundStatus
 import com.labos.platform.ActorContext
 import com.labos.platform.Entitlements
-import com.labos.platform.LabDetails
-import com.labos.platform.Labs
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
@@ -29,11 +30,15 @@ import org.springframework.transaction.annotation.Transactional
 /** A refund with what its screen and receipt show besides. */
 internal data class RefundDetails(
     val refund: Refund,
-    val supplier: LabDetails,
+    val supplier: BillSupplier,
     val site: SiteDetails,
     /** Its bill's or its advance's number, with the patient as it recorded them. */
     val voucher: Voucher,
     val staffNames: Map<UserId, String>,
+    /** The bill's tests, for a kind that cancels it, so whoever asks and approves sees what goes with it (ADR-139). */
+    val tests: List<String>,
+    /** The advance that keeps the money of a bill to be billed again; null when none does. */
+    val movedTo: Advance?,
     /** Whether the staff member may approve it now: it waits, someone else asked, and they approve refunds at its site. */
     val approvable: Boolean,
 )
@@ -47,7 +52,7 @@ internal class FindRefunds(
     private val bills: BillRepository,
     private val advances: AdvanceRepository,
     private val sites: Sites,
-    private val labs: Labs,
+    private val suppliers: BillSuppliers,
     private val names: StaffNames,
 ) {
     @Transactional(readOnly = true)
@@ -87,15 +92,28 @@ internal class FindRefunds(
         val siteDetails: Map<SiteId, SiteDetails> =
             refunds.map { it.siteId }.distinct().associateWith { checkNotNull(sites.find(it)) { "No site $it" } }
         val staffNames = names.of(refunds.flatMap { listOfNotNull(it.requestedBy, it.decidedBy) }.toSet())
-        val supplier = labs.current()
+        val supplierOf = suppliers.of(siteDetails.values)
+        val cancelled = refunds.filter { it.kind.cancelsBill }.mapNotNull { it.billId }.toSet()
+        val tests =
+            if (cancelled.isEmpty()) {
+                emptyMap()
+            } else {
+                bills.find(cancelled).associate { bill ->
+                    bill.id to
+                        bill.lines.map { it.testName }
+                }
+            }
+        val moved = advances.movedFrom(cancelled)
         val me = ActorContext.current().userId
         return refunds.map { refund ->
             RefundDetails(
                 refund = refund,
-                supplier = supplier,
+                supplier = supplierOf.getValue(refund.siteId),
                 site = siteDetails.getValue(refund.siteId),
                 voucher = refund.billId?.let(billVouchers::getValue) ?: advanceVouchers.getValue(checkNotNull(refund.advanceId)),
                 staffNames = staffNames,
+                tests = if (refund.kind.cancelsBill) tests[refund.billId].orEmpty() else emptyList(),
+                movedTo = if (refund.kind == RefundKind.REBILL) moved[refund.billId] else null,
                 approvable =
                     refund.status == RefundStatus.PENDING &&
                         refund.requestedBy != me &&
@@ -107,7 +125,7 @@ internal class FindRefunds(
     private fun visible(site: SiteId): Boolean = policy.allows(BillingPermissions.VIEW_BILLS, site)
 
     private fun allowed(permission: String) {
-        entitlements.require(BillingFeatures.BILLS)
+        entitlements.requireReadable(BillingFeatures.BILLS)
         policy.require(permission, Purpose.BILLING)
     }
 }

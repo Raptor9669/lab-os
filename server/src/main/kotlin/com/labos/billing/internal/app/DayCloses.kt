@@ -19,6 +19,7 @@ import com.labos.platform.Entitlements
 import com.labos.platform.FieldError
 import com.labos.platform.IST
 import com.labos.platform.Ids
+import com.labos.platform.Paise
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
@@ -42,6 +43,8 @@ internal data class DaySummary(
     val date: LocalDate,
     val takings: DayTakings,
     val close: DayClose?,
+    /** What their last close before this day left in the till, which this day starts with. */
+    val lastLeft: Paise = Paise.ZERO,
 )
 
 /** Someone who took or gave back money at a site in a day without closing it. */
@@ -83,36 +86,80 @@ internal class CloseDays(
         date: LocalDate,
     ): DaySummary {
         val (site, me) = mine(siteId, date)
-        return DaySummary(site, date, takings(site.id, me, date), closes.find(site.id, me, date))
+        val left = closes.lastBefore(site.id, me, date)?.cashLeft ?: Paise.ZERO
+        return DaySummary(site, date, takings(site.id, me, date), closes.find(site.id, me, date), left)
     }
 
     /** Closes the staff member's day as [form] counts it. */
     @Transactional
     fun close(form: DayCloseForm): DaySummary {
         val (site, me) = mine(form.siteId, form.date)
+        return close(form, site, me, me)
+    }
+
+    /**
+     * Closes someone's day for them, when they can't, such as one who left (ADR-139): a supervisor counts
+     * what they left and says why. Their own day is theirs to close.
+     */
+    @Transactional
+    fun closeFor(form: DayCloseForm): DaySummary {
+        entitlements.require(BillingFeatures.BILLS)
+        policy.require(BillingPermissions.CLOSE_FOR_OTHERS, Purpose.BILLING)
+        val whose = checkNotNull(form.forUser) { "A supervisor's close names whose day it is" }
+        val site =
+            sites.find(form.siteId)?.takeIf { policy.allows(BillingPermissions.CLOSE_FOR_OTHERS, it.id) } ?: throw ResourceNotFound("site")
+        requirePast(form.date)
+        val me = checkNotNull(ActorContext.current().userId) { "Only staff close a day" }
+        if (whose == me) throw InvalidDayClose(listOf(FieldError("userId", "Own")))
+        val (from, until) = day(form.date)
+        if (whose !in closes.active(site.id, from, until)) throw InvalidDayClose(listOf(FieldError("userId", "NothingToClose")))
+        return close(form, site, whose, me)
+    }
+
+    private fun close(
+        form: DayCloseForm,
+        site: SiteDetails,
+        whose: UserId,
+        by: UserId,
+    ): DaySummary {
+        DayCloseTerms.till(form).takeIf { it.isNotEmpty() }?.let { throw InvalidDayClose(it) }
+        form.till.handedOverTo?.let { to ->
+            if (to == whose ||
+                names.of(setOf(to)).isEmpty()
+            ) {
+                throw InvalidDayClose(listOf(FieldError("handedOverTo", "Unknown")))
+            }
+        }
         // Their till waits for any money they are taking there that day, and that money for this close.
-        bills.lockTill(site.id, me, form.date)
-        if (closes.find(site.id, me, form.date) != null) throw DayClosed()
-        val takings = takings(site.id, me, form.date)
+        bills.lockTill(site.id, whose, form.date)
+        if (closes.find(site.id, whose, form.date) != null) throw DayClosed()
+        val takings = takings(site.id, whose, form.date)
         val reason = form.reason?.trim()?.takeIf { it.isNotEmpty() }
-        val differs = form.countedCash.value != takings.expectedCash || form.countedUpi.value != takings.expectedUpi
-        DayCloseTerms.reason(differs, reason)?.let { throw InvalidDayClose(listOf(it)) }
+        val differs =
+            form.countedCash.value != form.till.openingFloat.value + takings.expectedCash ||
+                form.countedUpi.value != takings.expectedUpi ||
+                form.countedCard.value != takings.expectedCard
+        val explained = differs || by != whose
+        DayCloseTerms.reason(explained, reason)?.let { throw InvalidDayClose(listOf(it)) }
         val close =
             DayClose(
                 id = DayCloseId(Ids.new()),
                 siteId = site.id,
-                userId = me,
+                userId = whose,
                 date = form.date,
                 takings = takings,
                 countedCash = form.countedCash,
                 countedUpi = form.countedUpi,
-                reason = if (differs) reason else null,
+                countedCard = form.countedCard,
+                reason = if (explained) reason else null,
                 closedAt = clock.nowMicros(),
+                closedBy = by,
+                till = form.till,
             )
         closes.insert(close)
         record(close)
         events.publishEvent(
-            DayEndClosed(Ids.new(), TenantContext.current(), close.closedAt, close.id, site.id, me, close.date, close.differs),
+            DayEndClosed(Ids.new(), TenantContext.current(), close.closedAt, close.id, site.id, whose, close.date, close.differs),
         )
         return DaySummary(site, form.date, takings, close)
     }
@@ -123,7 +170,7 @@ internal class CloseDays(
         siteId: SiteId?,
         date: LocalDate,
     ): DayCloses {
-        entitlements.require(BillingFeatures.BILLS)
+        entitlements.requireReadable(BillingFeatures.BILLS)
         policy.require(BillingPermissions.VIEW_CLOSES, Purpose.BILLING)
         val visible =
             sites
@@ -142,7 +189,10 @@ internal class CloseDays(
                     .map { UnclosedDay(site, it, closes.takings(site.id, it, from, until)) }
                     .filter { it.takings.active }
             }
-        val staffNames = names.of((closed.map { it.userId } + unclosed.map { it.userId }).toSet())
+        val staffNames =
+            names.of(
+                (closed.flatMap { listOfNotNull(it.userId, it.closedBy, it.till.handedOverTo) } + unclosed.map { it.userId }).toSet(),
+            )
         return DayCloses(closed, unclosed, visible, staffNames)
     }
 
@@ -154,9 +204,20 @@ internal class CloseDays(
         entitlements.require(BillingFeatures.BILLS)
         policy.require(BillingPermissions.TAKE_PAYMENTS, Purpose.BILLING)
         val site = sites.find(siteId)?.takeIf { policy.allows(BillingPermissions.TAKE_PAYMENTS, it.id) } ?: throw ResourceNotFound("site")
-        if (date.isAfter(clock.instant().atZone(IST).toLocalDate())) throw InvalidDayClose(listOf(FieldError("date", "Future")))
+        requirePast(date)
         val me = checkNotNull(ActorContext.current().userId) { "Only staff close their day" }
         return site to me
+    }
+
+    /** The names [close]'s screen shows besides whose day it is. */
+    @Transactional(readOnly = true)
+    fun namesOn(close: DayClose): Map<UserId, String> =
+        listOfNotNull(close.closedBy.takeIf { it != close.userId }, close.till.handedOverTo)
+            .toSet()
+            .let { if (it.isEmpty()) emptyMap() else names.of(it) }
+
+    private fun requirePast(date: LocalDate) {
+        if (date.isAfter(clock.instant().atZone(IST).toLocalDate())) throw InvalidDayClose(listOf(FieldError("date", "Future")))
     }
 
     private fun takings(
@@ -183,10 +244,15 @@ internal class CloseDays(
                     mapOf(
                         "site" to close.siteId.value,
                         "date" to close.date.toString(),
-                        "expectedCashPaise" to close.takings.expectedCash,
+                        "user" to close.userId.value,
+                        "expectedCashPaise" to close.expectedCash,
                         "countedCashPaise" to close.countedCash.value,
                         "expectedUpiPaise" to close.takings.expectedUpi,
                         "countedUpiPaise" to close.countedUpi.value,
+                        "expectedCardPaise" to close.takings.expectedCard,
+                        "countedCardPaise" to close.countedCard.value,
+                        "bankedCashPaise" to close.till.banked.value,
+                        "handedOverPaise" to close.till.handedOver.value,
                         "differs" to close.differs,
                     ),
             ),

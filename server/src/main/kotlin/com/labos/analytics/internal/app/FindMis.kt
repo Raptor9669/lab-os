@@ -35,7 +35,7 @@ internal class FindMis(
         from: LocalDate,
         until: LocalDate,
     ): Mis {
-        entitlements.require(AnalyticsFeatures.MIS)
+        entitlements.requireReadable(AnalyticsFeatures.MIS)
         policy.require(AnalyticsPermissions.VIEW_MIS, Purpose.QUALITY)
         val site =
             sites.find(siteId)?.takeIf { policy.allows(AnalyticsPermissions.VIEW_MIS, it.id) }

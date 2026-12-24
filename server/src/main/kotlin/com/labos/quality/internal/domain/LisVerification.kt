@@ -1,5 +1,6 @@
 package com.labos.quality.internal.domain
 
+import com.labos.catalog.DisplayUnit
 import com.labos.catalog.TestId
 import com.labos.instruments.AnalyzerId
 import com.labos.platform.SiteId
@@ -87,7 +88,16 @@ data class PrintedReading(
     val signedAt: Instant,
     val value: String?,
     val unit: String?,
-)
+) {
+    /**
+     * Whether this is [stored]'s value: as it was reported or, when the report printed a count in a unit such
+     * as lakhs (ADR-114), exactly that value in that unit (ADR-147).
+     */
+    fun shows(stored: StoredReading): Boolean {
+        val display = unit?.let(DisplayUnit::fromLabel)?.takeIf { it.covers(stored.unit, listOf(stored.reportedValue)) }
+        return value == (display?.shown(stored.reportedValue) ?: stored.reportedValue)
+    }
+}
 
 /** A value a verification compared, side by side as it found them. */
 data class VerifiedValue(
@@ -107,15 +117,15 @@ data class VerifiedValue(
 ) {
     /**
      * A value matches when the stored value is the analyzer's text, as received less the spaces
-     * around it, and the printed value is the reported one. The comparison is of text: a value printed
-     * differently from how it was stored is a mismatch for a person to look at.
+     * around it, and the printed value is the reported one, as [PrintedReading.shows] it. The comparison
+     * is of text: a value printed differently from how it was stored is a mismatch for a person to look at.
      */
     val outcome: ValueOutcome
         get() =
             when {
                 analyzer == null || analyzer.value.trim() != stored.value -> ValueOutcome.MISMATCH
                 printed == null -> ValueOutcome.NOT_PRINTED
-                printed.value != stored.reportedValue -> ValueOutcome.MISMATCH
+                !printed.shows(stored) -> ValueOutcome.MISMATCH
                 else -> ValueOutcome.MATCH
             }
 

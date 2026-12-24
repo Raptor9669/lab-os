@@ -5,6 +5,7 @@
 - **Changes:** implementation guide §22.13 (what `specimen` owns: an aliquot is a `specimen` that
   names the sample it was poured from, so it needs no table of its own; the event
   `SpecimenAliquoted`). Builds on ADR-041, ADR-043 and ADR-064
+- **Changed by:** ADR-145, under which aliquots carry the remarks on their sample
 
 ## Context
 

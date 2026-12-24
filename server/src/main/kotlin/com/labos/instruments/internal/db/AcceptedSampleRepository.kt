@@ -54,6 +54,46 @@ internal class AcceptedSampleRepository(
         return true
     }
 
+    /** Adds those of [tests] no sample has yet to [specimen], which is recorded; false when they all have one (ADR-112). */
+    fun addTests(
+        specimen: SpecimenId,
+        tests: List<AcceptedTest>,
+    ): Boolean {
+        val held =
+            dsl
+                .select(ACCEPTED_TEST.ORDER_ITEM_ID)
+                .from(ACCEPTED_TEST)
+                .where(ACCEPTED_TEST.ORDER_ITEM_ID.`in`(tests.map { it.orderItemId.value }))
+                .fetchSet(ACCEPTED_TEST.ORDER_ITEM_ID)
+        val added = tests.filterNot { it.orderItemId.value in held }
+        insertTests(specimen, added)
+        return added.isNotEmpty()
+    }
+
+    /** Marks the tests [items] as dropped at [at], and says which samples had one (ADR-144). */
+    fun dropTests(
+        items: Collection<OrderItemId>,
+        at: Instant,
+    ): Set<SpecimenId> = drop(ACCEPTED_TEST.ORDER_ITEM_ID.`in`(items.map { it.value }), at)
+
+    /** Marks every test of the sample [specimen] as dropped at [at], and says whether it had one (ADR-144). */
+    fun dropSample(
+        specimen: SpecimenId,
+        at: Instant,
+    ): Boolean = drop(ACCEPTED_TEST.SPECIMEN_ID.eq(specimen.value), at).isNotEmpty()
+
+    private fun drop(
+        tests: Condition,
+        at: Instant,
+    ): Set<SpecimenId> =
+        dsl
+            .update(ACCEPTED_TEST)
+            .set(ACCEPTED_TEST.DROPPED_AT, at.atUtc())
+            .where(tests, ACCEPTED_TEST.DROPPED_AT.isNull)
+            .returning(ACCEPTED_TEST.SPECIMEN_ID)
+            .fetchSet(ACCEPTED_TEST.SPECIMEN_ID)
+            .mapTo(mutableSetOf(), ::SpecimenId)
+
     /** The accepted sample [specimen], or null when it is still to be heard of. */
     fun find(specimen: SpecimenId): AcceptedSample? = where(ACCEPTED_SAMPLE.SPECIMEN_ID.eq(specimen.value)).singleOrNull()
 
@@ -126,6 +166,7 @@ internal class AcceptedSampleRepository(
                         testVersionId = TestVersionId(test.testVersionId),
                         testId = TestId(test.testId),
                         parameters = test.parameters.filterNotNull(),
+                        dropped = test.droppedAt != null,
                     )
                 }
         return samples.map { sample ->

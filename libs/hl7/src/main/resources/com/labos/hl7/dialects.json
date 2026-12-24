@@ -1,0 +1,48 @@
+[
+  {
+    "code": "hl7-v2-obr",
+    "name": "HL7 v2, sample ID in OBR-3, as versions before 2.5 place it",
+    "sampleId": { "segment": "OBR", "field": 3, "component": 1 },
+    "role": { "segment": "OBR", "field": 15, "component": 7 },
+    "controlRoles": ["Q"],
+    "testCode": { "segment": "OBX", "field": 3, "component": 1 },
+    "units": { "segment": "OBX", "field": 6, "component": 1 },
+    "instrument": { "segment": "OBX", "field": 18, "component": 1 },
+    "value": 5,
+    "referenceRange": 7,
+    "flags": 8,
+    "status": 11,
+    "completedAt": 14
+  },
+  {
+    "code": "hl7-v2-spm",
+    "name": "HL7 v2.5 and later, sample ID in SPM-2",
+    "sampleId": { "segment": "SPM", "field": 2, "component": 1 },
+    "role": { "segment": "SPM", "field": 11, "component": 1 },
+    "controlRoles": ["Q"],
+    "testCode": { "segment": "OBX", "field": 3, "component": 1 },
+    "units": { "segment": "OBX", "field": 6, "component": 1 },
+    "instrument": { "segment": "OBX", "field": 18, "component": 1 },
+    "value": 5,
+    "referenceRange": 7,
+    "flags": 8,
+    "status": 11,
+    "completedAt": 19
+  },
+  {
+    "code": "ihe-law",
+    "name": "IHE Laboratory Analytical Workflow (LAW), sample ID in SAC-3, asks for its tests",
+    "sampleId": { "segment": "SAC", "field": 3, "component": 1 },
+    "role": { "segment": "SPM", "field": 11, "component": 1 },
+    "controlRoles": ["Q"],
+    "testCode": { "segment": "OBX", "field": 3, "component": 1 },
+    "units": { "segment": "OBX", "field": 6, "component": 1 },
+    "instrument": { "segment": "OBX", "field": 18, "component": 1 },
+    "value": 5,
+    "referenceRange": 7,
+    "flags": 8,
+    "status": 11,
+    "completedAt": 19,
+    "orders": { "codingSystem": "99LAB" }
+  }
+]

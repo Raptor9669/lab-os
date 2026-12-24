@@ -1,25 +1,26 @@
 package com.labos.billing.internal.db
 
-import com.labos.billing.AdvanceId
 import com.labos.billing.BillId
 import com.labos.billing.DiscountId
-import com.labos.billing.PaymentId
 import com.labos.billing.internal.db.jooq.Tables.BILL
 import com.labos.billing.internal.db.jooq.Tables.BILL_LINE
 import com.labos.billing.internal.db.jooq.Tables.BILL_PACKAGE
 import com.labos.billing.internal.db.jooq.Tables.BILL_SERIES
-import com.labos.billing.internal.db.jooq.Tables.PAYMENT
+import com.labos.billing.internal.db.jooq.Tables.REFUND
 import com.labos.billing.internal.db.jooq.tables.records.BillLineRecord
 import com.labos.billing.internal.db.jooq.tables.records.BillRecord
-import com.labos.billing.internal.db.jooq.tables.records.PaymentRecord
 import com.labos.billing.internal.domain.Bill
 import com.labos.billing.internal.domain.BillDiscount
 import com.labos.billing.internal.domain.BillLine
 import com.labos.billing.internal.domain.BillPackage
 import com.labos.billing.internal.domain.BillRateCard
+import com.labos.billing.internal.domain.BillRegistration
+import com.labos.billing.internal.domain.BillSupplier
+import com.labos.billing.internal.domain.BillWording
 import com.labos.billing.internal.domain.FinancialYear
-import com.labos.billing.internal.domain.Payment
-import com.labos.billing.internal.domain.PaymentMethod
+import com.labos.billing.internal.domain.NumberedBill
+import com.labos.billing.internal.domain.RefundKind
+import com.labos.billing.internal.domain.RefundStatus
 import com.labos.identity.PatientId
 import com.labos.orders.VisitId
 import com.labos.platform.Paise
@@ -27,13 +28,15 @@ import com.labos.platform.SiteId
 import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
+import com.labos.pricing.RateCardClient
+import com.labos.pricing.RateCardId
 import com.labos.pricing.RateCardKind
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Repository
-import java.time.Instant
 import java.time.LocalDate
+import java.util.UUID
 
 /** The current lab's bills, their lines and payments, which are only ever added, and its bill series. */
 @Repository
@@ -91,7 +94,8 @@ internal class BillRepository(
 
     fun hasBills(site: SiteId): Boolean = dsl.fetchExists(BILL, BILL.SITE_ID.eq(site.value))
 
-    fun isBilled(visit: VisitId): Boolean = dsl.fetchExists(BILL, BILL.VISIT_ID.eq(visit.value))
+    /** Whether [visit] has a bill, but for one cancelled to be billed again (ADR-139). */
+    fun isBilled(visit: VisitId): Boolean = dsl.fetchExists(BILL, BILL.VISIT_ID.eq(visit.value).and(standsForItsLines()))
 
     fun insert(bill: Bill) {
         val tenant = TenantContext.current().value
@@ -104,6 +108,7 @@ internal class BillRepository(
             .set(BILL.FINANCIAL_YEAR, bill.financialYear.startYear.toShort())
             .set(BILL.VISIT_ID, bill.visitId.value)
             .set(BILL.VISIT_NUMBER, bill.visitNumber)
+            .set(BILL.VISIT_BILL, bill.visitBill.toShort())
             .set(BILL.PATIENT_ID, bill.patientId.value)
             .set(BILL.PATIENT_NUMBER, bill.patientNumber)
             .set(BILL.PATIENT_NAME, bill.patientName)
@@ -118,7 +123,28 @@ internal class BillRepository(
             .set(BILL.RATE_CARD_NAME, bill.rateCard?.name)
             .set(BILL.RATE_CARD_REFERENCE_LABEL, bill.rateCard?.referenceLabel)
             .set(BILL.RATE_CARD_REFERENCE, bill.rateCard?.reference)
+            .set(BILL.CLIENT_NAME, bill.rateCard?.client?.legalName)
+            .set(BILL.CLIENT_ADDRESS, bill.rateCard?.client?.address)
+            .set(BILL.CLIENT_GSTIN, bill.rateCard?.client?.gstin)
+            .set(BILL.RATE_CARD_ID, bill.rateCard?.id?.value)
+            .set(BILL.REPLACES_BILL_ID, bill.replaces?.id?.value)
+            .set(BILL.REPLACES_NUMBER, bill.replaces?.number)
+            .set(BILL.SUPPLIER_NAME, bill.supplier?.legalName)
+            .set(BILL.SUPPLIER_ADDRESS, bill.supplier?.address)
+            .set(BILL.SUPPLIER_GSTIN, bill.supplier?.gstin)
+            .set(BILL.SUPPLIER_REGISTRATION_LABEL, bill.supplier?.registration?.label)
+            .set(BILL.SUPPLIER_REGISTRATION_NUMBER, bill.supplier?.registration?.number)
+            .set(BILL.SAC_CODE, bill.supplier?.wording?.sacCode)
+            .set(BILL.STATEMENT, bill.supplier?.wording?.statement)
             .execute()
+        insertContents(bill, tenant)
+    }
+
+    /** Writes [bill]'s packages and lines, once the bill they belong to is there. */
+    private fun insertContents(
+        bill: Bill,
+        tenant: UUID,
+    ) {
         if (bill.packages.isNotEmpty()) {
             dsl
                 .batchInsert(
@@ -150,7 +176,9 @@ internal class BillRepository(
             ).execute()
     }
 
-    fun find(id: BillId): Bill? = one(BILL.ID.eq(id.value))
+    fun find(id: BillId): Bill? = all(BILL.ID.eq(id.value)).singleOrNull()
+
+    fun find(ids: Collection<BillId>): List<Bill> = all(BILL.ID.`in`(ids.map { it.value }))
 
     /** The number of each of [bills], with the patient as it recorded them. */
     fun vouchers(bills: Collection<BillId>): Map<BillId, Voucher> =
@@ -158,94 +186,60 @@ internal class BillRepository(
             emptyMap()
         } else {
             dsl
-                .select(BILL.ID, BILL.NUMBER, BILL.PATIENT_NUMBER, BILL.PATIENT_NAME)
+                .select(BILL.ID, BILL.NUMBER, BILL.PATIENT_ID, BILL.PATIENT_NUMBER, BILL.PATIENT_NAME)
                 .from(BILL)
                 .where(BILL.ID.`in`(bills.map { it.value }))
                 .fetch()
-                .associate { (id, number, patientNumber, patientName) -> BillId(id) to Voucher(number, patientNumber, patientName) }
+                .associate {
+                    BillId(it[BILL.ID]) to
+                        Voucher(it[BILL.NUMBER], PatientId(it[BILL.PATIENT_ID]), it[BILL.PATIENT_NUMBER], it[BILL.PATIENT_NAME])
+                }
         }
 
-    fun ofVisit(visit: VisitId): Bill? = one(BILL.VISIT_ID.eq(visit.value))
+    /** [visit]'s bills: its first, then any for tests added since (ADR-112). */
+    fun ofVisit(visit: VisitId): List<Bill> = all(BILL.VISIT_ID.eq(visit.value))
 
-    fun insert(payment: Payment) {
+    /** The lines of each of [visits] that a bill charges, one cancelled with its tests included, but not one to be billed again. */
+    fun linesCharged(visits: Collection<VisitId>): Map<VisitId, Set<Int>> =
         dsl
-            .insertInto(PAYMENT)
-            .set(PAYMENT.ID, payment.id.value)
-            .set(PAYMENT.TENANT_ID, TenantContext.current().value)
-            .set(PAYMENT.BILL_ID, payment.billId.value)
-            .set(PAYMENT.PATIENT_ID, payment.patientId.value)
-            .set(PAYMENT.METHOD, payment.method.code)
-            .set(PAYMENT.AMOUNT_PAISE, payment.amount.value)
-            .set(PAYMENT.REFERENCE, payment.reference)
-            .set(PAYMENT.RECEIVED_AT, payment.receivedAt.atUtc())
-            .set(PAYMENT.RECEIVED_BY, payment.receivedBy?.value)
-            .set(PAYMENT.ADVANCE_ID, payment.advanceId?.value)
-            .execute()
-    }
+            .select(BILL.VISIT_ID, BILL_LINE.LINE)
+            .from(BILL)
+            .join(BILL_LINE)
+            .on(BILL_LINE.BILL_ID.eq(BILL.ID))
+            .where(BILL.VISIT_ID.`in`(visits.map { it.value }))
+            .and(standsForItsLines())
+            .fetch()
+            .groupBy({ VisitId(it.value1()) }, { it.value2().toInt() })
+            .mapValues { (_, lines) -> lines.toSet() }
 
-    /** Each of [bills]' payments, oldest first. */
-    fun payments(bills: Collection<BillId>): Map<BillId, List<Payment>> =
-        if (bills.isEmpty()) {
-            emptyMap()
-        } else {
+    /** That a bill wasn't cancelled to be billed again, so its tests are on no other (ADR-139). */
+    private fun standsForItsLines(): Condition =
+        DSL.notExists(
             dsl
-                .selectFrom(PAYMENT)
-                .where(PAYMENT.BILL_ID.`in`(bills.map { it.value }))
-                .orderBy(PAYMENT.RECEIVED_AT, PAYMENT.ID)
-                .fetch()
-                .groupBy({ BillId(it.billId) }, ::toPayment)
-        }
-
-    /** What has been paid against [bill]. */
-    fun paid(bill: BillId): Paise = sum(PAYMENT.BILL_ID.eq(bill.value))
-
-    /** The cash taken for [bill]. */
-    fun cashFor(bill: BillId): Paise = sum(PAYMENT.BILL_ID.eq(bill.value).and(PAYMENT.METHOD.eq(PaymentMethod.CASH.code)))
-
-    /** The cash taken from [patients] from [from] until [until]. */
-    fun cashFrom(
-        patients: Collection<PatientId>,
-        from: Instant,
-        until: Instant,
-    ): Paise =
-        sum(
-            PAYMENT.PATIENT_ID
-                .`in`(patients.map { it.value })
-                .and(PAYMENT.METHOD.eq(PaymentMethod.CASH.code))
-                .and(PAYMENT.RECEIVED_AT.ge(from.atUtc()))
-                .and(PAYMENT.RECEIVED_AT.lt(until.atUtc())),
+                .selectOne()
+                .from(REFUND)
+                .where(REFUND.BILL_ID.eq(BILL.ID), REFUND.KIND.eq(RefundKind.REBILL.code), REFUND.STATUS.eq(RefundStatus.ISSUED.code)),
         )
-
-    /** Whether a payment with this UPI reference is already recorded. */
-    fun isRecorded(reference: String): Boolean = dsl.fetchExists(PAYMENT, PAYMENT.REFERENCE.eq(reference))
 
     private fun advisoryLock(name: String) {
         dsl.select(DSL.field("pg_advisory_xact_lock(hashtextextended({0}, 0))", Any::class.java, name)).fetch()
     }
 
-    /** The sum of the payments that meet [condition]: nothing when none do. */
-    private fun sum(condition: Condition): Paise =
-        Paise(
+    /** The bills that meet [condition], in the order their visit got them, each with its lines and packages. */
+    private fun all(condition: Condition): List<Bill> {
+        val bills = dsl.selectFrom(BILL).where(condition).orderBy(BILL.VISIT_BILL).fetch()
+        if (bills.isEmpty()) return emptyList()
+        val ids = bills.map { it.id }
+        val lines =
+            dsl.selectFrom(BILL_LINE).where(BILL_LINE.BILL_ID.`in`(ids)).orderBy(BILL_LINE.LINE).fetch().groupBy({ it.billId }, ::toLine)
+        val packages =
             dsl
-                .select(DSL.sum(PAYMENT.AMOUNT_PAISE))
-                .from(PAYMENT)
-                .where(condition)
-                .fetchSingle()
-                .value1()
-                ?.longValueExact() ?: 0L,
-        )
-
-    private fun one(condition: Condition): Bill? {
-        val bill = dsl.selectFrom(BILL).where(condition).fetchOne() ?: return null
-        val lines = dsl.selectFrom(BILL_LINE).where(BILL_LINE.BILL_ID.eq(bill.id)).orderBy(BILL_LINE.LINE).fetch()
-        val packages = dsl.selectFrom(BILL_PACKAGE).where(BILL_PACKAGE.BILL_ID.eq(bill.id)).orderBy(BILL_PACKAGE.LINE).fetch()
-        return toBill(
-            bill,
-            lines.map(::toLine),
-            packages.map {
-                BillPackage(it.line.toInt(), it.packageCode, it.packageName, Paise(it.amountPaise))
-            },
-        )
+                .selectFrom(BILL_PACKAGE)
+                .where(BILL_PACKAGE.BILL_ID.`in`(ids))
+                .orderBy(BILL_PACKAGE.LINE)
+                .fetch()
+                .groupBy({ it.billId }) { BillPackage(it.line.toInt(), it.packageCode, it.packageName, Paise(it.amountPaise)) }
+        return bills.map { toBill(it, lines[it.id].orEmpty(), packages[it.id].orEmpty()) }
     }
 
     private fun toBill(
@@ -265,31 +259,40 @@ internal class BillRepository(
             patientName = record.patientName,
             lines = lines,
             packages = packages,
+            visitBill = record.visitBill.toInt(),
             issuedAt = record.issuedAt.toInstant(),
             issuedBy = record.issuedBy?.let(::UserId),
             rateCard =
                 record.rateCardName?.let { name ->
-                    BillRateCard(RateCardKind.fromCode(record.rateCardKind), name, record.rateCardReferenceLabel, record.rateCardReference)
+                    BillRateCard(
+                        RateCardKind.fromCode(record.rateCardKind),
+                        name,
+                        record.rateCardReferenceLabel,
+                        record.rateCardReference,
+                        record.clientName?.let { RateCardClient(it, record.clientAddress, record.clientGstin) },
+                        record.rateCardId?.let(::RateCardId),
+                    )
                 },
             discount =
                 record.discountId?.let { id ->
                     BillDiscount(DiscountId(id), Paise(checkNotNull(record.discountPaise)), checkNotNull(record.discountReason))
                 },
+            supplier = toSupplier(record),
+            replaces = record.replacesNumber?.let { NumberedBill(record.replacesBillId?.let(::BillId), it) },
         )
+
+    private fun toSupplier(record: BillRecord): BillSupplier? =
+        record.supplierName?.let { name ->
+            BillSupplier(
+                legalName = name,
+                address = record.supplierAddress,
+                gstin = record.supplierGstin,
+                registration =
+                    record.supplierRegistrationLabel?.let { BillRegistration(it, checkNotNull(record.supplierRegistrationNumber)) },
+                wording = BillWording(record.sacCode, record.statement),
+            )
+        }
 
     private fun toLine(record: BillLineRecord): BillLine =
         BillLine(record.line.toInt(), record.testCode, record.testName, record.amountPaise?.let(::Paise), record.packageLine?.toInt())
-
-    private fun toPayment(record: PaymentRecord): Payment =
-        Payment(
-            id = PaymentId(record.id),
-            billId = BillId(record.billId),
-            patientId = PatientId(record.patientId),
-            method = PaymentMethod.fromCode(record.method),
-            amount = Paise(record.amountPaise),
-            reference = record.reference,
-            receivedAt = record.receivedAt.toInstant(),
-            receivedBy = record.receivedBy?.let(::UserId),
-            advanceId = record.advanceId?.let(::AdvanceId),
-        )
 }

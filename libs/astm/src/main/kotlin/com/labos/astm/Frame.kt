@@ -2,7 +2,7 @@ package com.labos.astm
 
 import java.io.ByteArrayOutputStream
 
-/** The control characters of CLSI LIS01-A2. */
+/** The control characters of CLSI LIS01-A2, and the two HL7 v2 frames a message with. */
 object Ascii {
     const val STX = 0x02
     const val ETX = 0x03
@@ -10,9 +10,11 @@ object Ascii {
     const val ENQ = 0x05
     const val ACK = 0x06
     const val LF = 0x0A
+    const val VT = 0x0B
     const val CR = 0x0D
     const val NAK = 0x15
     const val ETB = 0x17
+    const val FS = 0x1C
 }
 
 /** A frame that isn't one: no STX or end, a frame number that isn't a digit, or a wrong checksum. */

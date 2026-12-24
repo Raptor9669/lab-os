@@ -14,7 +14,7 @@ Compromised releases of popular packages are usually found and pulled within day
   - installs only releases at least seven days old (`minimumReleaseAge`);
   - takes transitive dependencies only from the registry (`blockExoticSubdeps`);
   - refuses a release whose publishing is less trustworthy than its earlier versions (`trustPolicy: no-downgrade`).
-- **The server's SBOM** lists the runtime classpath only, which is what ships, not the build tools or test libraries.
+- **The SBOMs**, one each for the server, Lab Connect's agent and its signing helper, list the runtime classpath only, which is what ships, not the build tools or test libraries. CI scans all three.
 - **Pinning:** CI actions are pinned to commit SHAs, and scanners and base images to digests.
 - **The image** applies the OS's security updates when it is built, because the base image can lag them. CI builds it once, and every environment runs that digest.
 

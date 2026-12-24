@@ -3,10 +3,14 @@ package com.labos.reporting.internal.domain
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.labos.platform.Department
 import com.labos.platform.IST
+import com.labos.platform.LabDetails
 import com.labos.platform.RegistrationDocument
+import com.labos.platform.RulePack
+import com.labos.platform.SiteDetails
 import com.labos.quality.ReportAccreditation
 import com.labos.results.EarlierResult
 import com.labos.results.ReportedValue
+import com.labos.results.ValueFlag
 
 /**
  * A report as its template shows it (implementation guide §10.2, ADR-046): built once, with every
@@ -57,6 +61,36 @@ data class ReportModel(
      */
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val accreditation: Accreditation? = null,
+    /**
+     * What each mark the report prints beside a value says, such as `L below the reference interval`
+     * (ADR-131); left out of the JSON when it marks none.
+     */
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val flagKey: List<String> = emptyList(),
+    /**
+     * The tests an amendment withdrew from an earlier version, each with why (ADR-141); left out of
+     * the JSON when there are none.
+     */
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val withdrawn: List<Withdrawn> = emptyList(),
+    /** The version it replaces, when the lab voided that one (ADR-141); left out of the JSON when null. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val replacesVoided: Int? = null,
+    /**
+     * What every page of a copy of a version no longer in force says across it, such as `REPLACED`
+     * (ADR-151). Only a copy has one, never a version being signed; left out of the JSON when null.
+     */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val outOfForce: String? = null,
+    /**
+     * How the lab has its reports look (ADR-155); left out of the JSON when it has changed nothing, so
+     * such a report hashes as before.
+     */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val appearance: Appearance? = null,
+    /** What the signatory wrote on this patient's report (ADR-157); left out of the JSON when null. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val comment: String? = null,
 ) {
     init {
         require(!(preview && signature != null)) { "A preview is never signed" }
@@ -69,6 +103,46 @@ data class ReportModel(
         val symbol: String,
     ) {
         override fun toString(): String = "Accreditation(certificate=$certificate)"
+
+        companion object {
+            fun of(claim: ReportAccreditation): Accreditation =
+                Accreditation(claim.certificateNumber, ReportFormat.pngDataUri(claim.symbol))
+        }
+    }
+
+    /** What the lab chose of a report's look that isn't the default (ADR-155); each left out of the JSON when it is. */
+    data class Appearance(
+        /** Where the lab's logo is stored: the renderer reads it, so no report's model carries the image itself. */
+        @get:JsonInclude(JsonInclude.Include.NON_NULL)
+        val logo: String? = null,
+        @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+        val serif: Boolean = false,
+        @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+        val signatureRight: Boolean = false,
+        @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+        val symbolLeft: Boolean = false,
+        @get:JsonInclude(JsonInclude.Include.NON_NULL)
+        val footer: String? = null,
+    ) {
+        companion object {
+            /** [chosen] as the template takes it; null when it is all the default. */
+            fun of(chosen: ReportAppearance): Appearance? =
+                Appearance(
+                    logo = chosen.logo?.file?.key,
+                    serif = chosen.typeface == Typeface.SERIF,
+                    signatureRight = chosen.signatureSide == PageSide.RIGHT,
+                    symbolLeft = chosen.symbolSide == PageSide.LEFT,
+                    footer = chosen.footer,
+                ).takeIf { it != Appearance() }
+        }
+    }
+
+    /** A test that an earlier version carried and the lab has withdrawn (ADR-141). */
+    data class Withdrawn(
+        val name: String,
+        val reason: String,
+    ) {
+        override fun toString(): String = "Withdrawn"
     }
 
     /** An amended report's notice (plan §3.5): the version it replaces, and why. */
@@ -120,7 +194,26 @@ data class ReportModel(
          * where its rule-pack requires one on reports.
          */
         val registration: String?,
-    )
+    ) {
+        companion object {
+            /** [lab] as a report of its [site] names it, with the registration [rules] have reports show. */
+            fun of(
+                lab: LabDetails,
+                site: SiteDetails,
+                rules: RulePack,
+            ): Lab =
+                Lab(
+                    name = lab.displayName,
+                    legalName = lab.legalName.takeIf { it != lab.displayName },
+                    site = site.name,
+                    address = site.address?.lines().orEmpty(),
+                    registration =
+                        rules.establishmentRegistration
+                            ?.takeIf { rules.showsRegistrationOn(RegistrationDocument.REPORT) }
+                            ?.let { rule -> site.registrationNumber?.let { "${rule.label} $it" } },
+                )
+        }
+    }
 
     data class Patient(
         val name: String,
@@ -140,7 +233,7 @@ data class ReportModel(
     data class Test(
         val name: String,
         val method: String?,
-        /** The tube the sample was collected in. */
+        /** What the sample was, its tube and when it was taken, as `Plasma specimen (fluoride), fasting` (ADR-131). */
         val sample: String,
         val sampleId: String,
         val collectedAt: String,
@@ -162,11 +255,29 @@ data class ReportModel(
         @get:JsonInclude(JsonInclude.Include.NON_NULL)
         val department: String? = null,
         /**
+         * The panel it is reported in, as the heading the report prints above the panel's first test
+         * (ADR-113); left out of the JSON when null, so a report without panels hashes as before.
+         */
+        @get:JsonInclude(JsonInclude.Include.NON_NULL)
+        val panel: String? = null,
+        /**
          * Whether it is outside the scope of the accreditation the report claims, so it prints marked
          * (ADR-084); only a report that claims one marks any. Left out of the JSON when false.
          */
         @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
         val outsideScope: Boolean = false,
+        /**
+         * What the lab says of the test under its values, the same on every report (ADR-131); left out
+         * of the JSON when null.
+         */
+        @get:JsonInclude(JsonInclude.Include.NON_NULL)
+        val comment: String? = null,
+        /**
+         * What was wrong with the sample when the lab accepted it, as `haemolysed, lipaemic` (ADR-145);
+         * left out of the JSON when null.
+         */
+        @get:JsonInclude(JsonInclude.Include.NON_NULL)
+        val sampleRemarks: String? = null,
     )
 
     /** One parameter's value, as the report prints it. */
@@ -206,7 +317,7 @@ data class ReportModel(
             val inScope = content.accreditation?.let { claim -> validated.filter { claim.covers(it) }.map { it.item.id }.toSet() }.orEmpty()
             return ReportModel(
                 template = ReportTemplate.GENERAL,
-                lab = lab(content),
+                lab = Lab.of(content.lab, content.site, content.rules),
                 patient =
                     Patient(
                         name = visit.patientName,
@@ -219,21 +330,26 @@ data class ReportModel(
                     ),
                 tests =
                     ordered(validated, content.settings.departments).map { (source, test) ->
-                        test.copy(outsideScope = inScope.isNotEmpty() && source.item.id !in inScope)
+                        test.copy(
+                            panel = source.item.panelLine?.let { line -> visit.panels.first { it.line == line }.name },
+                            outsideScope = inScope.isNotEmpty() && source.item.id !in inScope,
+                        )
                     },
                 pending = content.tests.filterNot { it.validated }.map { it.version.name },
                 preview = preview,
                 signature = signature,
                 coSignatories = coSignatories,
-                amendment = content.report.amendment?.let { Amendment(it.replaces, it.reason) },
+                amendment = content.amendment,
                 // Only signing renders a draft as anything but a preview, and it signs a draft only as an interim.
                 interim = !preview && content.report.status == ReportStatus.DRAFT,
                 replacesInterim = content.report.interimVersion,
                 departmentPages = content.settings.departments == DepartmentLayout.OWN_PAGE,
-                accreditation =
-                    content.accreditation?.takeIf { inScope.isNotEmpty() }?.let {
-                        Accreditation(it.certificateNumber, ReportFormat.pngDataUri(it.symbol))
-                    },
+                accreditation = content.accreditation?.takeIf { inScope.isNotEmpty() }?.let(Accreditation::of),
+                flagKey = ReportFormat.flagKey(validated.flatMap { it.marks() }),
+                withdrawn = visit.withdrawn.map { Withdrawn(it.testName, it.reason) },
+                replacesVoided = content.replacesVoided,
+                appearance = Appearance.of(content.settings.appearance),
+                comment = content.report.comment?.text,
             )
         }
 
@@ -242,33 +358,30 @@ data class ReportModel(
 
         /**
          * [tests] as the report prints them: in the visit's order, or, by department, in the order of
-         * [Department]'s entries, each named, and in the visit's order within it (ADR-078).
+         * [Department]'s entries, each named, and in the visit's order within it (ADR-078). The tests
+         * of a panel come together where its first one is (ADR-113).
          */
         private fun ordered(
             tests: List<ReportTest>,
             layout: DepartmentLayout,
         ): List<Pair<ReportTest, Test>> =
             if (layout == DepartmentLayout.TOGETHER) {
-                tests.map { it to test(it) }
+                tests.panelsTogether().map { it to test(it) }
             } else {
                 tests
-                    .sortedBy { it.version.department?.ordinal ?: Int.MAX_VALUE }
-                    .map { it to test(it).copy(department = ReportFormat.department(it.version.department)) }
+                    .groupBy { it.version.department }
+                    .toSortedMap(nullsLast(compareBy { it.ordinal }))
+                    .flatMap { (department, ofDepartment) ->
+                        ofDepartment.panelsTogether().map { it to test(it).copy(department = ReportFormat.department(department)) }
+                    }
             }
 
-        private fun lab(content: ReportContent): Lab {
-            val registration =
-                content.rules.establishmentRegistration
-                    ?.takeIf { content.rules.showsRegistrationOn(RegistrationDocument.REPORT) }
-                    ?.let { rule -> content.site.registrationNumber?.let { "${rule.label} $it" } }
-            return Lab(
-                name = content.lab.displayName,
-                legalName = content.lab.legalName.takeIf { it != content.lab.displayName },
-                site = content.site.name,
-                address = content.site.address?.lines().orEmpty(),
-                registration = registration,
-            )
-        }
+        /** The marks of the test's values, and of the earlier ones shown beside them. */
+        private fun ReportTest.marks(): List<ValueFlag> =
+            (result?.values.orEmpty() + earlier.flatMap { it.values }).mapNotNull { it.flag }
+
+        private fun List<ReportTest>.panelsTogether(): List<ReportTest> =
+            groupBy { it.item.panelLine?.toString() ?: it.item.id }.values.flatten()
 
         private fun test(test: ReportTest): Test {
             val result = checkNotNull(test.result) { "A validated test has its result" }
@@ -276,37 +389,46 @@ data class ReportModel(
             return Test(
                 name = test.version.name,
                 method = test.version.method,
-                sample = ReportFormat.tube(test.tube),
+                sample = ReportFormat.sample(test.version.specimens, test.tube, test.version.timing),
                 sampleId = result.sampleId,
                 collectedAt = ReportFormat.dateTime(result.collectedAt),
                 receivedAt = ReportFormat.dateTime(result.receivedAt),
                 testedAt = test.item.sentOutTo,
+                comment = test.version.reportComment,
+                sampleRemarks = ReportFormat.sampleRemarks(result.sampleRemarks),
                 earlier = test.earlier.map { ReportFormat.date(it.collectedAt) },
                 lines =
                     test.version.parameters.mapNotNull { parameter ->
                         values[parameter.code]?.let { value ->
+                            val earlier = test.earlier.map { earlierValue(it, value) }
+                            val units = LineUnits.of(parameter, value, earlier.filterNotNull())
                             Line(
                                 name = parameter.name,
-                                value = value.reported,
-                                unit = ReportFormat.unit(value.unit),
-                                range = ReportFormat.range(value.rangeLow, value.rangeHigh, parameter.decimals),
+                                value = units.value(value.reported),
+                                unit = units.printed,
+                                range = ReportFormat.range(value.rangeLow?.let(units::limit), value.rangeHigh?.let(units::limit)),
                                 flag = ReportFormat.flag(value.flag),
                                 narrative = parameter.narrative,
-                                earlier = if (parameter.narrative) emptyList() else test.earlier.map { earlierValue(it, value) },
+                                earlier = if (parameter.narrative) emptyList() else earlier.map { flagged(it, units) },
                             )
                         }
                     },
             )
         }
 
-        /** [current]'s parameter as [earlier] reported it, with its flag, if in the same unit; else empty. */
+        /** [current]'s parameter as [earlier] reported it, if in the same unit. */
         private fun earlierValue(
             earlier: EarlierResult,
             current: ReportedValue,
+        ): ReportedValue? = earlier.values.firstOrNull { it.parameterCode == current.parameterCode && it.unit == current.unit }
+
+        /** [earlier] as its column prints it: its value in the line's [units], with its flag; empty for none. */
+        private fun flagged(
+            earlier: ReportedValue?,
+            units: LineUnits,
         ): String =
-            earlier.values
-                .firstOrNull { it.parameterCode == current.parameterCode && it.unit == current.unit }
-                ?.let { listOf(it.reported, ReportFormat.flag(it.flag)).filter(String::isNotEmpty).joinToString(" ") }
+            earlier
+                ?.let { listOf(units.value(it.reported), ReportFormat.flag(it.flag)).filter(String::isNotEmpty).joinToString(" ") }
                 .orEmpty()
     }
 }
@@ -328,7 +450,13 @@ enum class ReportTemplate(
      * pre-printed letterhead (ADR-077); version 10 lays tests out by department when the lab asks (ADR-078);
      * version 11 prints the NABL symbol and certificate number when a test is in scope, and marks the
      * tests outside it (ADR-084); version 12 prints each co-signatory's block, with the departments
-     * each signatory signs for (ADR-106).
+     * each signatory signs for (ADR-106); version 13 prints a panel's tests together under its name
+     * (ADR-113), and a count in the display unit its test's version has (ADR-114); version 14 prints
+     * what the sample was and when it was taken, the lab's comment on a test and a key to the marks,
+     * and names the patient and the visit at the foot of every page of every copy (ADR-131); version
+     * 15 names the tests an amendment withdrew, and the voided version a report replaces (ADR-141);
+     * version 16 says what was wrong with a sample accepted with remarks (ADR-145); version 17 prints the
+     * lab's logo, typeface and footer, and the signature and NABL symbol on the side it chose (ADR-155).
      */
-    GENERAL("general", 12),
+    GENERAL("general", 17),
 }

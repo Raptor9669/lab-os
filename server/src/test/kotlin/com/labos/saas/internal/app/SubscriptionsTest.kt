@@ -5,8 +5,11 @@ import com.labos.platform.IST
 import com.labos.platform.internal.db.jooq.Tables.AUDIT_EVENT
 import com.labos.platform.todayInIst
 import com.labos.saas.events.PlanChanged
+import com.labos.saas.internal.db.jooq.Tables.TENANT_SUBSCRIPTION
 import com.labos.saas.internal.domain.AlreadySubscribed
+import com.labos.saas.internal.domain.ComplianceNotForSale
 import com.labos.saas.internal.domain.NotSubscribed
+import com.labos.saas.internal.domain.PlanMoveLosesFeatures
 import com.labos.saas.internal.domain.RenewalNotInFuture
 import com.labos.saas.internal.domain.RenewalNotLater
 import com.labos.saas.internal.domain.UnknownPlan
@@ -31,6 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 
 @IntegrationTest
 @Verifies("REQ-SAAS-003")
@@ -85,6 +89,74 @@ internal class SubscriptionsTest
             tenant.asAdmin { entitlements.limitOf(USERS) shouldBe 30L }
             entitlementsAt(tenant, renewal).limits[USERS] shouldBe 30L
         }
+
+        @Test
+        @Verifies("REQ-SAAS-014")
+        fun `a move that would wait starts at once when asked, unless it takes something away`() {
+            val tenant = tenants.create(plan = "lab")
+            shouldThrow<PlanMoveLosesFeatures> { subscriptions.change(tenant.tenantId, "solo", atOnce = true) }
+            tenant.asAdmin { entitlements.limitOf(USERS) shouldBe 10L }
+
+            // On an older version of its own plan, a lab gets the newest one without waiting for its renewal.
+            onVersion(tenant, 13)
+            tenant.asAdmin { entitlements.includes(MIS) shouldBe false }
+            subscriptions.change(tenant.tenantId, "lab").effectiveFrom shouldBe renewal
+            subscriptions.change(tenant.tenantId, "lab", atOnce = true).effectiveFrom shouldBeLessThanOrEqualTo Instant.now()
+            tenant.asAdmin { entitlements.includes(MIS) shouldBe true }
+        }
+
+        @Test
+        @Verifies("REQ-SAAS-012")
+        fun `a term paid for while a lower plan waited stays paid when that move is cancelled`() {
+            val tenant = tenants.create(plan = "lab")
+            val paidUntil = clock.todayInIst().plusYears(2)
+            subscriptions.change(tenant.tenantId, "solo")
+            subscriptions.renew(tenant.tenantId, paidUntil)
+
+            subscriptions.change(tenant.tenantId, "lab")
+
+            renewsOn(tenant) shouldBe paidUntil
+            shouldThrow<RenewalNotLater> { subscriptions.renew(tenant.tenantId, paidUntil) }
+        }
+
+        @Test
+        @Verifies("REQ-SAAS-005")
+        fun `a lab on an old version of an LIS plan has every compliance feature all the same`() {
+            val tenant = tenants.create(plan = "lab")
+            onVersion(tenant, 10)
+            tenant.asAdmin {
+                listOf(QC, "quality.accreditation", "quality.lis-verification").forEach {
+                    entitlements.includes(it) shouldBe
+                        true
+                }
+            }
+
+            shouldThrow<ComplianceNotForSale> { subscriptions.overrideFeature(tenant.tenantId, QC, included = false, reason = "Asked") }
+            tenants.create(plan = "comply").asAdmin { entitlements.includes(QC) shouldBe false }
+        }
+
+        /** Puts [tenant]'s subscription on another version of its plan, as if it had started then. */
+        private fun onVersion(
+            tenant: TestTenant,
+            version: Int,
+        ) = tenant.asSystem {
+            transactions.executeWithoutResult {
+                dsl.update(TENANT_SUBSCRIPTION).set(TENANT_SUBSCRIPTION.PLAN_VERSION, version).execute() shouldBe 1
+            }
+        }
+
+        private fun renewsOn(tenant: TestTenant): LocalDate? =
+            tenant.asSystem {
+                transactions.execute {
+                    dsl
+                        .select(TENANT_SUBSCRIPTION.RENEWS_ON)
+                        .from(TENANT_SUBSCRIPTION)
+                        .where(TENANT_SUBSCRIPTION.CANCELLED_AT.isNull)
+                        .orderBy(TENANT_SUBSCRIPTION.EFFECTIVE_FROM.desc())
+                        .limit(1)
+                        .fetchOne(TENANT_SUBSCRIPTION.RENEWS_ON)
+                }
+            }
 
         @Test
         fun `a lab starts on one plan, with a renewal date after today, and changes only once on one`() {
@@ -158,6 +230,8 @@ internal class SubscriptionsTest
 
         private companion object {
             const val USERS = "platform.users"
+            const val QC = "quality.qc"
+            const val MIS = "analytics.mis"
             val DELIVERY: Duration = Duration.ofSeconds(10)
         }
     }

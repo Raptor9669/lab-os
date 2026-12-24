@@ -16,6 +16,9 @@ import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import java.util.UUID
 
 /** The rules of report links (REQ-REPT-013, implementation guide §10.6): locks, openings and codes. */
@@ -103,6 +106,22 @@ internal class DeliveryRulesTest {
         shouldThrow<IllegalArgumentException> { DeliverySettings(automatic = true, linkDays = 0, version = 1) }
         shouldThrow<IllegalArgumentException> { DeliverySettings(automatic = true, linkDays = 91, version = 1) }
     }
+
+    @Test
+    @Verifies("REQ-REPT-043")
+    fun `quiet hours end at the next such time in India, past midnight when they start later than they end`() {
+        val night = QuietHours(from = LocalTime.of(22, 0), until = LocalTime.of(7, 0))
+        night.endAfter(ist("2026-12-23T22:00")) shouldBe ist("2026-12-24T07:00")
+        night.endAfter(ist("2026-12-24T06:59")) shouldBe ist("2026-12-24T07:00")
+        night.endAfter(ist("2026-12-24T07:00")).shouldBeNull()
+        night.endAfter(ist("2026-12-24T21:59")).shouldBeNull()
+        val afternoon = QuietHours(from = LocalTime.of(13, 0), until = LocalTime.of(15, 0))
+        afternoon.endAfter(ist("2026-12-23T13:30")) shouldBe ist("2026-12-23T15:00")
+        afternoon.endAfter(ist("2026-12-23T15:00")).shouldBeNull()
+        shouldThrow<IllegalArgumentException> { QuietHours(LocalTime.NOON, LocalTime.NOON) }
+    }
+
+    private fun ist(at: String): Instant = LocalDateTime.parse(at).atZone(ZoneId.of("Asia/Kolkata")).toInstant()
 
     @Test
     fun `a date of birth is read from its day, month and year, and anything else is no date`() {

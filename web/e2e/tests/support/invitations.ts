@@ -4,8 +4,8 @@ import { emailTo } from './messages';
 import { decodeSecret } from './one-time-code';
 import { enterOneTimeCode } from './staff';
 
-/** The staff web, where a newcomer signs in. */
-const STAFF_WEB_URL = 'http://localhost:8080/';
+/** The staff web, where a newcomer signs in, whatever site the test's own page is on. */
+export const STAFF_WEB_URL = process.env['LABOS_E2E_BASE_URL'] ?? 'http://localhost:8080';
 
 export interface Newcomer {
   email: string;

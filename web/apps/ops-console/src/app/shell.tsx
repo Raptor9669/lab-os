@@ -3,6 +3,7 @@ import { Link, Outlet } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LabPermissions } from '../features/labs/permissions';
+import { UndeliveredPermissions } from '../features/undelivered/permissions';
 import { useCan, useOperator } from './session';
 import { SignOutButton } from './sign-out';
 
@@ -12,6 +13,7 @@ export function Shell() {
   const operator = useOperator();
   const canView = useCan(LabPermissions.view);
   const canSetUp = useCan(LabPermissions.setUp);
+  const canRecover = useCan(UndeliveredPermissions.recover);
 
   return (
     <div className="min-h-screen">
@@ -31,6 +33,7 @@ export function Shell() {
             <ul className="flex gap-1">
               {canView ? <NavItem to="/labs">{t('ops:nav.labs')}</NavItem> : null}
               {canSetUp ? <NavItem to="/labs/new">{t('ops:nav.setUp')}</NavItem> : null}
+              {canRecover ? <NavItem to="/undelivered">{t('ops:nav.undelivered')}</NavItem> : null}
             </ul>
           </nav>
           <div className="ml-auto flex items-center gap-3">
@@ -48,7 +51,7 @@ export function Shell() {
   );
 }
 
-function NavItem({ to, children }: { to: '/labs' | '/labs/new'; children: ReactNode }) {
+function NavItem({ to, children }: { to: '/labs' | '/labs/new' | '/undelivered'; children: ReactNode }) {
   return (
     <li>
       <Link

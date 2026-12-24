@@ -32,6 +32,7 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
 import { EnrolDevice } from './enrol-device';
+import { OfflineAlertsSection } from './offline-alerts-section';
 import { ConnectPermissions, DEVICES_FEATURE } from './permissions';
 import { PrinterForm } from './printer-form';
 import { SigningHelpersSection } from './signing-helpers-section';
@@ -99,6 +100,7 @@ function Devices() {
       ) : (
         devices.data.items.map((device) => <DeviceCard key={device.id} device={device} />)
       )}
+      <OfflineAlertsSection />
       <SigningHelpersSection />
     </div>
   );
@@ -153,6 +155,11 @@ function DeviceCard({ device }: { device: Device }) {
         {done === undefined ? null : <Alert tone="success">{done}</Alert>}
         {revoke.error === null ? null : <ProblemAlert problem={revoke.error} />}
         {remove.error === null ? null : <ProblemAlert problem={remove.error} />}
+        {active && device.offlineAlertedAt !== undefined ? (
+          <Alert tone="warning">
+            {t('devices.offlineAlerted', { time: formatDateTime(device.offlineAlertedAt, clock) })}
+          </Alert>
+        ) : null}
         {active && offset !== undefined && offset !== 0 ? (
           <Alert tone="warning">
             {t(offset > 0 ? 'devices.clockSlow' : 'devices.clockFast', { seconds: Math.abs(offset) })}

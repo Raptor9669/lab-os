@@ -99,6 +99,8 @@ data class ConnectProperties(
         val heartbeat: Duration = Duration.ofSeconds(DEFAULT_HEARTBEAT_SECONDS),
         /** A device is offline once no heartbeat has come for this long. */
         val offlineAfter: Duration = Duration.ofSeconds(DEFAULT_OFFLINE_SECONDS),
+        /** The lab hears of a device offline for this long while its site is open (ADR-121). */
+        val alertAfter: Duration = Duration.ofMinutes(DEFAULT_ALERT_MINUTES),
         /** How far a device's clock may be from the server's before the staff web shows it. */
         val clockTolerance: Duration = Duration.ofSeconds(DEFAULT_CLOCK_TOLERANCE_SECONDS),
         /** How long a new connection has to say hello. */
@@ -107,6 +109,7 @@ data class ConnectProperties(
         init {
             require(port in 0..MAX_PORT) { "labos.connect.channel.port must be a port" }
             require(heartbeat.isPositive && offlineAfter > heartbeat) { "labos.connect.channel.offline-after must exceed the heartbeat" }
+            require(alertAfter > offlineAfter) { "labos.connect.channel.alert-after must exceed offline-after" }
             require(hostNames.isNotEmpty()) { "labos.connect.channel.host-names needs a name" }
             require(clientCertificate != ClientCertificate.HEADER || publicUrl != null) {
                 "labos.connect.channel.public-url is required behind the load balancer"
@@ -147,6 +150,7 @@ data class ConnectProperties(
         const val DEFAULT_RENEW_DAYS = 30L
         const val DEFAULT_HEARTBEAT_SECONDS = 30L
         const val DEFAULT_OFFLINE_SECONDS = 90L
+        const val DEFAULT_ALERT_MINUTES = 10L
         const val DEFAULT_CLOCK_TOLERANCE_SECONDS = 30L
         const val DEFAULT_HELLO_SECONDS = 30L
         const val DEFAULT_EXPIRY_MINUTES = 10L

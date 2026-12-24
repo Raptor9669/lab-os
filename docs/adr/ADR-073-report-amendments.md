@@ -4,6 +4,8 @@
 - **Date:** 2026-12-20
 - **Changes:** implementation guide §10.6 and §22.17 (how an amendment is made and who hears of it).
   Builds on ADR-048 and ADR-050
+- **Changed by:** ADR-141, under which an amendment can withdraw a test, be signed as an interim, and be called off;
+  ADR-142, which lists everyone still to be told
 
 ## Context
 

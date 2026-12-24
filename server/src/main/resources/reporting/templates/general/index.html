@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!--/* The general report template, version 11 (ADR-046, ADR-048, ADR-073, ADR-084, implementation guide §10.2). It holds no logic:
+<!--/* The general report template, version 17 (ADR-046, ADR-048, ADR-073, ADR-084, ADR-106, ADR-113, ADR-131, ADR-141, ADR-145, ADR-151, ADR-155, implementation guide §10.2). It holds no logic:
      the render model has every value formatted, and the template only loops and branches over it.
      A change to what it prints is a new version, through the golden tests (ADR-029). */-->
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
@@ -11,6 +11,7 @@
     html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     /* Chromium rounds the printable width, so borders stay 0.5 mm inside the margins (ADR-029). */
     body { font-family: 'Noto Sans', sans-serif; font-size: 9.5pt; color: #111; margin: 0; padding: 0 0.5mm; }
+    body.serif { font-family: 'Noto Serif', serif; }
     .watermark { position: fixed; top: 45%; left: 0; right: 0; text-align: center; transform: rotate(-30deg);
       font-size: 44pt; font-weight: 700; line-height: 1.2; color: rgba(176, 0, 0, 0.12); letter-spacing: 2mm; }
     h1 { font-size: 12pt; margin: 0 0 3mm; text-transform: uppercase; letter-spacing: 0.3mm; }
@@ -21,6 +22,8 @@
     section.test { margin-bottom: 5mm; }
     h2.department { font-size: 11pt; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 0.3mm solid #111; padding-bottom: 1mm; margin: 5mm 0 3mm; }
     h2.department.page { break-before: page; }
+    h2.panel { font-size: 11pt; margin: 4mm 0 2mm; break-after: avoid; }
+    section.test.in-panel { margin-left: 1.5mm; padding-left: 3mm; border-left: 0.5mm solid #999; }
     section.test h2 { font-size: 10.5pt; margin: 0 0 1mm; }
     p.sample, p.method { margin: 0 0 1.5mm; color: #444; font-size: 8.5pt; }
     table { width: 100%; border-collapse: collapse; }
@@ -34,14 +37,22 @@
     td.range { width: 34mm; color: #444; }
     tr.out td.value, tr.out td.flag { font-weight: 700; }
     td.narrative { white-space: pre-line; }
+    p.comment { margin: 1.5mm 0 0; font-size: 8.5pt; white-space: pre-line; }
+    p.comment b { font-weight: 700; }
+    .flags { font-size: 8.5pt; color: #444; margin: 4mm 0 0; }
     th.earlier, td.earlier { width: 20mm; color: #444; }
     th.earlier span { display: block; font-weight: 400; }
+    .signatory-comment { margin: 4mm 0 0; }
+    .signatory-comment h2 { font-size: 10pt; margin: 0 0 1mm; break-after: avoid; }
+    .signatory-comment p { margin: 0; white-space: pre-line; }
     .pending { border: 0.3mm dashed #999; padding: 2mm 3mm; margin: 4mm 0; }
     .pending h2 { font-size: 10pt; margin: 0 0 1mm; }
     .pending ul { margin: 0; padding-left: 5mm; }
+    .pending p { margin: 1mm 0 0; }
     .signature { margin-top: 8mm; padding-top: 2mm; border-top: 0.3mm solid #999; color: #555; font-size: 8.5pt; }
     section.signed { margin-top: 8mm; padding-top: 3mm; border-top: 0.3mm solid #999; break-inside: avoid; }
     section.signed .columns { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; }
+    section.signed .columns.right { flex-direction: row-reverse; }
     section.signed p { margin: 0 0 0.8mm; }
     section.signed .label { color: #555; font-size: 8.5pt; }
     section.signed .name { font-weight: 700; font-size: 10pt; }
@@ -58,13 +69,15 @@
     .interim p { margin: 0; }
     .letterhead-registration { text-align: right; font-size: 8pt; margin: 0 0 2mm; }
     .letterhead-accreditation { float: right; text-align: center; font-size: 6.5pt; margin: 0 0 2mm 4mm; }
+    .letterhead-accreditation.left { float: left; margin: 0 4mm 2mm 0; }
     .letterhead-accreditation img { display: block; height: 16mm; width: auto; margin: 0 auto 0.5mm; }
     .scope { font-size: 8.5pt; color: #444; margin: 4mm 0 0; }
   </style>
 </head>
-<body>
+<body th:classappend="${report.appearance?.serif} ? 'serif'">
   <div class="watermark" th:if="${report.preview}">PREVIEW<br>NOT SIGNED</div>
-  <div class="letterhead-accreditation" th:if="${report.letterhead and report.accreditation != null}">
+  <div class="watermark" th:if="${report.outOfForce != null}"><span th:text="${report.outOfForce}">REPLACED</span><br>DO NOT USE</div>
+  <div class="letterhead-accreditation" th:if="${report.letterhead and report.accreditation != null}" th:classappend="${report.appearance?.symbolLeft} ? 'left'">
     <img th:src="${report.accreditation.symbol}" alt="NABL symbol">
     <span th:text="${'Certificate No. ' + report.accreditation.certificate}">Certificate No. MC-0000</span>
   </div>
@@ -73,6 +86,10 @@
   <section class="amended" th:if="${report.amendment != null}" th:with="amendment=${report.amendment}">
     <h2>Amended report</h2>
     <p th:text="${'This report replaces version ' + amendment.replaces + '. Reason: ' + amendment.reason}">This report replaces version 1.</p>
+  </section>
+  <section class="amended" th:if="${report.replacesVoided != null}">
+    <h2>Reissued report</h2>
+    <p th:text="${'This report replaces version ' + report.replacesVoided + ', which the lab has voided. Do not use that version.'}">This report replaces version 1, which the lab has voided.</p>
   </section>
   <section class="interim" th:if="${report.interim}">
     <h2>Interim report</h2>
@@ -97,9 +114,13 @@
       th:if="${test.department != null and (row.first or report.tests[row.index - 1].department != test.department)}"
       th:classappend="${report.departmentPages and !row.first} ? 'page'"
       th:text="${test.department}">Department</h2>
-  <section class="test">
+  <h2 class="panel"
+      th:if="${test.panel != null and (row.first or report.tests[row.index - 1].panel != test.panel or report.tests[row.index - 1].department != test.department)}"
+      th:text="${test.panel}">Panel</h2>
+  <section class="test" th:classappend="${test.panel != null} ? 'in-panel'">
     <h2 th:text="${test.outsideScope} ? ${test.name + ' *'} : ${test.name}">Test</h2>
     <p class="sample" th:text="${'Sample: ' + test.sample + ' · Sample ID ' + test.sampleId + ' · Collected ' + test.collectedAt + ' · Received ' + test.receivedAt}">Sample</p>
+    <p class="method" th:if="${test.sampleRemarks != null}" th:text="${'Remarks on the sample: ' + test.sampleRemarks}">Remarks</p>
     <p class="method" th:if="${test.method != null}" th:text="${'Method: ' + test.method}">Method</p>
     <p class="method" th:if="${test.testedAt != null}" th:text="${'Tested at: ' + test.testedAt}">Tested at</p>
     <table>
@@ -120,16 +141,27 @@
         </tr>
       </tbody>
     </table>
+    <p class="comment" th:if="${test.comment != null}"><b>Comment:</b> <span th:text="${test.comment}">Comment</span></p>
   </section>
   </th:block>
+  <p class="flags" th:unless="${#lists.isEmpty(report.flagKey)}" th:text="${'Flags: ' + #strings.listJoin(report.flagKey, '; ') + '.'}">Flags: L below the reference interval.</p>
   <p class="scope" th:if="${report.accreditation != null and #lists.size(report.tests.?[outsideScope]) > 0}">* Not in the scope of the lab's NABL accreditation.</p>
+  <section class="signatory-comment" th:if="${report.comment != null}">
+    <h2>Signatory's comment</h2>
+    <p th:text="${report.comment}">Comment</p>
+  </section>
+  <section class="pending" th:unless="${#lists.isEmpty(report.withdrawn)}">
+    <h2>Tests withdrawn by the lab</h2>
+    <ul><li th:each="test : ${report.withdrawn}" th:text="${test.name + '. Reason: ' + test.reason}">Test. Reason: Wrong sample.</li></ul>
+    <p>Do not use the results of these tests on an earlier version of this report.</p>
+  </section>
   <section class="pending" th:unless="${#lists.isEmpty(report.pending)}">
     <h2 th:text="${report.interim} ? 'Tests to follow' : 'Tests not yet reported'">Tests not yet reported</h2>
     <ul><li th:each="name : ${report.pending}" th:text="${name}">Test</li></ul>
   </section>
   <p class="signature" th:if="${report.preview}">The signatory's name, qualification and council registration number, with their electronic signature, appear here once the report is signed.</p>
   <section class="signed" th:if="${report.signature != null}" th:with="signed=${report.signature}">
-    <div class="columns">
+    <div class="columns" th:classappend="${report.appearance?.signatureRight} ? 'right'">
       <div>
         <p class="label">Authorised by</p>
         <p class="name" th:text="${signed.signatory}">Signatory</p>

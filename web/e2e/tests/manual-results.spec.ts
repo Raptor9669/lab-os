@@ -54,7 +54,7 @@ test.describe('Manual results', () => {
     await expect(draft.getByText('Narrative, over several lines')).toBeVisible();
     await adminBrowser.close();
 
-    await approveFirstVersion(browser, code);
+    await approveFirstVersion(browser, code, { rangeGaps: false });
     await priceWalkIn(browser, code, '300');
 
     const deskBrowser = await browser.newContext();

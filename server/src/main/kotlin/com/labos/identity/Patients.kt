@@ -71,6 +71,8 @@ data class PatientDemographics(
     val birthDate: LocalDate,
     /** Whether the birth date was worked out from a year or an age the patient gave, not a date they knew. */
     val birthDateApproximate: Boolean,
+    /** The days the patient may have been born on: the birth date alone when they knew it (ADR-128). */
+    val born: BornBetween,
 ) {
     override fun toString(): String = "PatientDemographics($number)"
 }

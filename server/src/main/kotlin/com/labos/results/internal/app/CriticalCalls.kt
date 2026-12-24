@@ -1,5 +1,6 @@
 package com.labos.results.internal.app
 
+import com.labos.identity.Practitioners
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -21,6 +22,7 @@ import com.labos.results.internal.domain.AlertClosure
 import com.labos.results.internal.domain.AlertStatus
 import com.labos.results.internal.domain.CallDetails
 import com.labos.results.internal.domain.CallForm
+import com.labos.results.internal.domain.ContactForm
 import com.labos.results.internal.domain.CriticalAlert
 import com.labos.results.internal.domain.CriticalAlertId
 import com.labos.results.internal.domain.CriticalCall
@@ -38,12 +40,22 @@ internal data class AlertRecord(
     val test: TestResultRecord,
     /** The alert whose call this one corrects, with its calls, when it asks for a call back (ADR-105). */
     val corrected: CriticalAlert? = null,
+    /** The doctor who referred the patient, to phone about an open alert; null when none did (ADR-146). */
+    val doctor: DoctorToCall? = null,
 ) {
     /**
      * Whether the board shows the critical values. Never a sensitive test's (ADR-079): staff allowed
      * to see them open the test, where the permission is checked and the opening is audited.
      */
     val valuesShown: Boolean get() = !test.version.sensitive
+}
+
+/** A referring doctor, with the mobile number the lab has for them, if any. */
+internal data class DoctorToCall(
+    val fullName: String,
+    val mobile: String?,
+) {
+    override fun toString(): String = "DoctorToCall"
 }
 
 /** Which alerts the board shows: those open, or those closed in the last week. */
@@ -64,6 +76,7 @@ internal class CriticalCalls(
     private val alerts: CriticalAlertRepository,
     private val results: TestResultRepository,
     private val findResults: FindResults,
+    private val practitioners: Practitioners,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -140,18 +153,18 @@ internal class CriticalCalls(
     }
 
     /**
-     * The lab admin sets the call time, for alerts opened from now on, and the escalation contact's
-     * [name] and [mobile], both or neither (ADR-088).
+     * The lab admin sets the call time, for alerts opened from now on, the [escalation] contact, if any
+     * (ADR-088), and the [second], for when the first one's message fails (ADR-146).
      */
     @Transactional
     fun setPolicy(
         minutes: Int,
-        name: String? = null,
-        mobile: String? = null,
+        escalation: ContactForm? = null,
+        second: ContactForm? = null,
     ): CriticalPolicy {
         entitlements.require(ResultsFeatures.RESULTS)
         policy.require(ResultsPermissions.MANAGE_CRITICAL_POLICY, Purpose.CARE)
-        val updated = CriticalPolicy.of(minutes, name, mobile)
+        val updated = CriticalPolicy.of(minutes, escalation, second)
         val before = alerts.policy()
         if (updated == before) return before
         alerts.savePolicy(updated, clock.nowMicros(), checkNotNull(ActorContext.current().userId) { "The lab admin sets it" })
@@ -167,6 +180,8 @@ internal class CriticalCalls(
                         "to" to updated.callWithinMinutes,
                         "escalationChanged" to (before.escalation != updated.escalation),
                         "escalation" to (updated.escalation != null),
+                        "secondEscalationChanged" to (before.secondEscalation != updated.secondEscalation),
+                        "secondEscalation" to (updated.secondEscalation != null),
                     ),
             ),
         )
@@ -178,7 +193,12 @@ internal class CriticalCalls(
         val now = clock.instant()
         return found.map { alert ->
             val test = checkNotNull(tests[alert.testResultId]) { "An alert's test result is the lab's" }
-            AlertRecord(alert, alert.status(now), test, alert.corrects?.let(alerts::find))
+            // Only an open alert's doctor is still to be phoned.
+            val doctor =
+                test.visit.referringDoctor
+                    ?.takeIf { alert.open }
+                    ?.let { DoctorToCall(it.fullName, practitioners.mobile(it.id)) }
+            AlertRecord(alert, alert.status(now), test, alert.corrects?.let(alerts::find), doctor)
         }
     }
 

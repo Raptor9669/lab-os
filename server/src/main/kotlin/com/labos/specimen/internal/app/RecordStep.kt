@@ -13,6 +13,7 @@ import com.labos.platform.ResourceNotFound
 import com.labos.platform.TenantContext
 import com.labos.platform.TenantEvent
 import com.labos.platform.nowMicros
+import com.labos.specimen.SampleRemark
 import com.labos.specimen.SpecimenId
 import com.labos.specimen.events.SpecimenAccepted
 import com.labos.specimen.events.SpecimenCollected
@@ -33,7 +34,8 @@ import java.time.Clock
 
 /**
  * Records a sample's collection, receipt or acceptance (REQ-SPEC-003, ADR-041): in order, now, by
- * the staff member. A step already recorded leaves the sample as it is.
+ * the staff member. A step already recorded leaves the sample as it is. A poor sample may be
+ * accepted with remarks, for its tests' validator and report (REQ-SPEC-022, ADR-145).
  */
 @Service
 internal class RecordStep(
@@ -42,6 +44,7 @@ internal class RecordStep(
     private val specimens: SpecimenRepository,
     private val orderItems: OrderItems,
     private val visits: Visits,
+    private val stability: SampleStabilityChecks,
     private val auditLog: AuditLog,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -50,7 +53,9 @@ internal class RecordStep(
     fun record(
         id: SpecimenId,
         step: SpecimenStep,
+        remarks: Set<SampleRemark> = emptySet(),
     ): Specimen {
+        require(remarks.isEmpty() || step == SpecimenStep.ACCEPTANCE) { "Remarks are made as a sample is accepted" }
         val permission = step.permission()
         entitlements.require(SpecimenFeatures.SAMPLES)
         policy.require(permission, Purpose.CARE)
@@ -59,9 +64,9 @@ internal class RecordStep(
         // A rejected sample has passed collection and receipt, but is never accepted (ADR-063).
         if (specimen.rejection != null && step == SpecimenStep.ACCEPTANCE) throw SampleRejected()
         if (specimen.status >= step.reaches) return specimen
-        if (specimen.status != step.follows) throw step.outOfOrder()
+        if (specimen.status !in step.follows) throw step.outOfOrder()
         val now = clock.nowMicros()
-        val recorded = specimen.after(step, Step(now, ActorContext.current().userId))
+        val recorded = specimen.after(step, Step(now, ActorContext.current().userId), remarks)
         specimens.update(recorded)
         if (step == SpecimenStep.ACCEPTANCE) orderItems.startProcessing(recorded.items)
         auditLog.record(
@@ -71,11 +76,21 @@ internal class RecordStep(
                 recorded.id.value,
                 Purpose.CARE,
                 detail =
-                    mapOf("sampleId" to recorded.sampleId.value),
+                    buildMap {
+                        put("sampleId", recorded.sampleId.value)
+                        if (step == SpecimenStep.ACCEPTANCE) recorded.remarks.forEach { put(it.code, true) }
+                        if (step == SpecimenStep.RECEIPT) pastStability(recorded).takeIf { it > 0 }?.let { put("pastStability", it) }
+                    },
             ),
         )
         events.publishEvent(step.event(recorded))
         return recorded
+    }
+
+    /** How many of its tests [received] came too late, or at the wrong temperature, for (REQ-SPEC-018). */
+    private fun pastStability(received: Specimen): Int {
+        val visit = checkNotNull(visits.find(received.visitId)) { "A sample's visit stays" }
+        return stability.breaches(listOf(received), listOf(visit)).getValue(received).size
     }
 
     private fun SpecimenStep.permission(): String =
@@ -106,11 +121,7 @@ internal class RecordStep(
             }
 
             SpecimenStep.ACCEPTANCE -> {
-                val versions =
-                    checkNotNull(visits.find(specimen.visitId)) { "A sample's visit stays" }.items.associate {
-                        it.id to
-                            it.testVersionId
-                    }
+                val visit = checkNotNull(visits.find(specimen.visitId)) { "A sample's visit stays" }
                 SpecimenAccepted(
                     eventId,
                     tenant,
@@ -119,7 +130,7 @@ internal class RecordStep(
                     specimen.siteId,
                     specimen.visitId,
                     specimen.sampleId.value,
-                    specimen.items.map { SpecimenAccepted.Item(it, checkNotNull(versions[it]) { "A sample's tests are its visit's" }) },
+                    visit.workOf(specimen.items),
                 )
             }
         }

@@ -41,6 +41,8 @@ internal class IdentityExportPart(
                             addressLine = patient.addressLine,
                             pincode = patient.pincode,
                             email = patient.email,
+                            abhaNumber = patient.abhaNumber,
+                            abhaAddress = patient.abhaAddress,
                             mergedInto = patient.mergedInto,
                         ),
                     )

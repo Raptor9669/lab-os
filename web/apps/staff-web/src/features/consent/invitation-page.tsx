@@ -8,6 +8,7 @@ import {
   MessageChannel,
   type NoticeVersion,
   useGetInvitation,
+  useGetPatientConsents,
   useInvitePatient,
 } from '@labos/api-client/consent';
 import { type Patient, useGetPatient } from '@labos/api-client/identity';
@@ -25,6 +26,7 @@ import { formatMobile, languageOfScript } from '../patients/format';
 import { useLatestNotice } from '../privacy-notice/latest-notice';
 import { languageName } from '../privacy-notice/notice-document';
 import { ConsentPermissions } from '../privacy-notice/permissions';
+import { confirmingContacts } from './guardian';
 
 /** How often the desk asks whether the patient has answered: often enough to feel immediate at the counter. */
 const FOLLOW_EVERY_MS = 3000;
@@ -46,6 +48,7 @@ export function ConsentInvitationPage() {
 function Invite({ patientId }: { patientId: string }) {
   const { t } = useTranslation(['consent', 'common']);
   const patient = useGetPatient(patientId);
+  const consents = useGetPatientConsents(patientId);
   const notice = useLatestNotice();
   const [issued, setIssued] = useState<Invitation>();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -71,9 +74,11 @@ function Invite({ patientId }: { patientId: string }) {
       </header>
       {patient.isError ? (
         <ProblemAlert problem={patient.error} />
+      ) : consents.isError ? (
+        <ProblemAlert problem={consents.error} />
       ) : notice.status === 'failed' ? (
         <ProblemAlert problem={notice.problem} />
-      ) : patient.isPending || notice.status === 'loading' ? (
+      ) : patient.isPending || consents.isPending || notice.status === 'loading' ? (
         <p aria-busy className="text-muted-foreground">
           {t('common:status.loading')}
         </p>
@@ -81,8 +86,10 @@ function Invite({ patientId }: { patientId: string }) {
         <Alert tone="info">{t('notice.none')}</Alert>
       ) : patient.data.contacts.length === 0 ? (
         <Alert tone="warning">{t('capture.noMobile')}</Alert>
+      ) : confirmingContacts(patient.data, consents.data.child).length === 0 ? (
+        <Alert tone="warning">{t('guardian.noMobile')}</Alert>
       ) : issued === undefined ? (
-        <InviteForm patient={patient.data} version={notice.version} onIssued={setIssued} />
+        <InviteForm patient={patient.data} child={consents.data.child} version={notice.version} onIssued={setIssued} />
       ) : (
         <Following
           patientId={patientId}
@@ -103,15 +110,18 @@ function Invite({ patientId }: { patientId: string }) {
 
 interface InviteFormProps {
   patient: Patient;
+  /** Whether the patient may be under 18, so a parent or guardian answers for them (ADR-132). */
+  child: boolean;
   version: NoticeVersion;
   onIssued: (invitation: Invitation) => void;
 }
 
 /** Each invitation is new, and replaces the patient's earlier one, so each press gets its own idempotency key. */
-function InviteForm({ patient, version, onIssued }: InviteFormProps) {
+function InviteForm({ patient, child, version, onIssued }: InviteFormProps) {
   const { t } = useTranslation(['consent', 'identity']);
+  const contacts = confirmingContacts(patient, child);
   const [way, setWay] = useState<InvitationChannel>(InvitationChannel.qr);
-  const [mobile, setMobile] = useState(patient.contacts[0]?.mobile);
+  const [mobile, setMobile] = useState(contacts[0]?.mobile);
   const [channel, setChannel] = useState<MessageChannel>(MessageChannel.sms);
   const [language, setLanguage] = useState(version.texts[0]?.language ?? 'en');
   const invite = useInvitePatient({ mutation: { onSuccess: onIssued } });
@@ -132,6 +142,7 @@ function InviteForm({ patient, version, onIssued }: InviteFormProps) {
       }}
     >
       <p className="max-w-prose text-muted-foreground">{t('invite.intro')}</p>
+      {child ? <Alert tone="info">{t('guardian.childInvite')}</Alert> : null}
       <ChoiceGroup
         name="way"
         legend={t('invite.way')}
@@ -144,7 +155,7 @@ function InviteForm({ patient, version, onIssued }: InviteFormProps) {
           <ChoiceGroup
             name="mobile"
             legend={t('invite.mobile')}
-            choices={patient.contacts.map((contact) => ({
+            choices={contacts.map((contact) => ({
               value: contact.mobile,
               label: `${formatMobile(contact.mobile)} (${t(`identity:relationship.${contact.relationship}`)})`,
             }))}

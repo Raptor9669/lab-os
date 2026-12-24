@@ -1,13 +1,16 @@
 <!DOCTYPE html>
-<!--/* The general report template, version 11 (ADR-046, ADR-084): the running header on every page, with
-     the NABL symbol and certificate number when the report claims the site's accreditation. Chromium lays
+<!--/* The general report template, version 17 (ADR-046, ADR-084, ADR-155): the running header on every page, with
+     the lab's logo, and the NABL symbol and certificate number when the report claims the site's accreditation. Chromium lays
      out a running header's top-level elements itself, so there is one, styled on its own (ADR-029). */-->
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
   <meta charset="utf-8">
   <style>
     .header { font-family: 'Noto Sans', sans-serif; font-size: 8pt; color: #111; width: 100%; padding: 0 15mm; box-sizing: border-box; }
+    .header.serif { font-family: 'Noto Serif', serif; }
     .line { display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; padding-bottom: 1.5mm; border-bottom: 0.3mm solid #111; }
+    .identity { display: flex; align-items: flex-end; gap: 4mm; }
+    .logo { display: block; max-height: 18mm; max-width: 45mm; }
     .lab { font-size: 12pt; font-weight: 700; }
     .legal, .address { color: #333; }
     .registration { text-align: right; white-space: nowrap; }
@@ -18,18 +21,25 @@
 </head>
 <body>
   <div class="header" th:if="${report.letterhead}"></div>
-  <div class="header" th:unless="${report.letterhead}" th:with="lab=${report.lab}">
+  <div class="header" th:unless="${report.letterhead}" th:with="lab=${report.lab}" th:classappend="${report.appearance?.serif} ? 'serif'">
     <div class="line">
-      <div>
-        <div class="lab" th:text="${lab.name}">Lab name</div>
-        <div class="legal" th:if="${lab.legalName != null}" th:text="${lab.legalName}">Legal name</div>
-        <div class="address">
-          <span th:text="${lab.site}">Site</span><th:block th:each="line : ${lab.address}"><span th:text="${' · ' + line}">Address line</span></th:block>
+      <div class="identity">
+        <img class="logo" th:if="${logo != null}" th:src="${logo}" alt="Logo">
+        <div class="accreditation" th:if="${report.accreditation != null and (report.appearance?.symbolLeft ?: false)}">
+          <img th:src="${report.accreditation.symbol}" alt="NABL symbol">
+          <span th:text="${'Certificate No. ' + report.accreditation.certificate}">Certificate No. MC-0000</span>
+        </div>
+        <div>
+          <div class="lab" th:text="${lab.name}">Lab name</div>
+          <div class="legal" th:if="${lab.legalName != null}" th:text="${lab.legalName}">Legal name</div>
+          <div class="address">
+            <span th:text="${lab.site}">Site</span><th:block th:each="line : ${lab.address}"><span th:text="${' · ' + line}">Address line</span></th:block>
+          </div>
         </div>
       </div>
       <div class="claims">
         <div class="registration" th:if="${lab.registration != null}" th:text="${lab.registration}">Registration</div>
-        <div class="accreditation" th:if="${report.accreditation != null}">
+        <div class="accreditation" th:if="${report.accreditation != null and !(report.appearance?.symbolLeft ?: false)}">
           <img th:src="${report.accreditation.symbol}" alt="NABL symbol">
           <span th:text="${'Certificate No. ' + report.accreditation.certificate}">Certificate No. MC-0000</span>
         </div>

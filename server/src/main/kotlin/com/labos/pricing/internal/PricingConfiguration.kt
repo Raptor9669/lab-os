@@ -14,7 +14,7 @@ internal class PricingConfiguration {
     /**
      * Who sees the rates, quotes, and sets prices (implementation guide §8.4, ADR-038, ADR-051).
      * Everyone on staff sees the rate cards, so anyone can print a site's rate list and the desk can
-     * price a visit on a card; the desk, accounts and the admin quote; only the admin makes cards and
+     * price a visit on a card; whoever makes visits, accounts and the admin quote (ADR-148); only the admin makes cards and
      * sets prices.
      */
     @Bean
@@ -27,7 +27,7 @@ internal class PricingConfiguration {
                 PermissionDefinition(
                     PricingPermissions.QUOTE,
                     setOf(Purpose.BILLING),
-                    setOf(StandardRole.FRONT_DESK, StandardRole.ACCOUNTS, StandardRole.LAB_ADMIN),
+                    setOf(StandardRole.FRONT_DESK, StandardRole.PHLEBOTOMIST, StandardRole.ACCOUNTS, StandardRole.LAB_ADMIN),
                     support = true,
                 ),
             ),

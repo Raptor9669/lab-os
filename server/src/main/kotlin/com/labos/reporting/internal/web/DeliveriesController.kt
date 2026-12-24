@@ -15,12 +15,15 @@ import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.app.DeliverReports
 import com.labos.reporting.internal.app.DeliveryOptions
 import com.labos.reporting.internal.app.DeliveryRequest
-import com.labos.reporting.internal.app.FindUnsentVersions
+import com.labos.reporting.internal.app.DeliverySettingsForm
+import com.labos.reporting.internal.app.HandoverDesk
+import com.labos.reporting.internal.app.HandoverRow
 import com.labos.reporting.internal.app.PrintReports
 import com.labos.reporting.internal.app.Stationery
 import com.labos.reporting.internal.app.WithdrawReportLink
 import com.labos.reporting.internal.domain.Delivery
 import com.labos.reporting.internal.domain.DeliverySettings
+import com.labos.reporting.internal.domain.HandoverClosing
 import com.labos.reporting.internal.web.api.DeliveryApi
 import com.labos.reporting.internal.web.api.model.DeliveryChannel
 import com.labos.reporting.internal.web.api.model.DeliveryLanguage
@@ -28,21 +31,25 @@ import com.labos.reporting.internal.web.api.model.DeliveryMobile
 import com.labos.reporting.internal.web.api.model.DeliveryReferrer
 import com.labos.reporting.internal.web.api.model.DeliverySettingsChange
 import com.labos.reporting.internal.web.api.model.DeliveryStatus
+import com.labos.reporting.internal.web.api.model.HandoverCause
+import com.labos.reporting.internal.web.api.model.HandoverList
+import com.labos.reporting.internal.web.api.model.HandoverRecord
+import com.labos.reporting.internal.web.api.model.HandoverWaiting
 import com.labos.reporting.internal.web.api.model.NewDelivery
 import com.labos.reporting.internal.web.api.model.NewDoctorDelivery
 import com.labos.reporting.internal.web.api.model.NewReportPrint
+import com.labos.reporting.internal.web.api.model.QuietHours
 import com.labos.reporting.internal.web.api.model.ReportDeliveries
 import com.labos.reporting.internal.web.api.model.ReportHold
 import com.labos.reporting.internal.web.api.model.ReportPrint
 import com.labos.reporting.internal.web.api.model.ReportPrinter
 import com.labos.reporting.internal.web.api.model.ReportStatus
-import com.labos.reporting.internal.web.api.model.UnsentVersionList
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 import com.labos.reporting.internal.web.api.model.Delivery as DeliveryView
 import com.labos.reporting.internal.web.api.model.DeliverySettings as DeliverySettingsView
-import com.labos.reporting.internal.web.api.model.UnsentVersion as UnsentVersionView
+import com.labos.reporting.internal.web.api.model.Handover as HandoverView
 
 /** Sending signed reports to patients as links (contract: contracts/openapi/reporting/reporting.yaml, ADR-050). */
 @RestController
@@ -50,27 +57,23 @@ internal class DeliveriesController(
     private val deliver: DeliverReports,
     private val prints: PrintReports,
     private val withdraw: WithdrawReportLink,
-    private val unsent: FindUnsentVersions,
+    private val handovers: HandoverDesk,
     private val idempotency: Idempotency,
 ) : DeliveryApi {
     @Requires(ReportingPermissions.DELIVER, Purpose.CARE)
-    override fun listUnsentVersions(): ResponseEntity<UnsentVersionList> =
-        ResponseEntity.ok(
-            UnsentVersionList(
-                items =
-                    unsent.list().map {
-                        UnsentVersionView(
-                            reportId = it.unsent.reportId.value,
-                            visitId = it.visit.id.value,
-                            visitNumber = it.visit.number,
-                            patientName = it.visit.patientName,
-                            patientNumber = it.visit.patientNumber,
-                            versionNumber = it.unsent.number,
-                            signedAt = it.unsent.signedAt.atUtc(),
-                        )
-                    },
-            ),
-        )
+    override fun listHandovers(): ResponseEntity<HandoverList> =
+        handovers.list().let { listed ->
+            ResponseEntity.ok(HandoverList(listed.items.map { it.toView() }, listed.more))
+        }
+
+    @Requires(ReportingPermissions.DELIVER, Purpose.CARE)
+    override fun recordHandover(
+        handoverId: UUID,
+        handoverRecord: HandoverRecord,
+    ): ResponseEntity<Unit> {
+        handovers.record(handoverId, HandoverClosing.fromCode(handoverRecord.how.value), handoverRecord.note)
+        return ResponseEntity.noContent().build()
+    }
 
     @Requires(ReportingPermissions.DELIVER, Purpose.CARE)
     override fun listDeliveries(
@@ -152,16 +155,30 @@ internal class DeliveriesController(
         respond(
             deliver.changeSettings(
                 ETags.expectedVersion(ifMatch),
-                deliverySettingsChange.automatic,
-                deliverySettingsChange.linkDays,
-                deliverySettingsChange.holdForDues ?: false,
+                DeliverySettingsForm(
+                    automatic = deliverySettingsChange.automatic,
+                    linkDays = deliverySettingsChange.linkDays,
+                    holdForDues = deliverySettingsChange.holdForDues ?: false,
+                    quietFrom = deliverySettingsChange.quietHours?.from,
+                    quietUntil = deliverySettingsChange.quietHours?.until,
+                    resultsOnPage = deliverySettingsChange.resultsOnPage ?: false,
+                ),
             ),
         )
 
     private fun respond(settings: DeliverySettings): ResponseEntity<DeliverySettingsView> =
         ResponseEntity.ok().eTag(
             ETags.of(settings.version),
-        ).body(DeliverySettingsView(settings.automatic, settings.linkDays, settings.version, settings.holdForDues))
+        ).body(
+            DeliverySettingsView(
+                automatic = settings.automatic,
+                linkDays = settings.linkDays,
+                version = settings.version,
+                holdForDues = settings.holdForDues,
+                quietHours = settings.quietHours?.let { QuietHours(it.from.toString(), it.until.toString()) },
+                resultsOnPage = settings.resultsOnPage,
+            ),
+        )
 
     private fun DeliveryOptions.toView(): ReportDeliveries =
         ReportDeliveries(
@@ -174,7 +191,7 @@ internal class DeliveriesController(
             heldForDuesPaise = heldForDues?.due?.value,
             beingAmended = beingAmended,
             interim = interim,
-            versionUnsent = versionUnsent,
+            handovers = handovers.map { it.toView() },
             mobiles = mobiles.mapIndexed { index, mobile -> DeliveryMobile(index, mobile.lastFour, mobile.relationship) },
             email = email?.let(EmailAddresses::masked),
             channels = channels.map { DeliveryChannel.forValue(it.code) },
@@ -193,6 +210,22 @@ internal class DeliveriesController(
                 deliveries.map { delivery ->
                     delivery.toView(versionNumbers.getValue(delivery.versionId), delivery.requestedBy?.let { senders[it] })
                 },
+        )
+
+    private fun HandoverRow.toView(): HandoverView =
+        HandoverView(
+            id = open.handover.id,
+            reportId = open.handover.reportId.value,
+            visitId = open.visitId.value,
+            visitNumber = visitNumber,
+            patientName = patient?.fullName.orEmpty(),
+            patientNumber = patient?.number.orEmpty(),
+            versionNumber = open.versionNumber,
+            signedAt = open.signedAt.atUtc(),
+            cause = HandoverCause.forValue(open.handover.cause.code),
+            waitingFor = HandoverWaiting.forValue(open.handover.waiting.code),
+            openedAt = open.handover.openedAt.atUtc(),
+            doctorName = doctorName,
         )
 
     private fun Delivery.toView(

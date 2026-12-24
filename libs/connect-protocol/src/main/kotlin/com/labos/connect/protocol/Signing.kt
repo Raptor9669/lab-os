@@ -22,7 +22,7 @@ data class SigningCertificate(
  * The cloud asks the signatory's helper to sign a batch of reports (guide §10.4 step 3, ADR-049).
  * The helper shows how many reports, who signs and the batch's [SignChecksum], and signs only once
  * the signatory enters their PIN. Each item's data is signed as it is, with SHA-256 and the key of
- * the certificate [certificate] names.
+ * the certificate [certificate] names, and only if it is what [ReportSignatures] allows.
  */
 data class SignRequest(
     val batchId: UUID,
@@ -111,6 +111,10 @@ enum class DeclineReason {
     /** The batch expired before the signatory signed it. */
     @JsonProperty("expired")
     EXPIRED,
+
+    /** The batch holds something other than a report's signature ([ReportSignatures]), so none of it was signed. */
+    @JsonProperty("not_a_report")
+    NOT_A_REPORT,
 }
 
 /** The helper didn't sign the batch, for [reason]; the cloud closes it. */

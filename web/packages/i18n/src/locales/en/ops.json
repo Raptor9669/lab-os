@@ -5,7 +5,8 @@
   },
   "nav": {
     "labs": "Labs",
-    "setUp": "Set up a lab"
+    "setUp": "Set up a lab",
+    "undelivered": "Undelivered work"
   },
   "session": {
     "signInFailed": {
@@ -77,6 +78,32 @@
     "legalName": "Registered name",
     "slug": "Address",
     "createdAt": "Set up",
+    "sites": {
+      "title": "Sites",
+      "columns": {
+        "site": "Site",
+        "place": "State and PIN code",
+        "status": "Status",
+        "action": "Action"
+      },
+      "statuses": {
+        "active": "Open",
+        "closed": "Closed"
+      },
+      "add": "Add a site",
+      "addTitle": "Add a site",
+      "added": "{{name}} is open. The lab admin now gives the address and registration its documents print.",
+      "change": "Change",
+      "changeLabel": "Change {{name}}",
+      "changeTitle": "Change {{name}}",
+      "changed": "{{name}} is changed.",
+      "stateWarning": "The site will follow the new state's rules. Its registration number and GSTIN belong to the old state and are cleared: the lab admin gives the new ones.",
+      "closed": "Closed",
+      "closedHint": "A closed site takes no new visit. Work under way there is finished as before, and it can be opened again.",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel"
+    },
     "plan": {
       "title": "Plan",
       "none": "The lab is on no plan.",
@@ -94,7 +121,45 @@
       "renewInvalid": "Enter a date after today and after the current term, as DD-MM-YYYY.",
       "renewSubmit": "Record renewal",
       "renewSubmitting": "Recording…",
-      "renewed": "The renewal is recorded."
+      "renewed": "The renewal is recorded.",
+      "atOnce": "Start now, not at renewal",
+      "atOnceHint": "For a newer version of the lab's own plan. It is refused if the lab would lose something it has."
+    },
+    "entitlements": {
+      "title": "Add-ons and agreed limits",
+      "none": "The lab has what its plan includes, and no more.",
+      "included": "included",
+      "leftOut": "left out",
+      "noLimit": "no limit",
+      "limitOf_one": "{{count}}",
+      "limitOf_other": "{{count}}",
+      "since": "Since {{from}}.",
+      "between": "From {{from}} until {{until}}.",
+      "end": "End now",
+      "endLabel": "End now: {{name}}",
+      "ended": "It has ended. The lab's plan decides again.",
+      "granted": "It is in force from now.",
+      "grantTitle": "Give an add-on or a limit",
+      "what": "What to give",
+      "choose": "Choose…",
+      "addOns": "Add-ons",
+      "limits": "Limits",
+      "limitChoice": "{{name}} (now {{value}})",
+      "unlimitedChoice": "{{name}} (no limit now)",
+      "limit": "New limit",
+      "limitHint": "Leave empty for no limit.",
+      "reason": "Reason",
+      "reasonHint": "What was agreed, such as the add-on or contract.",
+      "until": "Last day",
+      "untilHint": "As DD-MM-YYYY, from {{today}}. Leave empty for no end.",
+      "grant": "Give it",
+      "granting": "Saving…",
+      "problems": {
+        "choice": "Choose a feature or a limit.",
+        "limit": "Enter a whole number, or leave it empty.",
+        "reason": "Give the reason.",
+        "until": "Enter today or a later date, as DD-MM-YYYY."
+      }
     },
     "support": {
       "title": "Support sessions",
@@ -165,6 +230,19 @@
         "email": "Email"
       },
       "noError": "Not recorded"
+    }
+  },
+  "undelivered": {
+    "title": "Undelivered work",
+    "intro": "Work the server tried for a day and gave up on, such as an accepted sample that never reached the worklist. Fix the cause first, then deliver it again. Delivering twice does no harm.",
+    "none": "Every event was delivered.",
+    "retry": "Deliver again",
+    "retried": "It is tried again within a minute or two. It comes back here if it fails for another day.",
+    "columns": {
+      "lab": "Lab",
+      "event": "Event and what failed",
+      "publishedAt": "Since",
+      "action": "Action"
     }
   }
 }

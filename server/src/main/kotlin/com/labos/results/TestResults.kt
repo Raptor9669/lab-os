@@ -6,6 +6,7 @@ import com.labos.identity.PatientId
 import com.labos.orders.OrderItemId
 import com.labos.orders.VisitId
 import com.labos.platform.UserId
+import com.labos.specimen.SampleRemark
 import java.math.BigDecimal
 import java.time.Instant
 
@@ -30,6 +31,12 @@ enum class ValueFlag(
     /** It came in another unit, so it isn't compared; such a test is never validated. */
     UNIT_MISMATCH("unit-mismatch"),
 
+    /** It came with no unit the lab vouched for, so it isn't compared; such a test is never validated (ADR-127). */
+    UNIT_MISSING("unit-missing"),
+
+    /** The parameter couldn't be measured on the sample: the reported words say why (ADR-144). */
+    NOT_MEASURABLE("not-measurable"),
+
     /** An answer of the parameter's answer list marked abnormal (ADR-067). */
     ABNORMAL("abnormal"),
 
@@ -41,7 +48,7 @@ enum class ValueFlag(
     val marked: Boolean get() = this == LOW || this == HIGH || critical || this == ABNORMAL
 
     /** Whether nothing says the value is normal: it was compared with no range (ADR-104). */
-    val unchecked: Boolean get() = this == NO_RANGE || this == NOT_NUMERIC
+    val unchecked: Boolean get() = this == NO_RANGE || this == NOT_NUMERIC || this == NOT_MEASURABLE
 
     /** Whether the value is beyond a critical limit (ADR-068): it is never held back from a report. */
     val critical: Boolean get() = this == CRITICAL_LOW || this == CRITICAL_HIGH
@@ -80,10 +87,14 @@ data class VisitTestResult(
     /** Each parameter's current value, in report order; a parameter with no value yet is left out. */
     val values: List<ReportedValue>,
     /**
-     * Whether it was validated against a sex or age the lab has since corrected (ADR-103): its
+     * Whether it was validated against a sex, age or pregnancy the lab has since corrected (ADR-103, ADR-110): its
      * flags and ranges are those of the earlier details until it is reopened and read again.
      */
     val patientCorrected: Boolean = false,
+    /** Whether it was validated against reference ranges since corrected (ADR-145): they stand until it is reopened and read again. */
+    val rangesCorrected: Boolean = false,
+    /** What was wrong with the sample when the lab accepted it, which the report says (ADR-145). */
+    val sampleRemarks: List<SampleRemark> = emptyList(),
 ) {
     val validated: Boolean get() = validatedAt != null
 

@@ -123,7 +123,7 @@ test.describe('Results', () => {
         await bench.reload();
         await expect(unmatched).toBeVisible({ timeout: 1_000 });
       }).toPass({ timeout: 30_000 });
-      await unmatched.getByRole('button', { name: `Assign HGB for ${typo} to a sample` }).click();
+      await unmatched.getByRole('button', { name: `Assign to a sample: HGB for ${typo}` }).click();
       await unmatched.getByRole('textbox', { name: "The sample's ID" }).fill(sampleId);
       await unmatched.getByRole('button', { name: 'Assign', exact: true }).click();
       await expect(bench.getByText(`HGB assigned to sample ${sampleId}.`)).toBeVisible();
@@ -154,6 +154,9 @@ test.describe('Results', () => {
       await violation
         .getByRole('textbox', { name: /^Corrective action/ })
         .fill('Synthetic fault for an end-to-end test: recalibrated, then reran the control.');
+      await violation.getByRole('button', { name: 'Record the action' }).click();
+      await expect(violation.getByText(/: Synthetic fault for an end-to-end test/)).toBeVisible();
+      await expectAccessible(signatory);
       await violation.getByRole('button', { name: 'Resolve' }).click();
       await expect(
         signatory.getByText(

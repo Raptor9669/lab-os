@@ -161,12 +161,15 @@ come with the rest of iteration 1.3; until then, do only the checks below.
 Before an analyzer is connected, check with the lab that:
 
 - the Lab Connect PC uses full-disk encryption (BitLocker on Windows), and only Lab Connect's own
-  user can read its folder. Until the Windows installer, the messages it keeps for an analyzer
-  are files there, and they can hold what the analyzer sends, such as a name typed on it;
+  user can read its folder. The messages it keeps for an analyzer are encrypted there (ADR-122), but
+  on Linux and macOS the key is in a file beside them;
 - the analyzer is on the lab's own wired network with the PC, not guest Wi-Fi, and has a fixed IP
-  address. ASTM over TCP is unencrypted, as analyzers speak it;
-- the analyzer speaks ASTM (CLSI LIS01-A2 and LIS02-A2) over TCP, and its manual says which side
-  connects and on which port. An analyzer that speaks HL7, or only RS-232, can't be connected yet;
+  address, or is wired to the PC's serial port. ASTM and HL7 are unencrypted, as analyzers speak them;
+- the analyzer speaks ASTM (CLSI LIS01-A2 and LIS02-A2) or HL7 v2 over MLLP. Its manual says which side
+  connects and on which port, or the serial line's settings: baud rate, data bits, parity, stop bits and
+  flow control. No real HL7 or serial analyzer has been tried yet, so allow more time for the first;
+- the analyzer marks its controls, and the lab knows the sample ID it gives each, so its QC values are
+  recorded without typing (ADR-123). One that reads the sample ID from OBR-3 doesn't mark them;
 - the lab has its interface validation plan: samples to run, and who compares the values the
   analyzer shows with those Lab OS received (plan §4.3). Results reach patients only once a
   signatory approves it.

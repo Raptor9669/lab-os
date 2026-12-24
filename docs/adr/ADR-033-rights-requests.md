@@ -3,6 +3,7 @@
 - **Status:** Proposed
 - **Date:** 2026-12-14
 - **Changes:** implementation guide §22.8 (rights requests) and §22.3 (the retention schedule's first API). Builds on ADR-030, ADR-031 and ADR-032
+- **Changed by:** ADR-150, which lists an open breach for whoever deals with it
 
 ## Context
 

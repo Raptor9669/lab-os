@@ -1,8 +1,9 @@
-/** What operators may do with labs (ADR-035). Every operator holds all three for now. */
+/** What operators may do with labs (ADR-035). Every operator holds them all for now. */
 export const LabPermissions = {
   view: 'saas.lab.view',
   setUp: 'saas.lab.set-up',
   changePlan: 'saas.plan.change',
+  manageSites: 'saas.site.manage',
 } as const;
 
 /** What operators may do about support sessions with a lab (ADR-089). */

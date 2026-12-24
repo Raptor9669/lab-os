@@ -91,5 +91,20 @@ class InvalidSignBatch(
 class PatientCorrectedSinceValidation :
     BusinessRuleViolation(
         "REPORTING_PATIENT_CORRECTED",
-        "The patient's sex or birth date was corrected after tests on a chosen report were validated: send them back to the bench first",
+        "The patient's sex, birth date or pregnancy was corrected after tests on a chosen report were validated: " +
+            "send them back to the bench first",
+    )
+
+/** A test on the report was validated after its signatory's comment was written (ADR-157): the comment is read again first. */
+class CommentOutdated :
+    BusinessRuleViolation(
+        "REPORTING_COMMENT_OUTDATED",
+        "A test on a chosen report was validated after its comment was written: read the comment again and save it, or remove it",
+    )
+
+/** A test on the report was validated against a reference range the lab has since corrected (ADR-145), until the bench reads it again. */
+class RangesCorrectedSinceValidation :
+    BusinessRuleViolation(
+        "REPORTING_RANGES_CORRECTED",
+        "A reference range was corrected after tests on a chosen report were validated: send them back to the bench first",
     )

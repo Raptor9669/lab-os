@@ -4,6 +4,7 @@ export const BillPermissions = {
   view: 'billing.bill.view',
   takePayment: 'billing.payment.create',
   managePrefixes: 'billing.prefix.manage',
+  manageWording: 'billing.wording.manage',
 } as const;
 
 /** The plan feature of bills (server: BillingFeatures). Every LIS plan includes it. */

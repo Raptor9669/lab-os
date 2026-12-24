@@ -30,12 +30,15 @@ import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan, useIncludes } from '../../app/session';
+import { OpenInEmergency } from '../emergency-access/open-in-emergency';
 import { usePatientFormat } from '../patients/format';
 import { QUALITY_FEATURE, QualityPermissions } from '../quality/permissions';
 import { VisitPermissions } from '../visits/permissions';
 import { RESULTS_FEATURE, ResultPermissions } from './permissions';
+import { ReflexNotice } from './reflex-notice';
 import { ageAtCollection, FLAG_TONES, formatRange, STATUS_TONES } from './result-format';
 import { ValueForm } from './value-form';
+import { WithdrawalForm } from './withdrawal-form';
 
 /** How often the screen asks again while the test is open at the bench, so an analyzer's values show. */
 const REFRESH_MS = 15_000;
@@ -56,7 +59,16 @@ function TestResultScreen() {
   const test = useGetTestResult(testResultId, {
     query: { refetchInterval: (query) => (query.state.data?.status === 'validated' ? false : REFRESH_MS) },
   });
-  if (test.isError) return <ProblemAlert problem={test.error} onRetry={() => void test.refetch()} />;
+  if (test.isError)
+    return (
+      <div className="flex flex-col gap-3">
+        <ProblemAlert problem={test.error} onRetry={() => void test.refetch()} />
+        {/* The screen's own permission was checked, so a refusal means a sensitive test's values (ADR-079). */}
+        {test.error.status === 403 ? (
+          <OpenInEmergency recordKind="test-result" recordId={testResultId} onOpened={() => void test.refetch()} />
+        ) : null}
+      </div>
+    );
   if (test.isPending)
     return (
       <p aria-busy className="text-muted-foreground">
@@ -82,6 +94,7 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
   const canViewQc = useCan(QualityPermissions.view) && qcIncluded;
   const canViewVisit = useCan(VisitPermissions.view);
   const [entering, setEntering] = useState<string>();
+  const [withdrawing, setWithdrawing] = useState(false);
   const [done, setDone] = useState<string>();
   const show = (changed: TestResultDetails) => {
     queryClient.setQueryData(getGetTestResultQueryKey(test.id), changed);
@@ -96,6 +109,7 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
   });
   const open = test.status === 'in-process' || test.status === 'to-validate';
   const parameter = test.results.find((each) => each.code === entering);
+  const withdrawable = canRecord && open && test.results.some((each) => each.value !== undefined);
 
   return (
     <Card aria-labelledby={titleId} className="max-w-5xl">
@@ -118,6 +132,9 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
             </span>{' '}
             <span className="font-mono text-sm text-muted-foreground">{test.patientNumber}</span>
           </Detail>
+          {test.patientPregnancy === undefined ? null : (
+            <Detail term={t('test.details.pregnancy')}>{t(`test.pregnancy.${test.patientPregnancy}`)}</Detail>
+          )}
           <Detail term={t('test.details.visit')}>
             {canViewVisit ? (
               <Link to="/visits/$visitId" params={{ visitId: test.visitId }} className="text-primary hover:underline">
@@ -143,10 +160,20 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
           </Alert>
         )}
         {test.patientCorrected === true ? <Alert tone="warning">{t('test.patientCorrected')}</Alert> : null}
+        {test.rangesCorrected === true ? <Alert tone="warning">{t('test.rangesCorrected')}</Alert> : null}
+        {open && test.patientPregnancy === 'unknown' ? <Alert tone="warning">{t('test.weeksUnknown')}</Alert> : null}
+        {open && test.patientAgeFromDays !== undefined ? <Alert tone="warning">{t('test.ageUncertain')}</Alert> : null}
+        {test.sampleRemarks === undefined ? null : (
+          <Alert tone="warning">
+            {t('test.sampleRemarks', {
+              remarks: test.sampleRemarks.map((remark) => t(`sampleRemarks.${remark}`)).join(', '),
+            })}
+          </Alert>
+        )}
         {open && test.flagged > 0 ? <Alert tone="warning">{t('test.reviewNeeded')}</Alert> : null}
         {open && test.qcHeld ? (
           <Alert tone="danger" urgent={false}>
-            {t('test.qcHeld')}{' '}
+            {t(test.qcMissing === true ? 'test.qcMissingHeld' : 'test.qcHeld')}{' '}
             {canViewQc ? (
               <Link to="/qc" className="font-medium underline">
                 {t('test.openQc')}
@@ -154,12 +181,14 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
             ) : null}
           </Alert>
         ) : null}
+        {open && test.qcMissing === true && !test.qcHeld ? <Alert tone="warning">{t('test.qcMissing')}</Alert> : null}
         {validate.error === null ? null : <ProblemAlert problem={validate.error} />}
+        {test.status === 'validated' ? <ReflexNotice visitId={test.visitId} /> : null}
         <ParameterTable
           results={test.results}
           entering={entering}
           onEnter={
-            canRecord && open
+            canRecord && open && !withdrawing
               ? (code) => {
                   setDone(undefined);
                   setEntering(code);
@@ -183,14 +212,16 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
           />
         )}
         {test.results
-          .filter((each) => each.revisions.length > 1)
+          .filter(
+            (each) => each.revisions.length > 1 || each.revisions.some((revision) => revision.withdrawn !== undefined),
+          )
           .map((each) => (
             <History key={each.code} parameter={each} />
           ))}
         {canValidate && test.status === 'to-validate' ? (
           <Button
             className="w-fit"
-            disabled={validate.isPending || entering !== undefined || test.qcHeld}
+            disabled={validate.isPending || entering !== undefined || withdrawing || test.qcHeld}
             onClick={() => {
               setDone(undefined);
               validate.mutate({ testResultId: test.id, headers: { 'If-Match': `"${String(test.version)}"` } });
@@ -199,6 +230,31 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
             {validate.isPending ? t('test.validating') : t('test.validate')}
           </Button>
         ) : null}
+        {!withdrawable ? null : withdrawing ? (
+          <WithdrawalForm
+            test={test}
+            onCancel={() => {
+              setWithdrawing(false);
+            }}
+            onWithdrawn={(changed) => {
+              show(changed);
+              setWithdrawing(false);
+              setDone(t('withdrawal.done'));
+            }}
+          />
+        ) : (
+          <Button
+            variant="secondary"
+            className="w-fit"
+            disabled={validate.isPending || entering !== undefined}
+            onClick={() => {
+              setDone(undefined);
+              setWithdrawing(true);
+            }}
+          >
+            {t('withdrawal.open')}
+          </Button>
+        )}
       </CardContent>
     </Card>
   );
@@ -245,6 +301,11 @@ function ParameterTable({ results, entering, onEnter }: ParameterTableProps) {
                 ) : (
                   value.reportedValue
                 )}
+                {parameter.printed === undefined ? null : (
+                  <span className="block text-sm font-normal text-muted-foreground">
+                    {t('printed', { value: parameter.printed.value, unit: parameter.printed.unit })}
+                  </span>
+                )}
               </TableCell>
               <TableCell>{parameter.unit === undefined ? '—' : formatUnit(parameter.unit)}</TableCell>
               <TableCell className="tabular-nums">
@@ -290,6 +351,15 @@ function ParameterTable({ results, entering, onEnter }: ParameterTableProps) {
                     <Badge tone="warning">{t('test.analyzerUnsettled')}</Badge>
                     <span className="block text-sm text-muted-foreground">
                       {t('test.analyzerUnsettledHint', { status: value.analyzerStatus ?? '' })}
+                    </span>
+                  </>
+                ) : null}
+                {value?.analyzerUnitMissing === true ? (
+                  <>
+                    {' '}
+                    <Badge tone="warning">{t('test.analyzerUnitMissing')}</Badge>
+                    <span className="block text-sm text-muted-foreground">
+                      {t('test.analyzerUnitMissingHint', { unit: formatUnit(parameter.unit ?? '') })}
                     </span>
                   </>
                 ) : null}
@@ -408,6 +478,14 @@ function History({ parameter }: { parameter: ParameterResult }) {
             ) : null}
             {revision.reason === undefined ? null : (
               <span className="text-sm">{t('test.reason', { reason: revision.reason })}</span>
+            )}
+            {revision.withdrawn === undefined ? null : (
+              <span className="text-sm text-danger">
+                {t('test.withdrawn', {
+                  reason: revision.withdrawn.reason,
+                  at: formatDateTime(revision.withdrawn.at, clock),
+                })}
+              </span>
             )}
           </li>
         ))}

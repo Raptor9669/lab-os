@@ -6,6 +6,8 @@
   a visit's copy of the patient carries), §22.13 (`specimen` offers its samples to the modules that
   test them) and §22.16 (what `results` owns and offers in iteration 1.3). Builds on ADR-037 (tests
   and their versions), ADR-039 (visits), ADR-041 (samples) and ADR-043 (analyzer results)
+- **Changed by:** ADR-127, which takes a value sent without a unit only where its mapping says so; ADR-144, under
+  which a value can be not measurable, or withdrawn; ADR-147, which reads the worklist by department
 
 ## Context
 

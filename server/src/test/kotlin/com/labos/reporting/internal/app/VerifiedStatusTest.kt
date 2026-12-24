@@ -14,7 +14,8 @@ internal class VerifiedStatusTest {
             beingAmended: Boolean = false,
             interim: Boolean = false,
             amendment: Boolean = false,
-        ) = VerifiedStatus.of(superseded, beingAmended, interim, amendment)
+            voided: Boolean = false,
+        ) = VerifiedStatus.of(superseded, beingAmended, interim, amendment, voided)
 
         status() shouldBe VerifiedStatus.VALID
         status(amendment = true) shouldBe VerifiedStatus.AMENDED
@@ -23,6 +24,9 @@ internal class VerifiedStatusTest {
         status(interim = true, amendment = true) shouldBe VerifiedStatus.INTERIM
         status(beingAmended = true, interim = true) shouldBe VerifiedStatus.BEING_AMENDED
         status(superseded = true, beingAmended = true, interim = true, amendment = true) shouldBe VerifiedStatus.SUPERSEDED
-        VerifiedStatus.entries.filter { it.caution } shouldBe listOf(VerifiedStatus.BEING_AMENDED, VerifiedStatus.SUPERSEDED)
+        // Whatever else is true of it, a voided version stands for nothing.
+        status(voided = true, superseded = true, interim = true) shouldBe VerifiedStatus.VOIDED
+        VerifiedStatus.entries.filter { it.caution } shouldBe
+            listOf(VerifiedStatus.BEING_AMENDED, VerifiedStatus.SUPERSEDED, VerifiedStatus.VOIDED)
     }
 }

@@ -18,7 +18,10 @@ describe('finding a patient', () => {
     });
 
     const { user } = renderApp('/patients');
-    await user.type(await screen.findByRole('textbox', { name: 'Patient ID, mobile number or name' }), 'asha{Enter}');
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Patient ID, mobile number, ABHA or name' }),
+      'asha{Enter}',
+    );
 
     const table = await screen.findByRole('table');
     const row = within(table).getByRole('row', { name: /P00000043/ });
@@ -39,7 +42,10 @@ describe('finding a patient', () => {
     fakeApi({ ...signedIn(), [SEARCH]: json({ items: [] }) });
 
     const { user } = renderApp('/patients');
-    await user.type(await screen.findByRole('textbox', { name: 'Patient ID, mobile number or name' }), 'zz{Enter}');
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Patient ID, mobile number, ABHA or name' }),
+      'zz{Enter}',
+    );
 
     expect(await screen.findByText('No patient matches “zz”.')).toBeInTheDocument();
   });
@@ -48,10 +54,13 @@ describe('finding a patient', () => {
     fakeApi({ ...signedIn(), [SEARCH]: problem(400, 'IDENTITY_SEARCH_QUERY_INVALID') });
 
     const { user } = renderApp('/patients');
-    await user.type(await screen.findByRole('textbox', { name: 'Patient ID, mobile number or name' }), 'a{Enter}');
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Patient ID, mobile number, ABHA or name' }),
+      'a{Enter}',
+    );
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Search by patient ID, a 10-digit mobile number, or at least two letters of a name.',
+      'Search by patient ID, a 10-digit mobile number, an ABHA number or address, or at least two letters of a name.',
     );
     expect(screen.getByRole('alert')).toHaveTextContent('Reference test-request-1');
   });
@@ -64,12 +73,15 @@ describe('finding a patient', () => {
     });
 
     const { user } = renderApp('/patients');
-    await user.type(await screen.findByRole('textbox', { name: 'Patient ID, mobile number or name' }), 'asha{Enter}');
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Patient ID, mobile number, ABHA or name' }),
+      'asha{Enter}',
+    );
     await user.click(await screen.findByRole('link', { name: 'P00000043' }));
     await screen.findByRole('heading', { name: 'Asha Verma' });
     await user.click(screen.getByRole('link', { name: 'Find a patient' }));
 
-    expect(await screen.findByRole('textbox', { name: 'Patient ID, mobile number or name' })).toHaveValue('asha');
+    expect(await screen.findByRole('textbox', { name: 'Patient ID, mobile number, ABHA or name' })).toHaveValue('asha');
     expect(await screen.findByRole('row', { name: /P00000043/ })).toBeInTheDocument();
     expect(window.location.search).toBe('');
   });

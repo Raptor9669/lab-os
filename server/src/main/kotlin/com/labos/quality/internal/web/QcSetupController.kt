@@ -13,7 +13,9 @@ import com.labos.quality.internal.app.FindQc
 import com.labos.quality.internal.app.ManageQcSetup
 import com.labos.quality.internal.app.MaterialForm
 import com.labos.quality.internal.app.TargetForm
+import com.labos.quality.internal.domain.QcRequirement
 import com.labos.quality.internal.domain.QcRule
+import com.labos.quality.internal.domain.WhenQcMissing
 import com.labos.quality.internal.web.api.QcSetupApi
 import com.labos.quality.internal.web.api.model.ChosenQcRules
 import com.labos.quality.internal.web.api.model.NewQcMaterial
@@ -26,6 +28,8 @@ import com.labos.quality.internal.web.api.model.QcTargetList
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
+import com.labos.quality.internal.web.api.model.QcRequirement as QcRequirementView
+import com.labos.quality.internal.web.api.model.WhenQcMissing as WhenQcMissingView
 
 /** Setting up internal QC: materials, targets and the rules each test uses (contract: quality.yaml, ADR-083). */
 @RestController
@@ -87,6 +91,18 @@ internal class QcSetupController(
 
     @Requires(QualityPermissions.VIEW, Purpose.QUALITY)
     override fun getQcRuleSet(testId: UUID): ResponseEntity<QcRuleSet> = ResponseEntity.ok(findQc.ruleSet(TestId(testId)).toView())
+
+    @Requires(QualityPermissions.VIEW, Purpose.QUALITY)
+    override fun getQcRequirement(): ResponseEntity<QcRequirementView> = ResponseEntity.ok(findQc.requirement().toView())
+
+    @Requires(QualityPermissions.CONFIGURE, Purpose.QUALITY)
+    override fun setQcRequirement(qcRequirement: QcRequirementView): ResponseEntity<QcRequirementView> {
+        val requirement = QcRequirement.of(WhenQcMissing.fromCode(qcRequirement.whenMissing.value), qcRequirement.withinHours)
+        return ResponseEntity.ok(manageQcSetup.setRequirement(requirement).toView())
+    }
+
+    private fun QcRequirement.toView(): QcRequirementView =
+        QcRequirementView(WhenQcMissingView.forValue(whenMissing.code), withinHours)
 
     @Requires(QualityPermissions.CONFIGURE, Purpose.QUALITY)
     override fun setQcRuleSet(

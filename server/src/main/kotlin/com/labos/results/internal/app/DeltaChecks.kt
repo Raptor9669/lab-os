@@ -3,7 +3,7 @@ package com.labos.results.internal.app
 import com.labos.catalog.TestVersionDetails
 import com.labos.identity.Patients
 import com.labos.results.internal.db.HistoryRepository
-import com.labos.results.internal.db.TestResultRepository
+import com.labos.results.internal.db.LastValueRepository
 import com.labos.results.internal.domain.DeltaCheck
 import com.labos.results.internal.domain.Evaluation
 import com.labos.results.internal.domain.Flag
@@ -19,7 +19,7 @@ import java.time.Duration
  */
 @Component
 internal class DeltaChecks(
-    private val results: TestResultRepository,
+    private val lastValues: LastValueRepository,
     private val history: HistoryRepository,
     private val patients: Patients,
 ) {
@@ -37,11 +37,11 @@ internal class DeltaChecks(
         val unit = definition.unit ?: return null
         val patient = test.patientId ?: return null
         val testId = test.testId ?: return null
-        if (evaluation.flag == Flag.NOT_NUMERIC || evaluation.flag == Flag.UNIT_MISMATCH || evaluation.unit != unit) return null
+        if (evaluation.flag?.unread == true || evaluation.unit != unit) return null
         val value = evaluation.reported.toBigDecimalOrNull() ?: return null
         val from = test.collectedAt.minus(Duration.ofDays(rule.withinDays.toLong()))
         val records = patients.records(patient)?.all ?: setOf(patient)
-        val validated = results.lastValidated(records, testId, definition.code, unit, from, test.collectedAt, test.id)
+        val validated = lastValues.lastValidated(records, testId, definition.code, unit, from, test.collectedAt, test.id)
         val migrated = history.lastNumber(records, testId, definition.code, unit, from, test.collectedAt)
         val previous = listOfNotNull(validated, migrated).maxByOrNull { it.collectedAt } ?: return null
         return DeltaCheck.of(value, previous, rule)

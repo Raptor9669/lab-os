@@ -37,6 +37,10 @@ data class NewMapping(
     val code: String,
     val testId: TestId,
     val parameterCode: String,
+    /** The unit its values are in when the analyzer sends none; null when it sends one, or nobody knows. */
+    val unitWhenNone: String? = null,
+    /** How the analyzer writes the parameter's unit, where it isn't as the lab does (ADR-144). */
+    val unitSpellings: List<String> = emptyList(),
 )
 
 /**
@@ -68,10 +72,13 @@ internal class ManageMappings(
         // Under the analyzer's lock, so two mappings of one code can't both pass.
         val analyzer = analyzerOf(analyzerId, InstrumentsPermissions.MANAGE_ANALYZERS)
         if (analyzer.status == AnalyzerStatus.RETIRED) throw AnalyzerRetired()
-        val test = tests.orderable(listOf(new.testId))[new.testId] ?: invalid("testId")
-        val measured = tests.versions(listOf(test.versionId))[test.versionId]?.parameters.orEmpty().map { it.code }
-        if (parameter !in measured) invalid("parameterCode")
-        if (mappings.codeTaken(analyzer.id, code)) throw MappingCodeTaken()
+        val test = tests.approved(listOf(new.testId))[new.testId] ?: invalid("testId")
+        val measured = tests.versions(listOf(test.versionId))[test.versionId]?.parameters.orEmpty().firstOrNull { it.code == parameter }
+        if (measured == null) invalid("parameterCode")
+        // Lab OS converts no units, so a value without one can only be vouched for in the parameter's own (ADR-127).
+        if (new.unitWhenNone != null && new.unitWhenNone != measured.unit) invalid("unitWhenNone")
+        val spellings = spellings(new.unitSpellings, measured.unit)
+        if (mappings.codeTaken(analyzer.id, code, new.testId)) throw MappingCodeTaken()
         val mapping =
             TestMapping(
                 id = Ids.new(),
@@ -79,6 +86,9 @@ internal class ManageMappings(
                 code = code,
                 testId = new.testId,
                 parameterCode = parameter,
+                unitWhenNone = new.unitWhenNone,
+                unit = measured.unit,
+                unitSpellings = spellings,
                 status = MappingStatus.DRAFT,
                 createdAt = clock.nowMicros(),
                 approvedAt = null,
@@ -144,6 +154,17 @@ internal class ManageMappings(
         permission: String,
     ): Analyzer = analyzers.lockAndFind(id)?.takeIf { policy.allows(permission, it.siteId) } ?: throw ResourceNotFound("analyzer")
 
+    /** [given] tidied, each once and none [unit] itself, or a refusal: a parameter with no unit has no spellings of it. */
+    private fun spellings(
+        given: List<String>,
+        unit: String?,
+    ): List<String> {
+        val kept = given.map { it.trim() }.distinct().filter { it != unit }
+        val valid = kept.size <= TestMapping.MAX_SPELLINGS && kept.all { SPELLING.matches(it) }
+        if (!valid || (unit == null && kept.isNotEmpty())) invalid("unitSpellings")
+        return kept
+    }
+
     private fun invalid(field: String): Nothing =
         throw InvalidInput("INSTRUMENTS_MAPPING_INVALID", "The mapping is invalid", listOf(FieldError(field, "Format")))
 
@@ -174,5 +195,8 @@ internal class ManageMappings(
 
         /** An analyzer's test code: printable, without the ASTM delimiters, at most [TestMapping.MAX_CODE] long. */
         val CODE = Regex("""^[^|\\^&\p{Cntrl}]{1,${TestMapping.MAX_CODE}}$""")
+
+        /** A unit as an analyzer writes it. */
+        val SPELLING = Regex("""^[^\p{Cntrl}]{1,${TestMapping.MAX_SPELLING}}$""")
     }
 }

@@ -112,3 +112,14 @@
   source: [guide §6.5, ADR-061]
   risk: high
   verify: automated
+
+- id: REQ-SEC-011
+  title: The server believes forwarded headers only from its load balancers
+  statement: >
+    A request's address, scheme and port are taken from the forwarded headers only on a connection
+    from a proxy the environment names, and the address is the one that proxy saw, never an entry the
+    client wrote. A forwarded host is never read, so the host a client connected to decides which
+    application answers. A server that names no proxies doesn't start.
+  source: [guide §8.7, ADR-107]
+  risk: high
+  verify: automated

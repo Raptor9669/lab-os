@@ -53,6 +53,16 @@ data class PatientCorrection(
     val correctedBy: UserId?,
 )
 
+/** The mobile numbers a record had before they were changed, in order, and the change's reason (ADR-140). */
+data class ContactChange(
+    val id: UUID,
+    val patientId: PatientId,
+    val previous: List<Contact>,
+    val reason: String,
+    val changedAt: Instant,
+    val changedBy: UserId,
+)
+
 /** What a correction must give (ADR-103). */
 internal object CorrectionTerms {
     const val MAX_REASON = 500

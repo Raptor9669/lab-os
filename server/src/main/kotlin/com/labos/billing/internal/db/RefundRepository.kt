@@ -2,6 +2,7 @@ package com.labos.billing.internal.db
 
 import com.labos.billing.AdvanceId
 import com.labos.billing.BillId
+import com.labos.billing.PaymentId
 import com.labos.billing.RefundId
 import com.labos.billing.internal.db.jooq.Tables.REFUND
 import com.labos.billing.internal.db.jooq.Tables.REFUND_SERIES
@@ -9,6 +10,7 @@ import com.labos.billing.internal.db.jooq.tables.records.RefundRecord
 import com.labos.billing.internal.domain.FinancialYear
 import com.labos.billing.internal.domain.PaymentMethod
 import com.labos.billing.internal.domain.Refund
+import com.labos.billing.internal.domain.RefundKind
 import com.labos.billing.internal.domain.RefundStatus
 import com.labos.identity.PatientId
 import com.labos.platform.Paise
@@ -59,7 +61,9 @@ internal class RefundRepository(
             .set(REFUND.PATIENT_ID, refund.patientId.value)
             .set(REFUND.BILL_ID, refund.billId?.value)
             .set(REFUND.ADVANCE_ID, refund.advanceId?.value)
-            .set(REFUND.CANCELS_BILL, refund.cancelsBill)
+            .set(REFUND.KIND, refund.kind.code)
+            .set(REFUND.PAYMENT_ID, refund.paymentId?.value)
+            .set(REFUND.COUNTS_FOR, refund.countsFor.value)
             .set(REFUND.METHOD, refund.method?.code)
             .set(REFUND.AMOUNT_PAISE, refund.amount.value)
             .set(REFUND.REASON, refund.reason)
@@ -79,6 +83,7 @@ internal class RefundRepository(
                 .set(REFUND.DECIDED_AT, refund.decidedAt?.atUtc())
                 .set(REFUND.DECIDED_BY, refund.decidedBy?.value)
                 .set(REFUND.NOTE, refund.note)
+                .set(REFUND.COUNTS_FOR, refund.countsFor.value)
                 .set(REFUND.NUMBER, refund.number)
                 .set(REFUND.FINANCIAL_YEAR, refund.financialYear?.startYear?.toShort())
                 .set(REFUND.VERSION, refund.version)
@@ -120,11 +125,19 @@ internal class RefundRepository(
     fun isCancellationWaiting(bill: BillId): Boolean =
         dsl.fetchExists(
             REFUND,
-            REFUND.BILL_ID.eq(bill.value).and(REFUND.CANCELS_BILL).and(REFUND.STATUS.eq(RefundStatus.PENDING.code)),
+            REFUND.BILL_ID.eq(bill.value).and(CANCELS).and(REFUND.STATUS.eq(RefundStatus.PENDING.code)),
         )
 
     /** Which of [bills] are cancelled. */
-    fun cancelled(bills: Collection<BillId>): Set<BillId> =
+    fun cancelled(bills: Collection<BillId>): Set<BillId> = cancelled(bills, CANCELS)
+
+    /** Which of [bills] were cancelled to be billed again (ADR-139). */
+    fun toBillAgain(bills: Collection<BillId>): Set<BillId> = cancelled(bills, REFUND.KIND.eq(RefundKind.REBILL.code))
+
+    private fun cancelled(
+        bills: Collection<BillId>,
+        kind: Condition,
+    ): Set<BillId> =
         if (bills.isEmpty()) {
             emptySet()
         } else {
@@ -132,15 +145,23 @@ internal class RefundRepository(
                 .select(REFUND.BILL_ID)
                 .from(REFUND)
                 .where(REFUND.BILL_ID.`in`(bills.map { it.value }))
-                .and(REFUND.CANCELS_BILL)
+                .and(kind)
                 .and(REFUND.STATUS.eq(RefundStatus.ISSUED.code))
                 .fetch { BillId(it.value1()) }
                 .toSet()
         }
 
     /** What the issued refunds of each of [bills] gave back; one with none isn't in it. */
-    fun refunded(bills: Collection<BillId>): Map<BillId, Paise> =
-        sums(REFUND.BILL_ID, bills.map { it.value }, REFUND.STATUS.eq(RefundStatus.ISSUED.code)).mapKeys { BillId(it.key) }
+    fun refunded(bills: Collection<BillId>): Map<BillId, Paise> = issued(bills, GIVES_MONEY)
+
+    /** What the issued credits of each of [bills] took off what is due; one with none isn't in it (ADR-139). */
+    fun credited(bills: Collection<BillId>): Map<BillId, Paise> = issued(bills, REFUND.KIND.eq(RefundKind.CREDIT.code))
+
+    private fun issued(
+        bills: Collection<BillId>,
+        kind: Condition,
+    ): Map<BillId, Paise> =
+        sums(REFUND.BILL_ID, bills.map { it.value }, kind.and(REFUND.STATUS.eq(RefundStatus.ISSUED.code))).mapKeys { BillId(it.key) }
 
     /** What each of [advances] has given back or has waiting to; one with neither isn't in it. */
     fun reserved(advances: Collection<AdvanceId>): Map<AdvanceId, Paise> =
@@ -182,13 +203,15 @@ internal class RefundRepository(
             patientId = PatientId(record.patientId),
             billId = record.billId?.let(::BillId),
             advanceId = record.advanceId?.let(::AdvanceId),
-            cancelsBill = record.cancelsBill,
+            kind = RefundKind.fromCode(record.kind),
             method = record.method?.let(PaymentMethod::fromCode),
             amount = Paise(record.amountPaise),
             reason = record.reason,
             status = RefundStatus.fromCode(record.status),
             requestedAt = record.requestedAt.toInstant(),
             requestedBy = UserId(record.requestedBy),
+            paymentId = record.paymentId?.let(::PaymentId),
+            countsFor = UserId(record.countsFor),
             decidedAt = record.decidedAt?.toInstant(),
             decidedBy = record.decidedBy?.let(::UserId),
             note = record.note,
@@ -196,4 +219,10 @@ internal class RefundRepository(
             financialYear = record.financialYear?.let { FinancialYear(it.toInt()) },
             version = record.version,
         )
+
+    companion object {
+        /** The kinds that cancel their bill, and those the desk hands money back for. */
+        val CANCELS: Condition = REFUND.KIND.`in`(RefundKind.entries.filter { it.cancelsBill }.map { it.code })
+        val GIVES_MONEY: Condition = REFUND.KIND.`in`(RefundKind.entries.filter { it.givesMoney }.map { it.code })
+    }
 }

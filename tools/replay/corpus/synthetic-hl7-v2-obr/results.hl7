@@ -1,0 +1,11 @@
+# Synthetic: written from the HL7 v2 standard for Lab OS tests. Not captured from any analyzer, and not any model's traffic.
+# A: what the analyzer sends. H: what Lab Connect, the host, must send back.
+# A blood count and a structured number, with a picture that is no result
+A <VT>MSH|^~\&|SYNTHETIC|LAB|||20261215092900||ORU^R01|1|P|2.3.1<CR>PID|1<CR>OBR|1||2612150001|CBC<CR>OBX|1|NM|WBC^White cells||7.50|10*3/uL|4.00-11.00|N|||F|||20261215092812||||SYN-1<CR>OBX|2|NM|HGB^Haemoglobin||9.8|g/dL|12.0-16.0|L|||F|||20261215092812||||SYN-1<CR>OBX|3|SN|CRP||<^5|mg/L||N|||F|||20261215092812||||SYN-1<CR>OBX|4|ED|HISTO||^Image^PNG^Base64^AAAA||||||F<CR><FS><CR>
+H <VT>MSH|^~\&|Lab Connect||SYNTHETIC|LAB|20261215093000||ACK^R01^ACK|1797307200000-1|P|2.3.1<CR>MSA|AA|1<CR><FS><CR>
+# A query, which Lab Connect does not answer over HL7
+A <VT>MSH|^~\&|SYNTHETIC|LAB|||20261215092900||QRY^Q02|2|P|2.3.1<CR>QRD|20261215092900|R|D|1|||RD|2612150002|OTH|||T<CR><FS><CR>
+H <VT>MSH|^~\&|Lab Connect||SYNTHETIC|LAB|20261215093000||ACK^Q02^ACK|1797307200000-2|P|2.3.1<CR>MSA|AR|2|Lab Connect takes only results over HL7, not QRY\S\Q02<CR><FS><CR>
+# A control, marked by the specimen's role in OBR-15, as version 2.4 has it
+A <VT>MSH|^~\&|SYNTHETIC|LAB|||20261215092900||ORU^R01|3|P|2.4<CR>PID|1<CR>OBR|1||QC-L1|CBC|||||||||||BLD^^^^^^Q<CR>OBX|1|NM|HGB||13.0|g/dL||N|||F|||20261215092812||||SYN-1<CR><FS><CR>
+H <VT>MSH|^~\&|Lab Connect||SYNTHETIC|LAB|20261215093000||ACK^R01^ACK|1797307200000-3|P|2.4<CR>MSA|AA|3<CR><FS><CR>

@@ -1,7 +1,11 @@
 package com.labos.catalog.internal.domain
 
+import com.labos.catalog.CollectionTiming
+import com.labos.catalog.DisplayUnit
 import com.labos.catalog.Formula
 import com.labos.catalog.RangeSex
+import com.labos.catalog.SampleStability
+import com.labos.catalog.Trimester
 import com.labos.catalog.Tube
 import com.labos.platform.Department
 import com.labos.platform.FieldError
@@ -19,6 +23,8 @@ internal data class LabTest(
     val code: String,
     val version: Int,
     val createdAt: Instant,
+    /** When the lab stopped doing it, if it did: it can't be ordered then (ADR-148). */
+    val retiredAt: Instant? = null,
 ) {
     companion object {
         const val MAX_CODE = 16
@@ -33,7 +39,7 @@ internal data class LabTest(
     }
 }
 
-/** A reference range of a parameter: for a sex and an age band in days, with its limits and their source. */
+/** A reference range of a parameter: for a sex, an age band in days and perhaps a trimester, with its limits and their source. */
 internal data class ReferenceRange(
     val sex: RangeSex,
     val ageFromDays: Int,
@@ -45,10 +51,16 @@ internal data class ReferenceRange(
     /** Below it a value is critical-low, and above [criticalHigh] critical-high (ADR-068); null for none. */
     val criticalLow: BigDecimal? = null,
     val criticalHigh: BigDecimal? = null,
+    /** The trimester of pregnancy it is for; null for a range that says nothing of pregnancy (ADR-110). */
+    val trimester: Trimester? = null,
 ) {
-    /** Whether one patient could fall under both ranges. */
+    /**
+     * Whether one patient could fall under both ranges. A range for a trimester never meets one for
+     * another or for none: a pregnant patient goes by the trimester's (ADR-110).
+     */
     fun overlaps(other: ReferenceRange): Boolean =
-        sex.meets(other.sex) && ageFromDays < (other.ageToDays ?: Int.MAX_VALUE) && other.ageFromDays < (ageToDays ?: Int.MAX_VALUE)
+        trimester == other.trimester && sex.meets(other.sex) && ageFromDays < (other.ageToDays ?: Int.MAX_VALUE) &&
+            other.ageFromDays < (ageToDays ?: Int.MAX_VALUE)
 }
 
 /**
@@ -67,6 +79,22 @@ internal data class TestParameter(
     val delta: DeltaRule? = null,
     /** How the value is worked out from other parameters of the version (ADR-071). */
     val calculation: CalculationRule? = null,
+    /** The tests its value may call for (ADR-112), each once. */
+    val reflexes: List<ReflexRule> = emptyList(),
+    /** The unit reports print the value in, in place of the base test's (ADR-114). */
+    val displayUnit: DisplayUnit? = null,
+)
+
+/**
+ * A reflex rule: the lab's test to add when the value is abnormal, or is under [below] or over
+ * [above], in the parameter's unit, and where the rule comes from.
+ */
+internal data class ReflexRule(
+    val testId: UUID,
+    val abnormal: Boolean,
+    val below: BigDecimal?,
+    val above: BigDecimal?,
+    val source: String,
 )
 
 /** A calculated parameter's formula on other parameters of its version, and its source. */
@@ -89,6 +117,12 @@ internal data class Answer(
     val abnormal: Boolean,
 )
 
+/** What every report of a test says under its values, such as how to read them (ADR-131), and its [source]. */
+internal data class ReportComment(
+    val text: String,
+    val source: String,
+)
+
 /** Everything a version of a test says, checked (REQ-CATL-004, REQ-CATL-005, REQ-CATL-006). */
 internal data class TestContent(
     val name: String,
@@ -105,6 +139,12 @@ internal data class TestContent(
      * WhatsApp or SMS on its own (plan §3.5, ADR-050). The pathologist approves it with the version.
      */
     val sensitive: Boolean = false,
+    /** How long its sample keeps before the lab receives it (ADR-111); null when the lab hasn't said. */
+    val stability: SampleStability? = null,
+    /** When its sample is taken, such as fasting (ADR-130); null when any time will do. */
+    val timing: CollectionTiming? = null,
+    /** What its reports print under its values (ADR-131); null for nothing. */
+    val reportComment: ReportComment? = null,
 )
 
 /** The status of a version: open as a [DRAFT] or [REJECTED] draft, or [APPROVED], when it never changes. */
@@ -133,6 +173,8 @@ internal data class TestVersion(
     val reviewedAt: Instant? = null,
     val reviewedBy: UUID? = null,
     val reviewNote: String? = null,
+    /** Why it is right that somebody has no range, as the pathologist said on approving it (ADR-129). */
+    val rangeGapsReason: String? = null,
 ) {
     val open: Boolean get() = status != TestVersionStatus.APPROVED
 
@@ -154,16 +196,28 @@ internal data class TestVersion(
         )
     }
 
-    /** Approved by the pathologist [by]: active from [at], and never changed again. */
+    /**
+     * Approved by the pathologist [by]: active from [at], and never changed again. When its ranges
+     * leave someone out, only with [rangeGapsReason] (ADR-129); a version without gaps keeps none.
+     */
     fun approved(
         by: UUID,
         at: Instant,
         note: String?,
+        rangeGapsReason: String?,
     ): TestVersion {
         if (status == TestVersionStatus.REJECTED) throw TestDraftRejected()
         check(status == TestVersionStatus.DRAFT) { "Only a draft is approved" }
         if (content.department == null) throw TestNeedsDepartment()
-        return copy(status = TestVersionStatus.APPROVED, reviewedAt = at, reviewedBy = by, reviewNote = note)
+        val gaps = content.parameters.any { RangeGaps.of(it).isNotEmpty() }
+        if (gaps && rangeGapsReason == null) throw TestHasRangeGaps()
+        return copy(
+            status = TestVersionStatus.APPROVED,
+            reviewedAt = at,
+            reviewedBy = by,
+            reviewNote = note,
+            rangeGapsReason = rangeGapsReason.takeIf { gaps },
+        )
     }
 
     /** Rejected by the pathologist [by], for [reason]; it stays open to change. */
@@ -201,4 +255,5 @@ internal data class TestListing(
     val name: String,
     val activeVersion: Int?,
     val draftStatus: TestVersionStatus?,
+    val retired: Boolean = false,
 )

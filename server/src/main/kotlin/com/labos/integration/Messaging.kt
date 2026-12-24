@@ -1,6 +1,7 @@
 package com.labos.integration
 
 import com.labos.platform.EmailAddresses
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -61,6 +62,8 @@ data class OutboundMessage(
     val parameters: Map<String, String>,
     /** Erase the values once the message is sent or fails for good, as for a one-time code. */
     val sensitive: Boolean = false,
+    /** When it may go at the soonest, such as after a lab's quiet hours; null for now. */
+    val notBefore: Instant? = null,
 ) {
     init {
         if (channel == MessageChannel.EMAIL) {

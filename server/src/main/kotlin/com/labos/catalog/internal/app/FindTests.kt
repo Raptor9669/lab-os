@@ -22,6 +22,8 @@ import java.util.UUID
 internal data class TestReferences(
     val baseTests: Map<String, BaseTest>,
     val names: Map<UUID, String>,
+    /** The tests reflex rules add, by ID (ADR-112). */
+    val reflexTests: Map<UUID, TestListing> = emptyMap(),
 )
 
 /** A test as staff see it, with what its versions refer to. */
@@ -74,11 +76,16 @@ internal class FindTests(
     private fun references(versions: List<TestVersion>): TestReferences {
         val codes = versions.flatMap { version -> version.content.parameters.map { it.baseTest } }.toSet()
         val people = versions.flatMap { listOfNotNull(it.reviewedBy) }.map(::UserId).toSet()
-        return TestReferences(baseTests.findByCodes(codes), staffNames.of(people).mapKeys { (id, _) -> id.value })
+        val reflexTests = versions.flatMap { it.content.parameters }.flatMap { it.reflexes }.map { it.testId }.toSet()
+        return TestReferences(
+            baseTests.findByCodes(codes),
+            staffNames.of(people).mapKeys { (id, _) -> id.value },
+            tests.listing(reflexTests).associateBy { it.id },
+        )
     }
 
     private fun require() {
-        entitlements.require(CatalogFeatures.TESTS)
+        entitlements.requireReadable(CatalogFeatures.TESTS)
         policy.require(CatalogPermissions.VIEW_TESTS, Purpose.QUALITY)
     }
 

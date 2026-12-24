@@ -14,6 +14,10 @@ tags:
     description: The features and limits of the lab's plan.
   - name: labs
     description: Every lab and its plan, for our own team in the ops console, on its own host only.
+  - name: lab-sites
+    description: A lab's sites, for our own team in the ops console (ADR-146).
+  - name: lab-entitlements
+    description: What a lab has by its plan and beyond it, for our own team in the ops console (ADR-146).
   - name: ops-support
     description: Our own team's support sessions with a lab, from the ops console (ADR-089).
   - name: support
@@ -148,8 +152,10 @@ paths:
       summary: Move a lab to another plan
       description: >
         Moves the lab to the latest version of the plan: at once for a higher tier, at renewal
-        otherwise. A move still waiting to start is cancelled. Choosing the plan the lab is on keeps
-        it there, so sending the same choice again changes nothing.
+        otherwise. A move still waiting to start is cancelled, and a term paid for meanwhile stays paid.
+        Choosing the plan the lab is on keeps it there, so sending the same choice again changes nothing.
+        With `atOnce` a move that would wait starts now, such as to a newer version of the lab's own plan;
+        SAAS_PLAN_MOVE_LOSES when that would take away something the lab has.
       x-permission: saas.plan.change
       parameters:
         - $ref: '#/components/parameters/LabId'
@@ -214,6 +220,192 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /ops/v1/saas/labs/{labId}/sites:
+    get:
+      tags: [lab-sites]
+      operationId: listLabSites
+      summary: List a lab's sites
+      x-permission: saas.lab.view
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+      responses:
+        '200':
+          description: The lab's sites, open and closed, in code order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabSiteList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+    post:
+      tags: [lab-sites]
+      operationId: addLabSite
+      summary: Open a new site at a lab
+      description: >
+        The site follows its state's rule-pack from the start. Its lab admin then gives the details its
+        documents print. PLATFORM_SITE_CODE_TAKEN when another of the lab's sites, open or closed, has the
+        code.
+      x-permission: saas.site.manage
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FirstSite'
+      responses:
+        '201':
+          description: The site, open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabSite'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /ops/v1/saas/labs/{labId}/sites/{siteId}:
+    put:
+      tags: [lab-sites]
+      operationId: changeLabSite
+      summary: Rename, move, close or open a lab's site
+      description: >
+        Its code never changes, as it starts the site's visit and bill numbers. Another state gives it that
+        state's rule-pack, and clears its registration number and GSTIN, which the lab admin gives again. A
+        closed site takes no new visit; work under way there is finished as before. PLATFORM_LAST_OPEN_SITE
+        for the only open one.
+      x-permission: saas.site.manage
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+        - $ref: '#/components/parameters/SiteId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteChange'
+      responses:
+        '200':
+          description: The site as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabSite'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /ops/v1/saas/labs/{labId}/entitlements:
+    get:
+      tags: [lab-entitlements]
+      operationId: getLabEntitlements
+      summary: Read what a lab has, by its plan and beyond it
+      x-permission: saas.lab.view
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+      responses:
+        '200':
+          description: Every feature and limit as it stands for the lab, and the overrides in force.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabEntitlements'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /ops/v1/saas/labs/{labId}/entitlement-overrides:
+    post:
+      tags: [lab-entitlements]
+      operationId: grantLabOverride
+      summary: Give a lab a paid add-on, or an agreed limit
+      description: >
+        From now until `until`, or for good. It replaces an earlier one of the same feature or limit.
+        SAAS_ENTITLEMENT_UNKNOWN for a key no module declares; SAAS_OVERRIDE_INVALID without a reason or
+        with an end that has passed; SAAS_FEATURE_IN_EVERY_PLAN for a compliance feature, which every LIS
+        plan has.
+      x-permission: saas.plan.change
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewLabOverride'
+      responses:
+        '201':
+          description: What the lab now has.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabEntitlements'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /ops/v1/saas/labs/{labId}/entitlement-overrides/{overrideId}/end:
+    put:
+      tags: [lab-entitlements]
+      operationId: endLabOverride
+      summary: End an add-on or an agreed limit now
+      x-permission: saas.plan.change
+      parameters:
+        - $ref: '#/components/parameters/LabId'
+        - $ref: '#/components/parameters/OverrideId'
+      responses:
+        '200':
+          description: What the lab now has.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabEntitlements'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
   /ops/v1/saas/labs/{labId}/support-sessions:
     get:
       tags: [ops-support]
@@ -576,6 +768,20 @@ components:
       schema:
         type: string
         format: uuid
+    SiteId:
+      name: siteId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    OverrideId:
+      name: overrideId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     SupportSessionId:
       name: sessionId
       in: path
@@ -609,6 +815,14 @@ components:
           description: Every declared limit, in alphabetical order of key.
           items:
             $ref: '#/components/schemas/PlanLimit'
+        readOnlyFeatures:
+          type: array
+          description: >
+            Features the plan leaves out now but the lab once had, in alphabetical order: its records of them open, and
+            nothing in them changes (ADR-152).
+          items:
+            type: string
+            example: billing.bills
     PlanLimit:
       type: object
       required: [key]
@@ -776,6 +990,154 @@ components:
           type: string
           minLength: 1
           maxLength: 50
+        atOnce:
+          type: boolean
+          description: Whether a move that would wait for the renewal starts now; false when absent.
+    LabSiteStatus:
+      type: string
+      enum: [active, closed]
+    LabSite:
+      type: object
+      required: [id, code, name, stateCode, pincode, status, rules, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        stateCode:
+          type: string
+        pincode:
+          type: string
+        status:
+          $ref: '#/components/schemas/LabSiteStatus'
+        rules:
+          type: string
+          description: The name of the rule-pack its state gives it.
+        version:
+          type: integer
+          format: int32
+    LabSiteList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabSite'
+    SiteChange:
+      type: object
+      required: [name, stateCode, pincode, status]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        stateCode:
+          type: string
+          pattern: '^IN-[A-Z]{2}$'
+          description: The state or union territory, as ISO 3166-2:IN.
+        pincode:
+          type: string
+          pattern: '^[1-9][0-9]{5}$'
+        status:
+          $ref: '#/components/schemas/LabSiteStatus'
+    LabFeature:
+      type: object
+      required: [key, description, included, compliance]
+      properties:
+        key:
+          type: string
+          example: analytics.mis
+        description:
+          type: string
+        included:
+          type: boolean
+        compliance:
+          type: boolean
+          description: Whether it is a compliance feature, which every LIS plan has and no override changes.
+    LabLimit:
+      type: object
+      required: [key, description]
+      properties:
+        key:
+          type: string
+          example: platform.users
+        description:
+          type: string
+        value:
+          type: integer
+          format: int64
+          description: Absent for no limit.
+    LabOverride:
+      type: object
+      description: An add-on or an agreed limit in force.
+      required: [id, entitlement, reason, from]
+      properties:
+        id:
+          type: string
+          format: uuid
+        entitlement:
+          type: string
+          description: The feature's or limit's key.
+        included:
+          type: boolean
+          description: Whether the lab has the feature. Absent for a limit.
+        limit:
+          type: integer
+          format: int64
+          description: The limit agreed. Absent for a feature, and for no limit.
+        reason:
+          type: string
+        from:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
+          description: When it ends. Absent when it has no end.
+    LabEntitlements:
+      type: object
+      required: [features, limits, overrides]
+      properties:
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabFeature'
+        limits:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabLimit'
+        overrides:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabOverride'
+    NewLabOverride:
+      type: object
+      required: [entitlement, reason]
+      properties:
+        entitlement:
+          type: string
+          maxLength: 100
+          description: The key of a feature or a limit.
+        included:
+          type: boolean
+          description: Whether the lab has the feature; for a feature only.
+        limit:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The limit agreed, for a limit; without it the lab has no limit.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: What was agreed, such as the add-on or contract.
+        until:
+          type: string
+          format: date-time
     PlanList:
       type: object
       required: [items]

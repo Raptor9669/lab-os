@@ -23,6 +23,9 @@ interface OrderItems {
     /** Moves [items] to resulted, as every parameter of their tests has a value. */
     fun resulted(items: Collection<OrderItemId>)
 
+    /** Moves [items] back to in process, as the values of their tests are withdrawn (ADR-144). */
+    fun valuesWithdrawn(items: Collection<OrderItemId>)
+
     /** Moves [items] to technically validated, as a technologist validates their tests. */
     fun technicallyValidated(items: Collection<OrderItemId>)
 
@@ -31,6 +34,23 @@ interface OrderItems {
 
     /** Moves [items] to authorised, as a signatory signs a report version that carries their tests. */
     fun authorised(items: Collection<OrderItemId>)
+
+    /**
+     * Moves [visit]'s signed items back to technically validated, as its signed report is voided
+     * (ADR-141): they may be cancelled again.
+     */
+    fun unsigned(visit: VisitId)
+
+    /**
+     * Cancels [items] of [visit], which its signed report carried, for [reason], as an amendment
+     * withdraws them (ADR-141): the signatory amending is the approval. The next version prints
+     * that they were withdrawn, and why.
+     */
+    fun withdraw(
+        visit: VisitId,
+        items: Collection<OrderItemId>,
+        reason: String,
+    )
 
     /** Moves [visit]'s authorised items to released, as its signed report goes out: queued for delivery, or printed. */
     fun released(visit: VisitId)
@@ -41,9 +61,11 @@ interface OrderItems {
     /**
      * Cancels every test of [visit] no signed report carries, for [reason], as the visit's bill is
      * cancelled (ADR-055, ADR-100): the visit is called off, and the refund's approval is the approval.
+     * The tests on the lines [except] stay: another bill of the visit charges them (ADR-112).
      */
     fun cancelUnreported(
         visit: VisitId,
         reason: String,
+        except: Set<Int> = emptySet(),
     )
 }

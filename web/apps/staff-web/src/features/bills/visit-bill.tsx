@@ -8,7 +8,7 @@ import {
   useListVisitDiscounts,
 } from '@labos/api-client/billing';
 import { formatRupees } from '@labos/i18n';
-import { Badge, Button, Card, CardContent, CardHeader } from '@labos/ui';
+import { Alert, Badge, Button, Card, CardContent, CardHeader } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useId, useState } from 'react';
@@ -22,13 +22,16 @@ interface VisitBillProps {
   visitId: string;
   /** The visit's total, before any discount. */
   subtotalPaise: number;
+  /** The codes of the visit's tests that aren't cancelled; a visit has each test once. */
+  testCodes: string[];
 }
 
 /**
- * The visit's bill, or its discount and the way to make the bill. One idempotency key covers the
- * card, so a retry never bills twice.
+ * The visit's bill, or its discount and the way to make the bill; and for tests added since, a
+ * supplementary bill (ADR-112), which takes no discount. One idempotency key covers the card, so a
+ * retry never bills twice.
  */
-export function VisitBill({ visitId, subtotalPaise }: VisitBillProps) {
+export function VisitBill({ visitId, subtotalPaise, testCodes }: VisitBillProps) {
   const { t } = useTranslation(['billing', 'common']);
   const titleId = useId();
   const navigate = useNavigate();
@@ -45,8 +48,15 @@ export function VisitBill({ visitId, subtotalPaise }: VisitBillProps) {
       },
     },
   });
-  const bill = bills.data?.items[0];
-  const discounts = useListVisitDiscounts({ visitId }, { query: { enabled: bills.isSuccess && bill === undefined } });
+  const issued = bills.data?.items ?? [];
+  // A bill cancelled to be billed again charges nothing: its tests wait for the bill in its place (ADR-139).
+  const standing = issued.filter((bill) => bill.toBillAgain !== true);
+  const charged = new Set(standing.flatMap((bill) => bill.lines.map((line) => line.testCode)));
+  const unbilled = testCodes.filter((code) => !charged.has(code)).length;
+  const discounts = useListVisitDiscounts(
+    { visitId },
+    { query: { enabled: bills.isSuccess && standing.length === 0 } },
+  );
   const waiting = discounts.data === undefined ? false : liveDiscount(discounts.data.items)?.status === 'pending';
 
   return (
@@ -61,10 +71,32 @@ export function VisitBill({ visitId, subtotalPaise }: VisitBillProps) {
           <ProblemAlert problem={bills.error} onRetry={() => void bills.refetch()} />
         ) : bills.isPending ? (
           <p className="text-muted-foreground">{t('common:status.loading')}</p>
-        ) : bill !== undefined ? (
-          <BillSummary bill={bill} />
+        ) : standing.length > 0 ? (
+          <>
+            {issued.map((bill) => (
+              <BillSummary key={bill.id} bill={bill} />
+            ))}
+            {unbilled === 0 ? null : (
+              <>
+                <Alert tone="warning">{t('visitBill.unbilled', { count: unbilled })}</Alert>
+                {create.error === null ? null : <ProblemAlert problem={create.error} />}
+                {canCreate ? (
+                  <MakeBill
+                    label={t('visitBill.makeSupplementary')}
+                    making={create.isPending}
+                    onMake={() => {
+                      create.mutate({ data: { visitId }, headers: { 'Idempotency-Key': idempotencyKey } });
+                    }}
+                  />
+                ) : null}
+              </>
+            )}
+          </>
         ) : (
           <>
+            {issued.map((bill) => (
+              <BillSummary key={bill.id} bill={bill} />
+            ))}
             {discounts.isError ? (
               <ProblemAlert problem={discounts.error} onRetry={() => void discounts.refetch()} />
             ) : discounts.isPending ? null : (
@@ -72,15 +104,14 @@ export function VisitBill({ visitId, subtotalPaise }: VisitBillProps) {
             )}
             {create.error === null ? null : <ProblemAlert problem={create.error} />}
             {canCreate ? (
-              <Button
-                className="w-fit"
-                disabled={create.isPending || waiting}
-                onClick={() => {
+              <MakeBill
+                label={t('visitBill.make')}
+                making={create.isPending}
+                disabled={waiting}
+                onMake={() => {
                   create.mutate({ data: { visitId }, headers: { 'Idempotency-Key': idempotencyKey } });
                 }}
-              >
-                {create.isPending ? t('visitBill.making') : t('visitBill.make')}
-              </Button>
+              />
             ) : (
               <p className="text-muted-foreground">{t('visitBill.none')}</p>
             )}
@@ -88,6 +119,23 @@ export function VisitBill({ visitId, subtotalPaise }: VisitBillProps) {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+interface MakeBillProps {
+  label: string;
+  making: boolean;
+  /** Something else must be settled first. */
+  disabled?: boolean;
+  onMake: () => void;
+}
+
+function MakeBill({ label, making, disabled = false, onMake }: MakeBillProps) {
+  const { t } = useTranslation('billing');
+  return (
+    <Button className="w-fit" disabled={making || disabled} onClick={onMake}>
+      {making ? t('visitBill.making') : label}
+    </Button>
   );
 }
 
@@ -102,6 +150,7 @@ function BillSummary({ bill }: { bill: Bill }) {
       >
         {t('visitBill.open', { number: bill.number })}
       </Link>
+      {bill.supplementary === true ? <Badge tone="info">{t('bill.supplementary')}</Badge> : null}
       <span className="tabular-nums">{formatRupees(bill.totalPaise)}</span>
       <PaymentStatus bill={bill} />
     </p>

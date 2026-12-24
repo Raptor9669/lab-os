@@ -9,6 +9,7 @@ import com.labos.catalog.internal.web.api.TestsApi
 import com.labos.catalog.internal.web.api.model.NewTest
 import com.labos.catalog.internal.web.api.model.Test
 import com.labos.catalog.internal.web.api.model.TestList
+import com.labos.catalog.internal.web.api.model.TestRetirement
 import com.labos.catalog.internal.web.api.model.TestReview
 import com.labos.catalog.internal.web.api.model.TestVersionForm
 import com.labos.platform.ETags
@@ -67,11 +68,18 @@ internal class TestController(
     ): ResponseEntity<Test> {
         val decision =
             when (testReview.decision) {
-                TestReview.Decision.APPROVE -> TestDecision.Approve(testReview.note)
+                TestReview.Decision.APPROVE -> TestDecision.Approve(testReview.note, testReview.rangeGapsReason)
                 TestReview.Decision.REJECT -> TestDecision.Reject(testReview.note.orEmpty())
             }
         return respond(manageTests.review(testId, ETags.expectedVersion(ifMatch), decision))
     }
+
+    @Requires(CatalogPermissions.EDIT_TESTS, Purpose.QUALITY)
+    override fun setTestRetirement(
+        testId: UUID,
+        ifMatch: String,
+        testRetirement: TestRetirement,
+    ): ResponseEntity<Test> = respond(manageTests.setRetired(testId, ETags.expectedVersion(ifMatch), testRetirement.retired))
 
     @Requires(CatalogPermissions.VIEW_TESTS, Purpose.QUALITY)
     override fun getTestVersion(

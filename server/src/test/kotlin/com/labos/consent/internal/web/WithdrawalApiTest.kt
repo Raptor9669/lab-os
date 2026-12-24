@@ -1,5 +1,6 @@
 package com.labos.consent.internal.web
 
+import com.jayway.jsonpath.JsonPath
 import com.labos.consent.Consents
 import com.labos.consent.events.ConsentWithdrawn
 import com.labos.consent.internal.db.jooq.Tables.CONSENT_RECORD
@@ -71,10 +72,10 @@ internal class WithdrawalApiTest
                     }.id()
 
             mvc.get("$PATIENTS/${scene.patient}") { with(scenes.staff(scene.lab, StandardRole.TECHNOLOGIST)) }.andExpect {
-                jsonPath("$.purposes[*].purpose") {
-                    value(contains("testing-and-reporting", "report-by-sms", "reminders", "report-by-whatsapp", "report-by-email"))
+                jsonPath("$.purposes[*].purpose") { value(contains(*ConsentScenes.PURPOSES)) }
+                jsonPath("$.purposes[*].status") {
+                    value(contains("given", "declined", "withdrawn", "declined", "declined", "declined", "declined"))
                 }
-                jsonPath("$.purposes[*].status") { value(contains("given", "declined", "withdrawn", "declined", "declined")) }
                 jsonPath("$.purposes[2].noticeVersion") { value(1) }
             }
             mvc.get("$PATIENTS/${scene.patient}/withdrawals/$withdrawal") { with(scene.desk) }.andExpect {
@@ -118,9 +119,24 @@ internal class WithdrawalApiTest
 
             kept.has("reminders") shouldBe false
             kept.has("testing-and-reporting") shouldBe true
+            // The desk sees it on the record kept, as nothing is sent on the consent there.
+            standing(kept, "reminders") shouldBe ("withdrawn" to true)
+            standing(kept, "testing-and-reporting") shouldBe ("given" to false)
+            standing(duplicate, "reminders") shouldBe ("withdrawn" to false)
             // Asked again on the record kept, the person consents after their withdrawal: that holds.
             scenes.consent(kept, listOf("testing-and-reporting", "reminders"))
             kept.has("reminders") shouldBe true
+            standing(kept, "reminders") shouldBe ("given" to false)
+        }
+
+        /** How the desk sees [purpose] on [scene]'s record, and whether for a withdrawal on another of the person's. */
+        private fun standing(
+            scene: ConsentScene,
+            purpose: String,
+        ): Pair<String, Boolean> {
+            val body = mvc.get("/api/v1/consent/patients/${scene.patient}") { with(scene.desk) }.andReturn().response.contentAsString
+            val found = JsonPath.read<List<Map<String, Any>>>(body, "$.purposes[?(@.purpose == '$purpose')]").single()
+            return found.getValue("status") as String to found.getValue("onOtherRecord") as Boolean
         }
 
         @Test

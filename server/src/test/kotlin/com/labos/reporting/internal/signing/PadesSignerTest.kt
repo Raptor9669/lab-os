@@ -1,5 +1,7 @@
 package com.labos.reporting.internal.signing
 
+import com.labos.connect.protocol.ReportSignatures
+import com.labos.testkit.Verifies
 import eu.europa.esig.dss.enumerations.Indication
 import eu.europa.esig.dss.enumerations.SignatureLevel
 import eu.europa.esig.dss.model.InMemoryDocument
@@ -71,6 +73,18 @@ class PadesSignerTest {
         shouldThrow<InvalidSignatureValue> { signer.embed(pdf, listOf(certificate), signedAt, sign(toBeSigned + 0)) }
         shouldThrow<InvalidSignatureValue> { signer.embed(pdf, listOf(certificate), signedAt.plusSeconds(1), sign(toBeSigned)) }
         signer.isSignatureOf(toBeSigned, sign(toBeSigned), certificate) shouldBe true
+    }
+
+    @Test
+    @Verifies("REQ-REPT-010")
+    fun `what is prepared is what a signing helper lets its token sign, for that certificate only`() {
+        val certificate = pki.issueSignatory("FIXTURE SIGNATORY", keys.public, notBefore = Instant.now().minusSeconds(HOUR))
+        val another = pki.issueSignatory("ANOTHER SIGNATORY", keys.public, notBefore = Instant.now().minusSeconds(HOUR))
+
+        val toBeSigned = signer.prepare(blankPdf(), listOf(certificate), Instant.now())
+
+        ReportSignatures.isToBeSigned(toBeSigned, certificate) shouldBe true
+        ReportSignatures.isToBeSigned(toBeSigned, another) shouldBe false
     }
 
     private fun sign(data: ByteArray): ByteArray =

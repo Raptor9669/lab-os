@@ -7,6 +7,7 @@
   synthetic), §22.1 (`instruments` depends on `orders`), §22.6 (the device outbox) and §22.14 (what
   `instruments` owns and offers in iteration 1.3). Builds on ADR-003 (Lab Connect at the edge),
   ADR-041 (samples) and ADR-042 (devices and the channel)
+- **Changed by:** ADR-144, under which one code may serve several tests, and dropped work leaves the order cache
 
 ## Context
 
@@ -44,8 +45,8 @@ agent uses and the server can:
   A model's dialect is added once a recording of it exists; code is written only for a real quirk.
 
 **The agent.** Each analyzer is reached over TCP: the agent connects to the analyzer, or listens on
-a port and accepts the analyzer's address only. Serial ports come with the first analyzer that
-needs one, with jSerialComm (guide §11.5). For each analyzer the agent runs one link, which:
+a port and accepts the analyzer's address only. Serial ports came with ADR-124, and HL7 v2 with
+ADR-125. For each analyzer the agent runs one link, which:
 
 - answers a host query (a Q record) from its order cache: a header, then a patient and an order
   record for each sample it knows, with the analyzer's codes for the sample's tests, and a
@@ -121,8 +122,7 @@ patient data before it enters the repository (guide §11.6).
 
 - Host query and result import can be built, tested and replayed before the pilot's analyzer is
   known; adding it is a dialect, a recording and its golden output, unless it has a quirk.
-- An analyzer whose model speaks HL7, or only serial, needs that transport or `libs/hl7` first;
-  the inventory decides which comes next.
+- An analyzer that speaks HL7 (ADR-125) or has only a serial port (ADR-124) is reached too.
 - Results are never lost to an outage or a crash once the agent has received them, at the cost of
   a file on the PC until the cloud has them. The files hold sample IDs and values, and whatever
   else the analyzer sends, such as a name typed on it, so they are personal data on the PC.

@@ -1,10 +1,12 @@
 package com.labos.reporting.internal.app
 
+import com.labos.catalog.Tests
 import com.labos.identity.PatientId
 import com.labos.identity.Patients
 import com.labos.integration.MessageNames
 import com.labos.integration.Messaging
 import com.labos.integration.OutboundMessage
+import com.labos.orders.Visits
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -21,6 +23,7 @@ import com.labos.platform.nowMicros
 import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.db.DeliveryCodeRepository
 import com.labos.reporting.internal.db.DeliveryRepository
+import com.labos.reporting.internal.db.DeliverySettingsRepository
 import com.labos.reporting.internal.db.ReportRepository
 import com.labos.reporting.internal.db.ReportVersionRepository
 import com.labos.reporting.internal.domain.CodeOutcome
@@ -29,9 +32,11 @@ import com.labos.reporting.internal.domain.DeliveryCode
 import com.labos.reporting.internal.domain.LinkCheck
 import com.labos.reporting.internal.domain.LinkCodeSpent
 import com.labos.reporting.internal.domain.Openings
+import com.labos.reporting.internal.domain.PatientResults
 import com.labos.reporting.internal.domain.ReportLinkBeingCorrected
 import com.labos.reporting.internal.domain.ReportLinkLocked
 import com.labos.reporting.internal.domain.ReportLinkNotOpened
+import com.labos.reporting.internal.domain.ReportModel
 import com.labos.reporting.internal.domain.ReportVersion
 import com.labos.reporting.internal.domain.ReportVersionStatus
 import com.labos.reporting.internal.domain.TooManyLinkCodes
@@ -42,6 +47,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.json.JsonMapper
 import java.security.MessageDigest
 import java.time.Clock
 import java.time.Duration
@@ -84,6 +90,8 @@ internal data class LinkPage(
     val locked: Boolean,
     /** The code the patient was sent, while it can still open the link, if the page names it. */
     val code: DeliveryCode?,
+    /** The results the version prints, once the link is open, when the lab shows them on the page (ADR-158). */
+    val results: PatientResults? = null,
 )
 
 /** A link its patient passed the check of: the page, and the opening the page's forms carry. */
@@ -105,6 +113,10 @@ internal class OpenReportLink(
     private val codes: DeliveryCodeRepository,
     private val versions: ReportVersionRepository,
     private val reports: ReportRepository,
+    private val settings: DeliverySettingsRepository,
+    private val visits: Visits,
+    private val tests: Tests,
+    private val mapper: JsonMapper,
     private val patients: Patients,
     private val messaging: Messaging,
     private val files: FileStore,
@@ -222,7 +234,7 @@ internal class OpenReportLink(
         val delivery = deliveryFor(token)
         val now = clock.nowMicros()
         if (!delivery.openedBy(opening, now)) throw ReportLinkNotOpened()
-        return page(delivery, null, now)
+        return openedPage(delivery, now)
     }
 
     /**
@@ -247,6 +259,25 @@ internal class OpenReportLink(
         val pdf = files.read(version.file)
         check(MessageDigest.isEqual(sha256(pdf), version.sha256)) { "Signed version ${version.id} no longer matches its hash" }
         return pdf
+    }
+
+    /** [delivery]'s page once its patient has passed the check, with the results when the lab shows them. */
+    private fun openedPage(
+        delivery: Delivery,
+        now: Instant,
+    ): LinkPage = page(delivery, null, now).let { it.copy(results = resultsOn(it)) }
+
+    /**
+     * What the version on [page] prints, for its patient to read there (ADR-158): not on the doctor's copy,
+     * of a report with a sensitive test, or while the lab is correcting it. A version signed before what
+     * it printed was kept has only its PDF.
+     */
+    private fun resultsOn(page: LinkPage): PatientResults? {
+        if (page.delivery.toDoctor || page.beingCorrected || !settings.current().resultsOnPage) return null
+        val report = reports.find(page.delivery.reportId) ?: return null
+        val visit = visits.find(report.visitId) ?: return null
+        if (tests.versions(visit.items.map { it.testVersionId }.toSet()).values.any { it.sensitive }) return null
+        return versions.modelOf(page.version.id)?.let { PatientResults.of(mapper.readValue(it, ReportModel::class.java)) }
     }
 
     private fun page(
@@ -295,7 +326,7 @@ internal class OpenReportLink(
         deliveries.open(delivery.id, Delivery.Opening(Openings.hash(opening), now + Openings.LIFETIME), now)
         audit("reporting.report-link.opened", delivery, mapOf("check" to check.code))
         val reopened = checkNotNull(deliveries.find(delivery.id)) { "The delivery was just opened" }
-        return OpenedLink(page(reopened, null, now), opening)
+        return OpenedLink(openedPage(reopened, now), opening)
     }
 
     /** How [delivery]'s link opens: the doctor's copy by a code sent to the doctor (ADR-080), else as its patient's record allows. */

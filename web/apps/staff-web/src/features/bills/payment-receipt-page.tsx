@@ -11,11 +11,12 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { type PaymentStanding, paymentStanding } from './payment-receipt';
 import { BILLS_FEATURE, BillPermissions } from './permissions';
+import { SupplierHeader } from './supplier';
 
 export function PaymentReceiptPage() {
   const { billId, paymentId } = useParams({ from: '/bills/$billId/payments/$paymentId' });
   return (
-    <ScreenAccess feature={BILLS_FEATURE} permission={BillPermissions.view}>
+    <ScreenAccess feature={BILLS_FEATURE} readable permission={BillPermissions.view}>
       <PaymentReceiptRecord billId={billId} paymentId={paymentId} />
     </ScreenAccess>
   );
@@ -81,8 +82,7 @@ function Receipt({ bill, standing }: { bill: Bill; standing: PaymentStanding }) 
   return (
     <Card className="print:border-0 print:shadow-none">
       <CardHeader className="flex flex-col gap-1">
-        <p className="text-lg font-semibold">{bill.supplier.legalName}</p>
-        <p className="text-muted-foreground">{bill.site.name}</p>
+        <SupplierHeader supplier={bill.supplier} siteName={bill.site.name} />
         <h1 ref={heading} tabIndex={-1} className="mt-2 text-xl font-semibold outline-none">
           {t('paymentReceipt.title')}
         </h1>
@@ -127,7 +127,9 @@ function Receipt({ bill, standing }: { bill: Bill; standing: PaymentStanding }) 
             </span>
           </Detail>
         </dl>
-        <p className="mt-6 text-sm text-muted-foreground">{t('paymentReceipt.note')}</p>
+        <p className="mt-6 text-sm text-muted-foreground">
+          {t(payment.method === 'tax-deducted' ? 'paymentReceipt.taxNote' : 'paymentReceipt.note')}
+        </p>
       </CardContent>
     </Card>
   );

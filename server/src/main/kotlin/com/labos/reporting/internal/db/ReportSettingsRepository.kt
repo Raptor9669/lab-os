@@ -1,13 +1,19 @@
 package com.labos.reporting.internal.db
 
+import com.labos.platform.StoredFile
 import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.reporting.internal.db.jooq.Tables.REPORT_SETTINGS
 import com.labos.reporting.internal.domain.DepartmentLayout
 import com.labos.reporting.internal.domain.Letterhead
+import com.labos.reporting.internal.domain.PageSide
+import com.labos.reporting.internal.domain.ReportAppearance
+import com.labos.reporting.internal.domain.ReportLogo
 import com.labos.reporting.internal.domain.ReportSettings
+import com.labos.reporting.internal.domain.Typeface
 import org.jooq.DSLContext
+import org.jooq.Field
 import org.springframework.stereotype.Repository
 import java.time.Instant
 
@@ -28,6 +34,14 @@ internal class ReportSettingsRepository(
                     letterhead =
                         record.letterheadTopMm?.let { top -> Letterhead(top, checkNotNull(record.letterheadBottomMm)) },
                     departments = DepartmentLayout.fromCode(record.departments),
+                    appearance =
+                        ReportAppearance(
+                            logo = record.logoFile?.let { ReportLogo(StoredFile(it), checkNotNull(record.logoSha256)) },
+                            typeface = Typeface.fromCode(record.typeface),
+                            signatureSide = PageSide.fromCode(record.signatureSide),
+                            symbolSide = PageSide.fromCode(record.symbolSide),
+                            footer = record.footer,
+                        ),
                 )
             }
             ?: ReportSettings.DEFAULT
@@ -38,17 +52,13 @@ internal class ReportSettingsRepository(
         expectedVersion: Int,
         at: Instant,
         by: UserId,
-    ): Boolean =
-        if (expectedVersion == 0) {
+    ): Boolean {
+        val values = valuesOf(settings) + mapOf(REPORT_SETTINGS.UPDATED_AT to at.atUtc(), REPORT_SETTINGS.UPDATED_BY to by.value)
+        return if (expectedVersion == 0) {
             dsl
                 .insertInto(REPORT_SETTINGS)
                 .set(REPORT_SETTINGS.TENANT_ID, TenantContext.current().value)
-                .set(REPORT_SETTINGS.EARLIER_RESULTS, settings.earlierResults)
-                .set(REPORT_SETTINGS.LETTERHEAD_TOP_MM, settings.letterhead?.topMm)
-                .set(REPORT_SETTINGS.LETTERHEAD_BOTTOM_MM, settings.letterhead?.bottomMm)
-                .set(REPORT_SETTINGS.DEPARTMENTS, settings.departments.code)
-                .set(REPORT_SETTINGS.UPDATED_AT, at.atUtc())
-                .set(REPORT_SETTINGS.UPDATED_BY, by.value)
+                .set(values)
                 .set(REPORT_SETTINGS.VERSION, 1)
                 .onConflict(REPORT_SETTINGS.TENANT_ID)
                 .doNothing()
@@ -56,14 +66,24 @@ internal class ReportSettingsRepository(
         } else {
             dsl
                 .update(REPORT_SETTINGS)
-                .set(REPORT_SETTINGS.EARLIER_RESULTS, settings.earlierResults)
-                .set(REPORT_SETTINGS.LETTERHEAD_TOP_MM, settings.letterhead?.topMm)
-                .set(REPORT_SETTINGS.LETTERHEAD_BOTTOM_MM, settings.letterhead?.bottomMm)
-                .set(REPORT_SETTINGS.DEPARTMENTS, settings.departments.code)
-                .set(REPORT_SETTINGS.UPDATED_AT, at.atUtc())
-                .set(REPORT_SETTINGS.UPDATED_BY, by.value)
+                .set(values)
                 .set(REPORT_SETTINGS.VERSION, expectedVersion + 1)
                 .where(REPORT_SETTINGS.VERSION.eq(expectedVersion))
                 .execute() == 1
         }
+    }
+
+    private fun valuesOf(settings: ReportSettings): Map<Field<*>, Any?> =
+        mapOf(
+            REPORT_SETTINGS.EARLIER_RESULTS to settings.earlierResults,
+            REPORT_SETTINGS.LETTERHEAD_TOP_MM to settings.letterhead?.topMm,
+            REPORT_SETTINGS.LETTERHEAD_BOTTOM_MM to settings.letterhead?.bottomMm,
+            REPORT_SETTINGS.DEPARTMENTS to settings.departments.code,
+            REPORT_SETTINGS.LOGO_FILE to settings.appearance.logo?.file?.key,
+            REPORT_SETTINGS.LOGO_SHA256 to settings.appearance.logo?.sha256,
+            REPORT_SETTINGS.TYPEFACE to settings.appearance.typeface.code,
+            REPORT_SETTINGS.SIGNATURE_SIDE to settings.appearance.signatureSide.code,
+            REPORT_SETTINGS.SYMBOL_SIDE to settings.appearance.symbolSide.code,
+            REPORT_SETTINGS.FOOTER to settings.appearance.footer,
+        )
 }

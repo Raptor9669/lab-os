@@ -35,14 +35,17 @@ class TestCatalog(
         sensitive: Boolean = false,
         urgentHours: Int? = null,
         department: String = HAEMATOLOGY,
+        stability: Map<String, Any>? = null,
+        timing: Map<String, Any>? = null,
+        reportComment: Map<String, Any>? = null,
     ): UUID {
-        val test = draft(lab, code, name, tube, parameters, sensitive, urgentHours, department)
+        val test = draft(lab, code, name, tube, parameters, sensitive, urgentHours, department, stability, timing, reportComment)
         approve(lab, test, testVersion = 1)
         return test
     }
 
     /**
-     * A new version of [test], renamed [name], approved: the test's version moves on twice, so
+     * A new version of [test], renamed [name] and measuring [parameters], approved: the test's version moves on twice, so
      * [testVersion] is what it was before.
      */
     fun approveNewVersion(
@@ -50,6 +53,7 @@ class TestCatalog(
         test: UUID,
         testVersion: Int,
         name: String,
+        parameters: List<Map<String, Any>> = listOf(HAEMOGLOBIN),
     ) {
         mvc
             .put("$TESTS/$test/draft") {
@@ -57,7 +61,7 @@ class TestCatalog(
                 with(csrfToken())
                 header("If-Match", "\"$testVersion\"")
                 contentType = MediaType.APPLICATION_JSON
-                content = json.writeValueAsString(version(name))
+                content = json.writeValueAsString(version(name, parameters = parameters))
             }.andExpect { status { isOk() } }
         approve(lab, test, testVersion + 1)
     }
@@ -72,6 +76,9 @@ class TestCatalog(
         sensitive: Boolean = false,
         urgentHours: Int? = null,
         department: String = HAEMATOLOGY,
+        stability: Map<String, Any>? = null,
+        timing: Map<String, Any>? = null,
+        reportComment: Map<String, Any>? = null,
     ): UUID {
         val body =
             mvc
@@ -84,7 +91,8 @@ class TestCatalog(
                         json.writeValueAsString(
                             mapOf(
                                 "code" to code,
-                                "version" to version(name, tube, parameters, sensitive, urgentHours, department),
+                                "version" to
+                                    version(name, tube, parameters, sensitive, urgentHours, department, stability, timing, reportComment),
                             ),
                         )
                 }.andExpect { status { isCreated() } }
@@ -104,7 +112,7 @@ class TestCatalog(
                 with(csrfToken())
                 header("If-Match", "\"$testVersion\"")
                 contentType = MediaType.APPLICATION_JSON
-                content = """{"decision": "approve"}"""
+                content = """{"decision": "approve", "rangeGapsReason": "Placeholder ranges"}"""
             }.andExpect { status { isOk() } }
     }
 
@@ -115,6 +123,9 @@ class TestCatalog(
         sensitive: Boolean = false,
         urgentHours: Int? = null,
         department: String = HAEMATOLOGY,
+        stability: Map<String, Any>? = null,
+        timing: Map<String, Any>? = null,
+        reportComment: Map<String, Any>? = null,
     ): Map<String, Any> =
         mapOf(
             "name" to name,
@@ -123,7 +134,12 @@ class TestCatalog(
             "turnaroundHours" to listOfNotNull("routine" to ROUTINE_HOURS, urgentHours?.let { "urgent" to it }).toMap(),
             "parameters" to parameters,
             "sensitive" to sensitive,
-        )
+        ) +
+            listOfNotNull(
+                stability?.let { "stability" to it },
+                timing?.let { "timing" to it },
+                reportComment?.let { "reportComment" to it },
+            )
 
     companion object {
         const val HAEMATOLOGY = "haematology"
@@ -158,6 +174,22 @@ class TestCatalog(
             listOf(parameter("HB", "HB", 1, range("any", 12, 15.5, criticalLow = 7, criticalHigh = 20)))
 
         /**
+         * Haemoglobin with a placeholder range for anyone, and others for women in their first and
+         * second trimesters (ADR-110). Test data, not clinical content.
+         */
+        val HAEMOGLOBIN_BY_TRIMESTER: List<Map<String, Any>> =
+            listOf(
+                parameter(
+                    "HB",
+                    "HB",
+                    1,
+                    range("any", 12, 15.5, criticalLow = 7),
+                    range("female", 11, 14, criticalLow = 8, trimester = "first"),
+                    range("female", 10, 13, criticalLow = 8, trimester = "second"),
+                ),
+            )
+
+        /**
          * Haemoglobin with a placeholder delta rule (ADR-070): at most 2.0 g/dL or 20% from the
          * patient's last value within 30 days. Test data, not clinical content.
          */
@@ -178,6 +210,18 @@ class TestCatalog(
                 parameter("R", "HB", 1, range("any", 20, 40)) +
                     mapOf("calculation" to mapOf("formula" to "{A} / {B} * 10", "source" to "Placeholder")),
             )
+
+        /** An invented value worked out from another by the patient's sex, for anyone from 1 year (ADR-149). */
+        val CALCULATED_BY_SEX: List<Map<String, Any>> =
+            listOf(
+                parameter("A", "HB", 1, range("any", 12, 15.5)),
+                parameter("R", "HB", 1, range("any", 20, 40)) +
+                    mapOf("calculation" to mapOf("formula" to "agefrom(1, {A} * sex(2, 3))", "source" to "Placeholder")),
+            )
+
+        /** Haemoglobin whose placeholder low limit was typed as 11, and as it should have been, 12 (ADR-145). */
+        val WRONG_RANGE: List<Map<String, Any>> = listOf(parameter("HB", "HB", 1, range("any", 11, 17)))
+        val CORRECTED_RANGE: List<Map<String, Any>> = listOf(parameter("HB", "HB", 1, range("any", 12, 17)))
 
         /** A blood group, reported as text. */
         val BLOOD_GROUP: List<Map<String, Any>> = listOf(parameter("ABO", "ABO", null))
@@ -220,6 +264,7 @@ class TestCatalog(
             ageToDays: Int? = null,
             criticalLow: Number? = null,
             criticalHigh: Number? = null,
+            trimester: String? = null,
         ): Map<String, Any> =
             buildMap {
                 put("sex", sex)
@@ -229,6 +274,7 @@ class TestCatalog(
                 high?.let { put("high", it) }
                 criticalLow?.let { put("criticalLow", it) }
                 criticalHigh?.let { put("criticalHigh", it) }
+                trimester?.let { put("trimester", it) }
                 put("source", "Placeholder")
             }
     }

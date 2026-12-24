@@ -29,13 +29,17 @@ export async function registerWalkIn(desk: Page, mobile?: string): Promise<strin
   return fullName;
 }
 
-/** The desk, on the record of a patient, makes their walk-in visit for [code] at the main site. */
-export async function makeVisit(desk: Page, code: string): Promise<void> {
+/**
+ * The desk, on the record of a patient, makes their walk-in visit for [code] at the main site,
+ * answering what [more] does besides.
+ */
+export async function makeVisit(desk: Page, code: string, more?: () => Promise<void>): Promise<void> {
   await desk.getByRole('region', { name: 'Visits' }).getByRole('link', { name: 'New visit' }).click();
-  const finder = desk.getByRole('searchbox', { name: 'Find a test or package' });
+  const finder = desk.getByRole('searchbox', { name: 'Find a test, panel or package' });
   await finder.fill(code);
   await finder.press('Enter');
   await desk.getByRole('combobox', { name: 'Site' }).selectOption({ label: 'Demo Diagnostics, Sector 14' });
+  await more?.();
   await desk.getByRole('button', { name: 'Make visit' }).click();
   await expect(desk.getByText(/^Visit MAIN-\d{6}-\d{4,} made\. Call it out to the patient\.$/)).toBeVisible();
 }

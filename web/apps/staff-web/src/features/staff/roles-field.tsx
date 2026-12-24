@@ -1,5 +1,5 @@
 import { type Site, StaffRole } from '@labos/api-client/platform';
-import { cn } from '@labos/ui';
+import { cn, ScrollBox } from '@labos/ui';
 import { type Ref, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type GrantKey, keyOf, ROLES, sitesToShow } from './roles';
@@ -81,7 +81,7 @@ export function RolesField({ sites, value, onChange, error, inputRef, disabled =
           </div>
         ))
       ) : (
-        <div className="overflow-x-auto rounded-md border border-border">
+        <ScrollBox className="rounded-md border border-border">
           <table className="w-full text-sm">
             <thead className="bg-muted text-left">
               <tr>
@@ -145,7 +145,7 @@ export function RolesField({ sites, value, onChange, error, inputRef, disabled =
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollBox>
       )}
     </fieldset>
   );

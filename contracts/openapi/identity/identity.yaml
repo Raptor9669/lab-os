@@ -113,7 +113,8 @@ paths:
       operationId: changePatientEmail
       summary: Give or take away a patient's email address
       description: >
-        The address reports go to by email, if the patient agrees to it (ADR-081), or none.
+        The address reports go to by email, if the patient agrees to it (ADR-081), or none. Links sent
+        to an address it replaces stop opening (ADR-140).
         IDENTITY_EMAIL_INVALID unless it is one address; IDENTITY_PATIENT_MERGED for a record merged
         into another, which is kept as it was.
       x-permission: identity.patient.register
@@ -133,6 +134,97 @@ paths:
       responses:
         '200':
           description: The patient, with the address given.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/identity/patients/{patientId}/contacts:
+    put:
+      tags: [patients]
+      operationId: changePatientContacts
+      summary: Add, correct or remove a patient's mobile numbers
+      description: >
+        The numbers as they should be, in order, with a reason (ADR-140). The record keeps what it
+        said before. When a number is removed, report links sent to it stop opening, as do the
+        patient's privacy page and consent links, which don't say where they went. Numbers that say
+        what the record already does change nothing. IDENTITY_CORRECTION_INVALID without a reason of
+        at most 500 characters; IDENTITY_MOBILE_INVALID and IDENTITY_CONTACT_DUPLICATE as at
+        registration; IDENTITY_PATIENT_MERGED for a record merged into another.
+      x-permission: identity.patient.correct
+      parameters:
+        - name: patientId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientContacts'
+      responses:
+        '200':
+          description: The patient, with the numbers given.
+          headers:
+            ETag:
+              description: The record's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/identity/patients/{patientId}/abha:
+    put:
+      tags: [patients]
+      operationId: changePatientAbha
+      summary: Give or take away a patient's ABHA number and address
+      description: >
+        Optional, as the patient gives them: nothing in the lab needs them, and ABDM isn't asked
+        whether they are right (ADR-119). IDENTITY_ABHA_TAKEN when another of the lab's patients has
+        either; IDENTITY_PATIENT_MERGED for a record merged into another, which is kept as it was.
+      x-permission: identity.patient.register
+      parameters:
+        - name: patientId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientAbha'
+      responses:
+        '200':
+          description: The patient, with the ABHA given.
           content:
             application/json:
               schema:
@@ -362,10 +454,10 @@ paths:
     post:
       tags: [patients]
       operationId: searchPatients
-      summary: Search patients by name, mobile number or patient ID
+      summary: Search patients by name, mobile number, patient ID or ABHA
       description: >
         A patient ID (P12345 or P00012345) finds that patient, and a mobile number finds everyone
-        with it. Anything else is a name search: it finds the patients with a word starting with
+        with it. An ABHA number or address finds whoever has it. Anything else is a name search: it finds the patients with a word starting with
         each word typed, in any script and the usual spelling variants ("Sharma", "शर्मा"), most
         alike first.
       x-permission: identity.patient.view
@@ -482,6 +574,45 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/identity/practitioners/{practitionerId}:
+    put:
+      tags: [practitioners]
+      operationId: correctPractitioner
+      summary: Correct a practitioner's name or registration
+      description: >
+        Replaces the name, qualification and registration taken down wrong (ADR-148). Visits already made keep the
+        doctor's name as it was. Refused as adding a practitioner is.
+      x-permission: identity.practitioner.register
+      parameters:
+        - name: practitionerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PractitionerCorrection'
+      responses:
+        '200':
+          description: The practitioner, corrected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Practitioner'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/identity/practitioners/{practitionerId}/mobile:
     put:
       tags: [practitioners]
@@ -530,6 +661,34 @@ components:
       type: string
       enum: [medical, dental, ayush, homoeopathy]
       description: The kind of register a practitioner is on.
+    PractitionerCorrection:
+      type: object
+      required: [fullName, registerKind, registerState, registrationNumber]
+      properties:
+        fullName:
+          type: string
+          maxLength: 100
+          description: As on the slip, in any script; a leading title such as "Dr" is dropped.
+        qualification:
+          type: string
+          maxLength: 100
+          description: At most 60 characters once spaces are tidied.
+          example: MBBS, MD
+        registerKind:
+          $ref: '#/components/schemas/RegisterKind'
+        registerState:
+          type: string
+          description: The state or union territory, as its ISO 3166-2:IN code, or IN for a national commission's register.
+          example: IN-MH
+        registrationNumber:
+          type: string
+          maxLength: 40
+          description: Letters, digits, slashes, dots and hyphens, kept in capitals without spaces.
+          example: '2004/03/1234'
+        hprId:
+          type: string
+          maxLength: 20
+          description: Their ID in ABDM's Health Professional Registry, 14 digits; hyphens and spaces are dropped.
     NewPractitioner:
       type: object
       required: [fullName, registerKind, registerState, registrationNumber]
@@ -627,6 +786,17 @@ components:
           description: >
             The patient's own email address, for reports by email if they agree to it (ADR-081).
             IDENTITY_EMAIL_INVALID unless it is one address, such as name@example.com.
+        abhaNumber:
+          type: string
+          maxLength: 20
+          description: >
+            The patient's ABHA number, 14 digits with or without spaces or hyphens, if they give it
+            (ADR-119). IDENTITY_ABHA_NUMBER_INVALID otherwise; IDENTITY_AADHAAR_NOT_ALLOWED for an
+            Aadhaar number.
+        abhaAddress:
+          type: string
+          maxLength: 60
+          description: The patient's ABHA address, such as name@abdm. IDENTITY_ABHA_ADDRESS_INVALID otherwise.
     PatientCorrection:
       type: object
       required: [fullName, sex, reason]
@@ -646,6 +816,20 @@ components:
           type: string
           maxLength: 2000
           description: Why the record was wrong, in at most 500 characters.
+    PatientContacts:
+      type: object
+      required: [contacts, reason]
+      description: Every number the record should have, in order; one left out is removed.
+      properties:
+        contacts:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/Contact'
+        reason:
+          type: string
+          maxLength: 2000
+          description: Why the numbers are changed, in at most 500 characters.
     PatientEmail:
       type: object
       properties:
@@ -653,6 +837,21 @@ components:
           type: string
           maxLength: 320
           description: One email address; absent to take the address away.
+    PatientAbha:
+      type: object
+      description: The patient's ABHA as it should be; a part left out is taken away.
+      properties:
+        abhaNumber:
+          type: string
+          maxLength: 20
+          description: >
+            The patient's ABHA number, 14 digits with or without spaces or hyphens, if they give it
+            (ADR-119). IDENTITY_ABHA_NUMBER_INVALID otherwise; IDENTITY_AADHAAR_NOT_ALLOWED for an
+            Aadhaar number.
+        abhaAddress:
+          type: string
+          maxLength: 60
+          description: The patient's ABHA address, such as name@abdm. IDENTITY_ABHA_ADDRESS_INVALID otherwise.
     BirthInput:
       type: object
       description: >
@@ -756,6 +955,13 @@ components:
         email:
           type: string
           description: The patient's own email address (ADR-081), its domain in lower case.
+        abhaNumber:
+          type: string
+          pattern: '^[0-9]{14}$'
+          description: Their ABHA number as they gave it (ADR-119). ABDM hasn't confirmed it.
+        abhaAddress:
+          type: string
+          description: Their ABHA address as they gave it, in lower case.
         registeredAt:
           type: string
           format: date-time
@@ -904,8 +1110,8 @@ components:
             The patients as CSV, at most 10,000, with a header row. Required columns:
             `lab_reference`, `full_name`, `sex` (female, male, other, or F, M, O), and exactly one
             of `date_of_birth` (YYYY-MM-DD), `birth_year` or `age_years` in each row. Optional:
-            `mobile`, `mobile_relationship` (self if left out), `address`, `pincode` and `email`. Other
-            columns are ignored.
+            `mobile`, `mobile_relationship` (self if left out), `address`, `pincode`,
+            `email`, `abha_number` and `abha_address`. Other columns are ignored.
           example: "lab_reference,full_name,sex,age_years,mobile\nLAB-00451,Invented Patient,F,34,9000000001\n"
     PatientImportSummary:
       type: object

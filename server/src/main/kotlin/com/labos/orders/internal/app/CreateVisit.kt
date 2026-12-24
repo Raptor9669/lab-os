@@ -1,5 +1,6 @@
 package com.labos.orders.internal.app
 
+import com.labos.catalog.Panels
 import com.labos.identity.PatientDemographics
 import com.labos.identity.Patients
 import com.labos.identity.Practitioners
@@ -17,13 +18,14 @@ import com.labos.orders.internal.domain.InvalidVisit
 import com.labos.orders.internal.domain.OrderItem
 import com.labos.orders.internal.domain.OrderItemStatus
 import com.labos.orders.internal.domain.PatientSnapshot
-import com.labos.orders.internal.domain.RateCardReferences
+import com.labos.orders.internal.domain.PregnancyRecord
 import com.labos.orders.internal.domain.SiteClosed
 import com.labos.orders.internal.domain.Visit
 import com.labos.orders.internal.domain.VisitBackEntry
 import com.labos.orders.internal.domain.VisitForm
 import com.labos.orders.internal.domain.VisitNumbers
 import com.labos.orders.internal.domain.VisitPackage
+import com.labos.orders.internal.domain.VisitPanels
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -43,7 +45,6 @@ import com.labos.platform.nowMicros
 import com.labos.pricing.Pricing
 import com.labos.pricing.Quote
 import com.labos.pricing.QuoteResult
-import com.labos.pricing.RateCardId
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -65,6 +66,8 @@ internal class CreateVisit(
     private val patients: Patients,
     private val practitioners: Practitioners,
     private val pricing: Pricing,
+    private val cards: VisitRateCards,
+    private val panels: Panels,
     private val visits: VisitRepository,
     private val usage: UsageMeter,
     private val auditLog: AuditLog,
@@ -81,6 +84,7 @@ internal class CreateVisit(
         val site = checked.site
         if (!site.open) throw SiteClosed()
         val day = now.atZone(IST).toLocalDate()
+        val (items, visitPanels) = VisitPanels.group(itemsOf(checked.quote), panels.orderable())
         val visit =
             Visit(
                 id = VisitId(Ids.new()),
@@ -88,8 +92,8 @@ internal class CreateVisit(
                 number = VisitNumbers.of(site.code, day, visits.nextNumber(site.id, day)),
                 patientId = form.patientId,
                 priority = form.priority,
-                patient = checked.patient.snapshot(form.pregnant),
-                items = itemsOf(checked.quote),
+                patient = checked.patient.snapshot(form.pregnancy),
+                items = items,
                 createdAt = now,
                 createdBy = ActorContext.current().userId,
                 rateCard = checked.card,
@@ -100,6 +104,7 @@ internal class CreateVisit(
                         ->
                         VisitPackage(index + 1, line.pkg.id, line.pkg.code, line.pkg.name, line.amount)
                     },
+                panels = visitPanels,
                 referringDoctor = checked.referring,
                 backEntry = checked.backEntry,
             )
@@ -133,7 +138,7 @@ internal class CreateVisit(
         form: VisitForm,
         now: Instant,
     ): Checked {
-        val errors = mutableListOf<FieldError>()
+        val errors = form.pregnancy.problems().toMutableList()
         val backEntry = form.backEntry?.let { backEntry(it, form.siteId, now, errors) }
         val site = sites.find(form.siteId)
         if (site == null) errors += FieldError("siteId", "Unknown")
@@ -143,8 +148,8 @@ internal class CreateVisit(
         if (patient != null && patients.records(form.patientId)?.kept != form.patientId) errors += FieldError(PATIENT, "Merged")
         val referring = form.referringPractitioner?.let(practitioners::referring)
         if (form.referringPractitioner != null && referring == null) errors += FieldError(REFERRING, "Unknown")
-        val card = form.rateCard?.let { rateCard(it, form.reference, errors) }
-        if (form.rateCard == null && !form.reference.isNullOrBlank()) errors += FieldError(REFERENCE, "NotAllowed")
+        val card = form.rateCard?.let { cards.chosen(it, form.reference, errors) }
+        if (form.rateCard == null && !form.reference.isNullOrBlank()) errors += FieldError(VisitRateCards.REFERENCE, "NotAllowed")
         val quote = if (form.rateCard != null && card == null) null else quote(form, errors)
         // Each missing part has added its reason, so no reason means every part is here.
         if (errors.isNotEmpty()) throw InvalidVisit(errors)
@@ -202,38 +207,10 @@ internal class CreateVisit(
             }
 
             QuoteResult.CardUnavailable -> {
-                errors += FieldError(RATE_CARD, "Unavailable")
+                errors += FieldError(VisitRateCards.CARD, "Unavailable")
                 null
             }
         }
-    }
-
-    /**
-     * Rate card [id] as the visit keeps it, with the [reference] it asks for; null, with the reasons
-     * in [errors], when the lab has no such active card. A missing or malformed reference is a reason too.
-     */
-    private fun rateCard(
-        id: RateCardId,
-        reference: String?,
-        errors: MutableList<FieldError>,
-    ): VisitRateCard? {
-        val card = pricing.card(id)?.takeIf { it.active }
-        if (card == null) {
-            errors += FieldError(RATE_CARD, "Unavailable")
-            return null
-        }
-        val typed = reference?.takeIf { it.isNotBlank() }
-        val label = card.referenceLabel
-        val problem =
-            when {
-                label == null -> if (typed == null) null else "NotAllowed"
-                typed == null -> "Required"
-                RateCardReferences.parse(typed) == null -> "Format"
-                else -> null
-            }
-        if (problem != null) errors += FieldError(REFERENCE, problem)
-        val kept = if (label == null || typed == null) null else RateCardReferences.parse(typed)
-        return VisitRateCard(card.id, card.kind, card.name, label?.takeIf { kept != null }, kept)
     }
 
     private fun recorded(visit: Visit) {
@@ -250,6 +227,7 @@ internal class CreateVisit(
                         "site" to visit.siteId.value,
                         "items" to visit.items.size,
                         "packages" to visit.packages.size,
+                        "panels" to visit.panels.size,
                         "totalPaise" to visit.total.value,
                         "rateCard" to (visit.rateCard?.id?.value?.toString() ?: "walk-in"),
                         "referredBy" to visit.referringDoctor?.id?.value,
@@ -280,17 +258,15 @@ internal class CreateVisit(
     )
 
     private companion object {
-        /** The request's fields the tests, the rate card and its reference come in. */
+        /** The request's fields. */
         const val TESTS = "testIds"
         const val PATIENT = "patientId"
         const val PACKAGES = "packageIds"
-        const val RATE_CARD = "rateCardId"
-        const val REFERENCE = "rateCardReference"
         const val REFERRING = "referringPractitionerId"
         const val OCCURRED_AT = "backEntry.occurredAt"
         const val PAPER_REFERENCE = "backEntry.paperReference"
     }
 }
 
-private fun PatientDemographics.snapshot(pregnant: Boolean?): PatientSnapshot =
-    PatientSnapshot(number, fullName, sex, birthDate, birthDateApproximate, pregnant)
+private fun PatientDemographics.snapshot(pregnancy: PregnancyRecord): PatientSnapshot =
+    PatientSnapshot(number, fullName, sex, birthDate, birthDateApproximate, born, pregnancy)

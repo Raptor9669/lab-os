@@ -87,21 +87,24 @@ object Westgard {
     /**
      * The rules each of [run]'s values fails, in [run]'s order: [run] holds one value for each
      * material, in the order of their levels, and [before] the parameter's earlier values on the
-     * analyzer, oldest first. Only 1-2s and the rules of [rules] are reported.
+     * analyzer, oldest first. [together] are values of other materials the analyzer ran with it but
+     * sent apart, which 2-2s and R-4s look at as part of the run (ADR-123). Only 1-2s and the rules
+     * of [rules] are reported.
      */
     fun check(
         run: List<QcPoint>,
         before: List<QcPoint>,
         rules: Set<QcRule>,
+        together: List<QcPoint> = emptyList(),
     ): List<Set<QcRule>> {
-        require(run.map { it.materialId }.toSet().size == run.size) { "A run has one value for each material" }
+        require((run + together).map { it.materialId }.toSet().size == run.size + together.size) { "A run has one value for each material" }
         val failed = run.map { mutableSetOf<QcRule>() }
         run.forEachIndexed { index, point ->
             if (point.deviation.beyond(WARNING_SDS) != 0) failed[index] += QcRule.ONE_2S
             if (point.deviation.beyond(REJECTION_SDS) != 0) failed[index] += QcRule.ONE_3S
         }
-        twoOfTwo(run, before, failed)
-        range(run, failed)
+        twoOfTwo(run, before, together, failed)
+        range(run, together, failed)
         series(run, before, failed, QcRule.FOUR_1S, SHIFT_RUN) { it.beyond(SHIFT_SDS) }
         series(run, before, failed, QcRule.TEN_X, MEAN_RUN) { it.side }
         return failed.map { each -> each.filterTo(mutableSetOf()) { !it.rejection || it in rules } }
@@ -111,11 +114,13 @@ object Westgard {
     private fun twoOfTwo(
         run: List<QcPoint>,
         before: List<QcPoint>,
+        together: List<QcPoint>,
         failed: List<MutableSet<QcRule>>,
     ) {
         for (side in listOf(1, -1)) {
             val beyond = run.indices.filter { run[it].deviation.beyond(WARNING_SDS) == side }
-            if (beyond.size >= 2) beyond.forEach { failed[it] += QcRule.TWO_2S }
+            val besides = together.count { it.deviation.beyond(WARNING_SDS) == side }
+            if (beyond.size + besides >= 2) beyond.forEach { failed[it] += QcRule.TWO_2S }
         }
         run.forEachIndexed { index, point ->
             val side = point.deviation.beyond(WARNING_SDS)
@@ -127,10 +132,12 @@ object Westgard {
     /** R-4s: in the run, one material beyond 2 SD above the mean and another beyond 2 SD below. */
     private fun range(
         run: List<QcPoint>,
+        together: List<QcPoint>,
         failed: List<MutableSet<QcRule>>,
     ) {
         val sides = run.map { it.deviation.beyond(WARNING_SDS) }
-        if (1 in sides && -1 in sides) sides.forEachIndexed { index, side -> if (side != 0) failed[index] += QcRule.R_4S }
+        val all = sides + together.map { it.deviation.beyond(WARNING_SDS) }
+        if (1 in all && -1 in all) sides.forEachIndexed { index, side -> if (side != 0) failed[index] += QcRule.R_4S }
     }
 
     /**

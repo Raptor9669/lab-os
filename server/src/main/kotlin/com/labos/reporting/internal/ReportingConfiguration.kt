@@ -53,6 +53,7 @@ internal class ReportingConfiguration {
                 ),
                 PermissionDefinition(ReportingPermissions.CONFIGURE_DELIVERY, setOf(Purpose.CARE), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(ReportingPermissions.CONFIGURE_REPORTS, setOf(Purpose.CARE), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(ReportingPermissions.DRAW_EVIDENCE, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(ReportingPermissions.OPEN_LINK, setOf(Purpose.CARE), emptySet(), patients = true),
             ),
         )
@@ -87,5 +88,6 @@ internal object ReportingPermissions {
     const val DELIVER = "reporting.report.deliver"
     const val CONFIGURE_DELIVERY = "reporting.delivery.configure"
     const val CONFIGURE_REPORTS = "reporting.report.configure"
+    const val DRAW_EVIDENCE = "reporting.report.draw-evidence"
     const val OPEN_LINK = "reporting.report-link.open"
 }

@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react';
 import { cn } from '../cn';
+import { ScrollBox } from './scroll-box';
 
 /**
  * A table that scrolls sideways inside its own box when it is wider than the page. The box is
@@ -8,9 +9,9 @@ import { cn } from '../cn';
  */
 export function Table({ className, ...props }: ComponentProps<'table'>) {
   return (
-    <div className="relative overflow-x-auto">
+    <ScrollBox>
       <table className={cn('w-full border-collapse text-sm', className)} {...props} />
-    </div>
+    </ScrollBox>
   );
 }
 

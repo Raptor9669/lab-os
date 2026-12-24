@@ -33,10 +33,12 @@ import { REPORT_STATUS_TONES } from './report-format';
 /** How often the queue asks again, so a report shows once the bench validates its last test. */
 const REFRESH_MS = 30_000;
 
-const STATUS_VIEWS: readonly ReportStatus[] = ['ready', 'draft', 'authorised'];
+/** A cancelled report waits for no one, so it has no view: its visit's number still finds it. */
+type StatusView = Exclude<ReportStatus, 'cancelled'>;
+const STATUS_VIEWS: readonly StatusView[] = ['ready', 'draft', 'authorised'];
 /** The reports waiting for the signatory's own co-signature (ADR-106): a view of the queue, for signatories. */
 const CO_SIGN_VIEW = 'coSign';
-type QueueView = ReportStatus | typeof CO_SIGN_VIEW;
+type QueueView = StatusView | typeof CO_SIGN_VIEW;
 
 /** Whether a signatory may choose [report] to sign from the queue: ready, or waiting for their co-signature, and unflagged. */
 function choosable(report: ReportSummary): boolean {
@@ -51,7 +53,7 @@ export function ReportQueuePage() {
   const { t } = useTranslation('reporting');
   useDocumentTitle(t('queue.title'));
   return (
-    <ScreenAccess feature={REPORTS_FEATURE} permission={ReportPermissions.view}>
+    <ScreenAccess feature={REPORTS_FEATURE} readable permission={ReportPermissions.view}>
       <ReportQueue />
     </ScreenAccess>
   );

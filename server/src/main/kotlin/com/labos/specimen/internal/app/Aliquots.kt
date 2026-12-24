@@ -2,6 +2,7 @@ package com.labos.specimen.internal.app
 
 import com.labos.connect.PrinterId
 import com.labos.orders.OrderItemId
+import com.labos.orders.VisitSummary
 import com.labos.orders.Visits
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
@@ -15,7 +16,6 @@ import com.labos.platform.ResourceNotFound
 import com.labos.platform.TenantContext
 import com.labos.platform.nowMicros
 import com.labos.specimen.SpecimenId
-import com.labos.specimen.events.SpecimenAccepted
 import com.labos.specimen.events.SpecimenAliquoted
 import com.labos.specimen.internal.SpecimenFeatures
 import com.labos.specimen.internal.SpecimenPermissions
@@ -68,7 +68,10 @@ internal class Aliquots(
                 ?: throw ResourceNotFound("sample")
         if (sample.status != SpecimenStatus.ACCEPTED) throw NotAccepted()
         val taken = items.distinct()
-        if (!sample.items.containsAll(taken)) throw InvalidAliquot(listOf(FieldError("orderItemIds", "NotCarried")))
+        val visit = checkNotNull(visits.find(sample.visitId)) { "A sample's visit stays" }
+        if (!visit.workOf(sample.items).map { it.orderItemId }.containsAll(taken)) {
+            throw InvalidAliquot(listOf(FieldError("orderItemIds", "NotCarried")))
+        }
         specimens.lockVisit(sample.visitId)
         val now = Step(clock.nowMicros(), ActorContext.current().userId)
         val aliquot =
@@ -79,12 +82,15 @@ internal class Aliquots(
                 visitId = sample.visitId,
                 position = specimens.nextPosition(sample.visitId),
                 tube = sample.tube,
+                timing = sample.timing,
                 items = sample.items.filter { it in taken },
                 status = SpecimenStatus.ACCEPTED,
                 labelled = now,
                 collected = sample.collected,
+                sending = sample.sending,
                 received = sample.received,
                 accepted = now,
+                remarks = sample.remarks,
                 aliquotOf = SampleRef(sample.id, sample.sampleId),
             )
         specimens.insertAliquot(aliquot)
@@ -102,22 +108,29 @@ internal class Aliquots(
                     ),
             ),
         )
-        val visit = checkNotNull(visits.find(sample.visitId)) { "A sample's visit stays" }
-        val versions = visit.items.associate { it.id to it.testVersionId }
+        announce(aliquot, sample, visit, now)
+        val printed = printer?.let { labels.send(visit, it, specimens.ofVisit(visit.id), listOf(aliquot)) }
+        return PouredAliquot(checkNotNull(specimens.find(aliquot.id)), printed)
+    }
+
+    private fun announce(
+        aliquot: Specimen,
+        sample: Specimen,
+        visit: VisitSummary,
+        poured: Step,
+    ) {
         events.publishEvent(
             SpecimenAliquoted(
                 Ids.new(),
                 TenantContext.current(),
-                now.at,
+                poured.at,
                 aliquot.id,
                 aliquot.siteId,
                 aliquot.visitId,
                 aliquot.sampleId.value,
                 sample.id,
-                aliquot.items.map { SpecimenAccepted.Item(it, checkNotNull(versions[it]) { "A sample's tests are its visit's" }) },
+                visit.workOf(aliquot.items),
             ),
         )
-        val printed = printer?.let { labels.send(visit, it, specimens.ofVisit(visit.id), listOf(aliquot)) }
-        return PouredAliquot(checkNotNull(specimens.find(aliquot.id)), printed)
     }
 }

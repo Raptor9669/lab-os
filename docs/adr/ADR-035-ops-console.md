@@ -5,6 +5,7 @@
 - **Changes:** implementation guide §9.1 (the ops console's host), §22.3 (the operator actor, and
   the tenant registry's API) and §22.4 (setting a lab up from the ops console). Builds on ADR-015,
   ADR-020 and ADR-022
+- **Changed by:** ADR-146, which has our own team manage a lab's sites and overrides
 
 ## Context
 

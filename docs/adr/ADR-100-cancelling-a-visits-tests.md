@@ -5,6 +5,7 @@
 - **Date:** 2026-12-20
 - **Changes:** implementation guide §22.11 (the orders API cancels items, and publishes
   `OrderItemsCancelled`), §22.12, §22.16 and §22.17. Builds on ADR-055, ADR-072 and ADR-098
+- **Changed by:** ADR-141, under which an amendment cancels a test its signed report carried
 
 ## Context
 

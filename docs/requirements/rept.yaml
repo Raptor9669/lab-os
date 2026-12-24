@@ -128,10 +128,11 @@
     signs, in four groups of hex. The helper signs only once the signatory types their token's PIN
     in it, never keeps the PIN, and asks again when the token refuses it unless the token is locked.
     A helper declines, with the reason, a batch the signatory declines, one for a certificate its
-    token doesn't hold, one with no token, and one that lapsed; a batch whose signatures Lab OS
-    refuses fails with the reason. Either way nothing is signed, and the signatory sees why. Only
+    token doesn't hold, one with no token, one that lapsed, and one with any item that isn't what
+    a PDF's signature signs for that certificate, before it asks for the PIN; a batch whose
+    signatures Lab OS refuses fails with the reason. Either way nothing is signed, and the signatory sees why. Only
     the helper the batch was sent to answers it. The version records which helper signed it.
-  source: [plan §6.6, plan §11, guide §10.4, ADR-048, ADR-049]
+  source: [plan §6.6, plan §11, guide §10.4, ADR-048, ADR-049, ADR-108]
   risk: high
   verify: automated
 
@@ -200,10 +201,11 @@
     A signatory reopens a signed report with a reason, sending back to the bench the tests whose
     values were wrong. The version signed next replaces the old one, which is kept and marked
     superseded; the amended report says which version it replaces and why. It goes to everyone who
-    had an earlier version, and the patient's link opens it. Nothing is sent while it is amended,
+    had an earlier version; whoever can't be sent it, such as someone given paper, stays on the desk's list until they are told.
+    The patient's link opens it. Nothing is sent while it is amended,
     and in that time the patient's link opens no version and the verification page of the version
     in force says the lab is correcting it.
-  source: [plan §3.5, guide §10.6, guide §22.17, ISO 15189:2022 7.4.1.6, ADR-073]
+  source: [plan §3.5, guide §10.6, guide §22.17, ISO 15189:2022 7.4.1.6, ADR-073, ADR-142]
   risk: high
   verify: automated
 
@@ -368,13 +370,15 @@
   verify: automated
 
 - id: REQ-REPT-030
-  title: The desk finds the amended and final reports no one was sent
+  title: Everyone who is to have a signed report, or be told it was voided, is listed until they do
   statement: >
-    A report whose signed version replaced one that went to someone, and has itself gone to no
-    one, because its bill is due, a test of it is sensitive, or no one who had the earlier version
-    can be sent it now, is listed for the staff who send reports at its site, and its visit says
-    so. It leaves the list once the version is sent, or every link of an earlier one is withdrawn.
-  source: [plan §3.5, guide §10.6, ADR-073, ADR-076]
+    Each signed version is owed to the visit's patient and to every doctor who had an earlier one; a voided
+    one, to the patient it named and those doctors. Staff who send reports at the site see each until a link
+    was sent, a print came out, or staff record that they gave it or told the person, and why it hasn't
+    gone: held for dues, sensitive, no consent, number or address, the message failed, its link was
+    withdrawn, or the lab doesn't send reports on their own. One stopped by dues or consent goes on its own
+    when that ends, if it was signed in the last 30 days.
+  source: [plan §3.5, plan §3.7, guide §10.6, ADR-073, ADR-076, ADR-142]
   risk: high
   verify: automated
 
@@ -401,5 +405,152 @@
     finds it in their queue, and a signatory at its site may cancel the co-signing with a reason.
     Signatures given are discarded once the report changes, and it is signed afresh.
   source: [plan §4.3, plan §11, guide §10.4, ADR-047, ADR-106]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-033
+  title: Signed reports that a correction or an undone merge leaves outdated are listed until decided
+  statement: >
+    When a patient's name, sex or birth date is corrected, or two records are merged or a merge is
+    undone, each signed report in force is compared with what the lab's records now say. One that
+    prints other patient details, was signed before its patient's sex or birth date was corrected,
+    or shows an earlier result that is no longer the patient's is listed, with why, for the
+    signatories who may amend reports at its site. It leaves the list when it is amended, when the
+    records agree with it again, or when a signatory keeps it as signed with a reason; a later
+    change that leaves it wrong lists it again. The signed version itself never changes.
+  source: [plan §3.5, guide §22.17, ADR-103, ADR-059]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-034
+  title: A panel's tests print together under its heading
+  statement: >
+    A report prints the tests of each of the visit's panels together, under the panel's heading, where
+    the first of them is; within each department when reports are laid out by department. A report of a
+    visit without panels is unchanged.
+  source: [plan §3.5, guide §10.2, ADR-113]
+  risk: medium
+  verify: automated
+
+- id: REQ-REPT-035
+  title: A report prints a count, its range and its earlier values in the display unit, or none of them
+  statement: >
+    Where the test's version has a display unit for a parameter, the report's line prints the value, the
+    range and the earlier values in it. When one of them can't be converted, the whole line prints in the
+    lab's own unit. The stored value never changes, and the bench sees both.
+  source: [plan §3.8, guide §10.2, ADR-114]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-036
+  title: The lab admin draws a signed report's data for an evidence certificate
+  statement: >
+    For a signed version of a report, the lab admin sees and prints the data a certificate under §63 of
+    the Bharatiya Sakshya Adhiniyam, 2023 needs from Lab OS: the file, its SHA-256 recorded at
+    signing and computed again from storage, whether the two are the same, the signatory and their
+    certificate, and every audit event of the report with its hash, whether it still matches, and the
+    write-once anchor that covers them. The page says it isn't the certificate. It shows no result and
+    no patient's name. Each drawing is audited.
+  source: [plan §4.2, guide §10.6, ADR-118]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-037
+  title: A report says what each sample was, what its marks mean and what the lab says of each test
+  statement: >
+    For each test a report prints the specimen, its tube and when it was taken, and the comment on the
+    test's version. Under the tests it says what each mark it uses means. The foot of every page of every
+    copy, a preview's and a letterhead's too, names the patient, their number and the visit, with the page
+    out of the total.
+  source: [plan §3.5, ISO 15189:2022 §7.4.1.6, guide §10.2, ADR-131]
+  risk: medium
+  verify: automated
+
+- id: REQ-REPT-038
+  title: A signatory voids a signed report that should never have been
+  statement: >
+    A signatory voids a signed report with a reason. Every version of it stays kept as signed and says it
+    is voided, its links open nothing from then on, its verification page says not to use it, and the report
+    waits to be signed afresh. The version signed next takes the next number and says which voided version
+    it replaces.
+  source: [plan §3.5, guide §10.6, ADR-141]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-039
+  title: An amendment withdraws a test that should never have been reported
+  statement: >
+    A signatory amending a report names the tests to withdraw. They are cancelled with the amendment's
+    reason, and every later version names each and says why it was withdrawn. At least one test must be left.
+  source: [plan §3.5, guide §10.6, ADR-141]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-040
+  title: An amendment that changed nothing is called off
+  statement: >
+    A signatory calls off an amendment under way, and the signed version stands again as it was signed. It is
+    refused while a test is at the bench, or when the report would print any test, value, unit, range or
+    flag that the signed version doesn't, or lacks one it has.
+  source: [guide §10.6, ADR-141]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-041
+  title: A report being amended may go out as an interim
+  statement: >
+    A signatory signs a report being amended as an interim when a test of it is validated and another is
+    still to come. The interim replaces the version being amended and says why, and so does the version
+    that completes it.
+  source: [plan §3.5, guide §10.6, ADR-076, ADR-141]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-042
+  title: A copy of a version no longer in force says so on every page
+  statement: >
+    Staff print a replaced or voided version from a copy marked REPLACED or VOID across every page, and so is its copy for
+    letterhead. The signed original is kept unchanged and can still be opened.
+  source: [plan §3.8, ADR-151]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-043
+  title: A routine report waits for the end of the lab's quiet hours
+  statement: >
+    When the lab sets quiet hours, a routine visit's report that would go out on its own in them goes when they end. An urgent
+    visit's report, and one the desk sends, goes at once. A lab that sets none has none.
+  source: [guide §10.6, ADR-151]
+  risk: medium
+  verify: automated
+
+- id: REQ-REPT-044
+  title: The lab admin sets how the lab's reports look
+  statement: >
+    The lab admin uploads the lab's logo, chooses the typeface, the side the signature and the NABL symbol print on,
+    and a line for the foot of every page, and sees a sample. A change applies to reports made from then on; a
+    signed report keeps the look it was signed with. Nothing a report must show can be turned off.
+  source: [guide §10.2, ADR-013, ADR-155]
+  risk: medium
+  verify: automated
+
+- id: REQ-REPT-045
+  title: A signatory may comment on one patient's report
+  statement: >
+    A signatory writes, changes or removes a comment on a report still to be signed. Its next version prints it. Once a
+    test is validated after it was written, the report can't be signed until the comment is saved again or removed. It goes
+    when the report is voided or its visit moves to another patient. A signed version never changes.
+  source: [plan §3.5, guide §10.6, ADR-157]
+  risk: high
+  verify: automated
+
+- id: REQ-REPT-046
+  title: A patient may read the signed results on the page their link opens
+  statement: >
+    When the lab admin turns it on, a patient who passed the link's check sees each result of the signed version on the
+    page: its value, unit, range and mark, where it lies against the range, and the earlier values the report prints. The
+    page says nothing of what a result means. A report with a sensitive test, the doctor's copy and a report being
+    corrected show none.
+  source: [plan §3.5, guide §10.6, ADR-158]
   risk: high
   verify: automated

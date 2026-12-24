@@ -1,6 +1,9 @@
 package com.labos.catalog.internal.db
 
+import com.labos.catalog.CollectionTiming
 import com.labos.catalog.OrderableTest
+import com.labos.catalog.SampleStability
+import com.labos.catalog.SampleTemperature
 import com.labos.catalog.TestId
 import com.labos.catalog.TestVersionId
 import com.labos.catalog.Tube
@@ -8,6 +11,7 @@ import com.labos.catalog.internal.db.jooq.Tables.TEST
 import com.labos.catalog.internal.db.jooq.Tables.TEST_VERSION
 import com.labos.catalog.internal.db.jooq.tables.records.TestVersionRecord
 import com.labos.catalog.internal.domain.LabTest
+import com.labos.catalog.internal.domain.ReportComment
 import com.labos.catalog.internal.domain.TestContent
 import com.labos.catalog.internal.domain.TestListing
 import com.labos.catalog.internal.domain.TestRecord
@@ -48,7 +52,9 @@ internal class TestRepository(
             .execute() == 1
 
     fun find(id: UUID): LabTest? =
-        dsl.selectFrom(TEST).where(TEST.ID.eq(id)).fetchOne { LabTest(it.id, it.code, it.version, it.createdAt.toInstant()) }
+        dsl.selectFrom(TEST).where(TEST.ID.eq(id)).fetchOne {
+            LabTest(it.id, it.code, it.version, it.createdAt.toInstant(), it.retiredAt?.toInstant())
+        }
 
     /**
      * Moves test [id] on from version [expected], before a change to it. It holds the test's row
@@ -68,6 +74,20 @@ internal class TestRepository(
             .set(TEST.UPDATED_BY, by)
             .where(TEST.ID.eq(id), TEST.VERSION.eq(expected))
             .execute() == 1
+
+    /** Retires test [id] at [at], or brings it back when [at] is null. */
+    fun setRetired(
+        id: UUID,
+        at: Instant?,
+        by: UUID?,
+    ) {
+        dsl
+            .update(TEST)
+            .set(TEST.RETIRED_AT, at?.atUtc())
+            .set(TEST.RETIRED_BY, by.takeIf { at != null })
+            .where(TEST.ID.eq(id))
+            .execute()
+    }
 
     fun insertVersion(
         version: TestVersion,
@@ -96,6 +116,17 @@ internal class TestRepository(
             .selectFrom(TEST_VERSION)
             .where(TEST_VERSION.TEST_ID.eq(test), TEST_VERSION.STATUS.ne(TestVersionStatus.APPROVED.code))
             .fetchOne(::toVersion)
+
+    /** Whether any test in use has an active version. */
+    fun anyActive(): Boolean =
+        dsl.fetchExists(
+            dsl
+                .selectOne()
+                .from(TEST)
+                .join(TEST_VERSION)
+                .on(TEST_VERSION.TEST_ID.eq(TEST.ID), TEST_VERSION.STATUS.eq(TestVersionStatus.APPROVED.code))
+                .where(TEST.RETIRED_AT.isNull),
+        )
 
     /** [test]'s active version: the latest approved one. */
     fun activeVersion(test: UUID): TestVersion? =
@@ -139,15 +170,25 @@ internal class TestRepository(
     fun codes(ids: Collection<UUID>): Map<UUID, String> =
         dsl.select(TEST.ID, TEST.CODE).from(TEST).where(TEST.ID.`in`(ids)).fetchMap(TEST.ID, TEST.CODE)
 
-    /** The active version of every test that has one or, given [ids], of those tests; by code. */
-    fun activeVersions(ids: Collection<UUID>? = null): List<OrderableTest> =
+    /**
+     * The active version of every test that has one or, given [ids], of those tests; by code. Retired tests
+     * are left out unless [retiredToo].
+     */
+    fun activeVersions(
+        ids: Collection<UUID>? = null,
+        retiredToo: Boolean = false,
+    ): List<OrderableTest> =
         dsl
             .select(TEST.ID, TEST.CODE, TEST_VERSION.ID, TEST_VERSION.NUMBER, TEST_VERSION.NAME)
+            .select(TEST_VERSION.PREPARATION, TEST_VERSION.COLLECTION_MOMENT, TEST_VERSION.COLLECTION_MINUTES)
             .distinctOn(TEST.ID)
             .from(TEST)
             .join(TEST_VERSION)
             .on(TEST_VERSION.TEST_ID.eq(TEST.ID), TEST_VERSION.STATUS.eq(TestVersionStatus.APPROVED.code))
-            .where(if (ids == null) DSL.noCondition() else TEST.ID.`in`(ids))
+            .where(
+                if (ids == null) DSL.noCondition() else TEST.ID.`in`(ids),
+                if (retiredToo) DSL.noCondition() else TEST.RETIRED_AT.isNull,
+            )
             .orderBy(TEST.ID, TEST_VERSION.NUMBER.desc())
             .fetch { row ->
                 OrderableTest(
@@ -156,6 +197,8 @@ internal class TestRepository(
                     name = row[TEST_VERSION.NAME],
                     versionId = TestVersionId(row[TEST_VERSION.ID]),
                     versionNumber = row[TEST_VERSION.NUMBER],
+                    preparation = row[TEST_VERSION.PREPARATION],
+                    timing = CollectionTiming.stored(row[TEST_VERSION.COLLECTION_MOMENT], row[TEST_VERSION.COLLECTION_MINUTES]),
                 )
             }.sortedBy { it.code }
 
@@ -178,8 +221,35 @@ internal class TestRepository(
             .fetch { (id, tube) -> TestVersionId(id) to checkNotNull(Tube.fromCode(tube)) }
             .toMap()
 
-    /** Every test of the lab, by code, named by its active version or else its draft. */
-    fun listing(): List<TestListing> {
+    /** When the sample of each of [versions] is taken, for those where it matters. */
+    fun timings(versions: Collection<UUID>): Map<TestVersionId, CollectionTiming> =
+        dsl
+            .select(TEST_VERSION.ID, TEST_VERSION.COLLECTION_MOMENT, TEST_VERSION.COLLECTION_MINUTES)
+            .from(TEST_VERSION)
+            .where(TEST_VERSION.ID.`in`(versions), TEST_VERSION.COLLECTION_MOMENT.isNotNull)
+            .fetch { (id, moment, minutes) -> TestVersionId(id) to checkNotNull(CollectionTiming.stored(moment, minutes)) }
+            .toMap()
+
+    /** What the patient does before the sample of each of [versions], for those that ask something. */
+    fun preparations(versions: Collection<UUID>): Map<TestVersionId, String> =
+        dsl
+            .select(TEST_VERSION.ID, TEST_VERSION.PREPARATION)
+            .from(TEST_VERSION)
+            .where(TEST_VERSION.ID.`in`(versions), TEST_VERSION.PREPARATION.isNotNull)
+            .fetch { (id, preparation) -> TestVersionId(id) to checkNotNull(preparation) }
+            .toMap()
+
+    /** The stability limits of each of [versions] that has them. */
+    fun stability(versions: Collection<UUID>): Map<TestVersionId, SampleStability> =
+        dsl
+            .selectFrom(TEST_VERSION)
+            .where(TEST_VERSION.ID.`in`(versions), TEST_VERSION.STABILITY_SOURCE.isNotNull)
+            .fetch()
+            .associate { TestVersionId(it.id) to checkNotNull(stabilityOf(it)) }
+
+    /** Every test of the lab or, given [ids], those tests; by code, each named by its active version or else its draft. */
+    fun listing(ids: Collection<UUID>? = null): List<TestListing> {
+        if (ids != null && ids.isEmpty()) return emptyList()
         val active = TEST_VERSION.`as`("active")
         val open = TEST_VERSION.`as`("open")
         val latestApproved =
@@ -188,12 +258,13 @@ internal class TestRepository(
                 .from(TEST_VERSION)
                 .where(TEST_VERSION.TEST_ID.eq(TEST.ID), TEST_VERSION.STATUS.eq(TestVersionStatus.APPROVED.code))
         return dsl
-            .select(TEST.ID, TEST.CODE, active.NAME, active.NUMBER, open.NAME, open.STATUS)
+            .select(TEST.ID, TEST.CODE, TEST.RETIRED_AT, active.NAME, active.NUMBER, open.NAME, open.STATUS)
             .from(TEST)
             .leftJoin(active)
             .on(active.TEST_ID.eq(TEST.ID), active.NUMBER.eq(DSL.field(latestApproved)))
             .leftJoin(open)
             .on(open.TEST_ID.eq(TEST.ID), open.STATUS.ne(TestVersionStatus.APPROVED.code))
+            .where(if (ids == null) DSL.noCondition() else TEST.ID.`in`(ids))
             .orderBy(TEST.CODE)
             .fetch { row ->
                 TestListing(
@@ -202,6 +273,7 @@ internal class TestRepository(
                     name = checkNotNull(row[active.NAME] ?: row[open.NAME]) { "A test has a version" },
                     activeVersion = row[active.NUMBER],
                     draftStatus = row[open.STATUS]?.let(TestVersionStatus::fromCode),
+                    retired = row[TEST.RETIRED_AT] != null,
                 )
             }
     }
@@ -219,13 +291,34 @@ internal class TestRepository(
             TEST_VERSION.PREPARATION to content.preparation,
             TEST_VERSION.PARAMETERS to JSONB.valueOf(TestJson.write(content.parameters)),
             TEST_VERSION.SENSITIVE to content.sensitive,
+            TEST_VERSION.STABILITY_ROOM_HOURS to content.stability?.hours?.get(SampleTemperature.ROOM),
+            TEST_VERSION.STABILITY_FRIDGE_HOURS to content.stability?.hours?.get(SampleTemperature.FRIDGE),
+            TEST_VERSION.STABILITY_FROZEN_HOURS to content.stability?.hours?.get(SampleTemperature.FROZEN),
+            TEST_VERSION.STABILITY_SOURCE to content.stability?.source,
+            TEST_VERSION.COLLECTION_MOMENT to content.timing?.moment?.code,
+            TEST_VERSION.COLLECTION_MINUTES to content.timing?.minutesAfter,
+            TEST_VERSION.REPORT_COMMENT to content.reportComment?.text,
+            TEST_VERSION.REPORT_COMMENT_SOURCE to content.reportComment?.source,
             TEST_VERSION.UPDATED_AT to version.updatedAt.atUtc(),
             TEST_VERSION.UPDATED_BY to version.updatedBy,
             TEST_VERSION.REVIEWED_AT to version.reviewedAt?.atUtc(),
             TEST_VERSION.REVIEWED_BY to version.reviewedBy,
             TEST_VERSION.REVIEW_NOTE to version.reviewNote,
+            TEST_VERSION.RANGE_GAPS_REASON to version.rangeGapsReason,
         )
     }
+
+    private fun stabilityOf(record: TestVersionRecord): SampleStability? =
+        record.stabilitySource?.let { source ->
+            SampleStability(
+                listOfNotNull(
+                    record.stabilityRoomHours?.let { SampleTemperature.ROOM to it },
+                    record.stabilityFridgeHours?.let { SampleTemperature.FRIDGE to it },
+                    record.stabilityFrozenHours?.let { SampleTemperature.FROZEN to it },
+                ).toMap(),
+                source,
+            )
+        }
 
     private fun toVersion(record: TestVersionRecord): TestVersion =
         TestVersion(
@@ -244,11 +337,15 @@ internal class TestRepository(
                     preparation = record.preparation,
                     parameters = TestJson.read(record.parameters.data()),
                     sensitive = record.sensitive,
+                    stability = stabilityOf(record),
+                    timing = CollectionTiming.stored(record.collectionMoment, record.collectionMinutes),
+                    reportComment = record.reportComment?.let { ReportComment(it, checkNotNull(record.reportCommentSource)) },
                 ),
             updatedAt = record.updatedAt.toInstant(),
             updatedBy = record.updatedBy,
             reviewedAt = record.reviewedAt?.toInstant(),
             reviewedBy = record.reviewedBy,
             reviewNote = record.reviewNote,
+            rangeGapsReason = record.rangeGapsReason,
         )
 }

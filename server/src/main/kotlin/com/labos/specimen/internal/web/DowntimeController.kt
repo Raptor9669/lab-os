@@ -7,6 +7,7 @@ import com.labos.platform.IdempotentResponse
 import com.labos.platform.Purpose
 import com.labos.platform.Requires
 import com.labos.platform.SiteId
+import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.platform.execute
 import com.labos.specimen.internal.SpecimenPermissions
@@ -19,6 +20,7 @@ import com.labos.specimen.internal.domain.SampleId
 import com.labos.specimen.internal.web.api.DowntimeApi
 import com.labos.specimen.internal.web.api.model.BackEntryTube
 import com.labos.specimen.internal.web.api.model.BackEntryTubeList
+import com.labos.specimen.internal.web.api.model.Collector
 import com.labos.specimen.internal.web.api.model.DowntimeBlockList
 import com.labos.specimen.internal.web.api.model.DowntimeLabelPrint
 import com.labos.specimen.internal.web.api.model.LabelPrinter
@@ -85,7 +87,8 @@ internal class DowntimeController(
         return ResponseEntity.ok(
             BackEntryTubeList(
                 occurredAt = plan.occurredAt.atUtc(),
-                items = plan.tubes.map { BackEntryTube(it.position, Tube.forValue(it.tube.code), it.testNames) },
+                items = plan.tubes.map { BackEntryTube(it.position, Tube.forValue(it.tube.code), it.testNames, it.timing?.toView()) },
+                collectors = plan.collectors.map { (id, name) -> Collector(id.value, name) },
             ),
         )
     }
@@ -100,7 +103,13 @@ internal class DowntimeController(
             .execute(idempotencyKey, BACK_ENTER, mapOf("visit" to visitId, "entry" to newBackEntry)) {
                 val entered =
                     newBackEntry.samples.map {
-                        BackEnteredTube(it.position, it.sampleId, it.collectedAt.toInstant(), it.receivedAt.toInstant())
+                        BackEnteredTube(
+                            position = it.position,
+                            sampleId = it.sampleId,
+                            collectedAt = it.collectedAt.toInstant(),
+                            receivedAt = it.receivedAt.toInstant(),
+                            collectedBy = it.collectedBy?.let(::UserId),
+                        )
                     }
                 val made = backEntry.enter(VisitId(visitId), entered)
                 IdempotentResponse.created(SpecimenList(findSpecimens.details(made).map { it.toView() }))

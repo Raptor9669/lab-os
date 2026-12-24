@@ -73,6 +73,52 @@ internal class PractitionerIndex(
         return practitioner
     }
 
+    /**
+     * Corrects [id]'s name, qualification or registration, taken down wrong from a slip (REQ-IDEN-018, ADR-148).
+     * Their mobile number stays, and a visit keeps the doctor's name as it was when it was made.
+     */
+    @Transactional
+    fun correct(
+        id: PractitionerId,
+        form: PractitionerForm,
+    ): Practitioner {
+        entitlements.require(IdentityFeatures.PATIENTS)
+        policy.require(IdentityPermissions.REGISTER_PRACTITIONERS, Purpose.CARE)
+        val (details, errors) = PractitionerTerms.check(form)
+        if (details == null) throw InvalidPractitioner(errors)
+        val before = practitioners.lock(id) ?: throw ResourceNotFound("practitioner")
+        if (practitioners.isRegistered(details, except = id)) throw PractitionerRegistered()
+        val after =
+            before.copy(
+                name = details.name,
+                qualification = details.qualification,
+                registerKind = details.registerKind,
+                registerState = details.registerState,
+                registrationNumber = details.registrationNumber,
+                hprId = details.hprId,
+            )
+        if (after == before) return before
+        practitioners.correct(after)
+
+        fun registration(of: Practitioner) = Triple(of.registerKind, of.registerState, of.registrationNumber)
+        auditLog.record(
+            AuditEntry(
+                "identity.practitioner.corrected",
+                "identity.practitioner",
+                id.value,
+                Purpose.CARE,
+                detail =
+                    mapOf(
+                        "name" to (after.name != before.name),
+                        "qualification" to (after.qualification != before.qualification),
+                        "registration" to (registration(after) != registration(before)),
+                        "hpr" to (after.hprId != before.hprId),
+                    ),
+            ),
+        )
+        return after
+    }
+
     /** Gives [id]'s mobile number for the doctor's copy of reports, or takes it away when [entered] is null (ADR-080). */
     @Transactional
     fun changeMobile(
@@ -98,7 +144,7 @@ internal class PractitionerIndex(
 
     @Transactional(readOnly = true)
     fun search(query: String): List<Practitioner> {
-        entitlements.require(IdentityFeatures.PATIENTS)
+        entitlements.requireReadable(IdentityFeatures.PATIENTS)
         policy.require(IdentityPermissions.VIEW_PRACTITIONERS, Purpose.CARE)
         val parsed = PractitionerTerms.query(query) ?: throw InvalidPractitioner(listOf(FieldError("query", "Required")))
         return practitioners.search(parsed, MAX_FOUND)

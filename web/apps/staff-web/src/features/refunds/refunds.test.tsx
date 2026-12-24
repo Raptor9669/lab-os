@@ -34,9 +34,10 @@ describe("a bill's cancellation", () => {
     const refunds = within(await screen.findByRole('region', { name: 'Refunds' }));
     expect(await screen.findByRole('region', { name: 'Take payment' })).toBeInTheDocument();
     expect(refunds.queryByRole('button', { name: 'Give money back' })).not.toBeInTheDocument();
-    await user.click(refunds.getByRole('button', { name: 'Cancel bill' }));
-    const form = within(refunds.getByRole('form', { name: `Cancel bill ${cbcBill.number}` }));
+    await user.click(refunds.getByRole('button', { name: 'Cancel bill and tests' }));
+    const form = within(refunds.getByRole('form', { name: `Cancel bill ${cbcBill.number} and its tests` }));
     expect(form.getByText('Everything paid on it, ₹100, is given back.')).toBeInTheDocument();
+    expect(form.getByText(/^This also cancels the test, and any sample of it: /)).toBeInTheDocument();
     await user.click(form.getByRole('button', { name: 'Ask to cancel' }));
     expect(form.getByRole('textbox', { name: 'Reason' })).toHaveFocus();
     expect(api.sentTo(`POST ${REFUNDS_PATH}`)).toHaveLength(0);
@@ -46,11 +47,16 @@ describe("a bill's cancellation", () => {
 
     expect(await refunds.findByText('Sent for approval. Someone who approves refunds issues it.')).toBeInTheDocument();
     const sent = api.sentTo(`POST ${REFUNDS_PATH}`);
-    expect(sent[0]?.body).toEqual({ billId: cbcBill.id, cancelBill: true, method: 'cash', reason: 'Visit called off' });
+    expect(sent[0]?.body).toEqual({
+      billId: cbcBill.id,
+      kind: 'cancellation',
+      method: 'cash',
+      reason: 'Visit called off',
+    });
     expect(sent[0]?.headers.get('Idempotency-Key')).toMatch(UUID);
     expect(await refunds.findByText('Waiting for approval')).toBeInTheDocument();
     expect(refunds.getByRole('button', { name: 'Withdraw' })).toBeInTheDocument();
-    expect(refunds.queryByRole('button', { name: 'Cancel bill' })).not.toBeInTheDocument();
+    expect(refunds.queryByRole('button', { name: 'Cancel bill and tests' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Take payment' })).not.toBeInTheDocument();
   });
 
@@ -76,7 +82,7 @@ describe("a bill's cancellation", () => {
       'href',
       `/refunds/${issuedCancellation.id}`,
     );
-    expect(refunds.queryByRole('button', { name: 'Cancel bill' })).not.toBeInTheDocument();
+    expect(refunds.queryByRole('button', { name: 'Cancel bill and tests' })).not.toBeInTheDocument();
   });
 });
 
@@ -84,7 +90,7 @@ describe('money given back on a bill paid in full', () => {
   it('is issued at once by an approver, up to what was paid', async () => {
     const issued = {
       ...pendingCancellation,
-      cancelsBill: false,
+      kind: 'refund' as const,
       amountPaise: 5000,
       method: 'upi' as const,
       reason: 'Test not done',
@@ -117,6 +123,7 @@ describe('money given back on a bill paid in full', () => {
     expect(await refunds.findByText('Refund MAIN/2627/R00002 of ₹50 issued.')).toBeInTheDocument();
     expect(api.sentTo(`POST ${REFUNDS_PATH}`)[0]?.body).toEqual({
       billId: cbcBill.id,
+      kind: 'refund',
       amountPaise: 5000,
       method: 'upi',
       reason: 'Test not done',
@@ -145,6 +152,84 @@ describe('money given back on a bill paid in full', () => {
   });
 });
 
+describe('a bill put right', () => {
+  const payment = {
+    id: 'b8c9d0e1-f2a3-4b4c-8d5e-6f7a8b9cadb4',
+    method: 'cash' as const,
+    amountPaise: 10000,
+    receivedAt: '2026-12-14T04:40:00Z',
+    receivedBy: 'Desk Tester',
+  };
+  const taken = { ...partPaid, payments: [{ ...payment, reversible: true }] };
+
+  it('[REQ-BILL-023] takes off a payment typed wrong, and shows it struck from the bill', async () => {
+    const reversed = {
+      ...partPaid,
+      paidPaise: 0,
+      duePaise: 45000,
+      payments: [{ ...payment, reversedAt: '2026-12-14T05:00:00Z' }],
+    };
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [`GET ${BILLS_PATH}/${cbcBill.id}`]: [json(taken), json(reversed)],
+      [`GET ${ADVANCES_PATH}`]: json({ items: [], leftPaise: 0 }),
+      [`GET ${REFUNDS_PATH}`]: json({ items: [] }),
+      [`POST ${REFUNDS_PATH}`]: json({ ...issuedCancellation, kind: 'reversal', number: undefined }, 201),
+    });
+    const { user } = renderApp(BILL);
+
+    const refunds = within(await screen.findByRole('region', { name: 'Refunds' }));
+    await user.click(await refunds.findByRole('button', { name: 'Take off ₹100 (Cash)' }));
+    const form = within(refunds.getByRole('form', { name: `Take ₹100 off bill ${cbcBill.number}` }));
+    expect(form.queryByRole('textbox', { name: 'Amount (₹)' })).not.toBeInTheDocument();
+    await user.type(form.getByRole('textbox', { name: 'Reason' }), 'Typed wrong');
+    await user.click(form.getByRole('button', { name: 'Ask to take it off' }));
+
+    expect(await refunds.findByText('Payment of ₹100 taken off the bill.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${REFUNDS_PATH}`)[0]?.body).toEqual({
+      billId: cbcBill.id,
+      kind: 'reversal',
+      paymentId: payment.id,
+      reason: 'Typed wrong',
+    });
+    expect(await screen.findByText('Taken off')).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: 'Due ₹450' })).toBeInTheDocument();
+    expect(refunds.queryByRole('button', { name: /^Take off/ })).not.toBeInTheDocument();
+  });
+
+  it('[REQ-BILL-024] is cancelled to bill again, with its money moved to an advance and the way to the visit', async () => {
+    const cancelled = { ...taken, status: 'cancelled' as const, toBillAgain: true, duePaise: 0 };
+    fakeApi({
+      ...signedIn(adminSession),
+      [`GET ${BILLS_PATH}/${cbcBill.id}`]: [json(taken), json(cancelled)],
+      [`GET ${ADVANCES_PATH}`]: json({ items: [], leftPaise: 0 }),
+      [`GET ${REFUNDS_PATH}`]: json({ items: [] }),
+      [`POST ${REFUNDS_PATH}`]: json(
+        {
+          ...issuedCancellation,
+          kind: 'rebill',
+          number: undefined,
+          amountPaise: 0,
+          movedTo: { id: cashAdvance.id, number: cashAdvance.number },
+        },
+        201,
+      ),
+    });
+    const { user } = renderApp(BILL);
+
+    const refunds = within(await screen.findByRole('region', { name: 'Refunds' }));
+    await user.click(await refunds.findByRole('button', { name: 'Cancel and bill again' }));
+    await user.type(refunds.getByRole('textbox', { name: 'Reason' }), 'Wrong rate card');
+    await user.click(refunds.getByRole('button', { name: 'Ask to cancel and bill again' }));
+
+    expect(await refunds.findByText(/What was paid is now advance MAIN\/2627\/A00001/)).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: `Bill visit ${cbcBill.visit.number} again` })).toHaveAttribute(
+      'href',
+      `/visits/${cbcBill.visit.id}`,
+    );
+  });
+});
+
 describe('what is left of an advance', () => {
   it('is given back from its receipt', async () => {
     const api = fakeApi({
@@ -156,7 +241,7 @@ describe('what is left of an advance', () => {
           ...pendingCancellation,
           bill: undefined,
           advance: { id: cashAdvance.id, number: cashAdvance.number },
-          cancelsBill: false,
+          kind: 'refund' as const,
           amountPaise: 30000,
         },
         201,
@@ -175,6 +260,7 @@ describe('what is left of an advance', () => {
     expect(await refunds.findByText('Sent for approval. Someone who approves refunds issues it.')).toBeInTheDocument();
     expect(api.sentTo(`POST ${REFUNDS_PATH}`)[0]?.body).toEqual({
       advanceId: cashAdvance.id,
+      kind: 'refund',
       amountPaise: 30000,
       method: 'cash',
       reason: 'Leaving the city',
@@ -194,12 +280,17 @@ describe('the refunds to approve', () => {
     const row = await screen.findByRole('row', { name: new RegExp(cbcBill.number) });
     expect(row).toHaveTextContent('Cancellation');
     expect(row).toHaveTextContent('Visit called off');
+    expect(row).toHaveTextContent('Cancels: Complete blood count');
+    await user.click(within(row).getByRole('checkbox', { name: 'I hand the money back' }));
     expect(within(row).getByRole('link', { name: cbcBill.number })).toHaveAttribute('href', BILL);
     await user.click(within(row).getByRole('button', { name: `Approve refund for ${cbcBill.number}` }));
 
     expect(await screen.findByText(`Refund for ${cbcBill.number} issued.`)).toBeInTheDocument();
     expect(api.sentTo(`POST ${REFUNDS_PATH}/${pendingCancellation.id}/approval`)[0]?.headers.get('If-Match')).toBe(
       '"1"',
+    );
+    expect(api.sentTo(`POST ${REFUNDS_PATH}/${pendingCancellation.id}/approval`)[0]?.query.get('handedBackByMe')).toBe(
+      'true',
     );
     expect(await screen.findByText('No refunds are waiting.')).toBeInTheDocument();
   });

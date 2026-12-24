@@ -6,10 +6,12 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
-import { useCan, useIncludes } from '../../app/session';
+import { useCan, useIncludes, useReadable } from '../../app/session';
 import { ScreenAccess } from '../../app/screen-access';
 import { ProblemAlert } from '../../app/problem-alert';
 import { PatientAdvances } from '../advances/patient-advances';
+import { PatientHolds } from '../legal-holds/patient-holds';
+import { RetentionPermissions } from '../legal-holds/permissions';
 import { MergedNotice } from '../merges/merged-notice';
 import { PatientMerges } from '../merges/patient-merges';
 import { MergePermissions } from '../merges/permissions';
@@ -19,8 +21,10 @@ import { PatientRightsRequests } from '../rights-requests/patient-rights-request
 import { ConsentPermissions } from '../privacy-notice/permissions';
 import { PatientVisits } from '../visits/patient-visits';
 import { VISITS_FEATURE, VisitPermissions } from '../visits/permissions';
+import { ChangeContacts } from './change-contacts';
 import { CorrectPatient } from './correct-patient';
-import { formatMobile, languageOfScript, usePatientFormat } from './format';
+import { formatAbha, formatMobile, languageOfScript, usePatientFormat } from './format';
+import { PatientAbha } from './patient-abha';
 import { PATIENTS_FEATURE, PatientPermissions } from './permissions';
 
 export function PatientPage() {
@@ -41,10 +45,11 @@ function PatientRecord({ patientId }: { patientId: string }) {
   const canMerge = useCan(MergePermissions.merge);
   const canViewConsents = useCan(ConsentPermissions.viewConsents);
   const canOpenRights = useCan(ConsentPermissions.openRights);
+  const canHold = useCan(RetentionPermissions.manage);
   const indexIncluded = useIncludes(PATIENTS_FEATURE);
-  const visitsIncluded = useIncludes(VISITS_FEATURE);
+  const visitsIncluded = useReadable(VISITS_FEATURE);
   const canViewVisits = useCan(VisitPermissions.view) && visitsIncluded;
-  const billsIncluded = useIncludes(BILLS_FEATURE);
+  const billsIncluded = useReadable(BILLS_FEATURE);
   const canViewMoney = useCan(BillPermissions.view) && billsIncluded;
   useDocumentTitle(patient.data?.patientNumber ?? t('common:status.loading'));
 
@@ -65,6 +70,8 @@ function PatientRecord({ patientId }: { patientId: string }) {
           {patient.data.mergedInto === undefined ? null : <MergedNotice mergedInto={patient.data.mergedInto} />}
           <PatientDetails patient={patient.data} />
           <CorrectPatient patient={patient.data} />
+          <ChangeContacts patient={patient.data} />
+          {indexIncluded ? <PatientAbha patient={patient.data} /> : null}
           {canViewVisits ? (
             <PatientVisits patientId={patient.data.id} merged={patient.data.mergedInto !== undefined} />
           ) : null}
@@ -74,6 +81,7 @@ function PatientRecord({ patientId }: { patientId: string }) {
           {indexIncluded ? <PatientMerges patientId={patient.data.id} /> : null}
           {canViewConsents ? <PatientConsents patientId={patient.data.id} /> : null}
           {canOpenRights ? <PatientRightsRequests patientId={patient.data.id} /> : null}
+          {canHold ? <PatientHolds patientId={patient.data.id} /> : null}
         </>
       )}
       <div className="flex flex-wrap gap-2">
@@ -145,6 +153,16 @@ function PatientDetails({ patient }: { patient: Patient }) {
               </ul>
             )}
           </Detail>
+          {patient.abhaNumber === undefined ? null : (
+            <Detail term={t('register.abhaNumber')}>
+              <span className="font-mono">{formatAbha(patient.abhaNumber)}</span>
+            </Detail>
+          )}
+          {patient.abhaAddress === undefined ? null : (
+            <Detail term={t('register.abhaAddress')}>
+              <span className="font-mono">{patient.abhaAddress}</span>
+            </Detail>
+          )}
           <Detail term={t('patient.address')}>
             {patient.address === undefined ? (
               <span className="text-muted-foreground">{t('patient.noAddress')}</span>

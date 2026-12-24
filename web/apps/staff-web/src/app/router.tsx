@@ -1,5 +1,6 @@
 import { createRootRoute, createRoute, createRouter, type RouterHistory } from '@tanstack/react-router';
 import { redirect } from '@tanstack/react-router';
+import { AttentionPage } from '../features/attention/attention-page';
 import { BreachPage } from '../features/breaches/breach-page';
 import { BreachRegisterPage } from '../features/breaches/register-page';
 import { ReportBreachPage } from '../features/breaches/report-page';
@@ -16,9 +17,11 @@ import { DevicesPage } from '../features/lab-connect/devices-page';
 import { SigningHelperPage } from '../features/signing-helper/signing-helper-page';
 import { DeliverySettingsPage } from '../features/reports/delivery-settings-page';
 import { ReportSettingsPage } from '../features/reports/report-settings-page';
+import { ReportEvidencePage } from '../features/reports/report-evidence-page';
 import { ReportPage } from '../features/reports/report-page';
 import { ReportQueuePage } from '../features/reports/report-queue-page';
-import { UnsentVersionsPage } from '../features/reports/unsent-versions-page';
+import { OutdatedReportsPage } from '../features/reports/outdated-reports-page';
+import { HandoversPage } from '../features/reports/handovers-page';
 import { RecordRightsRequestPage } from '../features/rights-requests/record-request-page';
 import { RightsRequestPage } from '../features/rights-requests/request-page';
 import { RightsRequestQueuePage } from '../features/rights-requests/request-queue-page';
@@ -26,6 +29,8 @@ import { PrivacyNoticePage } from '../features/privacy-notice/notice-page';
 import { ProcessingRecordPage } from '../features/processing/processing-record-page';
 import { NewPackagePage, PackagePage } from '../features/packages/package-pages';
 import { PackagesPage } from '../features/packages/packages-page';
+import { NewPanelPage, PanelPage } from '../features/panels/panel-pages';
+import { PanelsPage } from '../features/panels/panels-page';
 import { NewRateCardPage, RateCardPage } from '../features/rates/rate-card-pages';
 import { RateListPage } from '../features/rates/rate-list-page';
 import { RatesPage } from '../features/rates/rates-page';
@@ -36,11 +41,14 @@ import { RegisterPatientPage } from '../features/patients/register-page';
 import { PatientSearchPage } from '../features/patients/search-page';
 import { SitePage } from '../features/sites/site-page';
 import { PaymentGatewayPage } from '../features/payment-gateway/payment-gateway-page';
+import { EmergencyAccessPage } from '../features/emergency-access/emergency-access-page';
+import { LegalHoldsPage } from '../features/legal-holds/legal-holds-page';
 import { SharedPcsPage } from '../features/shared-pcs/shared-pcs-page';
 import { SitesPage } from '../features/sites/sites-page';
 import { AddStaffPage } from '../features/staff/add-staff-page';
 import { StaffMemberPage } from '../features/staff/staff-member-page';
 import { StaffPage } from '../features/staff/staff-page';
+import { StaffRegistrationsPage } from '../features/staff/staff-registrations-page';
 import { SupportAccessPage } from '../features/support/support-access-page';
 import { TestDraftPage } from '../features/tests/draft-page';
 import { NewTestPage } from '../features/tests/new-test-page';
@@ -51,10 +59,19 @@ import { BillPage } from '../features/bills/bill-page';
 import { AdvancePage } from '../features/advances/advance-page';
 import { DuesPage } from '../features/advances/dues-page';
 import { PaymentReceiptPage } from '../features/bills/payment-receipt-page';
+import { SharedPaymentPage } from '../features/payer-receipts/shared-payment-page';
+import { UnbilledVisitsPage } from '../features/bills/unbilled-visits-page';
 import { DayClosePage } from '../features/day-close/day-close-page';
 import { DayClosesPage } from '../features/day-close/day-closes-page';
+import { NewPayerReceiptPage } from '../features/payer-receipts/new-receipt-page';
+import { PayerReceiptPage } from '../features/payer-receipts/receipt-page';
+import { PayerReceiptsPage } from '../features/payer-receipts/receipts-page';
+import { ClientAccountsPage } from '../features/client-accounts/accounts-page';
+import { ClientStatementPage } from '../features/client-accounts/statement-page';
+import { RegistersPage } from '../features/registers/registers-page';
 import { RefundPage } from '../features/refunds/refund-page';
 import { RefundsPage } from '../features/refunds/refunds-page';
+import { UnmatchedPaymentsPage } from '../features/refunds/unmatched-payments-page';
 import { BillPrefixesPage } from '../features/bills/bill-prefixes-page';
 import { DiscountLimitsPage } from '../features/discounts/discount-limits-page';
 import { DiscountsPage } from '../features/discounts/discounts-page';
@@ -64,8 +81,12 @@ import { LisVerificationDetailsPage, LisVerificationPage } from '../features/qua
 import { ParallelRunPage, ParallelRunsPage } from '../features/quality/parallel-runs-page';
 import { MisPage } from '../features/analytics/mis-page';
 import { TatBoardPage } from '../features/analytics/tat-board-page';
+import { WasteBagsPage } from '../features/waste/waste-bags-page';
+import { WasteRegisterPage } from '../features/waste/waste-register-page';
 import { QcSetupPage } from '../features/quality/qc-setup-page';
 import { CriticalCallsPage } from '../features/results/critical-calls-page';
+import { RangeCorrectionPage } from '../features/results/range-correction-page';
+import { ReflexPage } from '../features/results/reflex-page';
 import { HistoryImportPage } from '../features/results/history-import-page';
 import { TestResultPage } from '../features/results/test-result-page';
 import { WorklistPage } from '../features/results/worklist-page';
@@ -73,10 +94,14 @@ import { DisposalPage } from '../features/samples/disposal-page';
 import { RacksPage } from '../features/samples/racks-page';
 import { DowntimePage } from '../features/samples/downtime-page';
 import { BackEntryReviewPage } from '../features/visits/back-entry-review-page';
+import { DayVisitsPage } from '../features/visits/day-visits-page';
+import { WithdrawnTestingPage } from '../features/visits/withdrawn-testing-page';
 import { ReferenceLabsPage } from '../features/send-outs/reference-labs-page';
 import { SendOutsPage } from '../features/send-outs/send-outs-page';
+import { WaitingSamplesPage } from '../features/samples/waiting-samples-page';
 import { RecollectionsPage } from '../features/samples/recollections-page';
 import { SampleReceiptPage } from '../features/samples/sample-receipt-page';
+import { SendSamplesPage } from '../features/samples/send-samples-page';
 import { StoragePage } from '../features/samples/storage-page';
 import { NewVisitPage } from '../features/visits/new-visit-page';
 import { VisitPage } from '../features/visits/visit-page';
@@ -96,6 +121,8 @@ const indexRoute = createRoute({
     else redirect({ href: returnPath, replace: true, throw: true });
   },
 });
+
+const attentionRoute = createRoute({ getParentRoute: () => rootRoute, path: '/attention', component: AttentionPage });
 
 const patientSearchRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -193,6 +220,12 @@ export const testDraftRoute = createRoute({
   component: TestDraftPage,
 });
 
+export const rangeCorrectionRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tests/$testId/range-corrections',
+  component: RangeCorrectionPage,
+});
+
 export const testVersionRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/tests/$testId/versions/$versionNumber',
@@ -247,6 +280,42 @@ const advanceRoute = createRoute({
   component: AdvancePage,
 });
 
+const payerReceiptsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/payer-receipts',
+  component: PayerReceiptsPage,
+});
+
+const newPayerReceiptRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/payer-receipts/new',
+  component: NewPayerReceiptPage,
+});
+
+const payerReceiptRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/payer-receipts/$payerReceiptId',
+  component: PayerReceiptPage,
+});
+
+const clientAccountsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/client-accounts',
+  component: ClientAccountsPage,
+});
+
+const clientStatementRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/client-accounts/$rateCardId',
+  component: ClientStatementPage,
+});
+
+const registersRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/registers',
+  component: RegistersPage,
+});
+
 const refundsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/refunds',
@@ -257,6 +326,24 @@ const refundRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/refunds/$refundId',
   component: RefundPage,
+});
+
+const unmatchedPaymentsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/unmatched-payments',
+  component: UnmatchedPaymentsPage,
+});
+
+const unbilledVisitsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/unbilled-visits',
+  component: UnbilledVisitsPage,
+});
+
+const sharedPaymentRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shared-payment',
+  component: SharedPaymentPage,
 });
 
 const duesRoute = createRoute({
@@ -283,6 +370,12 @@ const sampleReceiptRoute = createRoute({
   component: SampleReceiptPage,
 });
 
+const sendSamplesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/send-samples',
+  component: SendSamplesPage,
+});
+
 const storageRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/storage',
@@ -305,6 +398,12 @@ const backEntriesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/back-entries',
   component: BackEntryReviewPage,
+});
+
+const withdrawnTestingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/withdrawn-testing',
+  component: WithdrawnTestingPage,
 });
 
 const sendOutsRoute = createRoute({
@@ -341,6 +440,12 @@ const criticalCallsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/critical-calls',
   component: CriticalCallsPage,
+});
+
+const reflexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/reflex-tests',
+  component: ReflexPage,
 });
 
 const historyImportRoute = createRoute({
@@ -415,16 +520,52 @@ const reportQueueRoute = createRoute({
   component: ReportQueuePage,
 });
 
-const unsentVersionsRoute = createRoute({
+const dayVisitsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/unsent-reports',
-  component: UnsentVersionsPage,
+  path: '/day-visits',
+  component: DayVisitsPage,
+});
+
+const waitingSamplesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/waiting-samples',
+  component: WaitingSamplesPage,
+});
+
+const handoversRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/reports-to-give',
+  component: HandoversPage,
+});
+
+const wasteBagsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/waste',
+  component: WasteBagsPage,
+});
+
+const wasteRegisterRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/waste-register',
+  component: WasteRegisterPage,
+});
+
+const outdatedReportsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/outdated-reports',
+  component: OutdatedReportsPage,
 });
 
 export const reportRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/reports/$reportId',
   component: ReportPage,
+});
+
+export const reportEvidenceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/reports/$reportId/versions/$versionId/evidence',
+  component: ReportEvidencePage,
 });
 
 const analyzersRoute = createRoute({
@@ -473,6 +614,24 @@ const packageRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/packages/$packageId',
   component: PackagePage,
+});
+
+const panelsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/panels',
+  component: PanelsPage,
+});
+
+const newPanelRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/panels/new',
+  component: NewPanelPage,
+});
+
+const panelRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/panels/$panelId',
+  component: PanelPage,
 });
 
 const newRateCardRoute = createRoute({
@@ -553,6 +712,18 @@ const paymentGatewayRoute = createRoute({
   component: PaymentGatewayPage,
 });
 
+const emergencyAccessRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/emergency-access',
+  component: EmergencyAccessPage,
+});
+
+const legalHoldsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/legal-holds',
+  component: LegalHoldsPage,
+});
+
 const sharedPcsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/shared-pcs',
@@ -595,6 +766,12 @@ const dataExportRoute = createRoute({
   component: ExportPage,
 });
 
+const staffRegistrationsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/staff/registrations',
+  component: StaffRegistrationsPage,
+});
+
 export const staffMemberRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/staff/$userId',
@@ -603,6 +780,7 @@ export const staffMemberRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  attentionRoute,
   patientSearchRoute,
   registerPatientRoute,
   importPatientsRoute,
@@ -620,9 +798,13 @@ const routeTree = rootRoute.addChildren([
   testRoute,
   testDraftRoute,
   testVersionRoute,
+  rangeCorrectionRoute,
   packagesRoute,
+  panelsRoute,
   newPackageRoute,
+  newPanelRoute,
   packageRoute,
+  panelRoute,
   ratesRoute,
   newRateCardRoute,
   rateCardRoute,
@@ -634,24 +816,36 @@ const routeTree = rootRoute.addChildren([
   billPrefixesRoute,
   advanceRoute,
   duesRoute,
+  unbilledVisitsRoute,
+  sharedPaymentRoute,
+  payerReceiptsRoute,
+  newPayerReceiptRoute,
+  payerReceiptRoute,
+  clientAccountsRoute,
+  clientStatementRoute,
+  registersRoute,
   refundsRoute,
   refundRoute,
+  unmatchedPaymentsRoute,
   dayCloseRoute,
   dayClosesRoute,
   discountsRoute,
   discountLimitsRoute,
   sampleReceiptRoute,
   recollectionsRoute,
+  sendSamplesRoute,
   storageRoute,
   racksRoute,
   downtimeRoute,
   backEntriesRoute,
+  withdrawnTestingRoute,
   sendOutsRoute,
   referenceLabsRoute,
   disposalRoute,
   worklistRoute,
   testResultRoute,
   criticalCallsRoute,
+  reflexRoute,
   historyImportRoute,
   qcRoute,
   qcSetupRoute,
@@ -663,8 +857,14 @@ const routeTree = rootRoute.addChildren([
   tatBoardRoute,
   misRoute,
   reportQueueRoute,
-  unsentVersionsRoute,
+  handoversRoute,
+  dayVisitsRoute,
+  waitingSamplesRoute,
+  outdatedReportsRoute,
+  wasteBagsRoute,
+  wasteRegisterRoute,
   reportRoute,
+  reportEvidenceRoute,
   analyzersRoute,
   unmatchedRoute,
   analyzerRoute,
@@ -680,10 +880,13 @@ const routeTree = rootRoute.addChildren([
   reportSettingsRoute,
   sitesRoute,
   paymentGatewayRoute,
+  emergencyAccessRoute,
+  legalHoldsRoute,
   sharedPcsRoute,
   siteRoute,
   staffRoute,
   addStaffRoute,
+  staffRegistrationsRoute,
   staffMemberRoute,
   supportAccessRoute,
   dataExportRoute,
@@ -711,11 +914,18 @@ declare module '@tanstack/react-router' {
     testSaved?: 'created' | 'saved';
     /** Whether the package was made just now, for its screen to confirm. */
     packageMade?: boolean;
+    panelMade?: boolean;
     /** Whether the visit was made just now, for its screen to confirm. */
     visitMade?: boolean;
     /** Whether the bill was issued just now, for its screen to confirm. */
     billIssued?: boolean;
     /** Whether the advance was taken just now, for its receipt to confirm. */
     advanceTaken?: boolean;
+    /** What a payer's money is recorded for: one bill, or the bills of a rate card (ADR-136). */
+    payerReceiptFor?: { billId: string } | { rateCard: string };
+    /** The bill one payment for several bills was opened from (ADR-139). */
+    sharedPaymentFor?: string;
+    /** Whether the payer's receipt was recorded just now, for its screen to confirm. */
+    payerReceiptMade?: boolean;
   }
 }

@@ -57,7 +57,7 @@ describe('support access', () => {
 
     expect(await screen.findByText('Omkar Operator can now see your lab, read-only.')).toBeInTheDocument();
     expect(api.sentTo(`PUT ${SESSIONS}/${SESSION_ID}/approval`)).toHaveLength(1);
-    await user.click(await screen.findByRole('button', { name: 'End the session of Omkar Operator' }));
+    await user.click(await screen.findByRole('button', { name: 'End session of Omkar Operator' }));
 
     expect(await screen.findByText('The session of Omkar Operator has ended.')).toBeInTheDocument();
     expect(await screen.findByText(/Ended by your lab/)).toBeInTheDocument();

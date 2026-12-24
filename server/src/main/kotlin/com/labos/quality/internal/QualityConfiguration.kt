@@ -54,18 +54,24 @@ internal class QualityConfiguration {
                     FeatureDefinition(
                         QualityFeatures.QC,
                         "Internal QC: Levey-Jennings charts, Westgard rules and the QC gate; and the parallel-run comparison",
+                        comesWith = RESULTS,
                     ),
                     FeatureDefinition(
                         QualityFeatures.ACCREDITATION,
                         "NABL symbol control: accreditations, their scope and what reports claim",
+                        comesWith = RESULTS,
                     ),
                     FeatureDefinition(
                         QualityFeatures.LIS_VERIFICATION,
                         "LIS verification: the analyzer's, stored and printed values compared every six months",
+                        comesWith = RESULTS,
                     ),
                 ),
         )
 }
+
+/** The feature QC, accreditation and LIS verification come with: a lab that reports results needs them to stay legal (ADR-146). */
+private const val RESULTS = "results.results"
 
 /** The quality module's features. Every LIS plan includes them; Comply doesn't. */
 internal object QualityFeatures {

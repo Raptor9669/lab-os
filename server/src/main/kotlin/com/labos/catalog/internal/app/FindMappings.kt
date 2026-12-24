@@ -66,7 +66,7 @@ internal class FindMappings(
     }
 
     private fun allow() {
-        entitlements.require(CatalogFeatures.TESTS)
+        entitlements.requireReadable(CatalogFeatures.TESTS)
         policy.require(CatalogPermissions.VIEW, Purpose.QUALITY)
     }
 }

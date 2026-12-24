@@ -2,7 +2,8 @@
   "nav": {
     "worklist": "Results",
     "criticalCalls": "Critical calls",
-    "earlierResults": "Earlier results"
+    "earlierResults": "Earlier results",
+    "reflexTests": "Reflex tests"
   },
   "status": {
     "in-process": "In process",
@@ -18,10 +19,12 @@
     "no-range": "No range",
     "not-numeric": "Not a number",
     "unit-mismatch": "Other unit",
+    "unit-missing": "Not compared",
     "abnormal": "Abnormal",
     "not-in-list": "Not in the list",
     "critical-low": "Critical low",
-    "critical-high": "Critical high"
+    "critical-high": "Critical high",
+    "not-measurable": "Not measurable"
   },
   "worklist": {
     "title": "Results",
@@ -67,12 +70,17 @@
     "validated_other": "{{count}} tests validated.",
     "sensitive": "Sensitive",
     "qcHeld": "QC hold",
-    "urgent": "Urgent"
+    "urgent": "Urgent",
+    "qcMissing": "No QC",
+    "sampleRemarks": "Sample remarks",
+    "department": "Department",
+    "allDepartments": "All departments",
+    "more": "Choose a department, or find a sample by its ID."
   },
   "test": {
     "title": "Test result",
     "reopened": "Sent back to the bench on {{at}}: {{reason}}",
-    "patientCorrected": "The patient's sex or birth date was corrected after this test was validated. Its flags and ranges are those of the earlier details. Send the test back to the bench from its report to read its values again.",
+    "patientCorrected": "The patient's sex, birth date or pregnancy was corrected after this test was validated. Its flags and ranges are those of the earlier details. Send the test back to the bench from its report to read its values again.",
     "details": {
       "sampleId": "Sample ID",
       "patient": "Patient",
@@ -80,7 +88,8 @@
       "collected": "Collected",
       "accepted": "Accepted",
       "method": "Method",
-      "validatedAt": "Validated"
+      "validatedAt": "Validated",
+      "pregnancy": "Pregnancy"
     },
     "reviewNeeded": "Some values are flagged. Look at each before validating this test.",
     "columns": {
@@ -128,7 +137,22 @@
     "analyzerRepeated": "Sent more than once",
     "analyzerRepeatedHint": "The analyzer sent this parameter more than one value. Check that the one shown is the last run before validating.",
     "analyzerUnsettled": "Not final",
-    "analyzerUnsettledHint": "The analyzer sent this value with status {{status}}, not as final. Check it before validating."
+    "analyzerUnsettledHint": "The analyzer sent this value with status {{status}}, not as final. Check it before validating.",
+    "analyzerUnitMissing": "No unit sent",
+    "analyzerUnitMissingHint": "The analyzer sent this value without a unit, so it is compared with nothing. Check the unit on the analyzer, then enter the value in {{unit}}.",
+    "pregnancy": {
+      "unknown": "Yes, weeks not recorded",
+      "first": "First trimester",
+      "second": "Second trimester",
+      "third": "Third trimester"
+    },
+    "weeksUnknown": "The patient is pregnant, but the weeks are not recorded. A parameter with ranges by trimester has no range until the visit is corrected with the weeks.",
+    "ageUncertain": "The patient's birth date is not known for certain. A parameter shows a range only when the same limits hold for every age they may be. To get the right range, correct the birth date in the patient's record.",
+    "withdrawn": "Withdrawn, {{at}}: {{reason}}",
+    "qcMissing": "No QC run of this test passed on the analyzer in time before it was measured. Check QC before validating.",
+    "qcMissingHeld": "No QC run of this test passed on the analyzer in time before it was measured, so it can't be validated until one does.",
+    "sampleRemarks": "The sample was accepted with remarks: {{remarks}}. The report prints them.",
+    "rangesCorrected": "A reference range was corrected after this test was validated. Its flags and ranges are the earlier ones. Send the test back to the bench from its report to read its values again."
   },
   "entry": {
     "enterTitle": "Enter {{parameter}}",
@@ -145,7 +169,8 @@
       "answer": "Choose one of the test's answers.",
       "measurement": "Enter a number, such as 13.5, or a limit, such as <0.1.",
       "readingNumber": "Enter the reading as a number.",
-      "factorRange": "Give a whole number from 2 to 10,000."
+      "factorRange": "Give a whole number from 2 to 10,000.",
+      "whyRequired": "Choose why it can't be measured."
     },
     "save": "Save the value",
     "saving": "Saving…",
@@ -156,12 +181,26 @@
     "kinds": {
       "entry": "As measured",
       "rerun": "Rerun",
-      "dilution": "Diluted"
+      "dilution": "Diluted",
+      "not-measurable": "Can't be measured"
     },
     "factor": "Dilution factor",
     "factorHint": "10 for a 1 in 10 dilution: a whole number from 2 to 10,000.",
     "readingIn": "Reading on the diluted sample in {{unit}}",
-    "readingHint": "As the analyzer read it. The value reported is the reading times the factor, rounded and flagged."
+    "readingHint": "As the analyzer read it. The value reported is the reading times the factor, rounded and flagged.",
+    "notMeasurable": "Why it can't be measured",
+    "notMeasurableHint": "The report prints this in place of a value.",
+    "chooseWhy": "Choose why",
+    "whys": {
+      "platelets-clumped": "Platelets clumped",
+      "haemolysed": "Sample haemolysed",
+      "lipaemic": "Sample lipaemic",
+      "icteric": "Sample icteric",
+      "clotted": "Sample clotted",
+      "insufficient": "Sample insufficient",
+      "interference": "Interfering substance",
+      "no-reading": "Analyzer gave no reading"
+    }
   },
   "critical": {
     "title": "Critical calls",
@@ -183,7 +222,12 @@
       "contactName": "Name",
       "contactMobile": "Mobile number",
       "nameRequired": "Give the contact's name, or clear the number.",
-      "mobileInvalid": "Give a 10-digit mobile number starting 6 to 9, or clear the name."
+      "mobileInvalid": "Give a 10-digit mobile number starting 6 to 9, or clear the name.",
+      "secondEscalation": "Second contact",
+      "secondEscalationHint": "Who gets the SMS if the first contact's fails. Leave both empty for no one.",
+      "thenTo": "If that SMS fails, it goes to {{name}}.",
+      "firstRequired": "Name the escalation contact before a second one.",
+      "secondDuplicate": "Give another number than the first contact's."
     },
     "open": {
       "empty": "No open alerts. Critical values appear here as soon as they are recorded."
@@ -205,7 +249,18 @@
       "overdueSince": "Overdue since {{due}} (opened {{opened}}). Call now.",
       "calls": "Calls so far",
       "callBack": "Someone was told of a critical value for this test, and the value has since been corrected: it is no longer critical. Call them back with the corrected value, which the test shows.",
-      "earlierCalls": "Calls about the value since corrected"
+      "earlierCalls": "Calls about the value since corrected",
+      "escalatedTo": {
+        "first": "SMS sent to the escalation contact on {{when}}.",
+        "second": "SMS sent to the second contact on {{when}}."
+      },
+      "escalationFailed": {
+        "first": "The SMS to the escalation contact failed on {{when}}.",
+        "second": "The SMS to the second contact failed on {{when}}."
+      },
+      "nobodyTold": "No SMS about this alert got through. Tell the pathologist yourself.",
+      "doctor": "Referred by {{name}}: {{mobile}}",
+      "doctorNoMobile": "Referred by {{name}}. The lab has no mobile number for them."
     },
     "relations": {
       "doctor": "doctor",
@@ -312,5 +367,85 @@
       "unreadable": "The file can't be read as CSV. Check for a quote that isn't closed.",
       "columnRequired": "The header row needs a column named {{column}}."
     }
+  },
+  "reflex": {
+    "title": "Reflex tests",
+    "intro": "Tests that a validated value calls for, by the rules the pathologist approved. Approve one to add it to the visit and to a sample the lab already has, or decline it with a reason.",
+    "empty": "No reflex tests are waiting.",
+    "heading": "{{test}} for {{patient}}",
+    "unavailable": "A test no longer offered",
+    "details": "Visit {{visit}} · {{patientNumber}} · sample {{sampleId}} · proposed {{at}}.",
+    "parameter": "{{test}}, {{parameter}}:",
+    "sensitive": "A sensitive test: open it to see its value.",
+    "range": "Range {{range}}",
+    "open": "Open the test",
+    "rule": "Rule: {{source}}.",
+    "keepsUntil": "The sample keeps for it until {{at}}.",
+    "noLimits": "The test has no stability limits, so it can't be added to a sample already collected. Set them in the test's details, or decline.",
+    "approve": "Approve",
+    "approveLabel": "Approve {{test}} for {{patient}}",
+    "approving": "Approving…",
+    "approved": "{{test}} added to visit {{visit}} for {{patient}}. If the visit is already billed, the desk bills it separately.",
+    "decline": "Decline",
+    "declineLabel": "Decline {{test}} for {{patient}}",
+    "declining": "Declining…",
+    "declined": "{{test}} for {{patient}} declined.",
+    "reason": "Why it is declined",
+    "reasonRequired": "Give the reason.",
+    "cancel": "Cancel",
+    "waiting_one": "{{count}} reflex test for this visit waits for a decision. A test added after the report is signed needs an amendment.",
+    "waiting_other": "{{count}} reflex tests for this visit wait for a decision. A test added after the report is signed needs an amendment.",
+    "decide": "Decide on reflex tests"
+  },
+  "printed": "On the report: {{value}} {{unit}}",
+  "withdrawal": {
+    "open": "Withdraw the values",
+    "title": "Withdraw the values of {{test}}",
+    "intro": "Use this when the values are another sample's. They stay in the history, those the analyzer sent return to the unmatched queue, and this test waits for its own.",
+    "reason": "Why they aren't this sample's",
+    "reasonHint": "Such as two tubes swapped on the analyzer.",
+    "reasonRequired": "Say why, in 3 to 500 characters.",
+    "confirm": "Withdraw the values",
+    "saving": "Withdrawing…",
+    "done": "The values were withdrawn. The test waits for this sample's own."
+  },
+  "sampleRemarks": {
+    "haemolysed": "haemolysed",
+    "lipaemic": "lipaemic",
+    "icteric": "icteric",
+    "low-volume": "less sample than required",
+    "past-stability": "past its stability limit"
+  },
+  "ranges": {
+    "title": "Corrected ranges",
+    "titleOf": "Corrected ranges: {{test}}",
+    "intro": "When a range was approved wrongly, approve its correction as a new version of the test first. These earlier results would read differently against the active version. Choose those to read again. An open test is read again at once. A validated one waits to be sent back to the bench, and a signed report is listed under outdated reports.",
+    "period": "Samples collected in",
+    "days_one": "The last {{count}} day",
+    "days_other": "The last {{count}} days",
+    "none": "No result in this time would read differently against the test's active version.",
+    "more_one": "Only the latest result is listed. There are more: correct this one, then reload.",
+    "more_other": "Only the latest {{count}} are listed. There are more: correct these, and the rest are listed next.",
+    "columns": {
+      "choose": "Read again",
+      "visit": "Visit",
+      "status": "Status",
+      "changes": "What changes"
+    },
+    "choose": "Read sample {{sampleId}} again",
+    "becomes": "becomes",
+    "rangeChange": "Range {{before}}, corrected to {{after}}",
+    "noRange": "none",
+    "chooseOne": "Choose at least one result.",
+    "reason": "Reason",
+    "reasonHint": "What was wrong with the range, and who found it.",
+    "reasonRequired": "Give a reason.",
+    "submit_one": "Read {{count}} result again",
+    "submit_other": "Read {{count}} results again",
+    "submitting": "Reading again…",
+    "reread_one": "{{count}} open test was read again.",
+    "reread_other": "{{count}} open tests were read again.",
+    "toSendBack_one": "{{count}} validated test waits to be sent back to the bench from its report.",
+    "toSendBack_other": "{{count}} validated tests wait to be sent back to the bench from their reports."
   }
 }

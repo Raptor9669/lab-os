@@ -4,11 +4,13 @@ import com.jayway.jsonpath.JsonPath
 import com.labos.integration.internal.adapters.simulator.SimulatorGateway
 import com.labos.platform.IST
 import com.labos.platform.StandardRole
+import com.labos.platform.todayInIst
 import com.labos.test.IntegrationTest
 import com.labos.test.TestLabs
 import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
 import org.awaitility.Awaitility.await
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.startsWith
@@ -70,7 +72,7 @@ internal class UpiRequestApiTest
 
             // While it waits, the bill is paid no other way and refunded not at all.
             pay(desk, bill, mapOf("method" to "cash", "amountPaise" to 45_000)).andExpect { refused("BILLING_UPI_WAITING") }
-            post(desk, REFUNDS, mapOf("billId" to bill, "cancelBill" to true, "reason" to "Patient left"))
+            post(desk, REFUNDS, mapOf("billId" to bill, "kind" to "cancellation", "reason" to "Patient left"))
                 .andExpect { refused("BILLING_UPI_WAITING") }
 
             receivePaid(webhook, orderOf(desk, bill, second), 45_000).andExpect { status { isNoContent() } }
@@ -133,6 +135,118 @@ internal class UpiRequestApiTest
         }
 
         @Test
+        @Verifies("REQ-BILL-016")
+        fun `a payment the desk recorded by its UTR while the gateway was slow is the QR's payment, not money to give back`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
+            val webhook = connect(admin)
+            val patient = labs.patient(desk)
+            val bill = createBill(desk, labs.visit(desk, patient, lab.tenant.siteId, lab.cbc))
+            val qr = makeQr(desk, bill, 45_000).id()
+            val order = orderOf(desk, bill, qr)
+            cancel(desk, bill, qr).andExpect { status { isOk() } }
+            pay(desk, bill, mapOf("method" to "upi", "amountPaise" to 45_000, "reference" to "450000123456"))
+                .andExpect { status { isCreated() } }
+
+            receivePaid(webhook, order, 45_000, "450000123456")
+            await().atMost(WAIT).until { statusOf(desk, bill, qr) == "paid" }
+            paidOf(desk, bill) shouldBe 45_000
+            unmatched(admin).andExpect { jsonPath("$.items.length()") { value(0) } }
+
+            // The same UTR for money of another amount, or on another bill, is for a person to look at.
+            val other = createBill(desk, labs.visit(desk, patient, lab.tenant.siteId, lab.cbc))
+            val second = makeQr(desk, other, 45_000).id()
+            receivePaid(webhook, orderOf(desk, other, second), 45_000, "450000123456")
+            await().atMost(WAIT).until { statusOf(desk, other, second) == "unmatched" }
+            unmatched(admin).andExpect { jsonPath("$.items[0].reason") { value("reference-used") } }
+        }
+
+        @Test
+        @Verifies("REQ-BILL-016")
+        fun `money no bill could take waits for an approver at its site, who records the gateway's refund once`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
+            val webhook = connect(admin)
+            val patient = labs.patient(desk)
+            val paidByCash = paidTwice(desk, webhook, labs.visit(desk, patient, lab.tenant.siteId, lab.cbc), "UTR4500000001")
+            val cancelled = createBill(desk, labs.visit(desk, patient, lab.tenant.siteId, lab.cbc))
+            val late = makeQr(desk, cancelled, 45_000).id()
+            val order = orderOf(desk, cancelled, late)
+            cancel(desk, cancelled, late)
+            post(admin, REFUNDS, mapOf("billId" to cancelled, "kind" to "cancellation", "reason" to "Patient left"))
+                .andExpect { status { isCreated() } }
+            receivePaid(webhook, order, 45_000, "UTR4500000002")
+            await().atMost(WAIT).until { statusOf(desk, cancelled, late) == "unmatched" }
+
+            // Only approvers of refunds see them, and only at their own sites.
+            unmatched(desk).andExpect { status { isForbidden() } }
+            val elsewhere = labs.staff(lab.tenant, StandardRole.ACCOUNTS, site = labs.addSite(lab.tenant, "KOTH"))
+            unmatched(elsewhere).andExpect { jsonPath("$.items.length()") { value(0) } }
+            recordRefund(elsewhere, paidByCash, "rfnd_1").andExpect { status { isNotFound() } }
+            val otherLab = labs.staff(labs.tenants.create(), StandardRole.LAB_ADMIN)
+            unmatched(otherLab).andExpect { jsonPath("$.items.length()") { value(0) } }
+            recordRefund(otherLab, paidByCash, "rfnd_1").andExpect { status { isNotFound() } }
+
+            unmatched(admin).andExpect {
+                jsonPath("$.items.length()") { value(2) }
+                jsonPath("$.items[0].id") { value(paidByCash.toString()) }
+                jsonPath("$.items[0].amountPaise") { value(45_000) }
+                jsonPath("$.items[0].upiReference") { value("UTR4500000001") }
+                jsonPath("$.items[0].reason") { value("more-than-due") }
+                jsonPath("$.items[0].patient.id") { value(patient.toString()) }
+                jsonPath("$.items[1].bill.id") { value(cancelled.toString()) }
+                jsonPath("$.items[1].reason") { value("bill-cancelled") }
+            }
+
+            recordRefund(admin, paidByCash, "  ").andExpect { invalidReference("Required") }
+            recordRefund(admin, paidByCash, " rfnd_1 ").andExpect {
+                status { isOk() }
+                header { string("ETag", "\"2\"") }
+                jsonPath("$.refundReference") { value("rfnd_1") }
+                jsonPath("$.refundedAt") { exists() }
+            }
+            recordRefund(admin, paidByCash, "rfnd_2").andExpect { status { isPreconditionFailed() } }
+            recordRefund(admin, paidByCash, "rfnd_2", version = 2).andExpect { refused("BILLING_UNMATCHED_PAYMENT_REFUNDED") }
+            recordRefund(admin, late, "rfnd_1").andExpect { invalidReference("Used") }
+            unmatched(admin).andExpect {
+                jsonPath("$.items.length()") { value(1) }
+                jsonPath("$.items[0].id") { value(late.toString()) }
+            }
+            labs.audited(lab.tenant, "billing.unmatched-payment") shouldContainExactly listOf("billing.unmatched-payment.refunded")
+        }
+
+        @Test
+        @Verifies("REQ-BILL-016", "REQ-BILL-020")
+        fun `a bill with a cheque at the bank takes no UPI, even money the gateway took before`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
+            val webhook = connect(admin)
+            val bill = createBill(desk, labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc))
+            val qr = makeQr(desk, bill, 45_000).id()
+            val order = orderOf(desk, bill, qr)
+            val cheque =
+                mapOf(
+                    "payerName" to "Acme Steel Limited",
+                    "method" to "cheque",
+                    "reference" to "000123",
+                    "bankName" to "Fixture Bank",
+                    "datedOn" to clock.todayInIst().toString(),
+                    "lines" to listOf(mapOf("billId" to bill, "amountPaise" to 45_000)),
+                )
+            post(admin, "/api/v1/billing/payer-receipts", cheque).andExpect { jsonPath("$.errors[0].code") { value("UpiWaiting") } }
+            cancel(desk, bill, qr)
+            post(admin, "/api/v1/billing/payer-receipts", cheque).andExpect { status { isCreated() } }
+
+            makeQr(desk, bill, 45_000).andExpect { refused("BILLING_CHEQUE_WAITING") }
+            receivePaid(webhook, order, 45_000, "UTR4500000009")
+            await().atMost(WAIT).until { statusOf(desk, bill, qr) == "unmatched" }
+            unmatched(admin).andExpect { jsonPath("$.items[0].reason") { value("cheque-waiting") } }
+        }
+
+        @Test
         fun `a QR is the bill's site's, and only billers make one`() {
             val lab = labs.withPricedTests()
             val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
@@ -178,10 +292,51 @@ internal class UpiRequestApiTest
             return uri.substringAfter("&tr=").substringBefore("&")
         }
 
+        /** A QR of [visit]'s bill whose money came in after the desk had cancelled it and taken cash. */
+        private fun paidTwice(
+            desk: RequestPostProcessor,
+            webhook: String,
+            visit: UUID,
+            utr: String,
+        ): UUID {
+            val bill = createBill(desk, visit)
+            val qr = makeQr(desk, bill, 45_000).id()
+            val order = orderOf(desk, bill, qr)
+            cancel(desk, bill, qr)
+            pay(desk, bill, mapOf("method" to "cash", "amountPaise" to 45_000)).andExpect { status { isCreated() } }
+            receivePaid(webhook, order, 45_000, utr)
+            await().atMost(WAIT).until { statusOf(desk, bill, qr) == "unmatched" }
+            return qr
+        }
+
+        private fun unmatched(staff: RequestPostProcessor): ResultActionsDsl = mvc.get(UNMATCHED) { with(staff) }
+
+        private fun recordRefund(
+            staff: RequestPostProcessor,
+            payment: UUID,
+            reference: String,
+            version: Int = 1,
+        ): ResultActionsDsl =
+            mvc.post("$UNMATCHED/$payment/refund") {
+                with(staff)
+                with(csrfToken())
+                header("If-Match", "\"$version\"")
+                contentType = MediaType.APPLICATION_JSON
+                content = json.writeValueAsString(mapOf("refundReference" to reference))
+            }
+
+        private fun MockMvcResultMatchersDsl.invalidReference(code: String) {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("BILLING_REFUND_INVALID") }
+            jsonPath("$.errors[0].field") { value("refundReference") }
+            jsonPath("$.errors[0].code") { value(code) }
+        }
+
         private fun receivePaid(
             webhook: String,
             order: String,
             amountPaise: Long,
+            utr: String = "UTR4500001234",
         ): ResultActionsDsl {
             val body =
                 json.writeValueAsString(
@@ -190,7 +345,7 @@ internal class UpiRequestApiTest
                         "orderId" to order,
                         "status" to "paid",
                         "amountPaise" to amountPaise,
-                        "utr" to "UTR4500001234",
+                        "utr" to utr,
                         "paidAt" to clock.instant().toString(),
                     ),
                 )
@@ -268,6 +423,7 @@ internal class UpiRequestApiTest
         private companion object {
             const val BILLS = "/api/v1/billing/bills"
             const val REFUNDS = "/api/v1/billing/refunds"
+            const val UNMATCHED = "/api/v1/billing/unmatched-payments"
             const val SECRET = "webhook-secret-for-tests-only"
             val WAIT: Duration = Duration.ofSeconds(10)
         }

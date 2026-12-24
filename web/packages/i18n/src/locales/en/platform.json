@@ -4,7 +4,9 @@
     "sites": "Sites",
     "sharedPcs": "Shared PCs",
     "support": "Support access",
-    "export": "Data export"
+    "export": "Data export",
+    "legalHolds": "Legal holds",
+    "emergencyAccess": "Emergency access"
   },
   "roles": {
     "front_desk": {
@@ -97,7 +99,12 @@
     "reactivating": "Reactivating…",
     "deactivated": "{{name}} is deactivated.",
     "reactivated": "{{name}} is active again.",
-    "self": "This is your own account. Another lab admin can deactivate it."
+    "self": "This is your own account. Another lab admin can deactivate it.",
+    "name": "Name",
+    "nameHint": "What they did already keeps the old name. Their email can't be changed: add them again with the right one, and deactivate this account.",
+    "nameSave": "Save name",
+    "nameSaving": "Saving…",
+    "nameSaved": "The name is saved."
   },
   "profile": {
     "title": "Signatory registration",
@@ -165,12 +172,15 @@
       "registrationHint": "Under the {{law}}. Letters, digits, spaces and . / - only. Leave it empty to clear it.",
       "submit": "Save",
       "submitting": "Saving…",
-      "saved": "The site's details are saved. Reports drawn from now on print them."
+      "saved": "The site's details are saved. Reports and bills made from now on print them.",
+      "gstin": "GSTIN",
+      "gstinHint": "The site's GST registration, 15 letters and digits. Leave it empty if it has none."
     },
     "problems": {
       "address": "Enter the address: up to 4 lines and 300 characters.",
       "registrationNumber": "Use only letters, digits, spaces and . / -, starting with a letter or digit, up to 40 characters.",
-      "notApplicable": "This site's state has no registration law, so it takes no number."
+      "notApplicable": "This site's state has no registration law, so it takes no number.",
+      "gstin": "This isn't a valid GSTIN. Copy it from the registration certificate."
     }
   },
   "sharedPcs": {
@@ -266,7 +276,7 @@
     "end": "End session",
     "approveFrom": "Approve the request from {{name}}",
     "refuseFrom": "Refuse the request from {{name}}",
-    "endFor": "End the session of {{name}}",
+    "endFor": "End session of {{name}}",
     "approved": "{{name}} can now see your lab, read-only.",
     "refused": "You refused the request from {{name}}.",
     "ended": "The session of {{name}} has ended."
@@ -295,5 +305,194 @@
     "checksum": "SHA-256 {{sha256}}",
     "download": "Download",
     "downloadOf": "Download the export asked {{time}}"
+  },
+  "legalHolds": {
+    "title": "Legal holds and record keeping",
+    "intro": "A legal hold keeps records past their period for a case, a notice or an authority's order. To hold one patient's records, open the patient.",
+    "empty": "No legal holds.",
+    "inForce": "In force",
+    "released": "Released",
+    "reference": "Reference: {{reference}}",
+    "placedBy": "Placed by {{name}}, {{at}}",
+    "releasedBy": "Released by {{name}}, {{at}}: {{reason}}",
+    "place": {
+      "title": "Place a legal hold",
+      "body": "Holds every record of the kind you choose, until you release it.",
+      "records": "Records",
+      "choose": "Choose the records",
+      "reason": "Reason",
+      "reasonHint": "Such as a court notice. Don't write clinical details.",
+      "reference": "Case or notice number, if any",
+      "submit": "Place the hold"
+    },
+    "release": {
+      "start": "Release",
+      "reason": "Why is it released?",
+      "hint": "Records past their period may then be deleted.",
+      "submit": "Release the hold"
+    },
+    "patient": {
+      "title": "Legal holds",
+      "body": "A hold keeps all this person's records past their period, including records merged with this one."
+    }
+  },
+  "retention": {
+    "title": "How long records are kept",
+    "noRun": "Records haven't been checked yet. They are checked every night.",
+    "run": "Records last checked {{at}}.",
+    "notDeleting": "Nothing is deleted yet. Records past their period are only counted, until legal counsel has confirmed the periods.",
+    "deleting": "Records past a confirmed period are deleted every night, unless a legal hold keeps them.",
+    "unconfirmed": "Not confirmed",
+    "columns": {
+      "record": "Records",
+      "period": "Kept",
+      "pastPeriod": "Past their period",
+      "held": "On hold",
+      "deleted": "Deleted"
+    }
+  },
+  "emergencyAccess": {
+    "title": "Emergency access",
+    "intro": "Restricted results that someone opened in an emergency. A colleague reviews each one; nobody reviews their own.",
+    "empty": "Nobody has opened a restricted result in an emergency.",
+    "kinds": {
+      "report": "Report of visit {{visit}}",
+      "test-result": "Test result of visit {{visit}}"
+    },
+    "waiting": "To review",
+    "justified": "Justified",
+    "notJustified": "Not justified",
+    "openedBy": "Opened by {{name}}, {{at}}, until {{until}}",
+    "reviewedBy": "Reviewed by {{name}}, {{at}}: {{note}}",
+    "own": "You opened this one, so someone else reviews it.",
+    "review": {
+      "note": "What did you find?",
+      "justified": "It was justified",
+      "notJustified": "It wasn't justified"
+    },
+    "open": {
+      "start": "Open in an emergency",
+      "reason": "Why must you see this now?",
+      "hint": "At least 10 characters. It opens for one hour. Each view is recorded, and a colleague reviews it.",
+      "submit": "Open for one hour"
+    }
+  },
+  "ncahp": {
+    "title": "Technologist registration",
+    "intro": "Their registration with the allied and healthcare council, as its certificate gives it. The lab is warned 90 days before it ends.",
+    "none": "No registration is recorded.",
+    "recorded": "{{number}}, valid until {{date}}",
+    "number": "Registration number",
+    "numberInvalid": "Enter up to 40 letters, digits, spaces and . / -, starting with a letter or digit.",
+    "validUntil": "Valid until",
+    "save": "Save the registration",
+    "saved": "The registration is saved."
+  },
+  "training": {
+    "title": "Training",
+    "intro": "Training they completed to keep their registration (CPD).",
+    "year": "{{done}} of {{needed}} hours in the last 12 months",
+    "empty": "No training is recorded.",
+    "item": "{{provider}}, {{date}}, {{hours}} hours",
+    "struckOut": "Struck out",
+    "struckOutBy": "Struck out by {{name}}, {{at}}: {{reason}}",
+    "strikeOut": {
+      "start": "Strike out",
+      "named": "Strike out {{title}}",
+      "reason": "Why is it wrong?",
+      "submit": "Strike it out"
+    },
+    "form": {
+      "name": "Record training",
+      "title": "Training",
+      "provider": "Given by",
+      "completedOn": "Completed on",
+      "hours": "Hours",
+      "hoursHint": "Such as 1.5. From 0.25 to 100.",
+      "submit": "Record the training"
+    }
+  },
+  "registrations": {
+    "title": "Registrations",
+    "intro": "The professional registrations of technologists and signatories. Those that have ended, or end within 90 days, come first.",
+    "empty": "No technologists or signatories yet.",
+    "council": "Medical council",
+    "ncahp": "Allied and healthcare council",
+    "training": "Training, last 12 months",
+    "hours": "{{done}} of {{needed}} hours",
+    "none": "Not recorded",
+    "standings": {
+      "valid": "Valid",
+      "expiring": "Ends soon",
+      "expired": "Ended"
+    },
+    "ending_one": "{{count}} staff member has a registration that has ended or ends within 90 days.",
+    "ending_other": "{{count}} staff members have a registration that has ended or ends within 90 days."
+  },
+  "attention": {
+    "link_one": "{{count}} thing needs attention",
+    "link_other": "{{count}} things need attention",
+    "title": "Needs attention",
+    "intro": "Privacy duties with a time limit, signing certificates that end soon, and what your lab still has to set up.",
+    "none": "Nothing needs your attention.",
+    "due": "By {{time}}",
+    "passed": "Limit passed: {{time}}",
+    "kinds": {
+      "breach-open": {
+        "title_one": "{{count}} breach is open",
+        "title_other": "{{count}} breaches are open",
+        "body": "Report it, tell the patients and close it on the breach register."
+      },
+      "rights-request-due": {
+        "title_one": "{{count}} rights request is due",
+        "title_other": "{{count}} rights requests are due",
+        "body": "Answer the patient before the time limit."
+      },
+      "own-certificate-ending": {
+        "title_one": "Your signing certificate ends soon",
+        "title_other": "Your signing certificates end soon",
+        "body": "Buy a new one now. Without it you can sign no report."
+      },
+      "certificate-ending": {
+        "title_one": "{{count}} signing certificate ends soon",
+        "title_other": "{{count}} signing certificates end soon",
+        "body": "Ask your signatories to renew. A signatory without one can sign no report."
+      },
+      "client-over-limit": {
+        "title_one": "{{count}} client is over its credit limit",
+        "title_other": "{{count}} clients are over their credit limits",
+        "body": "See what each owes, and ask for payment."
+      },
+      "set-up-site": {
+        "title_one": "{{count}} site's details are missing",
+        "title_other": "{{count}} sites' details are missing",
+        "body": "Reports and bills need its address, and its registration number where the state asks for one."
+      },
+      "set-up-notice": {
+        "title_one": "Publish your privacy notice",
+        "title_other": "Publish your privacy notice",
+        "body": "You need one before you can ask a patient for consent."
+      },
+      "set-up-tests": {
+        "title_one": "Add your tests",
+        "title_other": "Add your tests",
+        "body": "No test is approved yet, so nothing can be ordered."
+      },
+      "set-up-prices": {
+        "title_one": "Set your prices",
+        "title_other": "Set your prices",
+        "body": "No test has a walk-in price yet, so nothing can be billed."
+      },
+      "set-up-signing": {
+        "title_one": "Set up report signing",
+        "title_other": "Set up report signing",
+        "body": "No signatory has a signing certificate yet, so no report can be signed."
+      },
+      "set-up-escalation": {
+        "title_one": "Name who to call about critical values",
+        "title_other": "Name who to call about critical values",
+        "body": "Until you do, a critical value nobody has phoned about reaches no one else."
+      }
+    }
   }
 }

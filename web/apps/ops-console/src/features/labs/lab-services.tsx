@@ -2,6 +2,7 @@ import { type Device, useListLabDevices } from '@labos/api-client/connect';
 import { useListFailedMessages } from '@labos/api-client/integration';
 import { formatDateTime } from '@labos/i18n';
 import {
+  Alert,
   Badge,
   type BadgeProps,
   Card,
@@ -118,6 +119,7 @@ function FailedMessages({ labId }: { labId: string }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">{t('lab.failedMessages.intro')}</p>
+        {messages.data?.more === true ? <Alert tone="warning">{t('common:list.more')}</Alert> : null}
         {messages.isError ? (
           <ProblemAlert problem={messages.error} onRetry={() => void messages.refetch()} />
         ) : messages.isPending ? (

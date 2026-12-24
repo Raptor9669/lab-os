@@ -64,10 +64,10 @@
     dated prices that never change, and on a card other than walk-in, withdrawals; a package not on
     a card is refused or at its walk-in price, as the card says. A quote names packages besides
     tests, gives each package one line at its price, and refuses a test chosen on its own that is in
-    a chosen package, and two packages that share a test, so no test is charged twice. A quote
+    a chosen package. Two packages may share a test, which is done once; a package that adds no test is refused. A quote
     prices at most 50 tests, counting each package's tests. Each site's rate list shows the walk-in
     price of every package with its tests.
-  source: [guide §22.10, plan §3.1, plan §4.5, Clinical Establishments Rule 9(i), ADR-052]
+  source: [guide §22.10, plan §3.1, plan §4.5, Clinical Establishments Rule 9(i), ADR-052, ADR-148]
   risk: high
   verify: automated
 
@@ -79,4 +79,32 @@
     100%. A user's limit at a site is the highest of the limits of the roles they hold there.
   source: [guide §22.10, ADR-053]
   risk: high
+  verify: automated
+
+- id: REQ-PRIC-008
+  title: The lab admin says which rate cards' payers settle later, and their dues don't hold reports
+  statement: >
+    A rate card is on credit only when the lab admin marks it so. Where the lab holds reports for
+    dues, a report whose bill is on such a card goes out while the bill is due. Every other bill holds
+    its report as before.
+  source: [guide §22.10, ADR-072, ADR-136]
+  risk: high
+  verify: automated
+
+- id: REQ-PRIC-009
+  title: A rate card says whom its bills are made out to
+  statement: >
+    The lab admin may give a rate card its payer's legal name, address and GSTIN. An address or a GSTIN needs the name,
+    and a GSTIN with a wrong check character is refused.
+  source: [guide §22.10, ADR-153]
+  risk: medium
+  verify: automated
+
+- id: REQ-PRIC-010
+  title: A client on credit may have a limit that warns and stops nothing
+  statement: >
+    The lab admin may give a rate card on credit a limit. Once its client owes more, accounts and the lab admin are
+    told. No visit, bill or report is refused for it.
+  source: [plan §8, guide §22.10, ADR-156]
+  risk: medium
   verify: automated

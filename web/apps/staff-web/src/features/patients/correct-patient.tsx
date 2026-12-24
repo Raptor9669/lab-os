@@ -18,7 +18,7 @@ import { PatientPermissions } from './permissions';
 import { type BirthMode, birthOf, isPatientName, limits, normaliseName, type ValidationKey } from './registration-form';
 
 /** The longest reason the server takes (server: CorrectionTerms). */
-const REASON_LENGTH = 500;
+export const REASON_LENGTH = 500;
 
 /** The birth date stays as the record has it, or is given again one of the ways registration takes it. */
 type BirthChoice = 'keep' | BirthMode;

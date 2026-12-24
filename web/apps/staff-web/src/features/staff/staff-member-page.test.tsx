@@ -41,6 +41,30 @@ describe('a staff member', () => {
     expect(sent?.body).toEqual({ roles: [{ role: 'technologist' }] });
   });
 
+  it('corrects their name against the version loaded, and never their email [REQ-PLAT-034]', async () => {
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      ...oneSite,
+      [`GET ${MEMBER_PATH}`]: json(deskMember),
+      [`PUT ${MEMBER_PATH}/name`]: json({ ...deskMember, displayName: 'Corrected Tester', version: 4 }),
+    });
+
+    const { user } = renderApp(`/staff/${deskMember.id}`);
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    expect(name).toHaveValue(deskMember.displayName);
+    expect(screen.getByRole('button', { name: 'Save name' })).toBeDisabled();
+    await user.clear(name);
+    await user.type(name, 'Corrected Tester ');
+    await user.click(screen.getByRole('button', { name: 'Save name' }));
+
+    expect(await screen.findByRole('heading', { name: 'Corrected Tester', level: 1 })).toBeVisible();
+    expect(screen.getByText('The name is saved.')).toBeVisible();
+    const [sent] = api.sentTo(`PUT ${MEMBER_PATH}/name`);
+    expect(sent?.body).toEqual({ displayName: 'Corrected Tester' });
+    expect(sent?.headers.get('If-Match')).toBe('"3"');
+    expect(screen.queryByRole('textbox', { name: /email/i })).toBeNull();
+  });
+
   it('loads the account again when someone else changed it first', async () => {
     const changed: StaffMember = { ...deskMember, roles: [{ role: 'accounts' }], version: 4 };
     fakeApi({

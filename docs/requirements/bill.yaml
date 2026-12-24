@@ -121,18 +121,20 @@
   title: A bill is cancelled, or money given back, by a refund with a reason and approval
   statement: >
     A biller asks for a refund with a reason: cancelling a bill and giving back what was paid on it,
-    part of a bill paid in full, or what is left of an advance. Someone who approves refunds issues
+    part of a bill paid in full, or what is left of an advance. A cancellation names the tests it calls
+    off before it is asked for. Someone who approves refunds issues
     it, at once when they asked themselves, otherwise when someone else approves it; an issued refund
     with money in it is numbered per site and financial year, and a cancelled bill keeps its number,
-    owes nothing and takes no payment.
-  source: [guide §22.12, guide §6.4, ADR-055]
+    owes nothing and takes no payment. The money counts in the day of who asked, or of the approver
+    when they hand it back.
+  source: [guide §22.12, guide §6.4, ADR-055, ADR-139]
   risk: high
   verify: automated
 
 - id: REQ-BILL-013
   title: Each staff member closes their day at a site against the records, with a reason for any difference
   statement: >
-    A staff member who takes payments closes their own day at a site once: the cash and UPI expected
+    A staff member who takes payments closes their own day at a site once: the cash, UPI and card money expected
     from what they took and gave back that day, beside what they counted, with the bills, discounts,
     dues and refunds of the day. A difference needs a reason; a closed day takes no more of their
     money there; supervisors see every close and who hasn't closed.
@@ -158,8 +160,191 @@
     one waits no other payment or cancellation of the bill is taken. When the gateway confirms the
     QR was paid, the payment is recorded once on the bill, with the gateway's UPI reference, as
     received by whoever made the QR, and its due falls; money that can no longer be applied is
-    recorded nowhere, and the QR is marked for refunding through the gateway. Gateway UPI is not
+    not recorded on the bill, and the QR is marked unmatched (REQ-BILL-016). Gateway UPI is not
     expected at the till in a day-end close, and the cash limit doesn't apply to it.
   source: [guide §12.5, guide §22.12, ADR-062]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-016
+  title: Money the gateway took that no bill could take is listed until its refund is recorded
+  statement: >
+    A payment the gateway confirms that its bill can no longer take is kept with its amount, its UPI
+    reference, when it was paid and why the bill couldn't take it. Staff who approve refunds at the
+    bill's site see those still to be given back, oldest first, and record the gateway's own refund
+    reference once they have refunded it there; a reference is recorded for one payment only.
+    Recording it moves no money, and is audited.
+  source: [guide §12.5, guide §22.12, ADR-062]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-017
+  title: Tests added after a visit was billed get a supplementary bill of their own
+  statement: >
+    A visit already billed is billed again only for tests no bill of it charges, without a discount, on
+    a bill marked supplementary in the site's number series. A visit with every test billed is refused.
+    What a visit owes is the sum of its bills, and it counts as not billed while a test has no bill.
+  source: [plan §3.4, guide §22.12, ADR-112]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-018
+  title: Card payments and bank transfers are recorded with their reference, never a card's number
+  statement: >
+    A payment, an advance or a refund can be by card on the lab's own machine or by bank transfer. A
+    payment or advance carries the 12-digit RRN of the charge slip, or the transfer's UTR, which the
+    lab records only once; a card's number is refused as either. The day-end close counts card money
+    against the machine's total, and shows bank transfers without counting them.
+  source: [guide §12.5, guide §22.12, ADR-120]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-019
+  title: A bill names its site's address, GSTIN and registration, and ends with the lab's own words
+  statement: >
+    A bill copies, when it is issued, the lab's legal name, its site's address and GSTIN, the
+    registration number where the state's rule-pack puts one on bills, and the accounting code and
+    closing words the lab admin set for the site. Changing any of them later leaves issued bills as
+    they were. A site with no address still bills, and whoever makes the bill is told that it prints
+    none. Receipts show the same details as they stand.
+  source: [plan §4.5, guide §22.12, ADR-135]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-020
+  title: A payer's cheque or transfer is recorded once for all the bills it pays, with the tax deducted
+  statement: >
+    Accounts and the lab admin record a bank transfer, a cheque, UPI or a card for one bill or many, up
+    to 1,000, with the money and the tax deducted for each, never more than the bill is due; or tax
+    deducted alone, when it is learned of after the money. A transfer pays its
+    bills at once. A cheque pays them when it is marked cleared; until then they stay due and take no
+    other payment, refund or cancellation, and if the bank returns it they are due as before. Tax
+    deducted settles its bill, is never counted as money received or given back, and waits for the
+    payer's certificate number. A number is recorded only once.
+  source: [guide §12.5, guide §22.12, ADR-136, ADR-139]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-021
+  title: The accountant reads a site's bills, discounts, refunds and dues by age, and saves them as a file
+  statement: >
+    Accounts and the lab admin read a site's registers of bills, approved discounts and issued refunds
+    for up to 31 days, whole or not at all, with cancelled bills kept on the register and the day each
+    was cancelled, and what each
+    payer owes by the days since its bills were issued. Reading a register of a period is audited. The
+    browser makes the file, CSV or an Excel workbook, from what is on screen, and nothing in it runs as a
+    formula in a spreadsheet.
+  source: [guide §22.12, ADR-137]
+  risk: medium
+  verify: automated
+
+- id: REQ-BILL-022
+  title: The accountant reads every movement of a site's money with its method and reference
+  statement: >
+    Accounts and the lab admin read, for up to 31 days, each payment, advance, refund and reversal
+    at a site, gateway UPI included, with its method, reference, bill or advance, patient and who
+    took it, and what each method adds up to. Money moved from a cancelled bill is not counted
+    twice. Reading it is audited.
+  source: [guide §22.12, ADR-139]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-023
+  title: A payment recorded wrong is taken off its bill, which is due again
+  statement: >
+    A biller asks for a payment to be reversed with a reason, and someone who approves refunds
+    issues it. The payment stays on the bill, marked, and no longer counts as paid; what it paid is
+    due again; its reference may be recorded again; and it counts as money out in the day of who
+    took it. A gateway payment, one of a payer's receipt, or one partly given back is refused.
+  source: [guide §22.12, ADR-139]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-024
+  title: A bill is cancelled to be billed again without losing its tests
+  statement: >
+    A biller asks, with a reason, to cancel a bill so its tests can be billed again. Once issued,
+    the tests stay as they are, any discount is withdrawn, and what was paid becomes an advance. The
+    visit may then be billed again, and the new bill names the one it replaces. Until then its
+    report is held as not billed.
+  source: [guide §22.12, ADR-139]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-025
+  title: What is due on a bill is lowered by a credit, with approval
+  statement: >
+    A biller asks for a credit with a reason, at most what is due, and someone who approves refunds
+    issues it, numbered in the refund series. No money moves. A report held for dues is released
+    when the credit settles its visit.
+  source: [guide §22.12, ADR-139]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-026
+  title: One UPI or card payment pays several bills
+  statement: >
+    Someone who takes payments splits one UPI or card payment over 2 to 20 bills due at sites where
+    they take payments, under one reference that is recorded once. Someone who records payers' money
+    and approves refunds may take a whole receipt off its bills, which are then due again.
+  source: [guide §22.12, ADR-139]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-027
+  title: Visits with tests on no bill are listed, and their reports are held
+  statement: >
+    Billers see a site's visits of up to 31 days with tests, not cancelled, on no bill, those on
+    credit included, and the day close says how many there are that day. Where a lab holds reports
+    for dues, a visit with a test on no bill is held as not billed, on credit or not.
+  source: [guide §22.12, ADR-139]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-028
+  title: A till has a float, and its cash is accounted for at the close
+  statement: >
+    A close may start from a float, which the count is measured above, and says what was banked and
+    what was handed over and to whom, never more than was counted; the rest is offered as the next
+    day's float. A supervisor may close the day of someone who can't, always with a reason, and the
+    close names both.
+  source: [guide §22.12, ADR-139]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-029
+  title: What was paid for a visit follows it to the right patient
+  statement: >
+    When a visit moves to another patient, an advance kept from its bill, cancelled to be billed again, becomes
+    that patient's if none of it was used or given back. A visit with a bill in force doesn't move.
+  source: [guide §22.12, ADR-139, ADR-141]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-030
+  title: A bill on a rate card names whom it is made out to
+  statement: >
+    A bill copies its rate card's client, as they were when it was issued, and prints them; a later change to the
+    card changes no bill. The bill register gives the client's GSTIN.
+  source: [guide §22.12, ADR-153]
+  risk: medium
+  verify: automated
+
+- id: REQ-BILL-031
+  title: Each client has a running account and a statement to send it
+  statement: >
+    Accounts and the lab admin see what each client on credit owes now, and give it a statement of up to 31 days: what it
+    owed at the start, every bill, payment, reversal, credit and cancellation, and what it owed at the end, which agrees
+    with what its bills say is due. A statement names patients, never their tests, and each reading is recorded.
+  source: [plan §8, guide §22.12, ADR-156]
+  risk: high
+  verify: automated
+
+- id: REQ-BILL-032
+  title: The desk may tell a patient by message what their bill came to
+  statement: >
+    When the desk asks, a patient who agreed to bills by WhatsApp or SMS is sent the bill's number, total, what was paid
+    and what is due, and no test's name. Nothing is sent for a cancelled bill, one a client pays, or without that consent.
+  source: [plan §3.5, plan §4.2, guide §22.12, ADR-159]
   risk: high
   verify: automated

@@ -6,13 +6,15 @@ import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
 import com.labos.platform.Entitlements
 import com.labos.platform.FieldError
+import com.labos.platform.Listing
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
 import com.labos.platform.SiteId
 import com.labos.platform.Sites
 import com.labos.platform.nowMicros
-import com.labos.specimen.AcceptedSampleWork
+import com.labos.specimen.KeepReason
+import com.labos.specimen.SampleNeeds
 import com.labos.specimen.SpecimenId
 import com.labos.specimen.internal.SpecimenFeatures
 import com.labos.specimen.internal.SpecimenPermissions
@@ -21,10 +23,10 @@ import com.labos.specimen.internal.db.StorageRepository
 import com.labos.specimen.internal.domain.InvalidRetention
 import com.labos.specimen.internal.domain.NotDisposable
 import com.labos.specimen.internal.domain.RetentionDays
+import com.labos.specimen.internal.domain.SampleStillNeeded
 import com.labos.specimen.internal.domain.Specimen
 import com.labos.specimen.internal.domain.SpecimenStatus
 import com.labos.specimen.internal.domain.Step
-import com.labos.specimen.internal.domain.TestsPending
 import com.labos.specimen.internal.domain.WasteCategory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -42,7 +44,7 @@ internal class Disposals(
     private val specimens: SpecimenRepository,
     private val storage: StorageRepository,
     private val findSpecimens: FindSpecimens,
-    private val acceptedWork: List<AcceptedSampleWork>,
+    private val needs: List<SampleNeeds>,
     private val auditLog: AuditLog,
     private val clock: Clock,
 ) {
@@ -80,21 +82,26 @@ internal class Disposals(
         return retention()
     }
 
-    /** The stored samples past their tube type's days at [site], or every site the staff member disposes at, longest stored first. */
+    /**
+     * The stored samples past their tube type's days at [site], or every site the staff member disposes
+     * at, longest stored first, each with why it must still be kept, if it must.
+     */
     @Transactional(readOnly = true)
-    fun due(site: SiteId?): List<SpecimenDetails> {
+    fun due(site: SiteId?): Listing<SpecimenDetails> {
         allowed(SpecimenPermissions.DISPOSE)
         val visible = sites.all().map { it.id }.filter { (site == null || it == site) && policy.allows(SpecimenPermissions.DISPOSE, it) }
-        if (visible.isEmpty()) return emptyList()
-        val due = storage.due(visible, clock.instant(), MAX_LISTED)
-        val found = due.mapNotNull(specimens::find).associateBy { it.id }
-        return findSpecimens.details(due.mapNotNull(found::get))
+        if (visible.isEmpty()) return Listing.none()
+        return Listing.first(MAX_LISTED) { storage.due(visible, clock.instant(), it) }.map { due ->
+            val found = due.mapNotNull(specimens::find)
+            val kept = keptFor(found)
+            findSpecimens.details(found).map { it.copy(keptFor = kept[it.specimen.id]) }
+        }
     }
 
     /**
      * Disposes of [ids] into [category], all or none; those already disposed of stay as they are.
-     * A sample with a test still to validate is refused: the bench finishes the test, or rejects
-     * the sample.
+     * A sample still needed is refused (ADR-147): one with a test to validate, a critical value nobody
+     * was told of, or a report to sign. The bench finishes that, or rejects the sample.
      */
     @Transactional
     fun dispose(
@@ -109,8 +116,7 @@ internal class Disposals(
             }
         val toDispose = held.filter { it.status != SpecimenStatus.DISPOSED }
         if (toDispose.any { it.status !in DISPOSABLE }) throw NotDisposable()
-        // A rejected sample's work was set aside with it (ADR-102); any other is kept while a test still needs it.
-        if (toDispose.any { specimen -> acceptedWork.any { it.unfinished(specimen.id) } }) throw TestsPending()
+        keptFor(toDispose).values.minOrNull()?.let { throw SampleStillNeeded(it) }
         if (toDispose.isNotEmpty()) {
             storage.dispose(toDispose.map { it.id }, category, Step(clock.nowMicros(), ActorContext.current().userId))
             toDispose.forEach { specimen ->
@@ -129,6 +135,16 @@ internal class Disposals(
         return ids.map { checkNotNull(specimens.find(it)) }
     }
 
+    /** Those of [samples] still needed, and the first reason why. A rejected sample's work was set aside with it (ADR-102). */
+    private fun keptFor(samples: List<Specimen>): Map<SpecimenId, KeepReason> {
+        val usable = samples.filter { it.status in USABLE }.associate { it.id to it.visitId }
+        if (usable.isEmpty()) return emptyMap()
+        return needs
+            .flatMap { it.of(usable).entries }
+            .groupBy({ it.key }, { it.value })
+            .mapValues { (_, reasons) -> reasons.min() }
+    }
+
     private fun allowed(permission: String) {
         entitlements.require(SpecimenFeatures.SAMPLES)
         policy.require(permission, Purpose.CARE)
@@ -136,6 +152,7 @@ internal class Disposals(
 
     private companion object {
         const val MAX_LISTED = 200
-        val DISPOSABLE = setOf(SpecimenStatus.ACCEPTED, SpecimenStatus.STORED, SpecimenStatus.REJECTED)
+        val USABLE = setOf(SpecimenStatus.ACCEPTED, SpecimenStatus.STORED)
+        val DISPOSABLE = USABLE + SpecimenStatus.REJECTED
     }
 }

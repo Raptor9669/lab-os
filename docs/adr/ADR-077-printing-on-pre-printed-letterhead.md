@@ -5,6 +5,8 @@
 - **Changes:** implementation guide §10.2 (letterhead mode; the general template is at version 9)
   and §22.17 (`report_version_model`, letterhead margins in `report_settings`). Builds on ADR-046,
   ADR-048 and ADR-075
+- **Changed by:** ADR-131, which names the patient on every page; ADR-141, which voids a signed report made by
+  mistake; ADR-151, which prints a version no longer in force from a marked copy
 
 ## Context
 

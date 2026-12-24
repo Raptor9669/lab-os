@@ -11,7 +11,7 @@ import {
   useRetireAnalyzer,
   useRetireTestMapping,
 } from '@labos/api-client/instruments';
-import { formatDateTime } from '@labos/i18n';
+import { formatDateTime, formatUnit } from '@labos/i18n';
 import {
   Alert,
   Badge,
@@ -136,10 +136,19 @@ function AnalyzerCard({ details }: { details: AnalyzerDetails }) {
           <Detail term={t('analyzer.details.model')}>{`${analyzer.make} ${analyzer.model}`}</Detail>
           <Detail term={t('analyzer.details.link')}>
             <span className="font-mono text-sm">
-              {t(`analyzers.links.${analyzer.link.mode}`, { host: analyzer.link.host, port: analyzer.link.port })}
+              {t(`analyzers.links.${analyzer.link.mode}`, {
+                host: analyzer.link.host,
+                port: analyzer.link.serial?.port ?? analyzer.link.port,
+                baudRate: analyzer.link.serial?.baudRate,
+              })}
             </span>
           </Detail>
-          <Detail term={t('analyzer.details.dialect')}>{t('analyzer.details.astm')}</Detail>
+          <Detail term={t('analyzer.details.dialect')}>{t(`analyzers.dialects.${analyzer.dialect}`)}</Detail>
+          {analyzer.link.ordersPort === undefined ? null : (
+            <Detail term={t('analyzer.details.ordersPort')}>
+              <span className="font-mono text-sm tabular-nums">{analyzer.link.ordersPort}</span>
+            </Detail>
+          )}
           {analyzer.liveSince === undefined ? null : (
             <Detail term={t('analyzer.details.liveSince')}>{formatDateTime(analyzer.liveSince, clock)}</Detail>
           )}
@@ -342,7 +351,19 @@ function MappingsCard({ details }: { details: AnalyzerDetails }) {
                   <TableRow key={mapping.id}>
                     <TableCell className="font-mono">{mapping.code}</TableCell>
                     <TableCell>{test === undefined ? '—' : `${test.name} (${test.code})`}</TableCell>
-                    <TableCell className="font-mono">{mapping.parameterCode}</TableCell>
+                    <TableCell>
+                      <span className="font-mono">{mapping.parameterCode}</span>
+                      {mapping.unitWhenNone === undefined ? null : (
+                        <span className="block text-sm text-muted-foreground">
+                          {t('mappings.unitWhenNone', { unit: formatUnit(mapping.unitWhenNone) })}
+                        </span>
+                      )}
+                      {mapping.unitSpellings === undefined ? null : (
+                        <span className="block text-sm text-muted-foreground">
+                          {t('mappings.unitSpellings', { spellings: mapping.unitSpellings.join(', ') })}
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell>
                       <Badge tone={MAPPING_TONES[mapping.status]}>{t(`mappings.status.${mapping.status}`)}</Badge>
                     </TableCell>

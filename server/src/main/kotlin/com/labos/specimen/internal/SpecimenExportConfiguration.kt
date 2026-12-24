@@ -56,6 +56,7 @@ internal class SpecimenExportPart(
 
             SpecimenStatus.LABELLED,
             SpecimenStatus.COLLECTED,
+            SpecimenStatus.IN_TRANSIT,
             SpecimenStatus.RECEIVED,
             SpecimenStatus.ACCEPTED,
             SpecimenStatus.STORED,

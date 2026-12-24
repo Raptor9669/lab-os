@@ -1,5 +1,6 @@
 package com.labos.results.internal.web
 
+import com.labos.platform.Department
 import com.labos.platform.ETags
 import com.labos.platform.Purpose
 import com.labos.platform.Requires
@@ -10,10 +11,13 @@ import com.labos.results.internal.app.RecordValue
 import com.labos.results.internal.app.SeenTestResult
 import com.labos.results.internal.app.ValidateResults
 import com.labos.results.internal.app.ValueEntry
+import com.labos.results.internal.app.WithdrawValues
+import com.labos.results.internal.domain.NotMeasurable
 import com.labos.results.internal.domain.RevisionKind
 import com.labos.results.internal.domain.TestResult
 import com.labos.results.internal.web.api.TestResultsApi
 import com.labos.results.internal.web.api.model.EnteredValue
+import com.labos.results.internal.web.api.model.NewWithdrawal
 import com.labos.results.internal.web.api.model.RepeatKind
 import com.labos.results.internal.web.api.model.TestResultDetails
 import com.labos.results.internal.web.api.model.TestResultList
@@ -23,6 +27,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 import com.labos.results.internal.domain.TestResultStatus as Status
+import com.labos.results.internal.web.api.model.Department as DepartmentView
 
 /**
  * The bench's worklist, each test's values and their technical validation (contract:
@@ -33,13 +38,22 @@ internal class ResultsController(
     private val findResults: FindResults,
     private val recordValue: RecordValue,
     private val validateResults: ValidateResults,
+    private val withdrawValues: WithdrawValues,
 ) : TestResultsApi {
     @Requires(ResultsPermissions.VIEW, Purpose.CARE)
     override fun listTestResults(
         status: TestResultStatus?,
         sampleId: String?,
-    ): ResponseEntity<TestResultList> =
-        ResponseEntity.ok(TestResultList(findResults.worklist(status?.let { Status.fromCode(it.value) }, sampleId).map { it.toSummary() }))
+        department: DepartmentView?,
+    ): ResponseEntity<TestResultList> {
+        val listed =
+            findResults.worklist(
+                status?.let { Status.fromCode(it.value) },
+                sampleId,
+                department?.let { Department.fromCode(it.value) },
+            )
+        return ResponseEntity.ok(TestResultList(listed.items.map { it.toSummary() }, more = listed.more))
+    }
 
     @Requires(ResultsPermissions.VIEW, Purpose.CARE)
     override fun getTestResult(testResultId: UUID): ResponseEntity<TestResultDetails> =
@@ -67,9 +81,18 @@ internal class ResultsController(
                             null -> RevisionKind.ENTRY
                         },
                     dilutionFactor = enteredValue.dilutionFactor,
+                    notMeasurable = enteredValue.notMeasurable?.let { NotMeasurable.fromCode(it.value) },
                 ),
             ),
         )
+
+    @Requires(ResultsPermissions.RECORD, Purpose.CARE)
+    override fun withdrawValues(
+        testResultId: UUID,
+        ifMatch: String,
+        newWithdrawal: NewWithdrawal,
+    ): ResponseEntity<TestResultDetails> =
+        detailed(withdrawValues.withdraw(TestResultId(testResultId), ETags.expectedVersion(ifMatch), newWithdrawal.reason))
 
     @Requires(ResultsPermissions.VALIDATE, Purpose.CARE)
     override fun validateTestResult(

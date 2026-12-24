@@ -1,24 +1,29 @@
 <!DOCTYPE html>
-<!--/* The general report template, version 2 (ADR-046): the running footer on every page, with
-     Chromium's page number out of the total. One top-level element, styled on its own (ADR-029). */-->
+<!--/* The general report template, version 17 (ADR-046, ADR-131, ADR-155): the running footer on every
+     page, with the lab's own line, the patient and the visit it belongs to, and Chromium's page number out of the total. One top-level element, styled on its own (ADR-029). */-->
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
   <meta charset="utf-8">
   <style>
     .footer { font-family: 'Noto Sans', sans-serif; font-size: 8pt; color: #333; width: 100%; padding: 0 15mm; box-sizing: border-box; display: flex; justify-content: space-between; }
+    .footer.serif { font-family: 'Noto Serif', serif; }
+    .footer.noted { flex-wrap: wrap; }
+    .note { flex: 0 0 100%; text-align: center; margin-bottom: 1mm; }
     .preview { color: #b00; font-weight: 700; }
     /* Chromium sets the footer at the bottom of its margin; on letterhead that is the stationery's footer, so it goes to the top. */
     .footer.letterhead { align-self: flex-start; }
   </style>
 </head>
 <body>
-  <div class="footer letterhead" th:if="${report.letterhead}">
-    <span>Printed on the lab's letterhead from its electronically signed report; scan the QR code to check it</span>
+  <div class="footer letterhead" th:if="${report.letterhead}" th:classappend="${report.appearance?.serif} ? 'serif'">
+    <span><span th:text="${report.patient.name + ' · ' + report.patient.number + ' · ' + report.patient.visit}">Patient</span><br>Printed on the lab's letterhead from its electronically signed report; scan the QR code to check it</span>
     <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>
   </div>
-  <div class="footer" th:unless="${report.letterhead}">
+  <div class="footer" th:unless="${report.letterhead}"
+       th:classappend="${((report.appearance?.serif ?: false) ? 'serif ' : '') + (report.appearance?.footer != null ? 'noted' : '')}">
+    <div class="note" th:if="${report.appearance?.footer != null}" th:text="${report.appearance?.footer}">The lab's own line</div>
+    <span th:text="${report.patient.name + ' · ' + report.patient.number + ' · ' + report.patient.visit}">Patient</span>
     <span th:if="${report.preview}" class="preview">Preview: not a signed report</span>
-    <span th:unless="${report.preview}" th:text="${report.patient.name + ' · ' + report.patient.number}">Patient</span>
     <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>
   </div>
 </body>

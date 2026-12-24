@@ -28,6 +28,11 @@ class NotMeasured :
 /** The analyzer is retired, so it takes no targets or runs. */
 class AnalyzerRetired : BusinessRuleViolation("QUALITY_ANALYZER_RETIRED", "The analyzer is retired")
 
+/** The hours a QC run counts for are outside what the lab may set (ADR-145). */
+class InvalidQcRequirement(
+    errors: List<FieldError>,
+) : InvalidInput("QUALITY_REQUIREMENT_INVALID", "The hours aren't valid", errors)
+
 /** The rules chosen for a test break a rule: none, or one that isn't a rejection rule (REQ-QUAL-004). */
 class InvalidRules(
     errors: List<FieldError>,
@@ -41,10 +46,26 @@ class InvalidRun(
 /** A value of the run has no target to be compared with (REQ-QUAL-002). */
 class TargetMissing : BusinessRuleViolation("QUALITY_TARGET_MISSING", "Set a target for every material and parameter of the run first")
 
-/** The violation's corrective action breaks a rule. */
+/** A control's sample ID on an analyzer breaks a rule (REQ-QUAL-013). */
+class InvalidControlId(
+    errors: List<FieldError>,
+) : InvalidInput("QUALITY_CONTROL_ID_INVALID", "The control's sample ID isn't valid", errors)
+
+/** The reason for dismissing a QC value breaks a rule (REQ-QUAL-014). */
+class InvalidDismissal(
+    errors: List<FieldError>,
+) : InvalidInput("QUALITY_DISMISSAL_INVALID", "Say why the value isn't recorded", errors)
+
+/** The QC value was recorded or dismissed already. */
+class ReadingResolved : StateConflict("QUALITY_READING_RESOLVED", "The value is already recorded or dismissed")
+
+/** The violation's corrective action, or what its review of the results at risk found, is missing or breaks a rule. */
 class InvalidResolution(
     errors: List<FieldError>,
-) : InvalidInput("QUALITY_RESOLUTION_INVALID", "Describe the corrective action", errors)
+) : InvalidInput("QUALITY_RESOLUTION_INVALID", "Describe the corrective action and what the review found", errors)
+
+/** The violation's corrective action is already recorded; it is never changed (REQ-QUAL-015). */
+class ActionRecorded : StateConflict("QUALITY_ACTION_RECORDED", "The corrective action is already recorded")
 
 /** The violation is already resolved. */
 class ViolationResolved : StateConflict("QUALITY_VIOLATION_RESOLVED", "The violation is already resolved")

@@ -93,6 +93,22 @@ internal class ChangeStaffMember(
     }
 
     /**
+     * Corrects the name the lab knows the staff member by (ADR-151). What they did already keeps the name it
+     * was recorded with, and their email never changes, since it is how they sign in to every lab they work for.
+     */
+    fun rename(
+        id: UserId,
+        expectedVersion: Int,
+        displayName: String,
+    ): StaffAccount {
+        policy.require(PlatformPermissions.MANAGE_STAFF, Purpose.STATUTORY)
+        return change(id, expectedVersion) { account ->
+            if (account.displayName == displayName) return@change
+            records.rename(id, expectedVersion, displayName, clock.nowMicros().atUtc(), ActorContext.current().userId?.value)
+        }
+    }
+
+    /**
      * Records [form] as the staff member's profile in the registry (ADR-047), in place of any they
      * had. The signatory engine reads it, so a change takes effect on the reports they open next.
      */
@@ -108,6 +124,22 @@ internal class ChangeStaffMember(
             val now = clock.nowMicros().atUtc()
             val by = ActorContext.current().userId?.value
             records.saveProfile(profile, now, by)
+            records.update(id, expectedVersion, status = null, now, by)
+        }
+    }
+
+    /** Records [registration] as the staff member's with the allied and healthcare council (ADR-117), in place of any they had. */
+    fun changeNcahpRegistration(
+        id: UserId,
+        expectedVersion: Int,
+        registration: NcahpRegistration,
+    ): StaffAccount {
+        policy.require(PlatformPermissions.MANAGE_STAFF, Purpose.STATUTORY)
+        return change(id, expectedVersion) { account ->
+            if (account.ncahpRegistration == registration) return@change
+            val now = clock.nowMicros().atUtc()
+            val by = ActorContext.current().userId?.value
+            records.saveNcahpRegistration(id, registration, now, by)
             records.update(id, expectedVersion, status = null, now, by)
         }
     }

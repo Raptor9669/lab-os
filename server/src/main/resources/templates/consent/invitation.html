@@ -50,6 +50,7 @@
       <form class="stack" method="post" th:action="@{${page.recordAction}}" novalidate>
         <input type="hidden" name="lang" th:value="${page.language}">
         <input type="hidden" name="notice" th:value="${page.noticeVersion}">
+        <p th:if="${page.child}" class="alert" th:text="#{consent.invitation.child}">A parent or guardian chooses here.</p>
         <p th:text="#{consent.invitation.intro}">Read the lab's notice below.</p>
 
         <article class="notice" th:lang="${page.language}">
@@ -77,10 +78,10 @@
 
         <section id="confirm" class="stack" tabindex="-1" aria-labelledby="confirm-title">
           <h2 id="confirm-title" th:text="#{consent.invitation.confirm}">Confirm your choices</h2>
-          <p th:if="${#lists.isEmpty(page.mobiles)}" class="alert" th:text="#{consent.invitation.no-mobile}">No mobile number.</p>
+          <p th:if="${#lists.isEmpty(page.mobiles)}" class="alert" th:text="${page.child} ? #{consent.invitation.no-guardian-mobile} : #{consent.invitation.no-mobile}">No mobile number.</p>
           <th:block th:unless="${#lists.isEmpty(page.mobiles)}">
             <p th:text="#{consent.invitation.confirm-text}">We will send a code.</p>
-            <fieldset th:with="error=${page.errorFor('mobile-0')}" th:aria-describedby="${error != null} ? 'mobile-error' : null">
+            <fieldset th:with="error=${page.errorFor(page.firstMobileId)}" th:aria-describedby="${error != null} ? 'mobile-error' : null">
               <legend th:text="#{consent.invitation.mobile}">Send the code to</legend>
               <p id="mobile-error" class="field-error" th:if="${error != null}" th:text="#{|consent.invitation.${error}|}">Choose a number.</p>
               <label class="choice" th:each="mobile : ${page.mobiles}">
@@ -106,6 +107,14 @@
                  th:text="${#messages.msg('consent.invitation.sent', page.sent.lastFour,
                            #messages.msg('consent.invitation.channel.' + page.sent.channel), page.sent.until)}">A code was sent.</p>
               <input type="hidden" name="check" th:value="${page.sent.checkId}">
+              <div class="field" th:if="${page.sent.guardian != null}" th:with="error=${page.errorFor('guardian')}">
+                <label for="guardian" th:text="${page.sent.guardian.required} ? #{consent.invitation.guardian} : #{consent.invitation.guardian-optional}">Your full name</label>
+                <p id="guardian-hint" class="muted" th:text="#{consent.invitation.guardian-hint}">You are their parent or guardian.</p>
+                <p id="guardian-error" class="field-error" th:if="${error != null}" th:text="#{|consent.invitation.${error}|}">Write your name.</p>
+                <input id="guardian" name="guardian" type="text" autocomplete="name" maxlength="100" th:value="${page.sent.guardian.name}"
+                       th:aria-describedby="${error != null} ? 'guardian-hint guardian-error' : 'guardian-hint'"
+                       th:aria-invalid="${error != null} ? 'true' : null">
+              </div>
               <div class="field" th:with="error=${page.errorFor('code')}">
                 <label for="code" th:text="#{consent.invitation.code}">Code from the message</label>
                 <p id="code-hint" class="muted" th:text="#{consent.invitation.code-hint}">Six digits</p>

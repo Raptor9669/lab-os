@@ -1,5 +1,6 @@
 package com.labos.instruments.internal.app
 
+import com.labos.instruments.AnalyzerCode
 import com.labos.instruments.AnalyzerId
 import com.labos.instruments.AnalyzerSummary
 import com.labos.instruments.Analyzers
@@ -28,10 +29,14 @@ internal class AnalyzerDirectory(
         }
 
     @Transactional(readOnly = true)
-    override fun measures(analyzer: AnalyzerId): Set<MeasuredParameter> =
+    override fun measures(
+        analyzer: AnalyzerId,
+    ): Set<MeasuredParameter> = codes(analyzer).values.flatten().mapTo(mutableSetOf()) { it.parameter }
+
+    @Transactional(readOnly = true)
+    override fun codes(analyzer: AnalyzerId): Map<String, List<AnalyzerCode>> =
         mappings
             .approved(listOf(analyzer))[analyzer]
             .orEmpty()
-            .map { MeasuredParameter(it.testId, it.parameterCode) }
-            .toSet()
+            .groupBy({ it.code }) { AnalyzerCode(MeasuredParameter(it.testId, it.parameterCode), it.unit, it.unitSpellings) }
 }

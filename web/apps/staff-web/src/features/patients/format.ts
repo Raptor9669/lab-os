@@ -12,6 +12,11 @@ function largestUnit(age: Age): { unit: AgeUnit; count: number } {
   return { unit: 'days', count: age.days };
 }
 
+/** An ABHA number the way its card prints it: 12345678901234 as 12-3456-7890-1234. */
+export function formatAbha(digits: string): string {
+  return digits.replace(/^(\d{2})(\d{4})(\d{4})(\d{4})$/, '$1-$2-$3-$4');
+}
+
 /** 9876543210 as 98765 43210, the way people read mobile numbers aloud. */
 export function formatMobile(mobile: string): string {
   return /^\d{10}$/.test(mobile) ? `${mobile.slice(0, 5)} ${mobile.slice(5)}` : mobile;

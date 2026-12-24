@@ -3,6 +3,7 @@ export const SamplePermissions = {
   view: 'specimen.sample.view',
   makeLabels: 'specimen.label.create',
   collect: 'specimen.sample.collect',
+  send: 'specimen.sample.send',
   receive: 'specimen.sample.receive',
   /** Also rejects a received sample (ADR-063). */
   accept: 'specimen.sample.accept',

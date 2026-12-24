@@ -4,6 +4,7 @@ import com.labos.catalog.TestId
 import com.labos.instruments.AnalyzerId
 import com.labos.platform.UserId
 import java.math.BigDecimal
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -49,6 +50,12 @@ data class QcTarget(
         /** The most significant digits of a mean or SD, and the most decimals. */
         const val MAX_PRECISION = 12
         const val MAX_SCALE = 6
+
+        /** Whether [number] fits a QC value, mean or SD: at most 12 significant digits and 6 decimals. */
+        fun fits(number: BigDecimal): Boolean {
+            val plain = number.stripTrailingZeros()
+            return plain.precision() <= MAX_PRECISION && plain.scale() <= MAX_SCALE
+        }
     }
 }
 
@@ -70,9 +77,15 @@ data class QcRun(
     val runAt: Instant,
     val status: RunStatus,
     val recordedAt: Instant,
-    val recordedBy: UserId,
+    /** Who entered it; null when it was read from the analyzer (ADR-123). */
+    val recordedBy: UserId?,
     val values: List<QcValue>,
 ) {
+    val fromAnalyzer: Boolean get() = recordedBy == null
+
+    /** The parameters whose values failed a rejection rule. */
+    val rejectedParameters: Set<String> get() = rejected.mapTo(mutableSetOf()) { it.first }
+
     /** The parameters, each at the control level it was run at, whose values failed a rejection rule. */
     private val rejected: Set<Pair<String, Int>>
         get() = values.filter { value -> value.rules.any { it.rejection } }.mapTo(mutableSetOf()) { it.parameterCode to it.level }
@@ -80,14 +93,32 @@ data class QcRun(
     /**
      * Whether this run shows [failed]'s fault fixed: it failed no rejection rule, and it ran every
      * parameter that failed, at the level it failed at. A run of other parameters proves nothing
-     * about the one that failed (REQ-QUAL-005).
+     * about the one that failed (REQ-QUAL-005). [others] are the passing runs around it: those the
+     * analyzer sent just before this one count with it, as each may be of one level (ADR-123).
      */
-    fun answers(failed: QcRun): Boolean =
-        status != RunStatus.REJECTED && values.mapTo(mutableSetOf()) { it.parameterCode to it.level }.containsAll(failed.rejected)
+    fun answers(
+        failed: QcRun,
+        others: List<QcRun> = emptyList(),
+    ): Boolean {
+        val withIt = others.filter { fromAnalyzer && it.fromAnalyzer && together(it.runAt, runAt) }
+        val ran = (withIt + this).flatMap { it.values }.mapTo(mutableSetOf()) { it.parameterCode to it.level }
+        return status != RunStatus.REJECTED && ran.containsAll(failed.rejected)
+    }
 
     companion object {
         /** The most values one run records. */
         const val MAX_VALUES = 60
+
+        /**
+         * How far apart an analyzer may run its levels and still have run them together, for the
+         * rules that look within a run (ADR-123). A pathologist approves it.
+         */
+        val TOGETHER: Duration = Duration.ofMinutes(30)
+
+        fun together(
+            earlier: Instant,
+            later: Instant,
+        ): Boolean = !earlier.isAfter(later) && Duration.between(earlier, later) <= TOGETHER
     }
 }
 
@@ -111,15 +142,34 @@ data class QcViolation(
     val testId: TestId,
     val rules: Set<QcRule>,
     val raisedAt: Instant,
-    val resolvedAt: Instant?,
-    val resolvedBy: UserId?,
-    val correctiveAction: String?,
-    val resolvingRunId: UUID?,
+    val action: CorrectiveAction?,
+    val resolution: QcResolution?,
     val version: Int,
 ) {
-    val open: Boolean get() = resolvedAt == null
+    val open: Boolean get() = resolution == null
 
     companion object {
-        const val MAX_CORRECTIVE_ACTION = 2000
+        /** The most characters of a corrective action, or of what a review of the results found. */
+        const val MAX_TEXT = 2000
     }
 }
+
+/**
+ * What was done about a violation's fault (REQ-QUAL-015). When it changed the analyzer's
+ * measurements, as a calibration or a new reagent does, [countsAfresh] says the rules that look at
+ * earlier runs start again from here: what was measured before says nothing about it now.
+ */
+data class CorrectiveAction(
+    val text: String,
+    val countsAfresh: Boolean,
+    val recordedAt: Instant,
+    val recordedBy: UserId,
+)
+
+/** A violation's end: the later run that passed, and what was found of the results at risk (REQ-QUAL-016). */
+data class QcResolution(
+    val at: Instant,
+    val by: UserId,
+    val runId: UUID,
+    val resultsReview: String?,
+)

@@ -65,7 +65,7 @@ internal class LabsController(
     override fun changeLabPlan(
         labId: UUID,
         planChoice: PlanChoice,
-    ): ResponseEntity<Lab> = ResponseEntity.ok(labs.changePlan(TenantId(labId), planChoice.plan.trim()).toView())
+    ): ResponseEntity<Lab> = ResponseEntity.ok(labs.changePlan(TenantId(labId), planChoice.plan.trim(), planChoice.atOnce == true).toView())
 
     @Requires(SaasPermissions.CHANGE_PLAN, Purpose.SUPPORT)
     override fun renewLab(

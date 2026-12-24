@@ -35,6 +35,9 @@ internal enum class InvitationEnd(
 
     /** The desk invited the patient again, so only the newer link works. */
     REPLACED("replaced"),
+
+    /** A number left the patient's record, and the link may have gone to it (ADR-140). */
+    NUMBER_REMOVED("number-removed"),
     ;
 
     companion object {
@@ -103,7 +106,7 @@ internal data class Invitation(
         when {
             closedReason == InvitationEnd.ANSWERED -> InvitationStatus.ANSWERED
             closedReason == InvitationEnd.REPLACED -> InvitationStatus.REPLACED
-            !now.isBefore(expiresAt) -> InvitationStatus.EXPIRED
+            closedReason == InvitationEnd.NUMBER_REMOVED || !now.isBefore(expiresAt) -> InvitationStatus.EXPIRED
             else -> InvitationStatus.OPEN
         }
 }

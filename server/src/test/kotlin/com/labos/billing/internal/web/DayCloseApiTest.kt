@@ -109,6 +109,31 @@ internal class DayCloseApiTest
         }
 
         @Test
+        @Verifies("REQ-BILL-013", "REQ-BILL-018")
+        fun `card money is counted at the close, and bank transfers are only shown`() {
+            val lab = labs.withPricedTests()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val accounts = labs.staff(lab.tenant, StandardRole.ACCOUNTS)
+            val patient = labs.patient(desk)
+            val site = lab.tenant.siteId.value
+            val bill = createBill(desk, labs.visit(desk, patient, lab.tenant.siteId, lab.abo))
+            pay(desk, bill, mapOf("method" to "card", "amountPaise" to 15_050, "reference" to "700000000002"))
+                .andExpect { status { isCreated() } }
+            takeAdvance(desk, patient, site, 7_000, "bank-transfer", "TESTN52026122201").andExpect { status { isCreated() } }
+            approve(accounts, askRefund(desk, bill, 5_000, "card")).andExpect { status { isOk() } }
+
+            close(desk, site, today(), 0, 0).andExpect { invalid("reason", "Required") }
+            close(desk, site, today(), 0, 0, card = 10_050).andExpect {
+                status { isCreated() }
+                jsonPath("$.reason") { doesNotExist() }
+                jsonPath("$.cardDifferencePaise") { value(0) }
+                jsonPath("$.takings.cardInPaise") { value(15_050) }
+                jsonPath("$.takings.cardOutPaise") { value(5_000) }
+                jsonPath("$.takings.bankInPaise") { value(7_000) }
+            }
+        }
+
+        @Test
         @Verifies("REQ-BILL-013")
         fun `supervisors see each close, and who took money without closing`() {
             val lab = labs.withPricedTests()
@@ -164,6 +189,7 @@ internal class DayCloseApiTest
             cash: Long,
             upi: Long,
             reason: String? = null,
+            card: Long? = null,
         ): ResultActionsDsl =
             mvc.post(CLOSES) {
                 with(staff)
@@ -177,6 +203,7 @@ internal class DayCloseApiTest
                             "date" to date.toString(),
                             "countedCashPaise" to cash,
                             "countedUpiPaise" to upi,
+                            "countedCardPaise" to card,
                             "reason" to reason,
                         ).filterValues { it != null },
                     )
@@ -186,8 +213,9 @@ internal class DayCloseApiTest
             staff: RequestPostProcessor,
             bill: UUID,
             amountPaise: Long,
+            method: String = "cash",
         ): UUID =
-            post(staff, REFUNDS, mapOf("billId" to bill, "amountPaise" to amountPaise, "method" to "cash", "reason" to "Test not done"))
+            post(staff, REFUNDS, mapOf("billId" to bill, "amountPaise" to amountPaise, "method" to method, "reason" to "Test not done"))
                 .andExpect { status { isCreated() } }
                 .id()
 
@@ -206,8 +234,12 @@ internal class DayCloseApiTest
             patient: UUID,
             site: UUID,
             amountPaise: Long,
-        ): ResultActionsDsl =
-            post(staff, ADVANCES, mapOf("patientId" to patient, "siteId" to site, "method" to "cash", "amountPaise" to amountPaise))
+            method: String = "cash",
+            reference: String? = null,
+        ): ResultActionsDsl {
+            val advance = mapOf("patientId" to patient, "siteId" to site, "method" to method, "amountPaise" to amountPaise)
+            return post(staff, ADVANCES, if (reference == null) advance else advance + ("reference" to reference))
+        }
 
         private fun pay(
             staff: RequestPostProcessor,

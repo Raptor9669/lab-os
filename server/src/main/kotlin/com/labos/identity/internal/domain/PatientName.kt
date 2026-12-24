@@ -38,9 +38,10 @@ data class PatientName(
 
         /**
          * Letters and marks of any script, the joiners some Indic spellings need, spaces, and
-         * . ' - as in "R. K. D'Souza-Rao". No digits, so no number can hide in a name.
+         * . ' - as in "R. K. D'Souza-Rao", and one slash as in "B/O Sunita Devi", which labels a newborn by
+         * their mother (ADR-148). No digits, so no number can hide in a name.
          */
-        private val ALLOWED = Regex("""^\p{L}[\p{L}\p{M}\u200C\u200D .'’-]*$""")
+        private val ALLOWED = Regex("""^\p{L}[\p{L}\p{M}\u200C\u200D .'’-]*(?:/\p{L}[\p{L}\p{M}\u200C\u200D .'’-]*)?$""")
         private val SPACES = Regex("""\s+""")
 
         fun of(entered: String): PatientName {

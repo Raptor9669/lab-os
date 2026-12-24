@@ -145,23 +145,7 @@ internal class UnmatchedQueueApiTest
             val occurredAt = Instant.now().minus(2, ChronoUnit.HOURS)
             val visit =
                 labs.visit(desk, labs.patient(desk), lab.tenant.siteId, lab.cbc, backEntry = mapOf("occurredAt" to occurredAt.toString()))
-            val entered =
-                send(
-                    desk,
-                    "/api/v1/specimen/back-entries/$visit",
-                    mapOf(
-                        "samples" to
-                            listOf(
-                                mapOf(
-                                    "position" to 1,
-                                    "sampleId" to sampleId,
-                                    "collectedAt" to occurredAt.plusSeconds(MINUTE).toString(),
-                                    "receivedAt" to occurredAt.plusSeconds(2 * MINUTE).toString(),
-                                ),
-                            ),
-                    ),
-                )
-            val specimen = JsonPath.read<String>(entered, "$.items[0].id")
+            val specimen = backEnter(desk, visit, sampleId, occurredAt)
             mvc
                 .put("/api/v1/specimen/specimens/$specimen/acceptance") {
                     with(lab.bench)
@@ -175,10 +159,33 @@ internal class UnmatchedQueueApiTest
             // The unmapped code still matches nothing, so it waits for a technologist.
             unmatchedSampleIds(lab) shouldContainExactly listOf(sampleId)
             labs.audited(lab.tenant, "instruments.result") shouldContainExactly listOf("instruments.result.attached")
+            mvc.get("/api/v1/instruments/analyzers/$analyzer/messages") { with(admin) }.andExpect {
+                status { isOk() }
+                jsonPath("$.items[0].results[0].outcome") { value("received") }
+                jsonPath("$.items[0].results[0].resolvedAt") { exists() }
+                jsonPath("$.items[0].results[1].outcome") { value("unmatched") }
+            }
         }
 
         private fun unmatchedSampleIds(lab: ResultsLab): List<String> =
             JsonPath.read(mvc.get(UNMATCHED) { with(lab.bench) }.andReturn().response.contentAsString, "$.items[*].result.sampleId")
+
+        /** Back-enters [visit]'s one tube as [sampleId], collected and received just after [occurredAt]; the sample's ID. */
+        private fun backEnter(
+            desk: RequestPostProcessor,
+            visit: Any,
+            sampleId: String,
+            occurredAt: Instant,
+        ): String {
+            val sample =
+                mapOf(
+                    "position" to 1,
+                    "sampleId" to sampleId,
+                    "collectedAt" to occurredAt.plusSeconds(MINUTE).toString(),
+                    "receivedAt" to occurredAt.plusSeconds(2 * MINUTE).toString(),
+                )
+            return JsonPath.read(send(desk, "/api/v1/specimen/back-entries/$visit", mapOf("samples" to listOf(sample))), "$.items[0].id")
+        }
 
         private fun send(
             staff: RequestPostProcessor,

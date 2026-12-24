@@ -8,6 +8,7 @@ import com.labos.platform.UserId
 import com.labos.platform.internal.PlatformPermissions
 import com.labos.platform.internal.db.ActiveGrant
 import com.labos.platform.internal.db.AppUserRepository
+import com.labos.platform.internal.db.NcahpRegistrationRepository
 import com.labos.platform.internal.db.RoleGrantRepository
 import com.labos.platform.internal.db.StaffProfileRepository
 import com.labos.platform.internal.db.UserStatus
@@ -27,6 +28,8 @@ internal data class StaffAccount(
     val roles: Set<ActiveGrant>,
     /** Their profile in the staff registry (ADR-047), or null until the lab admin records one. */
     val profile: StaffProfile?,
+    /** Their registration as a technologist (ADR-117), or null until the lab admin records one. */
+    val ncahpRegistration: NcahpRegistration?,
     val addedAt: Instant,
     val version: Int,
 )
@@ -37,6 +40,7 @@ internal class StaffRoster(
     private val users: AppUserRepository,
     private val grants: RoleGrantRepository,
     private val profiles: StaffProfileRepository,
+    private val registrations: NcahpRegistrationRepository,
     private val policy: Policy,
     transactionManager: PlatformTransactionManager,
 ) {
@@ -64,6 +68,7 @@ internal class StaffRoster(
         val ids = records.map { UserId(it.id) }
         val roles = grants.unrevokedGrantsOf(ids)
         val registry = profiles.findAll(ids)
+        val ncahp = registrations.findAll(ids)
         return records.map { record ->
             StaffAccount(
                 id = UserId(record.id),
@@ -72,6 +77,7 @@ internal class StaffRoster(
                 status = UserStatus.fromCode(record.status),
                 roles = roles[UserId(record.id)]?.values.orEmpty().toSet(),
                 profile = registry[UserId(record.id)],
+                ncahpRegistration = ncahp[UserId(record.id)],
                 addedAt = record.createdAt.toInstant(),
                 version = record.version,
             )

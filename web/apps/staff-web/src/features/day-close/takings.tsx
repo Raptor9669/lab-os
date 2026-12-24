@@ -1,4 +1,4 @@
-import type { DayTakings } from '@labos/api-client/billing';
+import type { DayClose, DayTakings } from '@labos/api-client/billing';
 import { formatNumber, formatRupees, formatSignedRupees } from '@labos/i18n';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +26,23 @@ export function TakingsDetails({ takings }: { takings: DayTakings }) {
           })}
         </span>
       </Detail>
+      <Detail term={t('dayClose.takings.expectedCard')}>
+        <span className="text-lg font-semibold tabular-nums">{formatSignedRupees(takings.expectedCardPaise)}</span>{' '}
+        <span className="text-sm text-muted-foreground">
+          {t('dayClose.takings.inOut', {
+            in: formatRupees(takings.cardInPaise),
+            out: formatRupees(takings.cardOutPaise),
+          })}
+        </span>
+      </Detail>
+      <Detail term={t('dayClose.takings.bankTransfers')}>
+        <span className="text-sm text-muted-foreground">
+          {t('dayClose.takings.inOut', {
+            in: formatRupees(takings.bankInPaise),
+            out: formatRupees(takings.bankOutPaise),
+          })}
+        </span>
+      </Detail>
       <Detail term={t('dayClose.takings.bills')}>
         {t('dayClose.takings.billed', { count: takings.billsCount, amount: formatRupees(takings.billedPaise) })}
       </Detail>
@@ -40,6 +57,27 @@ export function TakingsDetails({ takings }: { takings: DayTakings }) {
       </Detail>
       <Detail term={t('dayClose.takings.refunds')}>{formatNumber(takings.refundsCount)}</Detail>
     </dl>
+  );
+}
+
+/** Where the cash of [close] started and went (ADR-139): details for a list, each only when there was any. */
+export function TillDetails({ close }: { close: DayClose }) {
+  const { t } = useTranslation('billing');
+  const amounts = [
+    { term: t('dayClose.till.float'), paise: close.openingFloatPaise },
+    { term: t('dayClose.till.banked'), paise: close.bankedCashPaise },
+    {
+      term: t('dayClose.till.handedOver', { name: close.handedOverTo ?? '' }),
+      paise: close.handedOverPaise,
+    },
+    { term: t('dayClose.till.left'), paise: close.cashLeftPaise },
+  ];
+  return amounts.map(({ term, paise }) =>
+    paise === undefined || paise === 0 ? null : (
+      <Detail key={term} term={term}>
+        <span className="tabular-nums">{formatRupees(paise)}</span>
+      </Detail>
+    ),
   );
 }
 

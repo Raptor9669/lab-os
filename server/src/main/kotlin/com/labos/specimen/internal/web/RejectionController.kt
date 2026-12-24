@@ -50,7 +50,9 @@ internal class RejectionController(
 
     @Requires(SpecimenPermissions.VIEW_SAMPLES)
     override fun listRecollections(): ResponseEntity<SpecimenList> =
-        ResponseEntity.ok(SpecimenList(findRejections.toRecollect().map { it.toView() }))
+        findRejections.toRecollect().let { listed ->
+            ResponseEntity.ok(SpecimenList(listed.items.map { it.toView() }, listed.more))
+        }
 
     @Requires(SpecimenPermissions.VIEW_SAMPLES)
     override fun getRejectionSummary(

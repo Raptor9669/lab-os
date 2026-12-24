@@ -48,6 +48,17 @@ internal class WestgardTest {
     }
 
     @Test
+    @Verifies("REQ-QUAL-013")
+    fun `2-2s and R-4s look at the levels run together but sent apart, and only the run's own value fails`() {
+        val point = { value: String -> run(low to value) }
+        Westgard.check(run(high to "2.1"), emptyList(), QcRule.REJECTION, point("2.5")) shouldBe
+            listOf(setOf(QcRule.ONE_2S, QcRule.TWO_2S))
+        Westgard.check(run(high to "2.1"), emptyList(), QcRule.REJECTION, point("-2.5")) shouldBe
+            listOf(setOf(QcRule.ONE_2S, QcRule.R_4S))
+        Westgard.check(run(high to "1.9"), emptyList(), QcRule.REJECTION, point("2.5")) shouldBe listOf(emptySet())
+    }
+
+    @Test
     fun `4-1s fails four values in a row beyond 1 SD on one side, within a material or across materials`() {
         val material = run(low to "1.2") + run(low to "1.5") + run(low to "1.1")
         check(run(low to "1.3"), before = material) shouldBe listOf(setOf(QcRule.FOUR_1S))

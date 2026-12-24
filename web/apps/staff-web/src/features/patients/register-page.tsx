@@ -238,6 +238,30 @@ function RegistrationForm({ labReferenceMode }: { labReferenceMode: LabReference
               )}
             </Field>
 
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                id="abhaNumber"
+                label={t('register.abhaNumber')}
+                hint={t('register.abhaHint')}
+                error={message(errors.abhaNumber?.message)}
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    {...form.register('abhaNumber')}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={20}
+                  />
+                )}
+              </Field>
+              <Field id="abhaAddress" label={t('register.abhaAddress')} error={message(errors.abhaAddress?.message)}>
+                {(control) => (
+                  <Input {...control} {...form.register('abhaAddress')} autoComplete="off" maxLength={60} />
+                )}
+              </Field>
+            </div>
+
             <div className="flex items-center gap-3">
               <Button type="submit" size="lg" disabled={registration.isPending}>
                 {registration.isPending ? t('register.submitting') : t('register.submit')}

@@ -13,6 +13,7 @@ import com.labos.platform.TenantExportPart
 import com.labos.platform.exportPath
 import com.labos.platform.storedFile
 import com.labos.reporting.internal.db.jooq.Tables.REPORT
+import com.labos.reporting.internal.db.jooq.Tables.REPORT_SETTINGS
 import com.labos.reporting.internal.db.jooq.Tables.REPORT_VERSION
 import com.labos.reporting.internal.domain.ReportVersionStatus
 import org.jooq.DSLContext
@@ -26,7 +27,7 @@ import org.springframework.context.annotation.Configuration
  * Reporting's share of the tenant export (ADR-091): its tables, less the hashes of delivery links
  * and codes and the documents of signing batches, which are working copies of what was signed; each
  * report with a signed version as a FHIR DiagnosticReport; each signed version as a
- * DocumentReference; and every signed PDF, byte for byte as signed.
+ * DocumentReference; every signed PDF, byte for byte as signed; and the lab's logo.
  */
 internal class ReportingExportPart(
     private val dsl: DSLContext,
@@ -52,6 +53,12 @@ internal class ReportingExportPart(
         signedVersions(REPORT_VERSION.FILE_KEY).use { cursor ->
             cursor.forEach { archive.storedFile(files, StoredFile(it.get(REPORT_VERSION.FILE_KEY))) }
         }
+        dsl
+            .select(REPORT_SETTINGS.LOGO_FILE)
+            .from(REPORT_SETTINGS)
+            .where(REPORT_SETTINGS.LOGO_FILE.isNotNull)
+            .fetchOne()
+            ?.let { archive.storedFile(files, StoredFile(it.value1())) }
     }
 
     /** Each report's latest signed version, with whether a final version came before it. */
@@ -65,7 +72,8 @@ internal class ReportingExportPart(
                         .from(earlier)
                         .where(earlier.REPORT_ID.eq(REPORT_VERSION.REPORT_ID))
                         .and(earlier.NUMBER.lt(REPORT_VERSION.NUMBER))
-                        .and(earlier.INTERIM.isFalse),
+                        .and(earlier.INTERIM.isFalse)
+                        .and(earlier.STATUS.ne(ReportVersionStatus.VOIDED.code)),
                 ),
             )
         dsl
@@ -73,6 +81,7 @@ internal class ReportingExportPart(
                 REPORT_VERSION.REPORT_ID,
                 REPORT.VISIT_ID,
                 REPORT_VERSION.TEST_NAMES,
+                REPORT_VERSION.STATUS,
                 REPORT_VERSION.INTERIM,
                 REPORT_VERSION.SIGNED_AT,
                 REPORT_VERSION.FILE_KEY,
@@ -97,12 +106,7 @@ internal class ReportingExportPart(
                                     patientId = visit.patientId.value,
                                     visitNumber = visit.number,
                                     testNames = version.get(REPORT_VERSION.TEST_NAMES).joinToString(", "),
-                                    status =
-                                        when {
-                                            version.get(REPORT_VERSION.INTERIM) -> FhirDiagnosticReport.Status.PRELIMINARY
-                                            version.get(amended) -> FhirDiagnosticReport.Status.AMENDED
-                                            else -> FhirDiagnosticReport.Status.FINAL
-                                        },
+                                    status = statusOf(version, version.get(amended)),
                                     issued = version.get(REPORT_VERSION.SIGNED_AT).toInstant(),
                                     pdfPath = StoredFile(version.get(REPORT_VERSION.FILE_KEY)).exportPath,
                                 ),
@@ -112,6 +116,18 @@ internal class ReportingExportPart(
                 )
             }
     }
+
+    /** What FHIR calls the status of [version], the latest of its report. */
+    private fun statusOf(
+        version: Record,
+        amended: Boolean,
+    ): FhirDiagnosticReport.Status =
+        when {
+            version.get(REPORT_VERSION.STATUS) == ReportVersionStatus.VOIDED.code -> FhirDiagnosticReport.Status.ENTERED_IN_ERROR
+            version.get(REPORT_VERSION.INTERIM) -> FhirDiagnosticReport.Status.PRELIMINARY
+            amended -> FhirDiagnosticReport.Status.AMENDED
+            else -> FhirDiagnosticReport.Status.FINAL
+        }
 
     private fun writeDocuments(archive: ExportArchive) {
         signedVersions(
@@ -134,10 +150,12 @@ internal class ReportingExportPart(
                                 id = version.get(REPORT_VERSION.ID),
                                 reportId = version.get(REPORT_VERSION.REPORT_ID),
                                 patientId = visitsById.getValue(VisitId(version.get(REPORT.VISIT_ID))).patientId.value,
-                                current =
-                                    ReportVersionStatus.fromCode(
-                                        version.get(REPORT_VERSION.STATUS),
-                                    ) == ReportVersionStatus.AUTHORISED,
+                                status =
+                                    when (ReportVersionStatus.fromCode(version.get(REPORT_VERSION.STATUS))) {
+                                        ReportVersionStatus.AUTHORISED -> FhirDocumentReference.Status.CURRENT
+                                        ReportVersionStatus.SUPERSEDED -> FhirDocumentReference.Status.SUPERSEDED
+                                        ReportVersionStatus.VOIDED -> FhirDocumentReference.Status.ENTERED_IN_ERROR
+                                    },
                                 signedAt = version.get(REPORT_VERSION.SIGNED_AT).toInstant(),
                                 title = version.get(REPORT_VERSION.TEST_NAMES).joinToString(", "),
                                 pdfPath = StoredFile(version.get(REPORT_VERSION.FILE_KEY)).exportPath,

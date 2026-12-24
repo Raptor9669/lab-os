@@ -1,0 +1,63 @@
+{
+  "messages": [
+    {
+      "results": [],
+      "queries": [
+        {
+          "record": 2,
+          "sampleId": "2612150001",
+          "tests": [
+            "GLU",
+            "UREA"
+          ]
+        }
+      ]
+    },
+    {
+      "results": [],
+      "queries": [
+        {
+          "record": 2,
+          "sampleId": "2612159999",
+          "tests": []
+        }
+      ]
+    },
+    {
+      "results": [],
+      "queries": [],
+      "problem": "Lab Connect answers a query for one sample by its ID, not WOS_ALL"
+    },
+    {
+      "results": [
+        {
+          "record": 6,
+          "sampleId": "2612150001",
+          "test": "GLU",
+          "value": "5.4",
+          "units": "mmol/L",
+          "referenceRange": "",
+          "flags": "",
+          "status": "F",
+          "completedAt": "20261215092812",
+          "instrument": "SYN-1",
+          "qc": false
+        },
+        {
+          "record": 11,
+          "sampleId": "QC-L1",
+          "test": "GLU",
+          "value": "5.1",
+          "units": "mmol/L",
+          "referenceRange": "",
+          "flags": "",
+          "status": "F",
+          "completedAt": "20261215092812",
+          "instrument": "SYN-1",
+          "qc": true
+        }
+      ],
+      "queries": []
+    }
+  ]
+}

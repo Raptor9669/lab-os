@@ -48,7 +48,15 @@ internal class RateCardController(
     ): ResponseEntity<RateCardDetailsView> =
         idempotency
             .execute(idempotencyKey, CREATE_OPERATION, newRateCard) {
-                val settings = settings(newRateCard.name, newRateCard.referenceLabel, newRateCard.unlistedTests)
+                val settings =
+                    settings(
+                        newRateCard.name,
+                        newRateCard.referenceLabel,
+                        newRateCard.unlistedTests,
+                        newRateCard.onCredit,
+                        newRateCard.client,
+                        newRateCard.creditLimitPaise,
+                    )
                 IdempotentResponse.created(rateCards.create(newRateCard.kind.toKind(), settings).toView())
             }.toResponseEntity { card ->
                 location(URI.create("$RATE_CARDS/${card.id}")).header(HttpHeaders.ETAG, ETags.of(card.version))
@@ -67,7 +75,14 @@ internal class RateCardController(
             rateCards.change(
                 RateCardId(rateCardId),
                 ETags.expectedVersion(ifMatch),
-                settings(rateCardChange.name, rateCardChange.referenceLabel, rateCardChange.unlistedTests),
+                settings(
+                    rateCardChange.name,
+                    rateCardChange.referenceLabel,
+                    rateCardChange.unlistedTests,
+                    rateCardChange.onCredit,
+                    rateCardChange.client,
+                    rateCardChange.creditLimitPaise,
+                ),
                 rateCardChange.status.toStatus(),
             ),
         )

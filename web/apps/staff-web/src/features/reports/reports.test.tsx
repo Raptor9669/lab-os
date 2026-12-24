@@ -25,6 +25,8 @@ const READY = `${REPORTS_PATH}/${readyReport.id}`;
 const BATCH = `${SIGN_BATCHES_PATH}/${openBatch.id}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+const SECOND_VERSION = '1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d';
+
 describe('the report queue', () => {
   it("is in the signatory's navigation, with the reports ready, and the drafts on asking", async () => {
     const api = fakeApi({
@@ -517,6 +519,30 @@ describe('amending a signed report', () => {
     amendment: { replaces: 1, reason, startedAt: '2026-12-15T04:00:00Z' },
   };
 
+  it('opens a replaced version as a marked copy, and its signed original apart [REQ-REPT-042]', async () => {
+    fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${READY}`]: json({
+        ...signed,
+        versions: [
+          { ...firstVersion, status: 'superseded', markedCopy: true },
+          { ...firstVersion, id: SECOND_VERSION, number: 2 },
+        ],
+      }),
+    });
+
+    renderApp(`/reports/${readyReport.id}`);
+
+    expect(await screen.findByRole('link', { name: 'Copy marked as not in force' })).toHaveAttribute(
+      'href',
+      `${READY}/versions/${firstVersion.id}/marked-copy`,
+    );
+    expect(screen.getByRole('link', { name: 'Signed original' })).toHaveAttribute(
+      'href',
+      `${READY}/versions/${firstVersion.id}/pdf`,
+    );
+  });
+
   it("links a signed version's copy for the lab's pre-printed letterhead, when it has one [REQ-REPT-018]", async () => {
     fakeApi({
       ...signedIn(signatory),
@@ -557,6 +583,156 @@ describe('amending a signed report', () => {
     expect(sent?.body).toEqual({ reason, testResultIds: [readyReport.tests[0]?.testResultId] });
     expect(sent?.headers.get('Idempotency-Key')).toMatch(UUID);
     expect(screen.getByText(/Version 1, signed by Dr Pathologist Tester/)).toBeInTheDocument();
+  });
+
+  const twoTests: ReportDetails = {
+    ...signed,
+    tests: [
+      ...signed.tests,
+      ...signed.tests.slice(0, 1).map((first) => ({
+        ...first,
+        name: 'Fixture glucose',
+        testCode: 'GLU',
+        orderItemId: 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f',
+        testResultId: 'd2e3f4a5-b6c7-4d8e-9f0a-1b2c3d4e5f60',
+      })),
+    ],
+  };
+
+  it('withdraws a test that should never have been reported, but never every one [REQ-REPT-039]', async () => {
+    const api = fakeApi({
+      ...signedIn(signatory),
+      [`GET ${READY}`]: json(twoTests),
+      [`POST ${READY}/amendment`]: json(amending),
+    });
+    const { user } = renderApp(`/reports/${readyReport.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Amend the report' }));
+    const form = screen.getByRole('form', { name: 'Amend the report' });
+    await user.type(within(form).getByRole('textbox', { name: /Why it is amended/ }), reason);
+    const withdrawals = within(form).getAllByRole('checkbox', { name: /^Withdraw / });
+    for (const each of withdrawals) await user.click(each);
+    expect(within(form).getByText(/At least one test must stay/)).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Reopen to amend' }));
+    expect(api.sentTo(`POST ${READY}/amendment`)).toHaveLength(0);
+
+    for (const each of withdrawals.slice(0, -1)) await user.click(each);
+    // A test that leaves the report has nothing to go back to the bench for.
+    expect(within(form).getByRole('checkbox', { name: 'Fixture glucose' })).toBeDisabled();
+    await user.click(within(form).getByRole('button', { name: 'Reopen to amend' }));
+
+    expect(await screen.findByText(/Being amended/)).toBeInTheDocument();
+    expect(api.sentTo(`POST ${READY}/amendment`)[0]?.body).toEqual({
+      reason,
+      testResultIds: [],
+      withdrawnTestResultIds: ['d2e3f4a5-b6c7-4d8e-9f0a-1b2c3d4e5f60'],
+    });
+  });
+
+  it('calls off an amendment that changed nothing, and says why it cannot otherwise [REQ-REPT-040]', async () => {
+    let calls = 0;
+    fakeApi({
+      ...signedIn(signatory),
+      [`GET ${READY}`]: json(amending),
+      [`DELETE ${READY}/amendment`]: () => (++calls === 1 ? problem(409, 'REPORTING_AMENDMENT_CHANGED') : json(signed)),
+    });
+    const { user } = renderApp(`/reports/${readyReport.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Call off the amendment' }));
+    expect(await screen.findByText(/a test is still at the bench/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Call off the amendment' }));
+
+    expect(await screen.findByText('Current')).toBeInTheDocument();
+    expect(screen.queryByText(/Being amended/)).toBeNull();
+  });
+
+  it('voids a signed report with a reason, and shows its versions as voided [REQ-REPT-038]', async () => {
+    const why = 'Signed for a patient of the same name';
+    const voided: ReportDetails = {
+      ...signed,
+      status: 'ready',
+      authorisedAt: undefined,
+      versions: [{ ...firstVersion, status: 'voided', voidReason: why, voidedAt: '2026-12-15T04:00:00Z' }],
+    };
+    let report = signed;
+    const api = fakeApi({
+      ...signedIn(signatory),
+      [`GET ${READY}`]: () => json(report),
+      [`POST ${READY}/voiding`]: () => {
+        report = voided;
+        return json(voided);
+      },
+    });
+    const { user } = renderApp(`/reports/${readyReport.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Void the report' }));
+    const form = screen.getByRole('form', { name: 'Void the report' });
+    await user.click(within(form).getByRole('button', { name: 'Void the report' }));
+    expect(await within(form).findByText('Enter why the report is voided.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${READY}/voiding`)).toHaveLength(0);
+
+    await user.type(within(form).getByRole('textbox', { name: /Why it is voided/ }), why);
+    await user.click(within(form).getByRole('button', { name: 'Void the report' }));
+
+    expect(await screen.findByText(new RegExp(`^Voided on .*: ${why}$`))).toBeInTheDocument();
+    expect(screen.getByText('Voided')).toBeInTheDocument();
+    // Nothing signed is left to void.
+    expect(screen.queryByRole('button', { name: 'Void the report' })).toBeNull();
+    const [sent] = api.sentTo(`POST ${READY}/voiding`);
+    expect(sent?.body).toEqual({ reason: why });
+    expect(sent?.headers.get('Idempotency-Key')).toMatch(UUID);
+  });
+
+  it("keeps a signatory's comment, and has it read again after a test is validated [REQ-REPT-045]", async () => {
+    const written: ReportDetails = {
+      ...readyReport,
+      comment: { text: 'Fixture comment', writtenAt: '2026-12-15T04:00:00Z' },
+    };
+    let report: ReportDetails = readyReport;
+    const change = (next: ReportDetails) => () => {
+      report = next;
+      return json(next);
+    };
+    const api = fakeApi({
+      ...signedIn(signatory),
+      [`GET ${READY}`]: () => json(report),
+      [`PUT ${READY}/comment`]: () => change(written)(),
+      [`DELETE ${READY}/comment`]: change(readyReport),
+    });
+    const { user } = renderApp(`/reports/${readyReport.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Add a comment' }));
+    await user.click(screen.getByRole('button', { name: 'Save the comment' }));
+    expect(await screen.findByText('Write the comment, or cancel.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${READY}/comment`)).toHaveLength(0);
+    await user.type(screen.getByRole('textbox', { name: /^Comment/ }), ' Fixture comment ');
+    await user.click(screen.getByRole('button', { name: 'Save the comment' }));
+
+    expect(await screen.findByText('Fixture comment')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${READY}/comment`)[0]?.body).toEqual({ text: 'Fixture comment' });
+    expect(screen.queryByText(/validated after this was written/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Change the comment' }));
+    await user.click(screen.getByRole('button', { name: 'Remove the comment' }));
+    expect(await screen.findByRole('button', { name: 'Add a comment' })).toBeInTheDocument();
+    expect(screen.queryByText('Fixture comment')).toBeNull();
+  });
+
+  it('warns that a comment may no longer fit the results, and shows it to others without a way to change it', async () => {
+    const outdated: ReportDetails = {
+      ...readyReport,
+      comment: { text: 'Fixture comment', writtenAt: '2026-12-15T04:00:00Z', outdated: true },
+    };
+    const viewer = {
+      ...signatory,
+      permissions: signatory.permissions.filter((each) => each !== 'reporting.report.authorise'),
+    };
+    fakeApi({ ...signedIn(viewer), [`GET ${READY}`]: json(outdated) });
+    renderApp(`/reports/${readyReport.id}`);
+
+    expect(await screen.findByText('Fixture comment')).toBeInTheDocument();
+    expect(screen.getByText(/validated after this was written/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change the comment' })).toBeNull();
   });
 
   it('lets the bench send a validated test back before signing, with a reason [REQ-REPT-026]', async () => {

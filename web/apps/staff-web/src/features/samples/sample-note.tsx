@@ -1,14 +1,19 @@
 import type { Specimen } from '@labos/api-client/specimen';
+import { formatDateTime } from '@labos/i18n';
 import { useTranslation } from 'react-i18next';
+import { useLabClock } from '../../app/clock';
+import { useStabilityLines } from './stability';
 
 /**
- * What a sample's status leaves unsaid: which sample it recollects or was poured from, its
+ * What a sample's status leaves unsaid: how it was sent, the tests it came too late for, what was wrong with it when accepted, which sample it recollects or was poured from, its
  * aliquots, why it was rejected and what became of its recollection, where it is stored, or where
  * it was disposed of.
  */
 export function SampleNote({ sample }: { sample: Specimen }) {
   const { t } = useTranslation('specimen');
-  const { rejection, recollectionOf, storage, disposal, aliquotOf, aliquots } = sample;
+  const clock = useLabClock();
+  const stabilityLines = useStabilityLines();
+  const { rejection, recollectionOf, sent, storage, disposal, aliquotOf, aliquots } = sample;
   const recollection = rejection?.recollection;
   const lines = [
     recollectionOf === undefined ? undefined : t('visitSamples.recollectionOf', { sampleId: recollectionOf.sampleId }),
@@ -16,6 +21,13 @@ export function SampleNote({ sample }: { sample: Specimen }) {
     aliquots.length === 0
       ? undefined
       : t('where.aliquots', { sampleIds: aliquots.map((each) => each.sampleId).join(', ') }),
+    sent === undefined || sample.status !== 'in-transit'
+      ? undefined
+      : t('sending.sentAt', { temperature: t(`temperatures.${sent.temperature}`), at: formatDateTime(sent.at, clock) }),
+    ...stabilityLines(sample),
+    sample.remarks === undefined
+      ? undefined
+      : t('remarks.on', { remarks: sample.remarks.map((remark) => t(`remarks.${remark}`)).join(', ') }),
     rejection === undefined
       ? undefined
       : `${t(`reasons.${rejection.reason}`)}${rejection.note === undefined ? '' : `: ${rejection.note}`}`,

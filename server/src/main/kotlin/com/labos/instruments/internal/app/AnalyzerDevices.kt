@@ -1,25 +1,29 @@
 package com.labos.instruments.internal.app
 
-import com.labos.astm.Dialects
 import com.labos.connect.DeviceMessages
 import com.labos.connect.protocol.AnalyzerLink
 import com.labos.connect.protocol.AnalyzerSetup
 import com.labos.connect.protocol.Analyzers
+import com.labos.connect.protocol.FlowControl
 import com.labos.connect.protocol.LinkMode
 import com.labos.connect.protocol.OrderCache
 import com.labos.connect.protocol.OrderEntry
+import com.labos.connect.protocol.Parity
+import com.labos.connect.protocol.SerialSettings
 import com.labos.instruments.internal.InstrumentsProperties
 import com.labos.instruments.internal.db.AcceptedSampleRepository
 import com.labos.instruments.internal.db.AnalyzerMappingRepository
 import com.labos.instruments.internal.db.AnalyzerRepository
 import com.labos.instruments.internal.domain.AcceptedSample
 import com.labos.instruments.internal.domain.Analyzer
+import com.labos.instruments.internal.domain.Link
 import com.labos.platform.DeviceId
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
-import com.labos.instruments.internal.domain.LinkMode as AnalyzerLinkMode
+import com.labos.instruments.internal.domain.FlowControl as LineFlowControl
+import com.labos.instruments.internal.domain.Parity as LineParity
 
 /**
  * What analyzers' devices are sent (ADR-043): each device its analyzers, whenever they change,
@@ -43,7 +47,11 @@ internal class AnalyzerDevices(
         deviceMessages.queue(device, Analyzers(setups), clock.instant().plus(properties.setupKeepFor), SETUP_KEY)
     }
 
-    /** Sends [sample]'s entry to the order cache of each analyzer at its site with an approved mapping for one of its tests. */
+    /**
+     * Sends [sample]'s entry to the order cache of each analyzer at its site with an approved mapping
+     * for one of its tests. One whose tests were all dropped since is sent with none, which replaces
+     * the entry the device has (ADR-144).
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     fun sendOrders(sample: AcceptedSample) {
         send(analyzers.at(sample.siteId), listOf(sample))
@@ -71,7 +79,8 @@ internal class AnalyzerDevices(
                 samples.mapNotNull { sample ->
                     val codes = sample.codes(mapped)
                     val expiresAt = sample.acceptedAt.plus(properties.orderCacheKeepFor)
-                    if (codes.isEmpty() || !expiresAt.isAfter(now)) return@mapNotNull null
+                    val emptied = codes.isEmpty() && sample.tests.any { it.dropped && mapped.any { code -> sample.test(code) == it } }
+                    if ((codes.isEmpty() && !emptied) || !expiresAt.isAfter(now)) return@mapNotNull null
                     analyzer.settings.deviceId to OrderEntry(analyzer.id.value, sample.sampleId, codes, expiresAt)
                 }
             }
@@ -84,18 +93,34 @@ internal class AnalyzerDevices(
 
     private fun setup(analyzer: Analyzer): AnalyzerSetup {
         val settings = analyzer.settings
-        val mode =
-            when (settings.mode) {
-                AnalyzerLinkMode.CONNECT -> LinkMode.CONNECT
-                AnalyzerLinkMode.LISTEN -> LinkMode.LISTEN
-            }
-        return AnalyzerSetup(
-            analyzer.id.value,
-            settings.name,
-            AnalyzerLink(mode, settings.host, settings.port),
-            checkNotNull(Dialects.find(settings.dialect)) { "Dialect ${settings.dialect}" },
-        )
+        return AnalyzerSetup.of(analyzer.id.value, settings.name, link(settings.link), settings.dialect)
     }
+
+    private fun link(link: Link): AnalyzerLink =
+        when (link) {
+            is Link.Network -> {
+                AnalyzerLink(if (link.listens) LinkMode.LISTEN else LinkMode.CONNECT, link.host, link.port, ordersPort = link.ordersPort)
+            }
+
+            is Link.Serial -> {
+                val parity =
+                    when (link.parity) {
+                        LineParity.NONE -> Parity.NONE
+                        LineParity.ODD -> Parity.ODD
+                        LineParity.EVEN -> Parity.EVEN
+                    }
+                val flowControl =
+                    when (link.flowControl) {
+                        LineFlowControl.NONE -> FlowControl.NONE
+                        LineFlowControl.RTS_CTS -> FlowControl.RTS_CTS
+                        LineFlowControl.XON_XOFF -> FlowControl.XON_XOFF
+                    }
+                AnalyzerLink(
+                    LinkMode.SERIAL,
+                    serial = SerialSettings(link.port, link.baudRate, link.dataBits, parity, link.stopBits, flowControl),
+                )
+            }
+        }
 
     private companion object {
         /** A device's analyzers: the latest replaces any still waiting. */

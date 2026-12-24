@@ -11,6 +11,8 @@ purposes:
   - reminders
   - report-by-whatsapp
   - report-by-email
+  - bill-by-sms
+  - bill-by-whatsapp
 text:
   en:
     title: Privacy notice
@@ -37,6 +39,14 @@ text:
         title: Reports by email
         description: [To send your report's link by email when it is ready.]
         data: [Your email address]
+      bill-by-sms:
+        title: Bills by SMS
+        description: [To tell you by SMS what your bill came to.]
+        data: [Your mobile number]
+      bill-by-whatsapp:
+        title: Bills by WhatsApp
+        description: [To tell you by WhatsApp what your bill came to.]
+        data: [Your mobile number]
     sections:
       - heading: Withdrawing your consent
         paragraphs: ["Write to {contactEmail} or call {contactPhone}."]
@@ -65,6 +75,14 @@ text:
         title: ईमेल से रिपोर्ट
         description: [रिपोर्ट तैयार होने पर उसका लिंक ईमेल से भेजना।]
         data: [आपका ईमेल पता]
+      bill-by-sms:
+        title: एसएमएस से बिल
+        description: [आपका बिल कितने का है, यह एसएमएस से बताना।]
+        data: [आपका मोबाइल नंबर]
+      bill-by-whatsapp:
+        title: व्हाट्सऐप से बिल
+        description: [आपका बिल कितने का है, यह व्हाट्सऐप से बताना।]
+        data: [आपका मोबाइल नंबर]
     sections:
       - heading: अपनी सहमति वापस लेना
         paragraphs: ["{contactEmail} पर लिखें या {contactPhone} पर फ़ोन करें।"]

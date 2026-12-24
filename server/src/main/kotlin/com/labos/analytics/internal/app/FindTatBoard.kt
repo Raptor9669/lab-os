@@ -28,7 +28,7 @@ internal class FindTatBoard(
     /** The site's tests not yet authorised, the first due first, as they stand now. */
     @Transactional(readOnly = true)
     fun of(siteId: SiteId): TatBoard {
-        entitlements.require(AnalyticsFeatures.TAT)
+        entitlements.requireReadable(AnalyticsFeatures.TAT)
         policy.require(AnalyticsPermissions.VIEW_TAT, Purpose.CARE)
         val site =
             sites.find(siteId)?.takeIf { policy.allows(AnalyticsPermissions.VIEW_TAT, it.id) }

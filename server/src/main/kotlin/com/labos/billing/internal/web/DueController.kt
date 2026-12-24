@@ -25,8 +25,10 @@ internal class DueController(
     override fun listDues(
         siteId: UUID?,
         patientId: UUID?,
+        rateCard: String?,
+        number: String?,
     ): ResponseEntity<DueList> {
-        val dues = findDues.list(siteId?.let(::SiteId), patientId?.let(::PatientId))
+        val dues = findDues.list(siteId?.let(::SiteId), patientId?.let(::PatientId), rateCard, number)
         return ResponseEntity.ok(
             DueList(
                 items =
@@ -41,6 +43,7 @@ internal class DueController(
                             totalPaise = bill.total.value,
                             paidPaise = (bill.total - bill.due).value,
                             duePaise = bill.due.value,
+                            rateCard = bill.rateCardName,
                         )
                     },
                 count = dues.summary.count,

@@ -65,6 +65,7 @@ internal class ConsentCaptureRulesTest {
         val consents =
             PatientConsents.of(
                 patientId = patient,
+                child = false,
                 currentPurposes = listOf("testing-and-reporting", "reminders", "abdm-sharing"),
                 open = listOf(OpenConsent("testing-and-reporting", later, 2), OpenConsent("report-by-sms", SENT, 1)),
                 captures =

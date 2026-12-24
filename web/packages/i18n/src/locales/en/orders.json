@@ -14,10 +14,10 @@
     "title": "New visit",
     "patient": "{{name}}, {{number}}",
     "site": "Site",
-    "find": "Find a test or package",
-    "findHint": "By its code or name. A package replaces any of its tests already added.",
+    "find": "Find a test, panel or package",
+    "findHint": "By its code or name. A panel adds its tests, each at its own price. A package replaces any of its tests already added.",
     "add": "Add {{code}}",
-    "noMatch": "No priced test or package matches.",
+    "noMatch": "No priced test, panel or package matches.",
     "noPricedTests": "No test has a walk-in price yet. Ask the lab admin to price the lab's tests.",
     "tests": "Tests",
     "noTests": "Add the tests the patient needs.",
@@ -29,7 +29,10 @@
     "pregnancy": {
       "unknown": "Not asked",
       "no": "No",
-      "yes": "Yes"
+      "yes": "Yes",
+      "weeks": "Weeks of pregnancy (optional)",
+      "weeksHint": "Completed weeks today. Some reference ranges go by the trimester.",
+      "weeksProblem": "Enter whole weeks from 1 to 42, or leave it blank."
     },
     "submit": "Make visit",
     "submitting": "Making…",
@@ -59,7 +62,11 @@
         "paperReference": "Use up to 40 letters, digits, slashes or hyphens.",
         "paperReferenceUsed": "A visit was already entered from the paper form with this number at this site. Find that visit, or check the number."
       }
-    }
+    },
+    "panel": "Panel",
+    "sharedTests": "{{codes}} is in an earlier package too: done once, and both packages are charged in full.",
+    "preparation": "Tell the patient before the sample is taken:",
+    "today": "This patient already has a visit today. Make another only for tests that visit lacks."
   },
   "visit": {
     "title": "Visit {{number}}",
@@ -76,6 +83,7 @@
     "madeAt": "Made",
     "madeBy": "{{time}} by {{name}}",
     "tests": "Tests",
+    "testingWithdrawn": "The patient withdrew their consent to testing on {{time}}, and some tests aren't done or reported. Cancel those tests, or record the patient's consent again. Nothing stops until you do.",
     "columns": {
       "code": "Code",
       "name": "Test",
@@ -97,7 +105,9 @@
       "occurred": "Done on paper at {{time}}",
       "awaiting": "Awaiting review",
       "reviewed": "Reviewed"
-    }
+    },
+    "panels": "Reported together",
+    "panelTests": "{{name}}: {{codes}}"
   },
   "referrer": {
     "title": "Referring doctor",
@@ -112,6 +122,14 @@
     "changed": "Corrected from {{from}} to {{to}}",
     "because": "{{reason}} · {{at}}, by {{by}}"
   },
+  "rateCardCorrection": {
+    "title": "Rate card",
+    "correct": "Correct the rate card",
+    "intro": "The tests still to be done are priced again at the prices in effect now. Choose the same card to take a price corrected on it. Nothing else about the visit changes. If it has a bill, cancel that to bill again first.",
+    "reasonRequired": "Enter why the rate card is corrected.",
+    "at": "{{card}} ({{total}})",
+    "unpriced": "These have no price on that card: {{names}}. Set their prices first, or choose another card."
+  },
   "priority": {
     "routine": "Routine",
     "urgent": "Urgent"
@@ -125,7 +143,8 @@
     "reasonRequired": "Enter why the tests are cancelled.",
     "save": "Cancel the tests chosen",
     "saving": "Cancelling…",
-    "because": "Cancelled: {{reason}}"
+    "because": "Cancelled: {{reason}}",
+    "withdrawn": "Withdrawn from the signed report: {{reason}}"
   },
   "itemStatus": {
     "ordered": "Ordered",
@@ -160,7 +179,9 @@
   "nav": {
     "sendOuts": "Send-outs",
     "referenceLabs": "Reference labs",
-    "backEntries": "Back-entry review"
+    "backEntries": "Back-entry review",
+    "withdrawnTesting": "Withdrawn consent",
+    "dayVisits": "Day's visits"
   },
   "referenceLabs": {
     "title": "Reference labs",
@@ -237,7 +258,9 @@
       "title": "Out at reference labs",
       "empty": "No tests are out.",
       "record": "Record the report",
-      "recordLabel": "Record the report for {{test}}, visit {{visit}}"
+      "recordLabel": "Record the report for {{test}}, visit {{visit}}",
+      "notDone": "Not done there",
+      "notDoneLabel": "Not done there: {{test}}, visit {{visit}}"
     },
     "receive": {
       "title": "{{test}} · Visit {{visit}} · from {{lab}}",
@@ -269,7 +292,24 @@
       "received": "Received",
       "note": "Note",
       "reference": "Their report number",
-      "actions": "Actions"
+      "actions": "Actions",
+      "returned": "Came back",
+      "reason": "Why"
+    },
+    "return": {
+      "title": "{{test}} · Visit {{visit}} · not done by {{lab}}",
+      "intro": "The test comes back to your bench. Do it here, send it out again, or reject its sample to collect a new one.",
+      "reason": "Why it wasn't done",
+      "reasonHint": "Such as the sample was lost or refused, or it went to the wrong lab.",
+      "reasonSize": "Give the reason in 3 to 200 characters.",
+      "submit": "Take it back",
+      "submitting": "Recording…",
+      "cancel": "Cancel",
+      "done": "{{test}}, visit {{visit}}, is back at your bench."
+    },
+    "returned": {
+      "title": "Came back undone",
+      "empty": "No test came back undone."
     }
   },
   "backEntryReview": {
@@ -288,7 +328,67 @@
     "notePlaceholder": "Note (optional)",
     "noteTooLong": "Keep the note to {{max}} characters.",
     "review": "Mark reviewed",
-    "reviewLabel": "Mark {{number}} reviewed",
+    "reviewLabel": "Mark reviewed: {{number}}",
     "reviewed": "{{number}} is marked reviewed."
+  },
+  "withdrawnTesting": {
+    "title": "Withdrawn consent to testing",
+    "intro": "These patients withdrew their consent to testing while tests were still to be done or reported. Open each visit and cancel its tests, unless the patient consents again. Nothing stops by itself: speak to the signatory first when a critical value is waiting for its call.",
+    "empty": "No visit is waiting. Nobody with unfinished tests has withdrawn their consent to testing.",
+    "columns": {
+      "visit": "Visit",
+      "withdrawnAt": "Withdrawn",
+      "tests": "Tests not finished"
+    }
+  },
+  "pregnancy": {
+    "title": "Pregnancy",
+    "notAsked": "Not asked",
+    "weeksUnknown": "Yes, weeks not known",
+    "weeks_one": "Yes, {{count}} week",
+    "weeks_other": "Yes, {{count}} weeks",
+    "correct": "Correct the pregnancy",
+    "intro": "Say whether the patient was pregnant on the day of the visit, and for how many completed weeks. Results not yet validated are read again at once; a validated test must be sent back to the bench.",
+    "reason": "Why it is corrected",
+    "reasonRequired": "Enter why it is corrected.",
+    "unchanged": "The visit says so already.",
+    "save": "Save the correction",
+    "saving": "Saving…",
+    "someone": "a staff member",
+    "because": "{{reason}} · {{at}}, by {{by}}"
+  },
+  "move": {
+    "title": "Patient",
+    "start": "Move to another patient",
+    "intro": "If this visit was made on the wrong patient, find the right one. Register them first if they are new. A bill in the wrong name is cancelled to bill again first, and a signed report is voided first.",
+    "find": "Find the right patient by name, mobile number or patient ID",
+    "noneFound": "No other patient matches. Register the right patient first.",
+    "warning": "Visit {{visit}} moves from {{from}} to {{to}}. Print its tube labels again. Its results are read again for the right patient, and validated tests must be sent back and validated again.",
+    "reason": "Why it moves",
+    "reasonRequired": "Enter why the visit moves.",
+    "submit": "Move the visit",
+    "submitting": "Moving…",
+    "moved": "Moved here from patient {{number}}",
+    "because": "{{reason}} · {{at}}, by {{by}}",
+    "someone": "a staff member"
+  },
+  "dayVisits": {
+    "title": "Day's visits",
+    "intro": "The visits registered at the site on the day, the latest first, with how far their tests are.",
+    "date": "Day",
+    "none": "No visit was registered on this day.",
+    "progress": "{{status}}: {{count}}",
+    "columns": {
+      "time": "Registered",
+      "visit": "Visit",
+      "patient": "Patient",
+      "tests": "Tests"
+    }
+  },
+  "slip": {
+    "print": "Print the patient's slip",
+    "title": "Patient's slip",
+    "visit": "Visit {{number}}, made on {{madeAt}}",
+    "medicines": "Take your medicines as usual unless your doctor says otherwise, and tell us which ones you take."
   }
 }

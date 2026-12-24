@@ -4,6 +4,8 @@
 - **Date:** 2026-12-17
 - **Changes:** implementation guide §22.12 (what `advance` holds, and dues). Builds on ADR-040 (bills,
   payments and the cash limit) and ADR-053 (discounts)
+- **Changed by:** ADR-139, which adds advances moved from
+  a cancelled bill
 
 ## Context
 

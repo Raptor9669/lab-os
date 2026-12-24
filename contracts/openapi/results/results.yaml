@@ -17,6 +17,10 @@ tags:
     description: Each accepted test's result, its values and its validation.
   - name: critical-alerts
     description: Critical values, the calls about them and the lab's call time (ADR-068).
+  - name: reflex-orders
+    description: Tests a validated value called for, waiting for a signatory (ADR-112).
+  - name: range-corrections
+    description: Results read against a reference range that was corrected since (ADR-145).
   - name: history-imports
     description: The lab's earlier results, imported from its old LIS (ADR-093).
 paths:
@@ -44,6 +48,12 @@ paths:
             type: string
             pattern: '^[0-9]{10}$'
             example: '0000012345'
+        - name: department
+          in: query
+          required: false
+          description: Only this department's tests.
+          schema:
+            $ref: '#/components/schemas/Department'
       responses:
         '200':
           description: The tests.
@@ -102,7 +112,10 @@ paths:
         `dilutionFactor` with Required, Range or NotAllowed (ADR-069), and `value` with Calculated for
         a calculated parameter (ADR-071); RESULTS_TEST_VALIDATED when
         the test is validated. A narrative keeps its line breaks, up to 2,000 characters; any other
-        value is one line of up to 60.
+        value is one line of up to 60. A parameter that can't be measured is given why, in
+        `notMeasurable`, instead of a value (ADR-144); `notMeasurable` is named with NotAlone when a
+        value, `repeat` or `dilutionFactor` comes with it, with Calculated for a calculated
+        parameter, and with NotAllowed for one of free text.
       x-permission: results.result.record
       parameters:
         - $ref: '#/components/parameters/TestResultId'
@@ -138,6 +151,51 @@ paths:
           $ref: '../common/responses.yaml#/PreconditionFailed'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/results/test-results/{testResultId}/withdrawal:
+    put:
+      tags: [test-results]
+      operationId: withdrawValues
+      summary: Withdraw a test's values
+      description: >
+        Withdraws every value of the test, because they are another sample's (ADR-144): they stay in
+        its history, marked with the reason, the test waits for its own values, and those an analyzer
+        sent return to the unmatched queue. RESULTS_WITHDRAWAL_INVALID when the reason isn't 3 to 500
+        characters, RESULTS_NOTHING_TO_WITHDRAW when the test has no value, and
+        RESULTS_TEST_VALIDATED when it is validated.
+      x-permission: results.result.record
+      parameters:
+        - $ref: '#/components/parameters/TestResultId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewWithdrawal'
+      responses:
+        '200':
+          description: The test's result, without values.
+          headers:
+            ETag:
+              description: The test result's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResultDetails'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/results/test-results/{testResultId}/validation:
     put:
       tags: [test-results]
@@ -147,9 +205,11 @@ paths:
         The technologist's technical validation of the version of the test they looked at (plan
         §3.5): it then waits for a signatory. Validating a validated test changes nothing.
         RESULTS_VALUES_MISSING when a parameter has no value; RESULTS_UNIT_MISMATCH when an analyzer
-        sent a value in another unit; RESULTS_NOT_IN_LIST when an analyzer sent a value outside the
+        sent a value in another unit, and RESULTS_UNIT_MISSING one with no unit the lab vouched for
+        (ADR-127); RESULTS_NOT_IN_LIST when an analyzer sent a value outside the
         parameter's answers (ADR-067); RESULTS_QC_GATE_CLOSED while the QC gate holds the test
-        (ADR-083).
+        (ADR-083), and RESULTS_QC_MISSING while no QC run passed in time and the lab holds results
+        without one (ADR-145).
       x-permission: results.result.validate
       parameters:
         - $ref: '#/components/parameters/TestResultId'
@@ -286,6 +346,201 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/results/range-corrections:
+    get:
+      tags: [range-corrections]
+      operationId: listAffectedResults
+      summary: List the results a corrected reference range changes
+      description: >
+        The results of a test, at the sites the signatory works at, that would read differently against
+        the ranges of its active version, the latest collected first, up to 200: in process, to
+        validate and validated ones. Only a version that changed nothing but ranges is compared: one
+        with another method, unit, decimals, answers or formula measures something else.
+        RESULTS_NO_RANGES_IN_FORCE when the test has no active version.
+      x-permission: results.range-correction.approve
+      parameters:
+        - name: testId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: days
+          in: query
+          description: How many days back the samples were collected, at most.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1095
+            default: 90
+      responses:
+        '200':
+          description: The results, with what changes of each.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AffectedResultList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+    post:
+      tags: [range-corrections]
+      operationId: correctRanges
+      summary: Have results read against the corrected ranges
+      description: >
+        A signatory approves that the results named are read against the ranges of the test's active
+        version from now on. An open test is read again at once, each value that reads differently as a
+        new revision. A validated one is never changed: its report can't be signed until it is sent
+        back to the bench, which reads it again, and a report already signed is listed as outdated.
+        404 when a test result isn't one of the test at the signatory's sites.
+        RESULTS_RANGE_CORRECTION_INVALID when none, too many or repeated tests are named, one can't be
+        read against these ranges (NotCorrectable), or the reason is blank;
+        RESULTS_RANGES_CHANGED_AGAIN when the version named is no longer the active one.
+      x-permission: results.range-correction.approve
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewRangeCorrection'
+      responses:
+        '201':
+          description: What was done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectedRanges'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/results/reflex-orders:
+    get:
+      tags: [reflex-orders]
+      operationId: listReflexOrders
+      summary: List the reflex tests waiting for a decision
+      description: >
+        The tests that validated values called for by their versions' reflex rules, and nobody has
+        decided on, at the sites the staff member works at, oldest first, up to 200; only one visit's
+        when asked.
+      x-permission: results.result.view
+      parameters:
+        - name: visitId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The reflex tests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReflexOrderList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/results/reflex-orders/{reflexOrderId}/approval:
+    post:
+      tags: [reflex-orders]
+      operationId: approveReflexOrder
+      summary: Approve a reflex test
+      description: >
+        Adds the test to the visit, at its active version and its price now on the visit's rate card,
+        and to a sample of the visit the lab has accepted, in the test's tube and still within its
+        stability limits; or does neither. RESULTS_REFLEX_DECIDED when it no longer waits, and
+        RESULTS_REFLEX_TEST_UNAVAILABLE when the test has no active version. The sample's refusals are
+        SPECIMEN_NO_STABILITY_LIMITS, SPECIMEN_NO_SAMPLE_FOR_TEST and SPECIMEN_PAST_STABILITY; the
+        visit's are ORDERS_TEST_ALREADY_ORDERED, ORDERS_VISIT_FULL, ORDERS_REPORT_SIGNED,
+        ORDERS_TEST_NOT_ORDERABLE and ORDERS_TEST_NOT_PRICED. 404 when the lab has no such reflex test
+        at a site the staff member decides them at.
+      x-permission: results.reflex-order.decide
+      parameters:
+        - $ref: '#/components/parameters/ReflexOrderId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      responses:
+        '200':
+          description: The reflex test, approved.
+          headers:
+            ETag:
+              description: The reflex test's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReflexOrder'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/results/reflex-orders/{reflexOrderId}/decline:
+    post:
+      tags: [reflex-orders]
+      operationId: declineReflexOrder
+      summary: Decline a reflex test
+      description: >
+        Records why the test isn't to be done; nothing is ordered. RESULTS_REFLEX_DECIDED when it no
+        longer waits; RESULTS_REFLEX_DECISION_INVALID naming `note` (Required, Size). 404 when the lab
+        has no such reflex test at a site the staff member decides them at.
+      x-permission: results.reflex-order.decide
+      parameters:
+        - $ref: '#/components/parameters/ReflexOrderId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReflexDecline'
+      responses:
+        '200':
+          description: The reflex test, declined.
+          headers:
+            ETag:
+              description: The reflex test's version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReflexOrder'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/results/critical-policy:
     get:
       tags: [critical-alerts]
@@ -310,7 +565,9 @@ paths:
       description: >
         Sets the minutes staff have to tell someone of a critical value, for alerts opened from now
         on, and the contact an alert still open at its time is sent to by SMS (ADR-088); without
-        `escalation` the lab has none. RESULTS_CRITICAL_POLICY_INVALID names `callWithinMinutes`
+        `escalation` the lab has none. `secondEscalation` is sent it when the first one's message fails
+        (ADR-146), so it needs a first (`escalation.name`, Required), with another number
+        (`secondEscalation.mobile`, Duplicate). Its fields are checked like the first's. RESULTS_CRITICAL_POLICY_INVALID names `callWithinMinutes`
         (Range) outside 5 to 240, `escalation.name` when blank (Required) or longer than 100
         characters (Size), and `escalation.mobile` when blank (Required) or not an Indian mobile
         number (Pattern).
@@ -401,6 +658,13 @@ components:
       schema:
         type: string
         format: uuid
+    ReflexOrderId:
+      name: reflexOrderId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ParameterCode:
       name: parameterCode
       in: path
@@ -409,6 +673,93 @@ components:
         type: string
         maxLength: 16
   schemas:
+    AffectedResultList:
+      type: object
+      required: [versionId, testCode, testName, items, more]
+      properties:
+        versionId:
+          type: string
+          format: uuid
+          description: The test's active version, whose ranges are compared; name it to approve them.
+        testCode:
+          type: string
+        testName:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AffectedResult'
+        more:
+          type: boolean
+          description: Whether there are more than are listed.
+    AffectedResult:
+      type: object
+      required: [test, changes]
+      properties:
+        test:
+          $ref: '#/components/schemas/TestResultSummary'
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/RangeChange'
+    RangeChange:
+      type: object
+      description: >
+        How a parameter reads against the ranges in use and against the corrected ones. A sensitive
+        test's values and flags are left out.
+      required: [parameterCode, parameterName]
+      properties:
+        parameterCode:
+          type: string
+        parameterName:
+          type: string
+        value:
+          type: string
+          description: The value as reported; absent while there is none.
+        unit:
+          type: string
+        flagBefore:
+          $ref: '#/components/schemas/Flag'
+        flagAfter:
+          $ref: '#/components/schemas/Flag'
+        rangeBefore:
+          $ref: '#/components/schemas/RangeUsed'
+        rangeAfter:
+          $ref: '#/components/schemas/RangeUsed'
+    NewRangeCorrection:
+      type: object
+      required: [testId, versionId, testResultIds, reason]
+      properties:
+        testId:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+        testResultIds:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: string
+            format: uuid
+        reason:
+          type: string
+          maxLength: 500
+          description: Why the results are read again, such as what was wrong with the range.
+    CorrectedRanges:
+      type: object
+      required: [id, reread, toSendBack]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reread:
+          type: integer
+          description: How many open tests were read again.
+        toSendBack:
+          type: integer
+          description: How many validated tests wait to be sent back to the bench.
     NewHistoryImport:
       type: object
       required: [csv]
@@ -468,15 +819,56 @@ components:
         recollected sample of a rejected one gets a new test result.
     Flag:
       type: string
-      enum: [normal, low, high, critical-low, critical-high, no-range, not-numeric, unit-mismatch, abnormal, not-in-list]
+      enum:
+        [
+          normal,
+          low,
+          high,
+          critical-low,
+          critical-high,
+          no-range,
+          not-numeric,
+          unit-mismatch,
+          unit-missing,
+          abnormal,
+          not-in-list,
+          not-measurable,
+        ]
       description: >
         How a value with a unit compares with the range used: low, high or normal, limits included;
         critical-low below the range's critical low and critical-high above its critical high, which
         open a critical alert (ADR-068);
         no-range when no range applies to the patient; not-numeric when it isn't a plain number;
-        unit-mismatch when an analyzer sent it in another unit, which is never compared. A value of
+        unit-mismatch when an analyzer sent it in another unit, and unit-missing when it sent none and
+        the approved mapping doesn't say which it is in: neither is ever compared. A value of
         an answer list is normal, or abnormal for an answer the pathologist marked so, or
-        not-in-list when an analyzer sent another value (ADR-067).
+        not-in-list when an analyzer sent another value (ADR-067). Not-measurable when staff said the
+        parameter couldn't be measured on the sample (ADR-144).
+    NotMeasurable:
+      type: string
+      description: Why a parameter couldn't be measured on the sample (ADR-144); the report prints it in words.
+      enum: [platelets-clumped, haemolysed, lipaemic, icteric, clotted, insufficient, interference, no-reading]
+    NewWithdrawal:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          description: Why the values aren't this sample's, such as two tubes swapped on the analyzer.
+    ValueWithdrawal:
+      type: object
+      description: Why the value was withdrawn from the test, when and by whom (ADR-144).
+      required: [reason, at, by]
+      properties:
+        reason:
+          type: string
+        at:
+          type: string
+          format: date-time
+        by:
+          type: string
+          format: uuid
     ValueSource:
       type: string
       description: Where a value came from; calculated for one worked out by its version's formula (ADR-071).
@@ -484,6 +876,13 @@ components:
     PatientSex:
       type: string
       enum: [female, male, other]
+    PatientPregnancy:
+      type: string
+      enum: [unknown, first, second, third]
+      description: >
+        The trimester of the patient's pregnancy when the sample was collected, which chose the
+        ranges by trimester (ADR-110); `unknown` when nobody recorded the weeks, so a parameter with
+        such ranges is read against critical limits only.
     TestResultSummary:
       type: object
       required:
@@ -564,10 +963,29 @@ components:
           type: boolean
           description: >
             The QC gate holds the test: a value of it came from an analyzer whose QC of the test has
-            a violation open, so it isn't validated until the violation is resolved (ADR-083).
+            a violation open, so it isn't validated until the violation is resolved (ADR-083); or no
+            QC run passed in time, and the lab holds results without one (ADR-145).
+        qcMissing:
+          type: boolean
+          description: >
+            Present, and true, when no QC run of the test passed on the analyzer in the hours the lab
+            asks for before a value was measured (ADR-145). The test is held only when `qcHeld` is true.
         urgent:
           type: boolean
           description: Present, and true, when the test's visit is urgent. The worklist lists such tests first.
+        sampleRemarks:
+          type: array
+          description: >
+            What was wrong with the sample when the lab accepted it (ADR-145), which its report prints;
+            absent when nothing was. Such a test is looked at on its own, never validated in a batch.
+          items:
+            $ref: '#/components/schemas/SampleRemark'
+    SampleRemark:
+      type: string
+      enum: [haemolysed, lipaemic, icteric, low-volume, past-stability]
+      description: >
+        What is wrong with a sample the lab tests all the same (ADR-145): haemolysed, lipaemic, icteric,
+        less of it than asked for, or past a stability limit.
     TestResultList:
       type: object
       required: [items]
@@ -576,6 +994,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TestResultSummary'
+        more:
+          type: boolean
+          description: Whether more tests wait than are listed.
+    Department:
+      type: string
+      enum: [haematology, clinical_pathology, biochemistry, microbiology, histopathology, cytopathology]
+      description: The laboratory department a test belongs to (ADR-047).
     TestResultDetails:
       allOf:
         - $ref: '#/components/schemas/TestResultSummary'
@@ -595,9 +1020,24 @@ components:
             patientCorrected:
               type: boolean
               description: >
-                Whether the test was validated against a sex or age the lab has since corrected
-                (ADR-103): its flags and ranges are those of the earlier details until it is sent
+                Whether the test was validated against a sex, age or pregnancy the lab has since
+                corrected (ADR-103, ADR-110): its flags and ranges are those of the earlier details until it is sent
                 back to the bench, which reads its values again.
+            rangesCorrected:
+              type: boolean
+              description: >
+                Present, and true, when the test was validated against a reference range the lab has
+                since corrected (ADR-145): it is read again once it is sent back to the bench.
+            patientPregnancy:
+              $ref: '#/components/schemas/PatientPregnancy'
+            patientAgeFromDays:
+              type: integer
+              description: >
+                The youngest the patient may have been when the sample was collected, when the lab knows
+                only the year they were born or the age they gave (ADR-128); absent otherwise.
+            patientAgeToDays:
+              type: integer
+              description: The oldest they may have been; absent when their birth date is known.
             results:
               type: array
               items:
@@ -651,6 +1091,8 @@ components:
             the range it was flagged against.
         value:
           $ref: '#/components/schemas/Revision'
+        printed:
+          $ref: '#/components/schemas/PrintedValue'
         revisions:
           type: array
           description: Every value the parameter had, oldest first; the last is its value.
@@ -751,6 +1193,12 @@ components:
           description: >
             Present and true when the analyzer sent the value with a status other than final or a
             correction, such as preliminary: the test is validated on its own after it is looked at.
+        analyzerUnitMissing:
+          type: boolean
+          description: >
+            Present and true when the analyzer sent the value with no unit and the approved mapping
+            doesn't say which it is in: it is compared with nothing, and is entered by the bench or
+            measured again before the test is validated (ADR-127).
         reason:
           type: string
           description: Why it replaced the revision before; absent for the first.
@@ -773,6 +1221,10 @@ components:
         formula:
           type: string
           description: For a calculated value, the formula that gave it (ADR-071).
+        notMeasurable:
+          $ref: '#/components/schemas/NotMeasurable'
+        withdrawn:
+          $ref: '#/components/schemas/ValueWithdrawal'
     DeltaCheck:
       type: object
       description: >
@@ -810,7 +1262,7 @@ components:
       enum: [rerun, dilution]
     EnteredValue:
       type: object
-      required: [value]
+      description: A value, or why the parameter can't be measured on the sample (ADR-144).
       properties:
         value:
           type: string
@@ -828,6 +1280,8 @@ components:
           description: >
             For a dilution, its factor from 2 to 10,000: the value is the reading on the diluted
             sample, and the server reports it times the factor.
+        notMeasurable:
+          $ref: '#/components/schemas/NotMeasurable'
     ValidationBatch:
       type: object
       required: [items]
@@ -910,6 +1364,19 @@ components:
           type: string
         note:
           type: string
+    PrintedValue:
+      type: object
+      description: >
+        The value as the report prints it, when the test's version has a display unit
+        for the parameter (ADR-114), such as 2.50 lakhs/cumm for 250 10*3/uL.
+      required: [value, unit]
+      properties:
+        value:
+          type: string
+          example: '2.50'
+        unit:
+          type: string
+          example: lakhs/cumm
     CriticalValue:
       type: object
       required: [parameterCode, parameterName, reportedValue, flag]
@@ -927,9 +1394,103 @@ components:
           $ref: '#/components/schemas/Flag'
         range:
           $ref: '#/components/schemas/RangeUsed'
+        printed:
+          $ref: '#/components/schemas/PrintedValue'
+    ReflexOrderList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReflexOrder'
+        more:
+          type: boolean
+          description: Whether there are more than are listed; absent from a list that is never cut.
+    ReflexOrderStatus:
+      type: string
+      description: >
+        Waiting for a signatory; approved, and so on the visit; declined; or withdrawn, because its
+        value went back to the bench or its test was cancelled first.
+      enum: [proposed, approved, declined, withdrawn]
+    ReflexOrder:
+      type: object
+      required: [id, version, status, proposedAt, source, parameterName, ruleSource]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ReflexOrderStatus'
+        proposedAt:
+          type: string
+          format: date-time
+        source:
+          $ref: '#/components/schemas/TestResultSummary'
+        parameterName:
+          type: string
+          description: The parameter whose value called for the test.
+        value:
+          $ref: '#/components/schemas/ReflexValue'
+        ruleSource:
+          type: string
+          description: Where the rule comes from, as the pathologist approved it.
+        test:
+          $ref: '#/components/schemas/ReflexTest'
+        keepsUntil:
+          type: string
+          format: date-time
+          description: >
+            Until when the sample keeps for the test, by its fewest stability hours; absent when the
+            test has no stability limits, so it can't be approved.
+        note:
+          type: string
+          description: Why it was declined.
+        orderItemId:
+          type: string
+          format: uuid
+          description: The visit's test it became, once approved.
+    ReflexValue:
+      type: object
+      description: >
+        The value that called for the test. Absent for a sensitive test (`source.sensitive`): staff
+        allowed to see it open the test, which is audited (ADR-079).
+      required: [reportedValue]
+      properties:
+        reportedValue:
+          type: string
+        unit:
+          type: string
+        flag:
+          $ref: '#/components/schemas/Flag'
+        range:
+          $ref: '#/components/schemas/RangeUsed'
+    ReflexTest:
+      type: object
+      description: The test to add, at its active version; absent when it has none any more.
+      required: [id, code, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+    ReflexDecline:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 500
+          example: The doctor has a recent result
     CriticalAlert:
       type: object
-      required: [id, status, openedAt, dueAt, test, criticalValues, calls]
+      required: [id, status, openedAt, dueAt, test, criticalValues, calls, escalations]
       properties:
         id:
           type: string
@@ -961,8 +1522,45 @@ components:
           description: The calls about it, in the order made.
           items:
             $ref: '#/components/schemas/CriticalCall'
+        escalations:
+          type: array
+          description: The messages that sent it to the lab's escalation contacts, in order; none for an alert closed in time.
+          items:
+            $ref: '#/components/schemas/AlertEscalation'
+        doctor:
+          $ref: '#/components/schemas/AlertDoctor'
         callBack:
           $ref: '#/components/schemas/CallBack'
+    AlertEscalation:
+      type: object
+      description: One SMS to an escalation contact about an overdue alert (ADR-088, ADR-146).
+      required: [contact, sentAt]
+      properties:
+        contact:
+          $ref: '#/components/schemas/EscalationStep'
+        sentAt:
+          type: string
+          format: date-time
+        failedAt:
+          type: string
+          format: date-time
+          description: When it failed for good. Absent unless it did.
+    EscalationStep:
+      type: string
+      description: The lab's escalation contact, or its second one, sent an alert once the first one's message has failed.
+      enum: [first, second]
+    AlertDoctor:
+      type: object
+      description: >
+        The doctor who referred the patient, to phone about an open alert. Absent when none did, and on a
+        closed alert.
+      required: [fullName]
+      properties:
+        fullName:
+          type: string
+        mobile:
+          type: string
+          description: The mobile number the lab has for them. Absent when it has none.
     CallBack:
       type: object
       description: >
@@ -998,6 +1596,8 @@ components:
           maximum: 240
           description: The minutes staff have to tell someone of a critical value.
         escalation:
+          $ref: '#/components/schemas/EscalationContact'
+        secondEscalation:
           $ref: '#/components/schemas/EscalationContact'
     EscalationContact:
       type: object

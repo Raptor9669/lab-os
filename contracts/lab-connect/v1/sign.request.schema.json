@@ -50,7 +50,7 @@
             "type": "string",
             "contentEncoding": "base64",
             "maxLength": 8192,
-            "description": "What PAdES signs of the report"
+            "description": "What PAdES signs of the report: the DER set of its signed attributes (content type, message digest and signing certificate), which the helper checks before it signs (ADR-108)"
           }
         },
         "additionalProperties": false

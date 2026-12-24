@@ -5,6 +5,7 @@
 - **Date:** 2026-12-20
 - **Changes:** ADR-063 (a sample is rejected "only a received sample, never an accepted one");
   implementation guide §22.11, §22.13 and §22.16. Builds on ADR-041, ADR-044 and ADR-098
+- **Changed by:** ADR-147, under which a stored sample can be rejected
 
 ## Context
 

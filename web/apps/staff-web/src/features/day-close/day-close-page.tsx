@@ -1,37 +1,30 @@
-import { zodResolver } from '@hookform/resolvers/zod';
-import { ApiProblem, newIdempotencyKey } from '@labos/api-client';
+import { newIdempotencyKey } from '@labos/api-client';
 import {
   type DayClose,
   type DayCloseSummary,
   type GetDayCloseSummaryParams,
-  type NewDayClose,
   getGetDayCloseSummaryQueryKey,
   useCreateDayClose,
   useGetDayCloseSummary,
+  useListUnbilledVisits,
 } from '@labos/api-client/billing';
 import { useListSites } from '@labos/api-client/platform';
 import { formatDateTime, formatRupees, todayInIst } from '@labos/i18n';
-import { Alert, Button, Card, CardContent, CardHeader, Field, Input, Select, Textarea } from '@labos/ui';
+import { Alert, Button, Card, CardContent, CardHeader, Field, Input, Select } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { browser } from '../../app/browser';
 import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
-import { BILLS_FEATURE } from '../bills/permissions';
-import {
-  type DayCloseValues,
-  MAX_CLOSE_REASON,
-  dayCloseSchema,
-  differences,
-  isDayCloseValidationKey,
-  serverDayCloseError,
-} from './day-close-form';
+import { useCan } from '../../app/session';
+import { BILLS_FEATURE, BillPermissions } from '../bills/permissions';
+import { CloseForm } from './close-form';
 import { DayClosePermissions } from './permissions';
-import { Detail, Difference, TakingsDetails } from './takings';
+import { Detail, Difference, TakingsDetails, TillDetails } from './takings';
 
 export function DayClosePage() {
   return (
@@ -109,12 +102,15 @@ function CloseMyDay() {
               {t('common:status.loading')}
             </p>
           ) : (
-            <TakingsDetails takings={summary.data.takings} />
+            <div className="flex flex-col gap-4">
+              <TakingsDetails takings={summary.data.takings} />
+              <Unbilled siteId={siteId} date={date} />
+            </div>
           )}
         </CardContent>
       </Card>
       {summary.data === undefined ? null : summary.data.close === undefined ? (
-        <CloseForm key={`${siteId}/${date}`} params={{ siteId, date }} summary={summary.data} />
+        <CloseMine key={`${siteId}/${date}`} params={{ siteId, date }} summary={summary.data} />
       ) : (
         <ClosedDay close={summary.data.close} />
       )}
@@ -122,34 +118,33 @@ function CloseMyDay() {
   );
 }
 
-interface CloseFormProps {
+/** The visits of the day with tests on no bill, to bill before the day is closed (ADR-139). */
+function Unbilled({ siteId, date }: { siteId: string; date: string }) {
+  const { t } = useTranslation('billing');
+  const canBill = useCan(BillPermissions.create);
+  const visits = useListUnbilledVisits({ siteId, from: date, until: date }, { query: { enabled: canBill } });
+  const count = visits.data?.items.length ?? 0;
+  if (count === 0) return null;
+  return (
+    <Alert tone="warning" className="print:hidden">
+      {t('dayClose.unbilled', { count })}{' '}
+      <Link to="/unbilled-visits" className="font-medium underline underline-offset-4">
+        {t('dayClose.seeUnbilled')}
+      </Link>
+    </Alert>
+  );
+}
+
+interface CloseMineProps {
   /** What the day's summary was asked for with. */
   params: GetDayCloseSummaryParams;
   summary: DayCloseSummary;
 }
 
-/** What the staff member counted, closed against what is expected. */
-function CloseForm({ params, summary }: CloseFormProps) {
-  const { t } = useTranslation(['billing', 'common']);
-  const id = useId();
+/** What the staff member counted, closed against what is expected; the till starts with what they last left in it. */
+function CloseMine({ params, summary }: CloseMineProps) {
   const queryClient = useQueryClient();
   const [idempotencyKey] = useState(newIdempotencyKey);
-  const { takings } = summary;
-  const form = useForm<DayCloseValues, unknown, NewDayClose>({
-    resolver: zodResolver(dayCloseSchema(summary.site.id, summary.date, takings)),
-    defaultValues: { cash: '', upi: '', reason: '' },
-    mode: 'onTouched',
-  });
-  const counted = useWatch({ control: form.control, name: ['cash', 'upi'] });
-  const difference = differences({ cash: counted[0], upi: counted[1] }, takings);
-  const needsReason = (difference.cash ?? 0) !== 0 || (difference.upi ?? 0) !== 0;
-  const errors = form.formState.errors;
-  const message = (key: string | undefined) =>
-    key === undefined
-      ? undefined
-      : isDayCloseValidationKey(key)
-        ? t(`dayClose.validation.${key}`)
-        : t('common:errors.fallback');
   const close = useCreateDayClose({
     mutation: {
       onSuccess: (closed) => {
@@ -157,74 +152,22 @@ function CloseForm({ params, summary }: CloseFormProps) {
         queryClient.setQueryData<DayCloseSummary>(queryKey, { ...summary, close: closed });
         void queryClient.invalidateQueries({ queryKey });
       },
-      onError: (problem) => {
-        if (!(problem instanceof ApiProblem)) return;
-        problem.errors.forEach((error) => {
-          const placed = serverDayCloseError(error.field, error.code);
-          if (placed !== null) form.setError(placed.field, { message: placed.message }, { shouldFocus: true });
-        });
-      },
     },
   });
-  const placed =
-    close.error instanceof ApiProblem &&
-    close.error.errors.some((error) => serverDayCloseError(error.field, error.code));
-
   return (
     <Card>
       <CardContent className="pt-6">
-        <form
-          noValidate
-          aria-labelledby={`${id}-title`}
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            void form.handleSubmit((values) => {
-              close.mutate({ data: values, headers: { 'Idempotency-Key': idempotencyKey } });
-            })(event);
+        <CloseForm
+          siteId={summary.site.id}
+          date={summary.date}
+          takings={summary.takings}
+          floatPaise={summary.lastLeftPaise}
+          closing={close.isPending}
+          problem={close.error}
+          onClose={(data) => {
+            close.mutate({ data, headers: { 'Idempotency-Key': idempotencyKey } });
           }}
-        >
-          <h2 id={`${id}-title`} className="font-medium">
-            {t('dayClose.form.title')}
-          </h2>
-          <p className="text-sm text-muted-foreground">{t('dayClose.form.hint')}</p>
-          {close.error === null || placed ? null : <ProblemAlert problem={close.error} />}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              id={`${id}-cash`}
-              label={t('dayClose.form.cash')}
-              hint={difference.cash === undefined ? undefined : <Difference paise={difference.cash} />}
-              error={message(errors.cash?.message)}
-              required
-            >
-              {(control) => <Input {...control} {...form.register('cash')} inputMode="decimal" className="max-w-40" />}
-            </Field>
-            <Field
-              id={`${id}-upi`}
-              label={t('dayClose.form.upi')}
-              hint={difference.upi === undefined ? undefined : <Difference paise={difference.upi} />}
-              error={message(errors.upi?.message)}
-              required
-            >
-              {(control) => <Input {...control} {...form.register('upi')} inputMode="decimal" className="max-w-40" />}
-            </Field>
-          </div>
-          {needsReason ? (
-            <Field
-              id={`${id}-reason`}
-              label={t('dayClose.form.reason')}
-              hint={t('dayClose.form.reasonHint')}
-              error={message(errors.reason?.message)}
-              required
-            >
-              {(control) => (
-                <Textarea {...control} {...form.register('reason')} maxLength={MAX_CLOSE_REASON} rows={2} />
-              )}
-            </Field>
-          ) : null}
-          <Button type="submit" className="w-fit" disabled={close.isPending}>
-            {close.isPending ? t('dayClose.form.closing') : t('dayClose.form.submit')}
-          </Button>
-        </form>
+        />
       </CardContent>
     </Card>
   );
@@ -247,7 +190,15 @@ function ClosedDay({ close }: { close: DayClose }) {
             <span className="tabular-nums">{formatRupees(close.countedUpiPaise)}</span>{' '}
             <Difference paise={close.upiDifferencePaise} />
           </Detail>
+          <Detail term={t('dayClose.form.card')}>
+            <span className="tabular-nums">{formatRupees(close.countedCardPaise)}</span>{' '}
+            <Difference paise={close.cardDifferencePaise} />
+          </Detail>
           {close.reason === undefined ? null : <Detail term={t('dayClose.form.reason')}>{close.reason}</Detail>}
+          {close.closedForThemBy === undefined ? null : (
+            <Detail term={t('dayClose.closedForThemBy')}>{close.closedForThemBy}</Detail>
+          )}
+          <TillDetails close={close} />
         </dl>
         <Button
           variant="secondary"

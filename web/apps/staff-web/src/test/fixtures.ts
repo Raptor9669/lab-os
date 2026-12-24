@@ -20,7 +20,16 @@ import type {
   Withdrawal,
 } from '@labos/api-client/consent';
 import type { Patient, PatientMatch, PatientSummary, Practitioner } from '@labos/api-client/identity';
-import type { Advance, Bill, DayClose, DayTakings, Discount, Due, Refund } from '@labos/api-client/billing';
+import type {
+  Advance,
+  Bill,
+  DayClose,
+  DayTakings,
+  Discount,
+  Due,
+  Refund,
+  UnmatchedPayment,
+} from '@labos/api-client/billing';
 import type { Prescription, ReferenceLab, SendOut, Visit } from '@labos/api-client/orders';
 import type { Site, SiteDetails, SiteRules, StaffMember, StaffSession } from '@labos/api-client/platform';
 import type {
@@ -43,6 +52,7 @@ import type {
   ParallelRunDifference,
   QcMaterial,
   QcRuleCode,
+  QcResultsAtRisk,
   QcRun,
   QcTarget,
   QcViolation,
@@ -62,6 +72,7 @@ import type {
   Flag,
   ParameterResult,
   RangeUsed,
+  ReflexOrder,
   Revision,
   TestResultDetails,
   TestResultSummary,
@@ -105,6 +116,7 @@ export const deskSession: StaffSession = {
     'pricing.rate.view',
     'specimen.label.create',
     'specimen.sample.collect',
+    'specimen.sample.send',
     'specimen.sample.view',
   ],
 };
@@ -216,21 +228,27 @@ export const adminSession: StaffSession = {
     'billing.bill.create',
     'billing.bill.view',
     'billing.close.view',
+    'billing.close.manage',
     'billing.discount.approve',
     'billing.discount.request',
+    'billing.payer-receipt.manage',
     'billing.payment.create',
     'billing.prefix.manage',
     'billing.refund.approve',
     'billing.refund.request',
+    'billing.register.view',
+    'billing.wording.manage',
     'catalog.mapping.import',
     'catalog.mapping.propose',
     'catalog.mapping.view',
     'catalog.package.manage',
+    'catalog.panel.manage',
     'catalog.test.edit',
     'catalog.test.view',
     'connect.device.enrol',
     'connect.device.revoke',
     'connect.device.view',
+    'connect.offline-alert.manage',
     'connect.printer.manage',
     'connect.printer.view',
     'consent.breach.manage',
@@ -261,6 +279,9 @@ export const adminSession: StaffSession = {
     'orders.visit.create',
     'orders.visit.view',
     'platform.device.manage',
+    'platform.emergency-access.open',
+    'platform.emergency-access.review',
+    'platform.retention.manage',
     'platform.site.manage',
     'platform.site.view',
     'platform.staff.manage',
@@ -274,6 +295,7 @@ export const adminSession: StaffSession = {
     'quality.lis-verification.view',
     'quality.parallel-run.explain',
     'quality.parallel-run.run',
+    'reporting.report.draw-evidence',
     'reporting.report.view',
     'results.critical-call.log',
     'results.critical-policy.manage',
@@ -288,6 +310,7 @@ export const adminSession: StaffSession = {
     'specimen.sample.aliquot',
     'specimen.sample.back-enter',
     'specimen.sample.collect',
+    'specimen.sample.send',
     'specimen.sample.dispose',
     'specimen.sample.receive',
     'specimen.sample.store',
@@ -327,6 +350,8 @@ export const pathologistSession: StaffSession = {
     'reporting.report.authorise',
     'reporting.report.view',
     'results.critical-call.log',
+    'results.range-correction.approve',
+    'results.reflex-order.decide',
     'results.result.record',
     'results.result.validate',
     'results.result.view',
@@ -484,6 +509,7 @@ export const hcPackageRate: PackageRateItem = {
 // Rate cards (ADR-051): an invented scheme card and company card.
 
 export const RATE_CARDS_PATH = '/api/v1/pricing/rate-cards';
+export const ORDERABLE_PANELS_PATH = '/api/v1/orders/panels';
 
 /** A scheme card asking for the beneficiary's card number, with the CBC at ₹300 and nothing else. */
 export const schemeCard: RateCardDetails = {
@@ -493,6 +519,7 @@ export const schemeCard: RateCardDetails = {
   status: 'active',
   referenceLabel: 'Scheme card number',
   unlistedTests: 'refused',
+  onCredit: false,
   version: 0,
   items: [
     { ...cbcRate, current: { amountPaise: 30000, effectiveFrom: '2026-12-01T04:30:00Z' } },
@@ -508,6 +535,7 @@ export const companyCard: RateCardDetails = {
   name: 'Fixture Company',
   status: 'active',
   unlistedTests: 'walk_in',
+  onCredit: false,
   version: 3,
   items: [
     { ...cbcRate, current: { amountPaise: 35000, effectiveFrom: '2026-12-01T04:30:00Z' } },
@@ -523,6 +551,7 @@ export function cardSummaryOf(card: RateCardDetails): RateCardSummary {
     name: card.name,
     status: card.status,
     unlistedTests: card.unlistedTests,
+    onCredit: card.onCredit,
     version: card.version,
     ...(card.referenceLabel === undefined ? {} : { referenceLabel: card.referenceLabel }),
   };
@@ -647,10 +676,27 @@ export const CONSENTS_PATH = '/api/v1/consent/patients';
 /** What [of] chose: nothing asked yet, unless [purposes] say otherwise. */
 export function patientConsents(
   of: Patient,
-  purposes: PurposeConsent[] = noticeTemplate.purposes.map((purpose) => ({ purpose, status: 'not_asked' })),
+  purposes: PurposeConsent[] = noticeTemplate.purposes.map((purpose) => ({
+    purpose,
+    status: 'not_asked',
+    onOtherRecord: false,
+  })),
   lastCapture?: ConsentCapture,
 ): PatientConsents {
-  return { patientId: of.id, purposes, ...(lastCapture === undefined ? {} : { lastCapture }) };
+  return { patientId: of.id, child: false, purposes, ...(lastCapture === undefined ? {} : { lastCapture }) };
+}
+
+/** The test patient as a ten-year-old, with their own number on the record and [whose]. */
+export function childPatient(whose?: 'parent' | 'guardian'): Patient {
+  return {
+    ...patient,
+    birthDate: { date: '2016-01-01', precision: 'exact' },
+    age: { years: 10, months: 11, days: 13 },
+    contacts: [
+      ...patient.contacts,
+      ...(whose === undefined ? [] : [{ mobile: '9876500001', relationship: whose } as const]),
+    ],
+  };
 }
 
 /** The fake API's replies for [of]'s record, with its privacy choices under notice version 1, and its rights requests. */
@@ -1034,6 +1080,11 @@ export const deskTakings: DayTakings = {
   upiOutPaise: 0,
   expectedCashPaise: 25000,
   expectedUpiPaise: 5050,
+  cardInPaise: 0,
+  cardOutPaise: 0,
+  bankInPaise: 0,
+  bankOutPaise: 0,
+  expectedCardPaise: 0,
   billsCount: 1,
   billedPaise: 45000,
   discountsPaise: 0,
@@ -1052,8 +1103,10 @@ export const deskClose: DayClose = {
   takings: deskTakings,
   countedCashPaise: 24000,
   countedUpiPaise: 5050,
+  countedCardPaise: 0,
   cashDifferencePaise: -1000,
   upiDifferencePaise: 0,
+  cardDifferencePaise: 0,
   reason: 'Change given short',
 };
 
@@ -1074,6 +1127,7 @@ export const cbcBill: Bill = {
   totalPaise: 45000,
   paidPaise: 0,
   refundedPaise: 0,
+  creditedPaise: 0,
   duePaise: 45000,
   payments: [],
   upiQrAvailable: true,
@@ -1127,7 +1181,8 @@ export const pendingCancellation: Refund = {
   site: cbcBill.site,
   patient: cbcBill.patient,
   bill: { id: cbcBill.id, number: cbcBill.number },
-  cancelsBill: true,
+  kind: 'cancellation',
+  tests: ['Complete blood count'],
   method: 'cash',
   amountPaise: 10000,
   reason: 'Visit called off',
@@ -1149,6 +1204,19 @@ export const issuedCancellation: Refund = {
   version: 2,
 };
 
+/** ₹450 the gateway took for [cbcBill] after the desk had taken it in cash. */
+export const unmatchedPayment: UnmatchedPayment = {
+  id: 'a7b8c9d0-e1f2-4a3b-8c4d-5e6f7a8b9ca4',
+  bill: { id: cbcBill.id, number: cbcBill.number },
+  site: cbcBill.site,
+  patient: cbcBill.patient,
+  amountPaise: 45000,
+  upiReference: 'UTR4500001234',
+  paidAt: '2026-12-14T05:30:00Z',
+  reason: 'more-than-due',
+  version: 1,
+};
+
 /** [cbcBill] with ₹50 paid, as the dues list it. */
 export const cbcDue: Due = {
   billId: cbcBill.id,
@@ -1165,7 +1233,7 @@ export const cbcDue: Due = {
 export function paidBill(
   bill: Bill,
   amountPaise: number,
-  method: 'cash' | 'upi' | 'upi-gateway',
+  method: 'cash' | 'upi' | 'upi-gateway' | 'card' | 'bank-transfer',
   reference?: string,
 ): Bill {
   return {
@@ -1501,8 +1569,25 @@ export function criticalAlertOf(status: CriticalAlert['status'] = 'open', calls:
     test: resultSummaryOf(cbcResult),
     criticalValues: status === 'replaced' ? [] : [criticalHaemoglobin],
     calls,
+    escalations: [],
   };
 }
+
+export const REFLEX_ORDERS_PATH = '/api/v1/results/reflex-orders';
+
+/** Free T4, called for by the CBC's low haemoglobin at 10:40 AM: an invented rule, not clinical content. */
+export const proposedReflex: ReflexOrder = {
+  id: '5bc2d3e4-f5a6-4b7c-9d8e-0f1a2b3c4d5e',
+  version: 1,
+  status: 'proposed',
+  proposedAt: '2026-12-14T05:10:00Z',
+  source: resultSummaryOf({ ...cbcResult, status: 'validated' }),
+  parameterName: 'Haemoglobin',
+  value: { reportedValue: '9.8', unit: 'g/dL', flag: 'low', range: HB_RANGE },
+  ruleSource: 'Placeholder protocol',
+  test: { id: '6a7b8c9d-0e1f-4a2b-8c3d-4e5f60718293', code: 'FT4', name: 'Free T4' },
+  keepsUntil: '2026-12-15T04:50:00Z',
+};
 
 /** A call the bench logged at 10:42 AM to an invented doctor, reached or not. */
 export function criticalCall(reached: boolean): CriticalCall {
@@ -1645,6 +1730,7 @@ const reportedCbc: ReportTest = {
   name: 'Complete blood count',
   method: 'Fixture method',
   tube: 'edta',
+  sample: 'Blood specimen (EDTA)',
   validated: true,
   testResultId: cbcResult.id,
   sampleId: cbcSample.sampleId,
@@ -1657,7 +1743,7 @@ const reportedCbc: ReportTest = {
       parameterCode: 'TLC',
       name: 'Total leucocyte count',
       value: '7.50',
-      unit: '10*3/uL',
+      unit: '10³/µL',
       flag: 'normal',
       range: TLC_RANGE,
     },
@@ -1669,6 +1755,7 @@ const pendingAbo: ReportTest = {
   testCode: 'ABO',
   name: 'ABO blood group',
   tube: 'edta',
+  sample: 'Blood specimen (EDTA)',
   validated: false,
   values: [],
 };
@@ -1996,6 +2083,9 @@ export const QC_MATERIALS_PATH = '/api/v1/quality/qc-materials';
 export const QC_TARGETS_PATH = '/api/v1/quality/qc-targets';
 export const QC_RULE_SETS_PATH = '/api/v1/quality/qc-rule-sets';
 export const QC_RUNS_PATH = '/api/v1/quality/qc-runs';
+export const QC_READINGS_PATH = '/api/v1/quality/qc-readings';
+export const QC_REQUIREMENT_PATH = '/api/v1/quality/qc-requirement';
+export const QC_CONTROL_IDS_PATH = '/api/v1/quality/qc-control-ids';
 export const QC_VIOLATIONS_PATH = '/api/v1/quality/qc-violations';
 export const LEVEY_JENNINGS_PATH = '/api/v1/quality/levey-jennings';
 
@@ -2037,6 +2127,7 @@ export function qcRunOf(value: number, z: number, rules: QcRuleCode[] = []): QcR
     runAt: '2026-12-15T03:30:00Z',
     status: rejected ? 'rejected' : rules.length > 0 ? 'warning' : 'accepted',
     recordedAt: '2026-12-15T03:31:00Z',
+    fromAnalyzer: false,
     readings: [
       {
         material: qcLevel1,
@@ -2065,6 +2156,11 @@ export function qcViolation(): QcViolation {
     run: qcRunOf(14, 5, ['1-2s', '1-3s']),
     version: 1,
   };
+}
+
+/** What [qcViolation] puts in doubt since a run that passed the day before: [items]. */
+export function qcResultsAtRisk(items: QcResultsAtRisk['items']): QcResultsAtRisk {
+  return { lastGoodRunAt: '2026-12-14T03:30:00Z', from: '2026-12-14T03:30:00Z', items, more: false };
 }
 
 /** The Levey-Jennings chart of [hbTarget] over [points]' days. */

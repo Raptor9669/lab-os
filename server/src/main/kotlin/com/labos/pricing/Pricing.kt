@@ -41,6 +41,13 @@ enum class RateCardKind(
     }
 }
 
+/** Whom a rate card's bills are made out to: a company, or a hospital, clinic or lab (ADR-153). */
+data class RateCardClient(
+    val legalName: String,
+    val address: String? = null,
+    val gstin: String? = null,
+)
+
 /** A rate card other than the walk-in card, as a visit is priced on it. */
 data class RateCardInfo(
     val id: RateCardId,
@@ -50,6 +57,12 @@ data class RateCardInfo(
     val active: Boolean,
     /** What the desk must enter for a visit on the card, such as "CGHS card number"; null when it asks for nothing. */
     val referenceLabel: String?,
+    /** Whether its payer settles later, such as each month, so reports aren't held for what is due (ADR-136). */
+    val onCredit: Boolean = false,
+    /** Whom its bills are made out to; null when they name the patient only. */
+    val client: RateCardClient? = null,
+    /** How much its payer may owe before the lab wants to know (ADR-156); null for no limit. */
+    val creditLimit: Paise? = null,
 )
 
 /** One test of a quote, at its price. */
@@ -133,6 +146,9 @@ interface Pricing {
 
     /** The lab's rate card [id], other than the walk-in card, or null when it has none such. */
     fun card(id: RateCardId): RateCardInfo?
+
+    /** The lab's rate cards other than the walk-in card, active or retired, by name. */
+    fun cards(): List<RateCardInfo>
 
     companion object {
         /** The most tests one quote, or one visit, prices, counting each package's. */

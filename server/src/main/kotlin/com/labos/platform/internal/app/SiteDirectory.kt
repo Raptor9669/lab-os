@@ -27,5 +27,6 @@ internal class SiteDirectory(
             open = site.status == SiteRules.OPEN,
             address = site.address,
             registrationNumber = site.registrationNumber,
+            gstin = site.gstin,
         )
 }

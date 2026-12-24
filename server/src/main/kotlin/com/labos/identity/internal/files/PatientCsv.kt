@@ -2,6 +2,9 @@ package com.labos.identity.internal.files
 
 import com.labos.identity.Sex
 import com.labos.identity.internal.domain.AadhaarNumberNotAllowed
+import com.labos.identity.internal.domain.Abha
+import com.labos.identity.internal.domain.AbhaAddress
+import com.labos.identity.internal.domain.AbhaNumber
 import com.labos.identity.internal.domain.Address
 import com.labos.identity.internal.domain.AddressTooLong
 import com.labos.identity.internal.domain.AgeUnit
@@ -48,13 +51,15 @@ internal object PatientCsv {
     const val ADDRESS = "address"
     const val PINCODE = "pincode"
     const val EMAIL = "email"
+    const val ABHA_NUMBER = "abha_number"
+    const val ABHA_ADDRESS = "abha_address"
 
     /** Not a column: a row needs exactly one of [BIRTH_COLUMNS], and its problem is named so. */
     const val BIRTH = "birth"
 
     val REQUIRED_COLUMNS = listOf(LAB_REFERENCE, FULL_NAME, SEX)
     val BIRTH_COLUMNS = listOf(DATE_OF_BIRTH, BIRTH_YEAR, AGE_YEARS)
-    private val OPTIONAL_COLUMNS = BIRTH_COLUMNS + listOf(MOBILE, MOBILE_RELATIONSHIP, ADDRESS, PINCODE, EMAIL)
+    private val OPTIONAL_COLUMNS = BIRTH_COLUMNS + listOf(MOBILE, MOBILE_RELATIONSHIP, ADDRESS, PINCODE, EMAIL, ABHA_NUMBER, ABHA_ADDRESS)
 
     private val SEXES =
         Sex.entries.associateBy { it.code } + Sex.entries.associateBy { it.code.take(1) }
@@ -108,6 +113,7 @@ internal object PatientCsv {
             val line = cell(ADDRESS, parse = ::addressLine)
             val pincode = cell(PINCODE, parse = Pincode::of)
             val email = cell(EMAIL) { entered -> EmailAddresses.parse(entered)?.let(EmailAddress::fromStored) }
+            val abha = Abha(cell(ABHA_NUMBER, parse = AbhaNumber::of), cell(ABHA_ADDRESS, parse = AbhaAddress::of))
             if (errors.isNotEmpty()) return null
             // A required cell that gave nothing is a problem, so with none, each of them is here.
             return PatientDetails(
@@ -118,6 +124,7 @@ internal object PatientCsv {
                 address = Address(line, pincode).takeIf { line != null || pincode != null },
                 labReference = checkNotNull(reference),
                 email = email,
+                abha = abha,
             )
         }
 

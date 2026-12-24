@@ -10,6 +10,8 @@ interface ScreenAccessProps {
    * plan has them (plan §5.2).
    */
   feature?: string;
+  /** Whether the screen only shows records, so it still opens after the plan leaves its feature out (ADR-152). */
+  readable?: boolean;
   /** The permission the screen needs (guide §8.4). */
   permission: string;
   children: ReactNode;
@@ -17,13 +19,22 @@ interface ScreenAccessProps {
 
 /**
  * Shows a screen only when the lab's plan includes its feature and the user holds its permission,
- * and otherwise says which is missing. The server checks both anyway.
+ * and otherwise says which is missing. A [readable] screen of a feature the lab once had opens, saying
+ * that nothing on it can be changed. The server checks all of it anyway.
  */
-export function ScreenAccess({ feature, permission, children }: ScreenAccessProps) {
-  const { features, permissions } = useSession();
-  if (feature !== undefined && !features.has(feature)) return <Refusal reason="notIncluded" />;
+export function ScreenAccess({ feature, readable = false, permission, children }: ScreenAccessProps) {
+  const { t } = useTranslation();
+  const { features, readOnlyFeatures, permissions } = useSession();
+  const included = feature === undefined || features.has(feature);
+  if (!included && !(readable && readOnlyFeatures.has(feature))) return <Refusal reason="notIncluded" />;
   if (!permissions.has(permission)) return <Refusal reason="noPermission" />;
-  return children;
+  if (included) return children;
+  return (
+    <div className="flex flex-col gap-4">
+      <Alert tone="info">{t('screenAccess.readOnly')}</Alert>
+      {children}
+    </div>
+  );
 }
 
 const REFUSALS = {

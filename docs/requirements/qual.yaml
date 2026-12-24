@@ -93,9 +93,9 @@
     first, middle and last test result, never of a sensitive test, and records for each value still
     the analyzer's the analyzer's text, the value stored and reported, and the value the last signed
     version printed. A value matches when the stored value is the analyzer's text and the printed
-    value is the reported one. The run passes with at least 10 test types compared and every value
+    value is the reported one, read in the unit it is printed in, such as lakhs. The run passes with at least 10 test types compared and every value
     matching, fails on any mismatch, and otherwise has too few tests. It is kept as found.
-  source: [plan §3.7, NABL 112A, ADR-085]
+  source: [plan §3.7, NABL 112A, ADR-085, ADR-147]
   risk: high
   verify: automated
 
@@ -132,4 +132,58 @@
     are still unexplained. Running a comparison and explaining a difference are audited.
   source: [plan §9.4, guide §20.3, ADR-094]
   risk: medium
+  verify: automated
+
+- id: REQ-QUAL-013
+  title: A live analyzer's control values are recorded and checked as they arrive
+  statement: >
+    A signatory or the quality manager sets which material each control's sample ID is on an analyzer.
+    A value a live analyzer sends for it, whose code has an approved mapping and which has a target,
+    is recorded once, with no recorder, and checked by the Westgard rules. Levels it sends within 30
+    minutes of each other are checked, and resolve a violation, as one run.
+  source: [plan §3.4, guide §22.15, ADR-083, ADR-123]
+  risk: high
+  verify: automated
+
+- id: REQ-QUAL-014
+  title: A control value that can't be recorded waits with what it needs, and is never lost or guessed
+  statement: >
+    A value whose control ID, mapping, material, target, number or unit isn't there or doesn't fit waits
+    in a list that says which. Staff who record QC record the waiting values once that is set up, or
+    dismiss one with a reason. Setting a control ID and dismissing a value are audited.
+  source: [guide §22.15, ADR-123]
+  risk: high
+  verify: automated
+
+- id: REQ-QUAL-015
+  title: A violation's corrective action is recorded once, and starts the rules afresh only when it changed the measurement
+  statement: >
+    While a violation is open, a signatory or the quality manager records what was done about it, once,
+    and says whether it changed what the analyzer measures. If it did, the rules that look at earlier
+    runs look only at runs of the test on the analyzer from then on. If it didn't, as when the control
+    was only run again, they go on counting every run.
+  source: [ISO 15189:2022 §7.3.7.2, ADR-083, ADR-126]
+  risk: high
+  verify: automated
+
+- id: REQ-QUAL-016
+  title: The results measured since the last good run are listed, and validated ones are reviewed before a violation is resolved
+  statement: >
+    For each violation, staff see the results of the test whose failing parameters the analyzer measured
+    after the last run that passed and ran what failed, up to the run that resolves it, each validated or
+    held, without its values. With no such run, they are those of the 31 days before the failure. When any
+    was validated, the violation is resolved only with what their review found.
+  source: [ISO 15189:2022 §7.3.7.2, ADR-126]
+  risk: high
+  verify: automated
+
+- id: REQ-QUAL-017
+  title: Results measured without quality control that passed in time warn, or wait
+  statement: >
+    A result an analyzer measured is without quality control when no run of its test there, or of a test
+    sharing its code, passed in the hours the lab set before it. The lab chooses whether that is ignored,
+    warned about on the worklist and the test, or holds the test until a run passes. Until it chooses, it is
+    warned about over 24 hours.
+  source: [ISO 15189:2022 §7.3.7.2, ADR-145]
+  risk: high
   verify: automated

@@ -139,14 +139,14 @@ function Registrations({ mis }: { mis: Mis }) {
         <None />
       ) : (
         <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('mis.registrations.day')}</TableHead>
-              <TableHead className="text-right">{t('priority.routine')}</TableHead>
-              <TableHead className="text-right">{t('priority.urgent')}</TableHead>
-              <TableHead className="text-right">{t('mis.total')}</TableHead>
-            </TableRow>
-          </TableHeader>
+          <TableHead>
+            <tr>
+              <TableHeader>{t('mis.registrations.day')}</TableHeader>
+              <TableHeader className="text-right">{t('priority.routine')}</TableHeader>
+              <TableHeader className="text-right">{t('priority.urgent')}</TableHeader>
+              <TableHeader className="text-right">{t('mis.total')}</TableHeader>
+            </tr>
+          </TableHead>
           <TableBody>
             {mis.registrations.map((day) => (
               <TableRow key={day.day}>
@@ -179,14 +179,14 @@ function Collections({ mis }: { mis: Mis }) {
         <None />
       ) : (
         <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('mis.collections.method')}</TableHead>
-              <TableHead className="text-right">{t('mis.collections.taken')}</TableHead>
-              <TableHead className="text-right">{t('mis.collections.refunded')}</TableHead>
-              <TableHead className="text-right">{t('mis.collections.net')}</TableHead>
-            </TableRow>
-          </TableHeader>
+          <TableHead>
+            <tr>
+              <TableHeader>{t('mis.collections.method')}</TableHeader>
+              <TableHeader className="text-right">{t('mis.collections.taken')}</TableHeader>
+              <TableHeader className="text-right">{t('mis.collections.refunded')}</TableHeader>
+              <TableHeader className="text-right">{t('mis.collections.net')}</TableHeader>
+            </tr>
+          </TableHead>
           <TableBody>
             {mis.collections.map((method) => (
               <TableRow key={method.method}>
@@ -220,17 +220,17 @@ function Turnaround({ mis }: { mis: Mis }) {
         <None />
       ) : (
         <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('tat.columns.test')}</TableHead>
-              <TableHead>{t('tat.columns.priority')}</TableHead>
-              <TableHead className="text-right">{t('mis.turnaround.authorised')}</TableHead>
-              <TableHead className="text-right">{t('mis.turnaround.withinTarget')}</TableHead>
-              <TableHead className="text-right">{t('mis.turnaround.medianLab')}</TableHead>
-              <TableHead className="text-right">{t('mis.turnaround.p90Lab')}</TableHead>
-              <TableHead className="text-right">{t('mis.turnaround.medianTransport')}</TableHead>
-            </TableRow>
-          </TableHeader>
+          <TableHead>
+            <tr>
+              <TableHeader>{t('tat.columns.test')}</TableHeader>
+              <TableHeader>{t('tat.columns.priority')}</TableHeader>
+              <TableHeader className="text-right">{t('mis.turnaround.authorised')}</TableHeader>
+              <TableHeader className="text-right">{t('mis.turnaround.withinTarget')}</TableHeader>
+              <TableHeader className="text-right">{t('mis.turnaround.medianLab')}</TableHeader>
+              <TableHeader className="text-right">{t('mis.turnaround.p90Lab')}</TableHeader>
+              <TableHeader className="text-right">{t('mis.turnaround.medianTransport')}</TableHeader>
+            </tr>
+          </TableHead>
           <TableBody>
             {mis.turnaround.map((row) => (
               <TableRow key={`${row.test.code}-${row.priority}`}>
@@ -263,14 +263,14 @@ function PatientTurnaround({ mis }: { mis: Mis }) {
         <None />
       ) : (
         <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('tat.columns.priority')}</TableHead>
-              <TableHead className="text-right">{t('mis.patient.registered')}</TableHead>
-              <TableHead className="text-right">{t('mis.patient.delivered')}</TableHead>
-              <TableHead className="text-right">{t('mis.patient.median')}</TableHead>
-            </TableRow>
-          </TableHeader>
+          <TableHead>
+            <tr>
+              <TableHeader>{t('tat.columns.priority')}</TableHeader>
+              <TableHeader className="text-right">{t('mis.patient.registered')}</TableHeader>
+              <TableHeader className="text-right">{t('mis.patient.delivered')}</TableHeader>
+              <TableHeader className="text-right">{t('mis.patient.median')}</TableHeader>
+            </tr>
+          </TableHead>
           <TableBody>
             {mis.patientTurnaround.map((row) => (
               <TableRow key={row.priority}>
@@ -297,12 +297,12 @@ function Rejections({ mis }: { mis: Mis }) {
         <None />
       ) : (
         <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('mis.rejections.reason')}</TableHead>
-              <TableHead className="text-right">{t('mis.rejections.count')}</TableHead>
-            </TableRow>
-          </TableHeader>
+          <TableHead>
+            <tr>
+              <TableHeader>{t('mis.rejections.reason')}</TableHeader>
+              <TableHeader className="text-right">{t('mis.rejections.count')}</TableHeader>
+            </tr>
+          </TableHead>
           <TableBody>
             {mis.rejections.map((row) => (
               <TableRow key={row.reason}>

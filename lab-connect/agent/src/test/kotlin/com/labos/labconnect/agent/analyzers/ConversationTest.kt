@@ -14,6 +14,7 @@ import com.labos.testkit.Verifies
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.net.ConnectException
@@ -56,8 +57,12 @@ internal class ConversationTest {
             AnalyzerLink(LinkMode.LISTEN, "127.0.0.1", 1),
             checkNotNull(Dialects.find("lis02-a2")),
         )
-    private val cache by lazy { OrderCacheStore(directory.resolve("order-cache.json"), clock) }
-    private val journal by lazy { AnalyzerJournal(directory.resolve("journal"), directory.resolve("refused")) }
+    private val buffer by lazy { OfflineBuffer.open(BufferFiles(directory), OwnerOnlyProtection, clock) }
+    private val cache by lazy { OrderCacheStore(buffer, clock) }
+    private val journal by lazy { AnalyzerJournal(buffer) }
+
+    @AfterEach
+    fun closeBuffer() = buffer.close()
 
     private fun byte(who: Boolean, code: Int) = Step(who, byteArrayOf(code.toByte()))
 
@@ -79,13 +84,13 @@ internal class ConversationTest {
 
     private fun talk(steps: List<Step>): ReplayLine {
         val line = ReplayLine(steps) { clock.now += Duration.ofSeconds(1) }
-        Conversation(line, analyzer, cache, journal, clock, ZoneOffset.UTC).run { true }
+        AstmConversation(line, analyzer, cache, journal, clock, ZoneOffset.UTC).run { true }
         line.sent shouldBe Recording.host(steps)
         return line
     }
 
     private fun answer(vararg orders: SampleOrder) =
-        analyzer.dialect.answer(
+        checkNotNull(analyzer.dialect).answer(
             orders.toList(),
             LocalDateTime.ofInstant(start, ZoneOffset.UTC),
         )
@@ -145,7 +150,7 @@ internal class ConversationTest {
         val heard = LinkedBlockingQueue<Int>()
         ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
             val setup = analyzer.copy(link = AnalyzerLink(LinkMode.CONNECT, "127.0.0.1", server.localPort))
-            val link = AnalyzerLink(setup, { line -> Conversation(line, setup, cache, journal, clock) }, retry = Duration.ofMillis(100))
+            val link = AnalyzerLink(setup, { line -> AstmConversation(line, setup, cache, journal, clock) }, retry = Duration.ofMillis(100))
             link.start()
             server.accept().use { socket ->
                 socket.getOutputStream().write(Ascii.ENQ)
@@ -157,7 +162,7 @@ internal class ConversationTest {
 
         val port = ServerSocket(0).use { it.localPort }
         val stranger = analyzer.copy(link = AnalyzerLink(LinkMode.LISTEN, "192.0.2.10", port))
-        val listening = AnalyzerLink(stranger, { line -> Conversation(line, stranger, cache, journal, clock) })
+        val listening = AnalyzerLink(stranger, { line -> AstmConversation(line, stranger, cache, journal, clock) })
         listening.start()
         connectWhenListening(port).use { it.getInputStream().read() shouldBe -1 }
         listening.close()

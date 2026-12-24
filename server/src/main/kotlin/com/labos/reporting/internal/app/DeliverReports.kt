@@ -1,10 +1,13 @@
 package com.labos.reporting.internal.app
 
+import com.labos.billing.events.BillCredited
+import com.labos.billing.events.BillIssued
 import com.labos.billing.events.PaymentReceived
 import com.labos.catalog.TestVersionId
 import com.labos.catalog.Tests
 import com.labos.consent.ConsentPurposes
 import com.labos.consent.Consents
+import com.labos.consent.events.ConsentGiven
 import com.labos.identity.PatientId
 import com.labos.identity.PatientMobile
 import com.labos.identity.Patients
@@ -28,7 +31,6 @@ import com.labos.platform.AuditLog
 import com.labos.platform.FieldError
 import com.labos.platform.IST
 import com.labos.platform.Ids
-import com.labos.platform.Paise
 import com.labos.platform.PatientLinkToken
 import com.labos.platform.PatientPages
 import com.labos.platform.Policy
@@ -41,10 +43,12 @@ import com.labos.platform.TenantEventListener
 import com.labos.platform.UserId
 import com.labos.platform.nowMicros
 import com.labos.reporting.ReportVersionId
+import com.labos.reporting.events.DuesHoldEnded
 import com.labos.reporting.events.ReportAuthorised
 import com.labos.reporting.internal.ReportingPermissions
 import com.labos.reporting.internal.db.DeliveryRepository
 import com.labos.reporting.internal.db.DeliverySettingsRepository
+import com.labos.reporting.internal.db.HandoverRepository
 import com.labos.reporting.internal.db.ReportRepository
 import com.labos.reporting.internal.db.ReportSettingsRepository
 import com.labos.reporting.internal.db.ReportVersionRepository
@@ -52,22 +56,25 @@ import com.labos.reporting.internal.domain.Delivery
 import com.labos.reporting.internal.domain.DeliveryMobileNotOnRecord
 import com.labos.reporting.internal.domain.DeliverySettings
 import com.labos.reporting.internal.domain.DeliveryStatus
+import com.labos.reporting.internal.domain.Handover
+import com.labos.reporting.internal.domain.HandoverWaiting
 import com.labos.reporting.internal.domain.InvalidDelivery
-import com.labos.reporting.internal.domain.InvalidDeliverySettings
 import com.labos.reporting.internal.domain.NoChannelConsent
 import com.labos.reporting.internal.domain.NoEmailOnRecord
 import com.labos.reporting.internal.domain.NoReferringDoctor
 import com.labos.reporting.internal.domain.ReferringDoctorHasNoMobile
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportHeldForDues
-import com.labos.reporting.internal.domain.ReportStatus
 import com.labos.reporting.internal.domain.ReportVersion
+import com.labos.reporting.internal.domain.ReportVersionStatus
 import com.labos.reporting.internal.domain.SensitiveReportToDoctor
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -115,8 +122,8 @@ internal data class DeliveryOptions(
     val beingAmended: Boolean,
     /** Whether the signed version in force is an interim, its other tests still to come (ADR-076). */
     val interim: Boolean,
-    /** Whether the signed version in force replaced one that went to someone, and has itself gone to no one (REQ-REPT-030). */
-    val versionUnsent: Boolean,
+    /** Who still has to get the report, or be told that it was voided (REQ-REPT-030). */
+    val handovers: List<HandoverRow>,
     /** The visit's referring doctor, for the doctor's copy (ADR-080); null when the patient came on their own. */
     val referrer: Referrer?,
     /** Whether the lab gave its letterhead, so a print may be on it (ADR-077, ADR-082). */
@@ -154,8 +161,12 @@ internal class DeliverReports(
     private val links: ReportLinks,
     private val staffNames: StaffNames,
     private val releases: ReleaseChecks,
+    private val handovers: Handovers,
+    private val handoverDesk: HandoverDesk,
+    private val waiting: HandoverRepository,
     private val orderItems: OrderItems,
     private val auditLog: AuditLog,
+    private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
     /**
@@ -181,7 +192,7 @@ internal class DeliverReports(
             heldForDues = heldFor(report.visitId),
             beingAmended = report.amendment != null,
             interim = report.interimVersion != null,
-            versionUnsent = deliveries.hasUnsentVersion(report.id),
+            handovers = handoverDesk.ofReport(report.id),
             referrer = visit.referringDoctor?.let { Referrer(it, practitioners.mobile(it.id)) },
             letterhead = reportSettings.current().letterhead != null,
             deliveries = found,
@@ -207,7 +218,7 @@ internal class DeliverReports(
         val patient = visits.find(report.visitId)?.patientId ?: throw ResourceNotFound("report")
         val recipient = askedFor(patient, request)
         val requester = checkNotNull(ActorContext.current().userId) { "Staff send reports" }
-        val delivery = checkNotNull(issue(report, version, patient, recipient, requester))
+        val delivery = issue(report, version, patient, recipient, requester)
         return DeliverySent(delivery, version.number, staffNames.of(setOf(requester))[requester])
     }
 
@@ -229,7 +240,7 @@ internal class DeliverReports(
         if (heldFor(report.visitId) != null) throw ReportHeldForDues()
         val visit = visits.find(report.visitId) ?: throw ResourceNotFound("report")
         val requester = checkNotNull(ActorContext.current().userId) { "Staff send reports" }
-        val delivery = checkNotNull(issue(report, version, visit.patientId, doctorOf(visit, channel, language), requester))
+        val delivery = issue(report, version, visit.patientId, doctorOf(visit, channel, language), requester)
         return DeliverySent(delivery, version.number, staffNames.of(setOf(requester))[requester])
     }
 
@@ -271,82 +282,126 @@ internal class DeliverReports(
      * by WhatsApp if the patient agreed to it, else by SMS if they agreed to that, to their own number
      * if the record has one, else its first; and by email too, if they agreed to it and the record
      * has their address (ADR-081). Nothing goes out when the lab turned this off, a test is
-     * sensitive, or the patient agreed to none; the desk sends it then. Heard more than once, it sends once.
+     * sensitive, or the patient agreed to none; the desk finds it on its list then (ADR-142). Heard more
+     * than once, it sends once.
      */
     @Transactional
     fun automatically(event: ReportAuthorised) {
         val report = reports.find(event.reportId) ?: return log.warn("Report {} isn't the lab's", event.reportId)
         val version = versions.find(event.versionId) ?: return log.warn("Version {} isn't the lab's", event.versionId)
-        onItsOwn(report, version)
+        onItsOwn(report, version, HandoverWaiting.SENDING)
     }
 
     /**
-     * Sends the visit's signed report on its own once a payment clears its bill (ADR-072), as it would
-     * have gone when it was signed: only if it is held no longer and hasn't gone on its own already.
+     * Sends [visit]'s signed report on its own once its dues hold it no longer (ADR-072), as it would have
+     * gone when it was signed: a payment or a credit cleared its bill, or it was billed to a payer who
+     * settles later (ADR-139). One that went on its own already isn't sent again.
      */
     @Transactional
-    fun paid(event: PaymentReceived) {
-        if (event.due > Paise.ZERO) return
-        val report = reports.findByVisit(event.visitId)?.takeIf { it.signed } ?: return
-        val version = versions.ofReport(report.id).lastOrNull() ?: return
-        onItsOwn(report, version)
+    fun duesSettled(visit: VisitId) {
+        if (heldFor(visit) != null) return
+        reports.findByVisit(visit)?.let { retry(it, HandoverWaiting.HELD_FOR_DUES) }
+    }
+
+    /** Sends the reports signed lately that dues held, now that the lab holds none (ADR-142). */
+    @Transactional
+    fun holdEnded() {
+        if (settings.current().holdForDues) return
+        retryLately(HandoverWaiting.HELD_FOR_DUES)
+    }
+
+    /** Sends [patient]'s reports signed lately that waited for their consent to a channel (ADR-142). */
+    @Transactional
+    fun consentGiven(patient: PatientId) = retryLately(HandoverWaiting.NO_CONSENT, patient)
+
+    private fun retryLately(
+        reason: HandoverWaiting,
+        patient: PatientId? = null,
+    ) = waiting.reportsWaiting(reason, clock.instant() - RETRY_FOR, patient).mapNotNull(reports::find).forEach { retry(it, reason) }
+
+    /** Sends [report]'s version in force on its own, to whoever waits for [reason], unless it is being amended. */
+    private fun retry(
+        report: Report,
+        reason: HandoverWaiting,
+    ) {
+        if (!report.signed || report.amendment != null) return
+        val version = versions.ofReport(report.id).lastOrNull { it.status == ReportVersionStatus.AUTHORISED } ?: return
+        onItsOwn(report, version, reason)
     }
 
     /**
-     * Sends [version] of [report] on its own, unless it went already or something withholds it: the
-     * lab turned that off, its bill is due (ADR-072) or a test is sensitive. An amended version also
-     * goes to everyone who had an earlier one (plan §3.5, ADR-073), whether or not the lab sends
-     * reports on their own, by the same channel and number while the patient's consent and record
-     * still allow it.
+     * Sends [version] of [report] on its own to whoever waits for it for [reason], unless something
+     * withholds it: its bill is due (ADR-072) or a test is
+     * sensitive. An amended or final version also goes to everyone who had the one it replaces (plan
+     * §3.5, ADR-073, ADR-076), whether or not the lab sends reports on their own, by the same channel
+     * and number while the patient's consent and record still allow it. Whoever it can't go to stays on
+     * the desk's list, with why (ADR-142).
      */
     private fun onItsOwn(
         report: Report,
         version: ReportVersion,
+        reason: HandoverWaiting,
     ) {
-        val automatic = settings.current().automatic
-        // An amended or final version goes to everyone who had the one it replaces, whatever the setting (ADR-073, ADR-076).
-        val replaces = version.number > 1
-        if ((!automatic && !replaces) || deliveries.hasAutomatic(version.id)) return
+        val owed = handovers.waiting(version, reason)
+        if (owed.isEmpty()) return
         val visit = visits.find(report.visitId) ?: return log.warn("Report {}'s visit isn't the lab's", report.id)
         val patient = visit.patientId
-        val hold = heldFor(visit.id)
         when {
-            hold != null -> return withhold(report, version, hold.reason.code)
-            sensitive(visit.items.map { it.testVersionId }) -> return withhold(report, version, "sensitive")
+            heldFor(visit.id) != null -> return withhold(report, version, owed, HandoverWaiting.HELD_FOR_DUES)
+            sensitive(visit.items.map { it.testVersionId }) -> return withhold(report, version, owed, HandoverWaiting.SENSITIVE)
         }
-        val own = if (automatic) automaticTargets(patient) else null
-        val recipients =
-            (if (replaces) earlierRecipients(report, patient) + earlierDoctors(report, visit) else emptyList())
-                .plus((own as? Targets)?.recipients.orEmpty())
-                .distinctBy { it.channel to it.address }
-        if (recipients.isEmpty()) return withhold(report, version, (own as? Withheld)?.reason ?: "no-recipient")
-        recipients.forEach { issue(report, version, patient, it, requester = null) }
+        val replaced = handovers.replacedBy(version).map { it.id }.toSet()
+        val earlier = deliveries.ofReport(report.id).filter { it.versionId in replaced }
+        // An urgent visit's report is worth waking for (ADR-151).
+        val notBefore = if (visit.urgent) null else settings.current().quietHours?.endAfter(clock.instant())
+        owed.forEach { handover ->
+            val doctor = handover.practitionerId
+            val target = if (doctor == null) patientTarget(patient, earlier) else doctorTarget(doctor, visit, earlier)
+            when (target) {
+                is Withheld -> withhold(report, version, listOf(handover), target.reason)
+                is Targets -> target.recipients.forEach { issue(report, version, patient, it, requester = null, notBefore) }
+            }
+        }
     }
 
+    /** Leaves [owed] on the desk's list, with [reason]. */
     private fun withhold(
         report: Report,
         version: ReportVersion,
-        reason: String,
+        owed: List<Handover>,
+        reason: HandoverWaiting,
     ) {
+        handovers.waitFor(owed, reason)
         auditLog.record(
             AuditEntry(
                 "reporting.delivery.withheld",
                 ENTITY,
                 null,
                 Purpose.CARE,
-                mapOf("report" to report.id.value, "version" to version.id.value, "reason" to reason),
+                mapOf("report" to report.id.value, "version" to version.id.value, "reason" to reason.code),
             ),
         )
+    }
+
+    /** Who [patient]'s version goes to: whoever had an [earlier] one, and as the lab sends reports on their own. */
+    private fun patientTarget(
+        patient: PatientId,
+        earlier: List<Delivery>,
+    ): AutomaticTarget {
+        val own = if (settings.current().automatic) automaticTargets(patient) else Withheld(HandoverWaiting.NOT_AUTOMATIC)
+        val recipients =
+            (earlierRecipients(patient, earlier) + (own as? Targets)?.recipients.orEmpty()).distinctBy { it.channel to it.address }
+        return if (recipients.isEmpty()) own else Targets(recipients)
     }
 
     /**
      * Who [patient]'s report goes to on its own: by WhatsApp if they agreed to it, else SMS, to their
      * own number if the record has one, else its first; and by email to their own address if they
-     * agreed to that (ADR-081). Or why it goes to no one: no-consent, no-mobile or no-email.
+     * agreed to that (ADR-081). Or why it goes to no one.
      */
     private fun automaticTargets(patient: PatientId): AutomaticTarget {
         val channels = consentedChannels(patient)
-        if (channels.isEmpty()) return Withheld("no-consent")
+        if (channels.isEmpty()) return Withheld(HandoverWaiting.NO_CONSENT)
         val language = languageOf(patient)
         val textChannel = channels.firstOrNull { it != MessageChannel.EMAIL }
         val text =
@@ -364,56 +419,56 @@ internal class DeliverReports(
         val recipients = listOfNotNull(text, email)
         return when {
             recipients.isNotEmpty() -> Targets(recipients)
-            textChannel != null -> Withheld("no-mobile")
-            else -> Withheld("no-email")
+            textChannel != null -> Withheld(HandoverWaiting.NO_MOBILE)
+            else -> Withheld(HandoverWaiting.NO_EMAIL)
         }
     }
 
     /**
-     * Everyone an earlier version of [report] reached or is reaching, each once, by the channel and
-     * in the language it went in, while the number or address is still on [patient]'s record and
-     * they still agree to reports by that channel (ADR-073). A link the lab withdrew reached nobody
-     * it should have.
+     * Everyone [earlier] links reached or are reaching, each once, by the channel and in the language
+     * it went in, while the number or address is still on [patient]'s record and they still agree to
+     * reports by that channel (ADR-073). A link the lab withdrew reached nobody it should have.
      */
     private fun earlierRecipients(
-        report: Report,
         patient: PatientId,
+        earlier: List<Delivery>,
     ): List<Recipient> {
         val mobiles = patients.mobiles(patient).orEmpty()
         val email = patients.email(patient)
         val channels = consentedChannels(patient)
-        return deliveries
-            .ofReport(report.id)
+        return earlier
             .filter { it.status != DeliveryStatus.FAILED && it.withdrawnAt == null && !it.toDoctor && it.channel in channels }
             .distinctBy { it.channel to it.recipient }
-            .mapNotNull { earlier ->
-                if (earlier.channel == MessageChannel.EMAIL) {
-                    email?.takeIf { it == earlier.recipient }?.let { Recipient(earlier.channel, it, SELF, earlier.language) }
+            .mapNotNull { link ->
+                if (link.channel == MessageChannel.EMAIL) {
+                    email?.takeIf { it == link.recipient }?.let { Recipient(link.channel, it, SELF, link.language) }
                 } else {
                     mobiles
-                        .firstOrNull { it.digits == earlier.recipient }
-                        ?.let { Recipient(earlier.channel, it.digits, it.relationship, earlier.language) }
+                        .firstOrNull { it.digits == link.recipient }
+                        ?.let { Recipient(link.channel, it.digits, it.relationship, link.language) }
                 }
             }
     }
 
     /**
-     * The referring doctor, if an earlier version of [report] reached them or is reaching them, by
-     * the channel and in the language it went in, while [visit] still names them and the lab still
-     * has the number it went to (ADR-080).
+     * [doctor], who had an [earlier] version, by the channel and in the language it went in, while
+     * [visit] still names them and the lab still has the number it went to (ADR-080).
      */
-    private fun earlierDoctors(
-        report: Report,
+    private fun doctorTarget(
+        doctor: PractitionerId,
         visit: VisitSummary,
-    ): List<Recipient> {
-        val doctor = visit.referringDoctor ?: return emptyList()
-        val mobile = practitioners.mobile(doctor.id) ?: return emptyList()
-        return deliveries
-            .ofReport(report.id)
+        earlier: List<Delivery>,
+    ): AutomaticTarget {
+        val mobile =
+            practitioners.mobile(doctor)?.takeIf { visit.referringDoctor?.id == doctor } ?: return Withheld(HandoverWaiting.NO_MOBILE)
+        return earlier
             .filter { it.status != DeliveryStatus.FAILED && it.withdrawnAt == null }
-            .filter { it.practitionerId == doctor.id && it.recipient == mobile }
+            .filter { it.practitionerId == doctor && it.recipient == mobile }
             .distinctBy { it.channel }
-            .map { Recipient(it.channel, mobile, REFERRING_DOCTOR, it.language, doctor.id) }
+            .map { Recipient(it.channel, mobile, REFERRING_DOCTOR, it.language, doctor) }
+            .ifEmpty { null }
+            ?.let(::Targets)
+            ?: Withheld(HandoverWaiting.NO_MOBILE)
     }
 
     /**
@@ -424,17 +479,18 @@ internal class DeliverReports(
     @Transactional
     fun messageSent(event: MessageSent) {
         val sent = deliveries.markSent(event.messageId, event.occurredAt) ?: return
-        if (!sent.doctorsCopy) orderItems.delivered(sent.visitId)
+        if (sent.practitionerId == null) orderItems.delivered(sent.visitId)
+        handovers.linkSettled(sent.versionId, sent.practitionerId)
         log.debug("Delivery message {} sent", event.messageId)
     }
 
     @Transactional
     fun messageFailed(event: MessageFailed) {
-        if (deliveries.markFailed(event.messageId, event.occurredAt)) {
-            auditLog.record(
-                AuditEntry("reporting.delivery.failed", ENTITY, null, Purpose.CARE, mapOf("messageId" to event.messageId.value)),
-            )
-        }
+        val failed = deliveries.markFailed(event.messageId, event.occurredAt) ?: return
+        handovers.linkSettled(failed.versionId, failed.practitionerId)
+        auditLog.record(
+            AuditEntry("reporting.delivery.failed", ENTITY, null, Purpose.CARE, mapOf("messageId" to event.messageId.value)),
+        )
     }
 
     private fun heldFor(visit: VisitId): DuesHold? = releases.heldFor(visit)
@@ -450,22 +506,29 @@ internal class DeliverReports(
     @Transactional
     fun changeSettings(
         expectedVersion: Int,
-        automatic: Boolean,
-        linkDays: Int,
-        holdForDues: Boolean,
+        change: DeliverySettingsForm,
     ): DeliverySettings {
         policy.require(ReportingPermissions.CONFIGURE_DELIVERY, Purpose.CARE)
-        if (linkDays !in DeliverySettings.LINK_DAYS) throw InvalidDeliverySettings(listOf(FieldError("linkDays", "OutOfRange")))
-        val changed = DeliverySettings(automatic, linkDays, expectedVersion + 1, holdForDues)
+        val changed = change.settings(expectedVersion + 1)
         val user = checkNotNull(ActorContext.current().userId) { "Staff change the settings" }
-        if (!settings.save(changed, expectedVersion, clock.nowMicros(), user)) throw StaleVersion()
+        val held = settings.current().holdForDues
+        val now = clock.nowMicros()
+        if (!settings.save(changed, expectedVersion, now, user)) throw StaleVersion()
+        if (held && !changed.holdForDues) events.publishEvent(DuesHoldEnded(Ids.new(), TenantContext.current(), now))
         auditLog.record(
             AuditEntry(
                 "reporting.delivery-settings.changed",
                 "reporting.delivery-settings",
                 TenantContext.current().value,
                 Purpose.CARE,
-                mapOf("automatic" to automatic, "linkDays" to linkDays, "holdForDues" to holdForDues),
+                mapOf(
+                    "automatic" to changed.automatic,
+                    "linkDays" to changed.linkDays,
+                    "holdForDues" to changed.holdForDues,
+                    "quietFrom" to changed.quietHours?.from?.toString(),
+                    "quietUntil" to changed.quietHours?.until?.toString(),
+                    "resultsOnPage" to changed.resultsOnPage,
+                ),
             ),
         )
         return changed
@@ -488,25 +551,23 @@ internal class DeliverReports(
         val recipients: List<Recipient>,
     ) : AutomaticTarget
 
-    /**
-     * Why a report didn't go out on its own: dues, sensitive, no-consent, no-mobile, no-email, or
-     * no-recipient for an amendment that no one can be sent.
-     */
+    /** Why a report goes to someone by no link of its own. */
     private data class Withheld(
-        val reason: String,
+        val reason: HandoverWaiting,
     ) : AutomaticTarget
 
-    /** Queues the message with a new link to [version], and records the delivery; null if the version went out on its own already. */
+    /** Queues the message with a new link to [version], and records the delivery. */
     private fun issue(
         report: Report,
         version: ReportVersion,
         patient: PatientId,
         recipient: Recipient,
         requester: UserId?,
-    ): Delivery? {
+        notBefore: Instant? = null,
+    ): Delivery {
         val now = clock.nowMicros()
         val token = PatientLinkToken.issue(TenantContext.current())
-        val message = queueMessage(version, patient, recipient, token)
+        val message = queueMessage(version, patient, recipient, token, notBefore)
         val delivery =
             Delivery(
                 id = Ids.new(),
@@ -531,11 +592,9 @@ internal class DeliverReports(
                 openedAt = null,
                 practitionerId = recipient.doctor,
             )
-        // Two hearings of one signing race only on the automatic delivery; the loser's message is rolled back with it.
-        if (!deliveries.insert(delivery)) {
-            check(requester == null) { "A delivery the desk asked for is always new" }
-            throw AutomaticDeliveryRaced()
-        }
+        // Whoever sends on its own holds the version's handover, so no other hearing made this one.
+        check(deliveries.insert(delivery)) { "Version ${version.id} went to this address on its own already" }
+        handovers.sending(report, version, patient, recipient.doctor)
         orderItems.released(report.visitId)
         auditLog.record(
             AuditEntry(
@@ -550,6 +609,7 @@ internal class DeliverReports(
                     "relationship" to recipient.relationship,
                     "messageId" to message.value,
                     "automatic" to (requester == null),
+                    "notBefore" to notBefore?.toString(),
                     "toDoctor" to (recipient.doctor != null),
                 ),
             ),
@@ -557,12 +617,13 @@ internal class DeliverReports(
         return delivery
     }
 
-    /** Queues the message that carries [token]'s link to [recipient], with [patient]'s privacy page. */
+    /** Queues the message that carries [token]'s link to [recipient], with [patient]'s privacy page, to go no sooner than [notBefore]. */
     private fun queueMessage(
         version: ReportVersion,
         patient: PatientId,
         recipient: Recipient,
         token: PatientLinkToken,
+        notBefore: Instant?,
     ): MessageId =
         messaging.send(
             OutboundMessage(
@@ -578,6 +639,7 @@ internal class DeliverReports(
                         if (recipient.doctor == null) put("privacy", consents.privacyLink(patient))
                     },
                 sensitive = true,
+                notBefore = notBefore,
             ),
         )
 
@@ -629,7 +691,7 @@ internal class DeliverReports(
             heldForDues = null,
             beingAmended = false,
             interim = false,
-            versionUnsent = false,
+            handovers = emptyList(),
             referrer = null,
             letterhead = false,
             deliveries = emptyList(),
@@ -644,6 +706,9 @@ internal class DeliverReports(
         /** The message that carries an amended version's link (ADR-073). */
         const val AMENDED_TEMPLATE = "reporting.report-amended"
         const val SELF = "self"
+
+        /** A report signed longer ago than this goes out only at the desk's asking, whatever changes. */
+        private val RETRY_FOR: Duration = Duration.ofDays(30)
 
         /** Whose number a doctor's copy went to (ADR-080). */
         const val REFERRING_DOCTOR = "referring-doctor"
@@ -668,42 +733,32 @@ internal class DeliverReports(
     }
 }
 
-/**
- * Another hearing of the same signing recorded its automatic delivery first. The listener's
- * transaction rolls back, with its message; the event counts as handled.
- */
-internal class AutomaticDeliveryRaced : RuntimeException("The version's automatic delivery was recorded by another hearing")
-
-/** Hears of signed reports and of delivery messages sent or failed. */
+/** Hears of what sends a report on its own, and of delivery messages sent or failed. */
 @Component
 internal class DeliveryListener(
     private val deliver: DeliverReports,
 ) {
     @TenantEventListener
-    fun on(event: ReportAuthorised) {
-        try {
-            deliver.automatically(event)
-        } catch (_: AutomaticDeliveryRaced) {
-            log.info("Report {}'s version {} went out on its own already", event.reportId, event.versionId)
-        }
-    }
+    fun on(event: ReportAuthorised) = deliver.automatically(event)
 
     @TenantEventListener
-    fun on(event: PaymentReceived) {
-        try {
-            deliver.paid(event)
-        } catch (_: AutomaticDeliveryRaced) {
-            log.info("Visit {}'s report went out on its own already", event.visitId)
-        }
-    }
+    fun on(event: PaymentReceived) = deliver.duesSettled(event.visitId)
+
+    @TenantEventListener
+    fun on(event: BillCredited) = deliver.duesSettled(event.visitId)
+
+    @TenantEventListener
+    fun on(event: BillIssued) = deliver.duesSettled(event.visitId)
+
+    @TenantEventListener
+    fun on(event: DuesHoldEnded) = deliver.holdEnded()
+
+    @TenantEventListener
+    fun on(event: ConsentGiven) = deliver.consentGiven(event.patientId)
 
     @TenantEventListener
     fun on(event: MessageSent) = deliver.messageSent(event)
 
     @TenantEventListener
     fun on(event: MessageFailed) = deliver.messageFailed(event)
-
-    private companion object {
-        val log = LoggerFactory.getLogger(DeliveryListener::class.java)
-    }
 }

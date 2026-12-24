@@ -31,6 +31,7 @@ dependencies {
     "requirementResults"(project(":server"))
     "requirementResults"(project(":libs:testkit"))
     "requirementResults"(project(":libs:astm"))
+    "requirementResults"(project(":libs:hl7"))
     "requirementResults"(project(":libs:connect-protocol"))
     "requirementResults"(project(":lab-connect:agent"))
     "requirementResults"(project(":tools:validation-report"))

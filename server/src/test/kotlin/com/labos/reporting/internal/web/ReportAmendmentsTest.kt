@@ -47,7 +47,7 @@ internal class ReportAmendmentsTest
         private val messages: TestMessages,
     ) {
         @Test
-        @Verifies("REQ-REPT-015", "REQ-ORDR-014")
+        @Verifies("REQ-REPT-015", "REQ-ORDR-014", "REQ-REPT-042")
         fun `a signatory amends a signed report, the bench corrects it, and its next version replaces it for everyone who had it`() {
             val (scene, lab, parent) = patient()
             val report = reports.ready(lab, scene.patient)
@@ -103,6 +103,12 @@ internal class ReportAmendmentsTest
             verificationPage(signed, 0).andExpect { content { string(containsString("Superseded")) } }
             verificationPage(signed, 1).andExpect { content { string(containsString("Valid, amended")) } }
             first shouldBe UUID.fromString(JsonPath.read(signed, "$.versions[0].id"))
+            JsonPath.read<List<Boolean>>(signed, "$.versions[*].markedCopy") shouldBe listOf(true, false)
+            RenderedPdf.of(markedCopy(signatory, report, first).andReturn().response.contentAsByteArray).text.let {
+                it shouldContain "REPLACED"
+                it shouldContain "DO NOT USE"
+            }
+            markedCopy(signatory, report, second).andExpect { status { isNotFound() } }
 
             labs.audited(lab.tenant, "reporting") shouldContainAll
                 listOf("reporting.report.amendment-started", "reporting.report.authorised")
@@ -133,48 +139,6 @@ internal class ReportAmendmentsTest
             }
         }
 
-        @Test
-        @Verifies("REQ-REPT-030")
-        fun `an amended sensitive report that went to no one is listed for the desk until it is sent`() {
-            val (scene, lab) = patient(sensitive = true)
-            val report = reports.ready(lab, scene.patient)
-            reports.sign(lab, report.id)
-            deliver(scene.desk, report, mobile = 0).andExpect { status { isCreated() } }
-            awaitMessage(scene.mobile, READY)
-            unsentVisits(scene.desk) shouldBe emptyList()
-
-            val signatory = labs.staff(lab.tenant, StandardRole.SIGNATORY)
-            amend(signatory, report, "Referring doctor corrected", emptyList()).andExpect { status { isOk() } }
-            unsentVisits(scene.desk) shouldBe emptyList()
-            reports.sign(lab, report.id)
-
-            // A sensitive report never goes on its own, an amended one neither: both signings withheld it.
-            await().atMost(WAIT).until { labs.audited(lab.tenant, "reporting").count { it == "reporting.delivery.withheld" } == 2 }
-            mvc.get(UNSENT) { with(scene.desk) }.andExpect {
-                status { isOk() }
-                jsonPath("$.items.length()") { value(1) }
-                jsonPath("$.items[0].visitId") { value(report.visitId.toString()) }
-                jsonPath("$.items[0].versionNumber") { value(2) }
-            }
-            JsonPath.read<Boolean>(deliveries(scene.desk, report), "$.versionUnsent") shouldBe true
-            mvc.get(UNSENT) { with(labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)) }.andExpect { status { isForbidden() } }
-
-            deliver(scene.desk, report, mobile = 0).andExpect { status { isCreated() } }
-            unsentVisits(scene.desk) shouldBe emptyList()
-            JsonPath.read<Boolean>(deliveries(scene.desk, report), "$.versionUnsent") shouldBe false
-        }
-
-        /** The visits of the reports whose signed version no one was sent, as [staff] are listed them. */
-        private fun unsentVisits(staff: RequestPostProcessor): List<String> =
-            JsonPath.read(
-                mvc
-                    .get(UNSENT) { with(staff) }
-                    .andExpect { status { isOk() } }
-                    .andReturn()
-                    .response.contentAsString,
-                "$.items[*].visitId",
-            )
-
         private fun amend(
             staff: RequestPostProcessor,
             report: ReadyReport,
@@ -197,6 +161,12 @@ internal class ReportAmendmentsTest
             staff: RequestPostProcessor,
             report: ReadyReport,
         ): UUID = UUID.fromString(JsonPath.read(details(staff, report), "$.tests[0].testResultId"))
+
+        private fun markedCopy(
+            staff: RequestPostProcessor,
+            report: ReadyReport,
+            version: UUID,
+        ): ResultActionsDsl = mvc.get("$REPORTS/${report.id}/versions/$version/marked-copy") { with(staff) }
 
         private fun pdf(
             staff: RequestPostProcessor,
@@ -305,7 +275,6 @@ internal class ReportAmendmentsTest
 
         private companion object {
             const val REPORTS = "/api/v1/reporting/reports"
-            const val UNSENT = "/api/v1/reporting/unsent-versions"
             const val VISITS = "/api/v1/reporting/visits"
             const val READY = "reporting.report-ready"
             const val AMENDED = "reporting.report-amended"

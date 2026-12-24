@@ -74,14 +74,14 @@ internal class FindAccreditations(
     }
 
     private fun require() {
-        entitlements.require(QualityFeatures.ACCREDITATION)
+        entitlements.requireReadable(QualityFeatures.ACCREDITATION)
         policy.require(QualityPermissions.VIEW_ACCREDITATIONS, Purpose.QUALITY)
     }
 
     private fun records(list: List<Accreditation>): List<AccreditationRecord> {
         if (list.isEmpty()) return emptyList()
         val history = accreditations.history(list.map { it.id })
-        val named = tests.orderable(history.values.flatten().map { it.testId }.toSet())
+        val named = tests.approved(history.values.flatten().map { it.testId }.toSet())
         val siteNames = sites.all().associate { it.id to it.name }
         val today = clock.todayInIst()
         return list.map { accreditation ->

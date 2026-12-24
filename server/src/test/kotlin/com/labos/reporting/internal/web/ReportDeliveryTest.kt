@@ -34,6 +34,9 @@ import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import java.time.Duration
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -356,6 +359,42 @@ internal class ReportDeliveryTest
         }
 
         @Test
+        @Verifies("REQ-REPT-043")
+        fun `a routine report signed in the lab's quiet hours waits for their end, unless the desk sends it`() {
+            val (scene, lab) = patient(birth = mapOf("birthYear" to BIRTH_YEAR), purposes = listOf(WHATSAPP_PURPOSE))
+            val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
+            val now = ZonedDateTime.now(IST)
+            val quiet = mapOf("from" to HOURS.format(now.minusHours(1)), "until" to HOURS.format(now.plusHours(2)))
+            quietHours(admin, version = 0, mapOf("from" to "22:00", "until" to "22:00")).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].field") { value("quietHours.until") }
+            }
+            quietHours(admin, version = 0, quiet).andExpect {
+                status { isOk() }
+                jsonPath("$.quietHours.until") { value(quiet.getValue("until")) }
+            }
+            val report = reports.ready(lab, scene.patient)
+            reports.sign(lab, report.id)
+
+            await().atMost(WAIT).until { "reporting.delivery.queued" in labs.audited(lab.tenant, "reporting") }
+            await().during(Duration.ofSeconds(2)).atMost(WAIT).until { messages.sentTo(scene.mobile).none { it.template == READY } }
+            deliver(scene.desk, report, "whatsapp").andExpect { status { isCreated() } }
+            awaitMessage(scene.mobile, READY)
+
+            quietHours(admin, version = 1, null).andExpect { jsonPath("$.quietHours") { doesNotExist() } }
+        }
+
+        private fun quietHours(
+            admin: RequestPostProcessor,
+            version: Int,
+            hours: Map<String, String>?,
+        ): ResultActionsDsl =
+            mvc.put(SETTINGS) {
+                json(admin, listOfNotNull("automatic" to true, "linkDays" to DEFAULT_DAYS, hours?.let { "quietHours" to it }).toMap())
+                header("If-Match", "\"$version\"")
+            }
+
+        @Test
         @Verifies("REQ-REPT-014")
         fun `while reports are held for dues, a visit with no bill or a cancelled one is held too`() {
             val (scene, lab) = patient(birth = mapOf("birthYear" to BIRTH_YEAR), purposes = listOf(WHATSAPP_PURPOSE))
@@ -379,7 +418,7 @@ internal class ReportDeliveryTest
             }
 
             // Nor is cancelling its bill, which leaves nothing due.
-            mvc.post(REFUNDS) { json(admin, mapOf("billId" to bill.first, "cancelBill" to true, "reason" to "Billed by mistake")) }
+            mvc.post(REFUNDS) { json(admin, mapOf("billId" to bill.first, "kind" to "cancellation", "reason" to "Billed by mistake")) }
                 .andExpect {
                     status { isCreated() }
                     jsonPath("$.status") { value("issued") }
@@ -387,6 +426,20 @@ internal class ReportDeliveryTest
             JsonPath.read<String>(deliveries(scene.desk, report), "$.heldFor") shouldBe "bill-cancelled"
             deliver(scene.desk, report, "whatsapp").andExpect { jsonPath("$.code") { value("REPORTING_REPORT_HELD_FOR_DUES") } }
             messages.sentTo(scene.mobile).map { it.template } shouldNotContain READY
+        }
+
+        @Test
+        @Verifies("REQ-REPT-014", "REQ-PRIC-008")
+        fun `a report whose payer settles later is not held for dues`() {
+            val (scene, lab) = patient(birth = mapOf("birthYear" to BIRTH_YEAR), purposes = listOf(WHATSAPP_PURPOSE))
+            holdForDues(labs.staff(lab.tenant, StandardRole.LAB_ADMIN))
+            val card = labs.rateCard(lab.tenant, "Acme Steel", mapOf(lab.cbc to 40_000L), kind = "corporate", onCredit = true)
+            val report = reports.ready(lab, scene.patient, rateCard = card)
+            bill(scene.desk, report)
+            reports.sign(lab, report.id)
+
+            awaitMessage(scene.mobile, READY)
+            JsonPath.read<Map<String, Any>>(deliveries(scene.desk, report), "$").containsKey("heldFor") shouldBe false
         }
 
         @Test
@@ -481,6 +534,38 @@ internal class ReportDeliveryTest
             }
             phone.post("/birth-date") { birthDate("27", "3", "1985") }.andExpect { status { isNotFound() } }
             labs.audited(lab.tenant, "reporting").count { it == "reporting.delivery.withdrawn" } shouldBe 1
+        }
+
+        @Test
+        @Verifies("REQ-IDEN-017", "REQ-REPT-029")
+        fun `a number taken off the record opens nothing it was sent, and one added gets the report`() {
+            val (scene, lab) = patient(birth = mapOf("dateOfBirth" to "1985-03-27"), purposes = listOf(SMS_PURPOSE))
+            val report = reports.ready(lab, scene.patient)
+            reports.sign(lab, report.id)
+            val sent = awaitMessage(scene.mobile, READY)
+            val phone = Phone(sent.parameters.getValue("link").removePrefix(PATIENT_PAGES))
+            val privacy = sent.parameters.getValue("privacy").removePrefix(PATIENT_PAGES)
+            phone.get().andExpect { status { isOk() } }
+            mvc.get(privacy).andExpect { status { isOk() } }
+            val right = scenes.nextPerson().mobile
+
+            mvc
+                .put("/api/v1/identity/patients/${scene.patient}/contacts") {
+                    json(
+                        scene.desk,
+                        mapOf("contacts" to listOf(mapOf("mobile" to right, "relationship" to "self")), "reason" to "One digit was wrong"),
+                    )
+                    header("If-Match", "\"1\"")
+                }.andExpect { status { isOk() } }
+
+            val body = awaitDeliveries(scene.desk, report) { JsonPath.read<List<Any>>(it, "$.items[?(@.withdrawnAt)]").size == 1 }
+            JsonPath.read<List<String>>(body, "$.mobiles[*].lastFour") shouldBe listOf(right.takeLast(4))
+            phone.get().andExpect { status { isNotFound() } }
+            await().atMost(WAIT).untilAsserted { mvc.get(privacy).andExpect { status { isNotFound() } } }
+            deliver(scene.desk, report, "sms").andExpect { status { isCreated() } }
+            val again = awaitMessage(right, READY).parameters
+            Phone(again.getValue("link").removePrefix(PATIENT_PAGES)).get().andExpect { status { isOk() } }
+            mvc.get(again.getValue("privacy").removePrefix(PATIENT_PAGES)).andExpect { status { isOk() } }
         }
 
         @Test
@@ -635,6 +720,8 @@ internal class ReportDeliveryTest
             const val VISITS = "/api/v1/reporting/visits"
             const val REPORTS = "/api/v1/reporting/reports"
             const val SETTINGS = "/api/v1/reporting/delivery-settings"
+            val IST: ZoneId = ZoneId.of("Asia/Kolkata")
+            val HOURS: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
             const val BILLS = "/api/v1/billing/bills"
             const val REFUNDS = "/api/v1/billing/refunds"
             const val CRITICAL_PAISE = 25_000L

@@ -11,7 +11,7 @@ const ROOT = join(import.meta.dirname, '../../../..');
 const AGENT = join(ROOT, 'lab-connect/agent/build/install/lab-connect/bin/lab-connect');
 const SIGNER = join(ROOT, 'lab-connect/signer/build/test-signer/bin/lab-connect-test-signer');
 /** The local signing PKI the development server trusts for DSC certificates (tools/dev). */
-const SIGNING_PKI = join(ROOT, 'tools/dev/.state/signing-pki/signing-pki.p12');
+const SIGNING_PKI = process.env['LABOS_E2E_SIGNING_PKI'] ?? join(ROOT, 'tools/dev/.state/signing-pki/signing-pki.p12');
 
 /**
  * Builds the Lab Connect agent, and the signing helper with a test token in place of a DSC, from

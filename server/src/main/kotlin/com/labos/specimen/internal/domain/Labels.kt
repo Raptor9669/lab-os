@@ -1,5 +1,7 @@
 package com.labos.specimen.internal.domain
 
+import com.labos.catalog.CollectionMoment
+import com.labos.catalog.CollectionTiming
 import com.labos.identity.Sex
 import com.labos.orders.VisitSummary
 import java.time.LocalDate
@@ -46,7 +48,11 @@ internal object Labels {
             patient = "${visit.patientNumber} ${sex(visit.patientSex)} ${age(visit.patientBirthDate, today)}",
             sampleId = specimen.sampleId.value,
             tube = specimen.tube.code.uppercase(Locale.ROOT),
-            tests = tests(visit.items.filter { it.id in specimen.items }.map { it.testCode.uppercase(Locale.ROOT) }),
+            tests =
+                tests(
+                    visit.items.filter { it.id in specimen.items }.map { it.testCode.uppercase(Locale.ROOT) },
+                    specimen.timing?.let(::timing),
+                ),
             visit = "${visit.number} ${specimen.position}/$samples",
         )
 
@@ -90,12 +96,35 @@ internal object Labels {
             Sex.OTHER -> "O"
         }
 
-    /** As many of [codes] as fit, in order, then how many are left out: `CBC LFT KFT +2`. */
-    fun tests(codes: List<String>): String {
-        val all = codes.joinToString(" ")
+    /**
+     * As many of [codes] as fit, in order, then how many are left out: `CBC LFT KFT +2`. A sample
+     * taken at a [timing] says it first: `2H AFTER MEAL PPBS`.
+     */
+    fun tests(
+        codes: List<String>,
+        timing: String? = null,
+    ): String {
+        val first = listOfNotNull(timing)
+        val all = (first + codes).joinToString(" ")
         if (all.length <= TESTS_LENGTH || codes.size == 1) return all.take(TESTS_LENGTH)
         return (codes.size - 1 downTo 0)
-            .map { shown -> (codes.take(shown) + "+${codes.size - shown}").joinToString(" ") }
+            .map { shown -> (first + codes.take(shown) + "+${codes.size - shown}").joinToString(" ") }
             .first { it.length <= TESTS_LENGTH }
     }
+
+    /** When a sample is taken, for whoever takes it: `FASTING`, `90M AFTER DOSE`. */
+    fun timing(timing: CollectionTiming): String {
+        val after =
+            timing.minutesAfter?.let { minutes ->
+                if (minutes % MINUTES_IN_HOUR == 0) "${minutes / MINUTES_IN_HOUR}H" else "${minutes}M"
+            }
+        return when (timing.moment) {
+            CollectionMoment.FASTING -> "FASTING"
+            CollectionMoment.BEFORE_DOSE -> "BEFORE DOSE"
+            CollectionMoment.AFTER_MEAL -> "$after AFTER MEAL"
+            CollectionMoment.AFTER_DOSE -> "$after AFTER DOSE"
+        }
+    }
+
+    private const val MINUTES_IN_HOUR = 60
 }

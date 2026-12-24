@@ -45,6 +45,12 @@ internal class OrdersConfiguration {
                     setOf(Purpose.CARE),
                     setOf(StandardRole.FRONT_DESK, StandardRole.LAB_ADMIN),
                 ),
+                // A visit moves to another patient only with approval, which this permission is (ADR-141).
+                PermissionDefinition(
+                    OrdersPermissions.MOVE_VISITS,
+                    setOf(Purpose.CARE),
+                    setOf(StandardRole.LAB_ADMIN, StandardRole.SIGNATORY),
+                ),
                 // A test with all its values is cancelled only with approval, which this permission is (ADR-100).
                 PermissionDefinition(
                     OrdersPermissions.CANCEL_TESTS,
@@ -98,6 +104,7 @@ internal object OrdersFeatures {
 internal object OrdersPermissions {
     const val CREATE_VISITS = "orders.visit.create"
     const val CORRECT_VISITS = "orders.visit.correct"
+    const val MOVE_VISITS = "orders.visit.move"
     const val CANCEL_TESTS = "orders.visit.cancel-tests"
     const val CANCEL_RESULTED_TESTS = "orders.visit.cancel-resulted-tests"
     const val BACK_ENTER = "orders.visit.back-enter"

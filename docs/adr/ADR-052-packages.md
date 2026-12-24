@@ -6,6 +6,7 @@
   quote's packages), §22.11 (a visit holds its packages and expands them into order items) and
   §22.12 (a bill copies them). Builds on ADR-037 (the lab's tests), ADR-038 and ADR-051 (rate cards
   and quotes), ADR-039 (visits) and ADR-040 (bills)
+- **Changed by:** ADR-148, under which two packages may share a test
 
 ## Context
 
@@ -67,8 +68,8 @@ package at its price with its tests beneath, and totals both.
 package's tests by name with its walk-in price, because Clinical Establishments Rule 9(i) asks for
 the rates a walk-in patient pays.
 
-**Deferred.** Panels, and a package's own tests on the report under one heading, wait for the
-report layouts. A package of packages, and choosing tests within a package at the desk, aren't
+**Deferred.** Panels, whose tests are reported under one heading, came with ADR-113; a package's
+name isn't printed on the report. A package of packages, and choosing tests within a package at the desk, aren't
 built: no pilot lab sells them.
 
 ## Consequences

@@ -2,14 +2,17 @@ package com.labos.reporting.internal.web
 
 import com.jayway.jsonpath.JsonPath
 import com.labos.platform.StandardRole
+import com.labos.reporting.internal.domain.ReportNotReady
 import com.labos.test.IntegrationTest
 import com.labos.test.ResultsLab
 import com.labos.test.TestInstruments
 import com.labos.test.TestLabs
+import com.labos.test.TestReports
 import com.labos.test.TestResults
 import com.labos.test.csrfToken
 import com.labos.test.golden.RenderedPdf
 import com.labos.testkit.Verifies
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -39,8 +42,30 @@ internal class ReportsApiTest
         private val labs: TestLabs,
         private val instruments: TestInstruments,
         private val results: TestResults,
+        private val reports: TestReports,
         private val json: JsonMapper,
     ) {
+        @Test
+        @Verifies("REQ-REPT-002", "REQ-ORDR-015")
+        fun `a report whose every test was cancelled waits for no signatory, and holds up no one else's`() {
+            val lab = reports.lab()
+            val desk = labs.staff(lab.tenant, StandardRole.FRONT_DESK)
+            val signatory = labs.staff(lab.tenant, StandardRole.SIGNATORY)
+            val dead = reports.ready(lab, labs.patient(desk))
+            labs.cancelTests(labs.staff(lab.tenant, StandardRole.LAB_ADMIN), dead.visitId)
+            await().atMost(WAIT).untilAsserted {
+                mvc.get("$REPORTS/${dead.id}") { with(signatory) }.andExpect { jsonPath("$.status") { value("cancelled") } }
+            }
+
+            val good = reports.ready(lab, labs.patient(desk))
+            mvc.get("$REPORTS?status=ready") { with(signatory) }.andExpect {
+                jsonPath("$.items[*].id") { value(contains(good.id.toString())) }
+            }
+            shouldThrow<ReportNotReady> { reports.prepare(lab, listOf(dead.id), interim = false) }
+            reports.sign(lab, good.id)
+            labs.audited(lab.tenant, "reporting.report").count { it == "reporting.report.cancelled" } shouldBe 1
+        }
+
         @Test
         @Verifies("REQ-REPT-002", "REQ-REPT-004")
         fun `a visit's report is a draft from its first validated test, and ready for a signatory once every test is`() {
@@ -146,6 +171,37 @@ internal class ReportsApiTest
         }
 
         @Test
+        @Verifies("REQ-REPT-037", "REQ-CATL-019")
+        fun `a report says what its sample was and when it was taken, the lab's comment on the test, and what its marks mean`() {
+            val lab = results.lab()
+            val test =
+                labs.pricedTest(
+                    lab.tenant,
+                    "TIMED",
+                    PRICE_PAISE,
+                    timing = mapOf("moment" to "after-meal", "minutesAfter" to 90),
+                    reportComment = mapOf("text" to "Placeholder comment.\nSecond line.", "source" to "Fixture guideline"),
+                )
+            val tube = instruments.acceptedSample(lab.tenant, test)
+            val id = results.await(lab.bench, tube.sampleId, count = 1).getValue("TIMED")
+            results.enter(lab.bench, id, "HB", version = 1, value = "9.8").andExpect { status { isOk() } }
+            results.validate(lab.bench, id, version = 2).andExpect { status { isOk() } }
+            val signatory = labs.staff(lab.tenant, StandardRole.SIGNATORY)
+            val report = awaitReport(signatory, "ready") { JsonPath.read<Int>(it, "$.items.length()") == 1 }
+
+            mvc.get("$REPORTS/$report") { with(signatory) }.andExpect {
+                jsonPath("$.tests[0].sample") { value("Blood specimen (EDTA), 1 h 30 min after a meal") }
+                jsonPath("$.tests[0].comment") { value("Placeholder comment.\nSecond line.") }
+            }
+            preview(signatory, report).text.let {
+                it shouldContain "Sample: Blood specimen (EDTA), 1 h 30 min after a meal · Sample ID ${tube.sampleId}"
+                it shouldContain "Comment: Placeholder comment.\nSecond line."
+                it shouldContain "Flags: L below the reference interval."
+                it shouldNotContain "Fixture guideline"
+            }
+        }
+
+        @Test
         @Verifies("REQ-REPT-003", "REQ-REPT-005")
         fun `a preview renders the report through its template, as it stands, and every page says it is no report`() {
             val lab = results.lab()
@@ -159,7 +215,7 @@ internal class ReportsApiTest
             before.text shouldContain "Preview: not a signed report Page 1 of 1"
             before.text shouldContain "Patient Test Patient"
             before.text shouldContain "Test CBC"
-            before.text shouldContain "Sample: EDTA · Sample ID ${tube.sampleId}"
+            before.text shouldContain "Sample: Blood specimen (EDTA) · Sample ID ${tube.sampleId}"
             before.text shouldContain "Parameter HB 9.8 L g/dL 12.0–15.5"
             before.text shouldContain "Parameter TLC 7.50 10³/µL 4.00–11.00"
             before.text shouldContain "End of report"
@@ -268,6 +324,7 @@ internal class ReportsApiTest
 
         private companion object {
             const val REPORTS = "/api/v1/reporting/reports"
+            const val PRICE_PAISE = 30_000L
             val WAIT: Duration = Duration.ofSeconds(10)
         }
     }

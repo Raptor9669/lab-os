@@ -13,6 +13,7 @@ import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
 import com.labos.platform.Entitlements
 import com.labos.platform.FieldError
+import com.labos.platform.Listing
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
@@ -37,11 +38,11 @@ internal class BackEntryReviews(
 ) {
     /** The back-entered visits awaiting review, the earliest entered first, at most [MAX_LISTED]. */
     @Transactional(readOnly = true)
-    fun awaiting(): List<Visit> {
+    fun awaiting(): Listing<Visit> {
         entitlements.require(OrdersFeatures.VISITS)
         policy.require(OrdersPermissions.REVIEW_BACK_ENTRIES, Purpose.QUALITY)
         val visible = sites.all().map { it.id }.filter { policy.allows(OrdersPermissions.REVIEW_BACK_ENTRIES, it) }
-        return if (visible.isEmpty()) emptyList() else visits.awaitingReview(visible, MAX_LISTED)
+        return if (visible.isEmpty()) Listing.none() else Listing.first(MAX_LISTED) { visits.awaitingReview(visible, it) }
     }
 
     /** Marks back-entered visit [id] reviewed, with [note] if given. */

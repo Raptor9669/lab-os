@@ -50,6 +50,42 @@ internal class TestApiTest
         private lateinit var events: ApplicationEvents
 
         @Test
+        @Verifies("REQ-CATL-017")
+        fun `a version whose ranges leave someone out is approved only with why that is right`() {
+            val lab = tenants.create()
+            val admin = staff(lab, StandardRole.LAB_ADMIN)
+            val pathologist = staff(lab, StandardRole.SIGNATORY)
+            val adults = cbc(parameters = listOf(hb(range("female", ADULT, null, 12.0, 15.5), range("male", 0, null, 13.0, 17.0))))
+            val test =
+                create(admin, "HBA", adults)
+                    .andExpect {
+                        jsonPath("$.draft.parameters[0].rangeGaps.length()") { value(1) }
+                        jsonPath("$.draft.parameters[0].rangeGaps[0].sex") { value("female") }
+                        jsonPath("$.draft.parameters[0].rangeGaps[0].ageFromDays") { value(0) }
+                        jsonPath("$.draft.parameters[0].rangeGaps[0].ageToDays") { value(ADULT) }
+                    }.id()
+
+            listOf(null, "  ").forEach { reason ->
+                review(pathologist, test, 1, "approve", rangeGapsReason = reason).andExpect {
+                    status { isUnprocessableContent() }
+                    jsonPath("$.code") { value("CATALOG_TEST_RANGE_GAPS") }
+                }
+            }
+            review(pathologist, test, 1, "approve", rangeGapsReason = " Offered to women, and to men of any age ").andExpect {
+                status { isOk() }
+                jsonPath("$.active.rangeGapsReason") { value("Offered to women, and to men of any age") }
+                jsonPath("$.active.parameters[0].rangeGaps.length()") { value(1) }
+            }
+
+            // Nothing is left out here, so nothing is kept to explain it.
+            val whole = create(admin, "CBC", cbc()).andExpect { jsonPath("$.draft.parameters[0].rangeGaps") { doesNotExist() } }.id()
+            review(pathologist, whole, 1, "approve", rangeGapsReason = "Not needed").andExpect {
+                status { isOk() }
+                jsonPath("$.active.rangeGapsReason") { doesNotExist() }
+            }
+        }
+
+        @Test
         @Verifies("REQ-CATL-004", "REQ-CATL-005")
         fun `the admin writes a test, the pathologist approves it, and it is active from then`() {
             val lab = tenants.create()
@@ -306,13 +342,17 @@ internal class TestApiTest
             expected: Int,
             decision: String,
             note: String? = null,
+            rangeGapsReason: String? = null,
         ): ResultActionsDsl =
             mvc.put("$TESTS/$test/draft/review") {
                 with(staff)
                 with(csrfToken())
                 header("If-Match", "\"$expected\"")
                 contentType = MediaType.APPLICATION_JSON
-                content = json.writeValueAsString(mapOf("decision" to decision, "note" to note).filterValues { it != null })
+                content =
+                    json.writeValueAsString(
+                        mapOf("decision" to decision, "note" to note, "rangeGapsReason" to rangeGapsReason).filterValues { it != null },
+                    )
             }
 
         private fun ResultActionsDsl.id(): String = JsonPath.read(andReturn().response.contentAsString, "$.id")
@@ -373,6 +413,7 @@ internal class TestApiTest
             }
 
         private companion object {
+            const val ADULT = 6_570
             const val TESTS = "/api/v1/catalog/tests"
             const val NAME_SUFFIX = 12
             const val CHECK_VIOLATION = "23514"

@@ -17,7 +17,9 @@ import com.labos.results.internal.domain.CriticalAlert
 import com.labos.results.internal.domain.CriticalAlertId
 import com.labos.results.internal.domain.CriticalCall
 import com.labos.results.internal.domain.CriticalPolicy
+import com.labos.results.internal.domain.Escalation
 import com.labos.results.internal.domain.EscalationContact
+import com.labos.results.internal.domain.EscalationStep
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
@@ -71,6 +73,15 @@ internal class CriticalAlertRepository(
             .fetchOne()
             ?.let { toAlert(it, callsOf(listOf(id))[id].orEmpty()) }
 
+    /** The alert that [message] sent to one of the lab's contacts, held until the transaction ends; null for any other message. */
+    fun lockByEscalation(message: UUID): CriticalAlert? =
+        dsl
+            .selectFrom(CRITICAL_ALERT)
+            .where(CRITICAL_ALERT.ESCALATION_MESSAGE_ID.eq(message).or(CRITICAL_ALERT.SECOND_ESCALATION_MESSAGE_ID.eq(message)))
+            .forUpdate()
+            .fetchOne()
+            ?.let { toAlert(it, emptyList()) }
+
     fun find(id: CriticalAlertId): CriticalAlert? = list(CRITICAL_ALERT.ID.eq(id.value), limit = 1).singleOrNull()
 
     /** The open alerts of tests at [sites], soonest due first. */
@@ -117,7 +128,7 @@ internal class CriticalAlertRepository(
             .execute()
     }
 
-    /** The lab's call time, 30 minutes until the lab admin sets another, and its escalation contact. */
+    /** The lab's call time, 30 minutes until the lab admin sets another, and its escalation contacts. */
     fun policy(): CriticalPolicy =
         dsl
             .selectFrom(CRITICAL_POLICY)
@@ -126,21 +137,48 @@ internal class CriticalAlertRepository(
                 CriticalPolicy(
                     record.callWithinMinutes,
                     record.escalationName?.let { EscalationContact(it, checkNotNull(record.escalationMobile)) },
+                    record.secondEscalationName?.let { EscalationContact(it, checkNotNull(record.secondEscalationMobile)) },
                 )
             } ?: CriticalPolicy.DEFAULT
 
-    /** Records that the escalation contact was sent open alert [id] as [messageId]; false if it was escalated already. */
+    /** Records that the contact [step] names was sent alert [id] as [messageId]; false if they were already. */
     fun escalated(
+        id: CriticalAlertId,
+        step: EscalationStep,
+        messageId: UUID,
+        at: Instant,
+    ): Boolean {
+        val (sentAt, message) =
+            when (step) {
+                EscalationStep.FIRST -> CRITICAL_ALERT.ESCALATED_AT to CRITICAL_ALERT.ESCALATION_MESSAGE_ID
+                EscalationStep.SECOND -> CRITICAL_ALERT.SECOND_ESCALATED_AT to CRITICAL_ALERT.SECOND_ESCALATION_MESSAGE_ID
+            }
+        return dsl
+            .update(CRITICAL_ALERT)
+            .set(sentAt, at.atUtc())
+            .set(message, messageId)
+            .where(CRITICAL_ALERT.ID.eq(id.value), sentAt.isNull)
+            .execute() == 1
+    }
+
+    /** Records that [messageId], sent about alert [id], failed for good: whose it was, or null if that is recorded already. */
+    fun escalationFailed(
         id: CriticalAlertId,
         messageId: UUID,
         at: Instant,
-    ): Boolean =
-        dsl
-            .update(CRITICAL_ALERT)
-            .set(CRITICAL_ALERT.ESCALATED_AT, at.atUtc())
-            .set(CRITICAL_ALERT.ESCALATION_MESSAGE_ID, messageId)
-            .where(CRITICAL_ALERT.ID.eq(id.value), CRITICAL_ALERT.ESCALATED_AT.isNull)
-            .execute() == 1
+    ): EscalationStep? =
+        EscalationStep.entries.firstOrNull { step ->
+            val (failedAt, message) =
+                when (step) {
+                    EscalationStep.FIRST -> CRITICAL_ALERT.ESCALATION_FAILED_AT to CRITICAL_ALERT.ESCALATION_MESSAGE_ID
+                    EscalationStep.SECOND -> CRITICAL_ALERT.SECOND_ESCALATION_FAILED_AT to CRITICAL_ALERT.SECOND_ESCALATION_MESSAGE_ID
+                }
+            dsl
+                .update(CRITICAL_ALERT)
+                .set(failedAt, at.atUtc())
+                .where(CRITICAL_ALERT.ID.eq(id.value), message.eq(messageId), failedAt.isNull)
+                .execute() == 1
+        }
 
     fun savePolicy(
         policy: CriticalPolicy,
@@ -153,6 +191,8 @@ internal class CriticalAlertRepository(
             .set(CRITICAL_POLICY.CALL_WITHIN_MINUTES, policy.callWithinMinutes)
             .set(CRITICAL_POLICY.ESCALATION_NAME, policy.escalation?.name)
             .set(CRITICAL_POLICY.ESCALATION_MOBILE, policy.escalation?.mobile)
+            .set(CRITICAL_POLICY.SECOND_ESCALATION_NAME, policy.secondEscalation?.name)
+            .set(CRITICAL_POLICY.SECOND_ESCALATION_MOBILE, policy.secondEscalation?.mobile)
             .set(CRITICAL_POLICY.UPDATED_AT, at.atUtc())
             .set(CRITICAL_POLICY.UPDATED_BY, by.value)
             .onConflict(CRITICAL_POLICY.TENANT_ID)
@@ -160,6 +200,8 @@ internal class CriticalAlertRepository(
             .set(CRITICAL_POLICY.CALL_WITHIN_MINUTES, policy.callWithinMinutes)
             .set(CRITICAL_POLICY.ESCALATION_NAME, policy.escalation?.name)
             .set(CRITICAL_POLICY.ESCALATION_MOBILE, policy.escalation?.mobile)
+            .set(CRITICAL_POLICY.SECOND_ESCALATION_NAME, policy.secondEscalation?.name)
+            .set(CRITICAL_POLICY.SECOND_ESCALATION_MOBILE, policy.secondEscalation?.mobile)
             .set(CRITICAL_POLICY.UPDATED_AT, at.atUtc())
             .set(CRITICAL_POLICY.UPDATED_BY, by.value)
             .execute()
@@ -209,7 +251,15 @@ internal class CriticalAlertRepository(
             closedAt = record.closedAt?.toInstant(),
             closedAs = record.closedAs?.let(AlertClosure::fromCode),
             calls = calls,
-            escalatedAt = record.escalatedAt?.toInstant(),
+            escalations =
+                listOfNotNull(
+                    record.escalatedAt?.let {
+                        Escalation(EscalationStep.FIRST, it.toInstant(), record.escalationFailedAt?.toInstant())
+                    },
+                    record.secondEscalatedAt?.let {
+                        Escalation(EscalationStep.SECOND, it.toInstant(), record.secondEscalationFailedAt?.toInstant())
+                    },
+                ),
             corrects = record.corrects?.let(::CriticalAlertId),
         )
 

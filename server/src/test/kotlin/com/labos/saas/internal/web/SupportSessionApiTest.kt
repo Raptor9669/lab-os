@@ -183,6 +183,65 @@ internal class SupportSessionApiTest
             }
         }
 
+        @Test
+        @Verifies("REQ-SAAS-009")
+        fun `each thing support asks to see is in the lab's audit trail by its ID, and never what was searched for`() {
+            val lab = tenants.create()
+            val operator = signIn.asOperator()
+            val admin = signIn.asAdmin(lab)
+            val patient = labs.patient(labs.staff(lab, StandardRole.FRONT_DESK))
+            val session = id(request(operator, lab))
+            decide(admin, session, "approval").andExpect { status { isOk() } }
+            val entered = enter(entryPath(operator, lab, session))
+
+            mvc.get("/api/v1/identity/patients/$patient") { cookie(entered) }.andExpect { status { isOk() } }
+            mvc
+                .post("/api/v1/identity/patient-searches") {
+                    cookie(entered)
+                    with(csrfToken())
+                    contentType = MediaType.APPLICATION_JSON
+                    content = json.writeValueAsString(mapOf("query" to "Test Patient"))
+                }.andExpect { status { isOk() } }
+            // What support may not see is refused before it is shown, so no view is recorded.
+            mvc.get(SESSIONS) { cookie(entered) }.andExpect { status { isForbidden() } }
+
+            val viewed = viewsOf(lab)
+            viewed.map { it.operation } shouldContainExactly listOf("getPatient", "searchPatients")
+            viewed.map { it.entityId } shouldContainExactly listOf(patient, null)
+            viewed.map { it.actorType }.distinct() shouldContainExactly listOf("support")
+            viewed.none { "Test Patient" in it.detail } shouldBe true
+
+            // The lab's own staff are not recorded this way.
+            mvc.get("/api/v1/identity/patients/$patient") { with(admin) }.andExpect { status { isOk() } }
+            viewsOf(lab).size shouldBe 2
+        }
+
+        private data class View(
+            val operation: String,
+            val entityId: UUID?,
+            val actorType: String,
+            val detail: String,
+        )
+
+        /** What [lab]'s audit trail says support saw, oldest first. */
+        private fun viewsOf(lab: TestTenant): List<View> =
+            TestDatabase.ownerConnection().use { connection ->
+                connection
+                    .prepareStatement(
+                        "select detail ->> 'operation', entity_id, actor_type, detail::text from platform.audit_event " +
+                            "where tenant_id = ? and action = 'platform.support.viewed' order by id",
+                    ).use { statement ->
+                        statement.setObject(1, lab.tenantId.value)
+                        statement.executeQuery().use { rows ->
+                            buildList {
+                                while (rows.next()) {
+                                    add(View(rows.getString(1), rows.getObject(2, UUID::class.java), rows.getString(3), rows.getString(4)))
+                                }
+                            }
+                        }
+                    }
+            }
+
         /** The entry link the operator gets for an active [session], as a path on the staff web's host. */
         private fun entryPath(
             operator: RequestPostProcessor,

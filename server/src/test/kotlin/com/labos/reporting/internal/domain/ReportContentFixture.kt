@@ -5,6 +5,7 @@ import com.labos.catalog.TestId
 import com.labos.catalog.TestVersionDetails
 import com.labos.catalog.TestVersionId
 import com.labos.catalog.Tube
+import com.labos.identity.BornBetween
 import com.labos.identity.PatientId
 import com.labos.identity.Sex
 import com.labos.orders.OrderItemId
@@ -99,6 +100,7 @@ internal object ReportContentFixture {
             patientSex = Sex.FEMALE,
             patientBirthDate = LocalDate.of(1993, 6, 1),
             patientBirthDateApproximate = false,
+            patientBorn = BornBetween.on(LocalDate.of(1993, 6, 1)),
             items = listOf(item),
         )
 
@@ -110,6 +112,7 @@ internal object ReportContentFixture {
             name = "Complete blood count",
             department = Department.HAEMATOLOGY,
             method = "Fixture method",
+            specimens = listOf("Blood specimen"),
             parameters =
                 listOf(
                     parameter("HB", "Haemoglobin", "g/dL", 1, "12.0", "15.5"),

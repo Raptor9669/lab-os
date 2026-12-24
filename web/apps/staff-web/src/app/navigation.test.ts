@@ -1,11 +1,15 @@
 import { ConsentPermissions } from '../features/privacy-notice/permissions';
 import { SAMPLES_FEATURE, SamplePermissions } from '../features/samples/permissions';
 import { StaffPermissions } from '../features/staff/permissions';
+import { VISITS_FEATURE, VisitPermissions } from '../features/visits/permissions';
 import { adminSession, deskSession, lisEntitlements } from '../test/fixtures';
 import { navigationFor } from './navigation';
 
-const paths = (permissions: readonly string[], features: readonly string[] = []) =>
-  navigationFor(new Set(permissions), new Set(features)).map((group) => ({
+const paths = (permissions: readonly string[], features: readonly string[] = [], readOnly: readonly string[] = []) =>
+  navigationFor(new Set(permissions), {
+    features: new Set(features),
+    readOnlyFeatures: new Set(readOnly),
+  }).map((group) => ({
     id: group.id,
     to: group.items.map((entry) => entry.to),
   }));
@@ -22,6 +26,13 @@ describe('the navigation', () => {
   it("leaves out a screen the lab's plan doesn't include", () => {
     expect(paths([SamplePermissions.receive])).toEqual([]);
     expect(paths([SamplePermissions.receive], [SAMPLES_FEATURE])).toEqual([{ id: 'samples', to: ['/samples'] }]);
+  });
+
+  it('keeps the screens that only show records once the plan leaves their feature out [REQ-SAAS-015]', () => {
+    const permissions = [VisitPermissions.view, VisitPermissions.create, SamplePermissions.receive];
+    expect(paths(permissions, [], [VISITS_FEATURE, SAMPLES_FEATURE])).toEqual([
+      { id: 'frontDesk', to: ['/day-visits'] },
+    ]);
   });
 
   it('offers a screen to whoever holds any of its permissions', () => {

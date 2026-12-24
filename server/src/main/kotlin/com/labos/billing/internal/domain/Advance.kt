@@ -1,13 +1,14 @@
 package com.labos.billing.internal.domain
 
 import com.labos.billing.AdvanceId
+import com.labos.billing.BillId
 import com.labos.identity.PatientId
 import com.labos.platform.Paise
 import com.labos.platform.SiteId
 import com.labos.platform.UserId
 import java.time.Instant
 
-/** Money a patient paid at a site before a bill, by cash or UPI (ADR-054); it never changes. */
+/** Money a patient paid at a site before a bill, by cash, UPI, card or bank transfer (ADR-054, ADR-120); it never changes. */
 internal data class Advance(
     val id: AdvanceId,
     val siteId: SiteId,
@@ -19,13 +20,16 @@ internal data class Advance(
     val patientName: String,
     val method: PaymentMethod,
     val amount: Paise,
-    /** The UPI reference, in capitals; null for cash. */
+    /** The UPI, card or bank reference, in capitals; null for cash. */
     val reference: String?,
     val receivedAt: Instant,
     val receivedBy: UserId?,
+    /** The cancelled bill its money was paid on, for one [PaymentMethod.MOVED] from it (ADR-139). */
+    val fromBill: BillId? = null,
 ) {
     init {
-        require(method != PaymentMethod.ADVANCE) { "An advance is cash or UPI" }
+        require(method != PaymentMethod.ADVANCE) { "An advance is money" }
+        require(fromBill == null || method == PaymentMethod.MOVED) { "Only money moved from a bill names it" }
     }
 
     override fun toString(): String = "Advance($number)"

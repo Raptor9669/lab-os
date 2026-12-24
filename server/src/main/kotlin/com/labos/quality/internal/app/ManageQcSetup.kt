@@ -17,6 +17,7 @@ import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
 import com.labos.platform.StaleVersion
+import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.nowMicros
 import com.labos.platform.todayInIst
@@ -31,6 +32,7 @@ import com.labos.quality.internal.domain.MaterialExists
 import com.labos.quality.internal.domain.MaterialUnusable
 import com.labos.quality.internal.domain.NotMeasured
 import com.labos.quality.internal.domain.QcMaterial
+import com.labos.quality.internal.domain.QcRequirement
 import com.labos.quality.internal.domain.QcRule
 import com.labos.quality.internal.domain.QcRuleSet
 import com.labos.quality.internal.domain.QcTarget
@@ -157,10 +159,26 @@ internal class ManageQcSetup(
         entitlements.require(QualityFeatures.QC)
         policy.require(QualityPermissions.CONFIGURE, Purpose.QUALITY)
         if (rules.isEmpty() || rules.any { !it.rejection }) throw InvalidRules(listOf(FieldError("rules", "Size")))
-        if (tests.orderable(listOf(test)).isEmpty()) throw ResourceNotFound("test")
+        if (tests.approved(listOf(test)).isEmpty()) throw ResourceNotFound("test")
         val version = setup.setRules(test, rules, clock.nowMicros(), actor())
         audit("quality.qc-rule-set.set", RULE_SET, test.value, mapOf("rules" to rules.size, "version" to version))
         return setup.ruleSet(test)
+    }
+
+    /** Sets what happens to results measured without QC that passed in time (REQ-QUAL-017); setting the same again changes nothing. */
+    @Transactional
+    fun setRequirement(requirement: QcRequirement): QcRequirement {
+        entitlements.require(QualityFeatures.QC)
+        policy.require(QualityPermissions.CONFIGURE, Purpose.QUALITY)
+        if (setup.requirement() == requirement) return requirement
+        setup.setRequirement(requirement, clock.nowMicros(), actor())
+        audit(
+            "quality.qc-requirement.set",
+            REQUIREMENT,
+            TenantContext.current().value,
+            mapOf("whenMissing" to requirement.whenMissing, "withinHours" to requirement.withinHours),
+        )
+        return requirement
     }
 
     /** [id], which must be at a site the staff member may [permission] at, and not retired. */
@@ -179,7 +197,7 @@ internal class ManageQcSetup(
         test: TestId,
         code: String,
     ): TestVersionDetails.Parameter {
-        val orderable = tests.orderable(listOf(test))[test] ?: throw ResourceNotFound("test")
+        val orderable = tests.approved(listOf(test))[test] ?: throw ResourceNotFound("test")
         val version = tests.versions(listOf(orderable.versionId)).getValue(orderable.versionId)
         val parameter =
             version.parameters.firstOrNull { it.code == code && it.unit != null && it.calculation == null }
@@ -206,8 +224,8 @@ internal class ManageQcSetup(
     ) {
         val errors =
             buildList {
-                if (!fits(mean)) add(FieldError("mean", "Digits"))
-                if (!fits(sd)) add(FieldError("sd", "Digits"))
+                if (!QcTarget.fits(mean)) add(FieldError("mean", "Digits"))
+                if (!QcTarget.fits(sd)) add(FieldError("sd", "Digits"))
                 if (sd.signum() <= 0) add(FieldError("sd", "Positive"))
                 if (!TEXT.matches(source) || source.length > QcTarget.MAX_SOURCE) add(FieldError("source", "Size"))
             }
@@ -229,14 +247,9 @@ internal class ManageQcSetup(
         const val MATERIAL = "quality.qc-material"
         const val TARGET = "quality.qc-target"
         const val RULE_SET = "quality.qc-rule-set"
+        const val REQUIREMENT = "quality.qc-requirement"
 
         /** One line of text, without control characters, at least one character that isn't a space. */
         private val TEXT = Regex("^(?=.*\\S)[^\\p{Cntrl}]+$")
-
-        /** Whether [number] fits a QC value, mean or SD: at most 12 significant digits and 6 decimals. */
-        fun fits(number: BigDecimal): Boolean {
-            val plain = number.stripTrailingZeros()
-            return plain.precision() <= QcTarget.MAX_PRECISION && plain.scale() <= QcTarget.MAX_SCALE
-        }
     }
 }

@@ -22,7 +22,9 @@ internal data class AnswerForm(
     val via: String? = null,
     val check: String? = null,
     val code: String? = null,
+    val guardian: String? = null,
 ) {
+    val guardianName: String? get() = guardian?.trim()?.ifEmpty { null }
     val mobileIndex: Int? get() = mobile?.toIntOrNull()?.takeIf { it >= 0 }
     val channel: MessageChannel? get() = MessageChannel.TEXT.firstOrNull { it.code == via }
     val checkId: UUID? get() = check?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -57,7 +59,11 @@ internal data class InvitationPageView(
     val noticeVersion: Int,
     val sendAction: String,
     val recordAction: String,
+    /** Whether the patient may be under 18, so a parent or guardian chooses for them (ADR-132). */
+    val child: Boolean,
     val mobiles: List<MobileOption>,
+    /** The first number's element, which a problem with the numbers points at. */
+    val firstMobileId: String,
     val channels: List<ChannelOption>,
     /** The code sent through this page, once there is one. */
     val sent: SentCode?,
@@ -112,6 +118,13 @@ internal data class InvitationPageView(
         val lastFour: String,
         val channel: String,
         val until: String,
+        /** What the page asks of the parent or guardian who chooses; null when only the patient can. */
+        val guardian: GuardianField? = null,
+    )
+
+    data class GuardianField(
+        val required: Boolean,
+        val name: String,
     )
 
     data class Recorded(
@@ -121,6 +134,9 @@ internal data class InvitationPageView(
         val phone: String,
     )
 }
+
+/** The element of the first number a code can go to; the numbers keep their places on the record. */
+internal val InvitationPage.firstMobileId: String get() = "mobile-${mobiles.firstOrNull()?.index ?: 0}"
 
 /** Builds the consent page's view for [page], in [language], as [form] left it. */
 internal class InvitationPageViews(
@@ -136,10 +152,17 @@ internal class InvitationPageViews(
         alert: PageAlert? = null,
     ): InvitationPageView {
         val notice = page.notice
-        val sent = page.check?.let { InvitationPageView.SentCode(it.id, it.mobileLastFour, it.channel.code, time(it.expiresAt)) }
+        val sent =
+            page.check?.let { check ->
+                val guardian =
+                    InvitationPageView
+                        .GuardianField(required = page.child, name = form.guardianName.orEmpty())
+                        .takeIf { page.child || check.relationship == GUARDIAN }
+                InvitationPageView.SentCode(check.id, check.mobileLastFour, check.channel.code, time(check.expiresAt), guardian)
+            }
         val text = notice.texts.first { it.language == language }
         val ticked = form.purposes.filter { it in notice.purposes }.toSet()
-        val selectedMobile = form.mobileIndex ?: 0.takeIf { page.mobiles.size == 1 }
+        val selectedMobile = form.mobileIndex ?: page.mobiles.singleOrNull()?.index
         val selectedChannel = form.channel ?: MessageChannel.SMS
         return InvitationPageView(
             labName = notice.details.fiduciaryName,
@@ -154,10 +177,12 @@ internal class InvitationPageViews(
             noticeVersion = notice.number,
             sendAction = "$pagePath/code",
             recordAction = pagePath,
+            child = page.child,
             mobiles =
-                page.mobiles.mapIndexed { index, mobile ->
+                page.mobiles.map { (index, mobile) ->
                     InvitationPageView.MobileOption(index, mobile.lastFour, mobile.relationship, index == selectedMobile)
                 },
+            firstMobileId = page.firstMobileId,
             channels = MessageChannel.TEXT.map { InvitationPageView.ChannelOption(it.code, it == selectedChannel) },
             sent = sent,
             errors = errors,
@@ -204,6 +229,7 @@ internal class InvitationPageViews(
         )
 
     companion object {
+        private const val GUARDIAN = "guardian"
         private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy")
         private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 

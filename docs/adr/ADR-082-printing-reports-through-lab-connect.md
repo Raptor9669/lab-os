@@ -4,6 +4,7 @@
 - **Date:** 2026-12-21
 - **Changes:** implementation guide §11.3 (a print job may be a document), §11.7 (report printers)
   and §22.6 (the `Printing` port prints documents). Builds on ADR-042, ADR-072, ADR-077 and ADR-079
+- **Changed by:** ADR-142, which lists a doctor still to be given a report
 
 ## Context
 

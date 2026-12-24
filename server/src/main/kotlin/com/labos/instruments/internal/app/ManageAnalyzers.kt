@@ -14,8 +14,9 @@ import com.labos.instruments.internal.domain.AnalyzerSettings
 import com.labos.instruments.internal.domain.AnalyzerStatus
 import com.labos.instruments.internal.domain.AnalyzerUnmapped
 import com.labos.instruments.internal.domain.DeviceUnavailable
-import com.labos.instruments.internal.domain.LinkMode
+import com.labos.instruments.internal.domain.Link
 import com.labos.instruments.internal.domain.ListenPortTaken
+import com.labos.instruments.internal.domain.SerialPortTaken
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -173,7 +174,10 @@ internal class ManageAnalyzers(
         except: AnalyzerId?,
     ) {
         if (analyzers.nameTaken(settings.name, except)) throw AnalyzerNameTaken()
-        if (settings.mode == LinkMode.LISTEN && analyzers.listenPortTaken(settings.deviceId, settings.port, except)) throw ListenPortTaken()
+        when (val link = settings.link) {
+            is Link.Network -> if (link.listens && analyzers.listenPortTaken(settings.deviceId, link.port, except)) throw ListenPortTaken()
+            is Link.Serial -> if (analyzers.serialPortTaken(settings.deviceId, link.port, except)) throw SerialPortTaken()
+        }
     }
 
     private fun staff(): UserId = checkNotNull(ActorContext.current().userId) { "Staff manage analyzers" }

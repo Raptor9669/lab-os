@@ -89,6 +89,44 @@ internal class RateCardApiTest
         }
 
         @Test
+        @Verifies("REQ-PRIC-009")
+        fun `a card says whom its bills are made out to, with a GSTIN that can be right`() {
+            val admin = staff(tenants.create(), StandardRole.LAB_ADMIN)
+            val base = mapOf("kind" to "b2b", "name" to "Fixture Hospital", "unlistedTests" to "refused")
+
+            fun make(client: Map<String, String>): ResultActionsDsl = post(admin, CARDS, base + ("client" to client))
+            make(mapOf("legalName" to " ", "gstin" to GSTIN)).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].field") { value("client.legalName") }
+                jsonPath("$.errors[0].code") { value("Required") }
+            }
+            make(mapOf("legalName" to "Fixture Hospitals Limited", "gstin" to "06AAAAA0001A1Z6")).andExpect {
+                jsonPath("$.errors[0].field") { value("client.gstin") }
+            }
+            val card =
+                make(mapOf("legalName" to " Fixture Hospitals Limited ", "address" to "Plot 1\n\n Sector 2 ", "gstin" to GSTIN.lowercase()))
+                    .andExpect {
+                        status { isCreated() }
+                        jsonPath("$.client.legalName") { value("Fixture Hospitals Limited") }
+                        jsonPath("$.client.address") { value("Plot 1\nSector 2") }
+                        jsonPath("$.client.gstin") { value(GSTIN) }
+                    }.id()
+
+            mvc
+                .put("$CARDS/$card") {
+                    with(admin)
+                    with(csrfToken())
+                    header("If-Match", "\"0\"")
+                    contentType = MediaType.APPLICATION_JSON
+                    content =
+                        json.writeValueAsString(mapOf("name" to "Fixture Hospital", "unlistedTests" to "refused", "status" to "active"))
+                }.andExpect {
+                    status { isOk() }
+                    jsonPath("$.client") { doesNotExist() }
+                }
+        }
+
+        @Test
         @Verifies("REQ-PRIC-004")
         fun `a card's name is its own in the lab, its kind is one of four, and only the admin makes one`() {
             val lab = tenants.create()
@@ -208,6 +246,25 @@ internal class RateCardApiTest
         }
 
         @Test
+        @Verifies("REQ-PRIC-008")
+        fun `the admin says whether a card's payer settles later, and a card made without it doesn't`() {
+            val lab = tenants.create()
+            val admin = staff(lab, StandardRole.LAB_ADMIN)
+            val card = create(admin, "corporate", "Acme Steel").andExpect { jsonPath("$.onCredit") { value(false) } }.id()
+
+            change(admin, card, "\"0\"", "Acme Steel", onCredit = true).andExpect {
+                status { isOk() }
+                jsonPath("$.onCredit") { value(true) }
+            }
+            mvc.get(CARDS) { with(staff(lab, StandardRole.FRONT_DESK)) }.andExpect { jsonPath("$.items[0].onCredit") { value(true) } }
+            change(admin, card, "\"1\"", "Acme Steel").andExpect { jsonPath("$.onCredit") { value(false) } }
+            setWalkInPrice(admin, catalog.orderable(lab, "CBC"), 45_000).andExpect { status { isCreated() } }
+            shouldThrow<SQLException> {
+                TestDatabase.executeAsOwner("update pricing.rate_card set on_credit = true where kind = 'walk_in'")
+            }.sqlState shouldBe CHECK_VIOLATION
+        }
+
+        @Test
         @Verifies("REQ-PRIC-004")
         fun `the database keeps a card's kind, and refuses to delete one`() {
             val lab = tenants.create()
@@ -254,6 +311,7 @@ internal class RateCardApiTest
             status: String = "active",
             unlisted: String = "refused",
             label: String? = null,
+            onCredit: Boolean? = null,
         ): ResultActionsDsl =
             mvc.put("$CARDS/$card") {
                 with(staff)
@@ -262,8 +320,13 @@ internal class RateCardApiTest
                 contentType = MediaType.APPLICATION_JSON
                 content =
                     json.writeValueAsString(
-                        mapOf("name" to name, "status" to status, "unlistedTests" to unlisted, "referenceLabel" to label)
-                            .filterValues { it != null },
+                        mapOf(
+                            "name" to name,
+                            "status" to status,
+                            "unlistedTests" to unlisted,
+                            "referenceLabel" to label,
+                            "onCredit" to onCredit,
+                        ).filterValues { it != null },
                     )
             }
 
@@ -335,6 +398,10 @@ internal class RateCardApiTest
 
         private companion object {
             const val CARDS = "/api/v1/pricing/rate-cards"
+
+            /** Invented, with a true check character. */
+            const val GSTIN = "06AAAAA0000A1Z6"
             const val INSUFFICIENT_PRIVILEGE = "42501"
+            const val CHECK_VIOLATION = "23514"
         }
     }

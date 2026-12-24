@@ -34,7 +34,8 @@ internal class ReleaseChecks(
 
     /**
      * What holds [visit]'s report while the lab holds reports for dues (ADR-072); null when nothing
-     * does: holding is off, the bill is paid, or a value is critical, which is never held. A visit
+     * does: holding is off, the bill is paid, its payer settles later (ADR-136), or a value is critical,
+     * which is never held. A visit
      * that isn't billed, or whose bill was cancelled, isn't paid for, so its report is held too:
      * otherwise not billing a visit would be the way round the hold.
      */
@@ -42,6 +43,7 @@ internal class ReleaseChecks(
         if (!settings.current().holdForDues) return null
         if (testResults.ofVisit(visit).any { test -> test.values.any { it.flag?.critical == true } }) return null
         return when (val standing = dues.standing(visit)) {
+            BillStanding.OnCredit -> null
             BillStanding.NotBilled -> DuesHold(HoldReason.NOT_BILLED, due = null)
             BillStanding.Cancelled -> DuesHold(HoldReason.BILL_CANCELLED, due = null)
             is BillStanding.Billed -> standing.due.takeIf { it > Paise.ZERO }?.let { DuesHold(HoldReason.DUES, it) }

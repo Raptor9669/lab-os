@@ -32,7 +32,7 @@ internal class ResultMatchingTest {
     private val wbc = MappedCode(UUID.randomUUID(), "WBC", cbc, "WBC")
     private val plt = MappedCode(UUID.randomUUID(), "PLT", cbc, "PLT")
     private val glu = MappedCode(UUID.randomUUID(), "GLU", glucose, "GLU")
-    private val mappings = listOf(wbc, plt, glu).associateBy { it.code }
+    private val mappings = listOf(wbc, plt, glu).groupBy { it.code }
 
     @Test
     @Verifies("REQ-INST-006", "REQ-INST-008", "REQ-INST-009")
@@ -65,6 +65,36 @@ internal class ResultMatchingTest {
     }
 
     @Test
+    @Verifies("REQ-INST-019")
+    fun `a code for several tests is a result of the one its sample was taken for, and of neither when it has both`() {
+        val afterMeal = MappedCode(UUID.randomUUID(), "GLU", TestId(UUID.randomUUID()), "GLUPP")
+        val shared = listOf(glu, afterMeal).groupBy { it.code }
+
+        fun test(
+            id: TestId,
+            parameter: String,
+            dropped: Boolean = false,
+        ) = AcceptedTest(OrderItemId(UUID.randomUUID()), TestVersionId(UUID.randomUUID()), id, listOf(parameter), dropped)
+        val fasting = test(glucose, "GLU")
+        val meal = test(afterMeal.testId, "GLUPP")
+        ResultMatching.match(line("GLU"), live = true, shared, sample.copy(tests = listOf(meal))) shouldBe
+            Match(ResultOutcome.RECEIVED, afterMeal.mappingId, sample.specimenId, meal, "GLUPP")
+        ResultMatching.match(line("GLU"), live = true, shared, sample.copy(tests = listOf(fasting, meal))) shouldBe
+            Match(ResultOutcome.AMBIGUOUS, specimenId = sample.specimenId)
+        ResultMatching.match(line("GLU"), live = true, shared, sample).outcome shouldBe ResultOutcome.NOT_ORDERED
+        val cancelled = test(glucose, "GLU", dropped = true)
+        ResultMatching.match(line("GLU"), live = true, shared, sample.copy(tests = listOf(cancelled, meal))).test shouldBe meal
+    }
+
+    @Test
+    @Verifies("REQ-INST-020")
+    fun `no analyzer is asked for a test that was dropped, though a value it sends all the same is matched`() {
+        val dropped = sample.copy(tests = listOf(ordered.copy(dropped = true)))
+        dropped.codes(listOf(wbc)) shouldBe emptyList()
+        ResultMatching.match(line("WBC"), live = true, mappings, dropped).outcome shouldBe ResultOutcome.RECEIVED
+    }
+
+    @Test
     @Verifies("REQ-INST-009")
     fun `an analyzer is live from its approval, and a new dialect sends it back to validation`() {
         val approvedAt = Instant.parse("2026-12-15T05:00:00Z")
@@ -74,9 +104,7 @@ internal class ResultMatchingTest {
                 "Make",
                 "Model",
                 DeviceId(UUID.randomUUID()),
-                LinkMode.CONNECT,
-                "192.168.1.60",
-                PORT,
+                Link.Network(listens = false, "192.168.1.60", PORT),
                 "lis02-a2",
             )
         val live = Analyzer(AnalyzerId(UUID.randomUUID()), sample.siteId, settings, AnalyzerStatus.LIVE, approvedAt, version = 3)
@@ -84,7 +112,8 @@ internal class ResultMatchingTest {
         live.liveAt(approvedAt) shouldBe true
         live.liveAt(approvedAt - Duration.ofSeconds(1)) shouldBe false
         live.copy(status = AnalyzerStatus.VALIDATING, liveSince = null).liveAt(approvedAt) shouldBe false
-        live.change(settings.copy(host = "192.168.1.61"), sample.siteId).status shouldBe AnalyzerStatus.LIVE
+        val moved = settings.copy(link = Link.Network(listens = false, "192.168.1.61", PORT))
+        live.change(moved, sample.siteId).status shouldBe AnalyzerStatus.LIVE
         val redialected = live.change(settings.copy(dialect = "another"), sample.siteId)
         redialected.status shouldBe AnalyzerStatus.VALIDATING
         redialected.liveSince shouldBe null

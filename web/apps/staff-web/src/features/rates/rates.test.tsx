@@ -1,5 +1,5 @@
 import { formatDate, todayInIst } from '@labos/i18n';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
 import {
   aboRate,
@@ -275,6 +275,7 @@ describe('rate cards', () => {
       name: 'Fixture Scheme',
       referenceLabel: 'Scheme card number',
       unlistedTests: 'refused',
+      onCredit: false,
     });
     expect(first?.headers.get('Idempotency-Key')).toMatch(UUID);
     expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
@@ -322,6 +323,58 @@ describe('rate cards', () => {
     });
   });
 
+  it('says a payer settles its bills later, once the admin ticks it [REQ-PRIC-008]', async () => {
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [`GET ${SCHEME}`]: json(schemeCard),
+      [`PUT ${SCHEME}`]: json({ ...schemeCard, onCredit: true, version: 1 }),
+    });
+    const { user } = renderApp(`/rates/cards/${schemeCard.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Change card' }));
+    const form = within(screen.getByRole('form', { name: 'Change Fixture Scheme' }));
+    const onCredit = form.getByRole('checkbox', { name: 'This payer settles its bills later' });
+    expect(onCredit).not.toBeChecked();
+    await user.click(onCredit);
+    await user.type(form.getByRole('textbox', { name: 'Credit limit (₹)' }), '50,000');
+    await user.click(form.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText(/bills settled later/)).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${SCHEME}`)[0]?.body).toMatchObject({ onCredit: true, creditLimitPaise: 5_000_000 });
+  });
+
+  it('names whom its bills are made out to, and says when a GSTIN is wrong [REQ-PRIC-009]', async () => {
+    const client = { legalName: 'Fixture Hospitals Limited', address: 'Plot 1', gstin: '06AAAAA0000A1Z6' };
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [`GET ${SCHEME}`]: json(schemeCard),
+      [`PUT ${SCHEME}`]: [
+        problem(400, 'PRICING_RATE_CARD_INVALID', [{ field: 'client.gstin', code: 'Pattern' }]),
+        json({ ...schemeCard, client, version: 1 }),
+      ],
+    });
+    const { user } = renderApp(`/rates/cards/${schemeCard.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Change card' }));
+    const form = within(screen.getByRole('form', { name: 'Change Fixture Scheme' }));
+    await user.type(form.getByRole('textbox', { name: 'GSTIN' }), '06aaaaa0001a1z6');
+    await user.click(form.getByRole('button', { name: 'Save' }));
+    expect(form.getByText('Enter the legal name the address or GSTIN belongs to.')).toBeInTheDocument();
+    expect(api.sentTo(`PUT ${SCHEME}`)).toHaveLength(0);
+
+    await user.type(form.getByRole('textbox', { name: 'Legal name' }), client.legalName);
+    await user.type(form.getByRole('textbox', { name: 'Address' }), client.address);
+    await user.click(form.getByRole('button', { name: 'Save' }));
+    expect(await form.findByText(/This isn't a valid GSTIN/)).toBeInTheDocument();
+    await user.clear(form.getByRole('textbox', { name: 'GSTIN' }));
+    await user.type(form.getByRole('textbox', { name: 'GSTIN' }), '06aaaaa0000a1z6');
+    await user.click(form.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(api.sentTo(`PUT ${SCHEME}`)[1]?.body).toMatchObject({ client });
+    });
+  });
+
   it('lets the admin retire a card at its version', async () => {
     const api = fakeApi({
       ...signedIn(adminSession),
@@ -344,6 +397,7 @@ describe('rate cards', () => {
       name: 'Fixture Scheme',
       referenceLabel: 'Scheme card number',
       unlistedTests: 'refused',
+      onCredit: false,
       status: 'retired',
     });
   });

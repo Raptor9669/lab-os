@@ -17,7 +17,8 @@ internal class ResultsConfiguration {
      * who are qualified to judge them. Whoever is on the bench logs calls about critical values, and
      * the lab admin sets the time they must be made in (ADR-068). The values of a sensitive test are
      * seen only by those who enter and validate them (ADR-079). The lab admin imports the lab's
-     * earlier results (ADR-093).
+     * earlier results (ADR-093). A signatory, who approves reference ranges, approves reading earlier
+     * results against a corrected one (ADR-145).
      */
     @Bean
     fun resultsPermissions(): PermissionSet {
@@ -31,6 +32,8 @@ internal class ResultsConfiguration {
                 PermissionDefinition(ResultsPermissions.VIEW_SENSITIVE, care, qualified),
                 PermissionDefinition(ResultsPermissions.RECORD, care, qualified),
                 PermissionDefinition(ResultsPermissions.VALIDATE, care, qualified),
+                PermissionDefinition(ResultsPermissions.DECIDE_REFLEX, care, setOf(StandardRole.SIGNATORY)),
+                PermissionDefinition(ResultsPermissions.CORRECT_RANGES, care, setOf(StandardRole.SIGNATORY)),
                 PermissionDefinition(ResultsPermissions.LOG_CRITICAL_CALL, care, bench),
                 PermissionDefinition(ResultsPermissions.MANAGE_CRITICAL_POLICY, care, setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(ResultsPermissions.IMPORT_HISTORY, care, setOf(StandardRole.LAB_ADMIN)),
@@ -57,6 +60,12 @@ internal object ResultsPermissions {
     const val VIEW_SENSITIVE = "results.result.view-sensitive"
     const val RECORD = "results.result.record"
     const val VALIDATE = "results.result.validate"
+
+    /** Approving a reflex test, which orders it, or declining it (ADR-112). */
+    const val DECIDE_REFLEX = "results.reflex-order.decide"
+
+    /** Seeing which results a corrected reference range changes, and having them read again (ADR-145). */
+    const val CORRECT_RANGES = "results.range-correction.approve"
     const val LOG_CRITICAL_CALL = "results.critical-call.log"
     const val MANAGE_CRITICAL_POLICY = "results.critical-policy.manage"
 

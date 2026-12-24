@@ -14,7 +14,7 @@ const REPORT = Buffer.from('%PDF-1.7\n% invented reference report\n');
  * code of its own, for a visit of its own invented patient.
  */
 test.describe('Send-outs', () => {
-  test("[REQ-ORDR-008] [REQ-ORDR-009] [REQ-ORDR-010] the bench sends a test to a reference lab, records the lab's report, and the visit names the lab", async ({
+  test("[REQ-ORDR-008] [REQ-ORDR-009] [REQ-ORDR-010] [REQ-ORDR-024] the bench sends a test to a reference lab, takes it back undone, sends it again and records the lab's report, and the visit names the lab", async ({
     browser,
   }) => {
     const code = inventedLabCode();
@@ -68,14 +68,20 @@ test.describe('Send-outs', () => {
         await scan(bench, sampleId);
         await expect(test).toBeEnabled({ timeout: 1_000 });
       }).toPass({ timeout: 30_000 });
-      await test.check();
-      await bench.getByRole('combobox', { name: 'Reference lab' }).selectOption({ label: `${labName}, Pune` });
-      await bench.getByRole('textbox', { name: /Note/ }).fill('Courier docket 0000');
-      await expectAccessible(bench);
-      await bench.getByRole('button', { name: 'Send out', exact: true }).click();
-      await expect(bench.getByText(`1 test sent to ${labName}.`)).toBeVisible();
-
+      await sendOut(bench, code, labName);
       const outstanding = bench.getByRole('region', { name: 'Out at reference labs' });
+      await outstanding
+        .getByRole('button', { name: new RegExp(`^Not done there: Special assay ${code}, visit `) })
+        .click();
+      await outstanding.getByRole('textbox', { name: /Why it wasn't done/ }).fill('Sample lost by the courier');
+      await expectAccessible(bench);
+      await outstanding.getByRole('button', { name: 'Take it back' }).click();
+      await expect(
+        outstanding.getByText(new RegExp(`^Special assay ${code}, .* is back at your bench\\.$`)),
+      ).toBeVisible();
+
+      await scan(bench, sampleId);
+      await sendOut(bench, code, labName);
       const record = outstanding.getByRole('button', {
         name: new RegExp(`^Record the report for Special assay ${code},`),
       });
@@ -110,6 +116,16 @@ test.describe('Send-outs', () => {
     }
   });
 });
+
+/** Sends the scanned tube's test [code] to the reference lab [labName]. */
+async function sendOut(page: Page, code: string, labName: string): Promise<void> {
+  await page.getByRole('checkbox', { name: `Special assay ${code}` }).check();
+  await page.getByRole('combobox', { name: 'Reference lab' }).selectOption({ label: `${labName}, Pune` });
+  await page.getByRole('textbox', { name: /Note/ }).fill('Courier docket 0000');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Send out', exact: true }).click();
+  await expect(page.getByText(`1 test sent to ${labName}.`)).toBeVisible();
+}
 
 /** Scans [sampleId] into the screen's sample ID field. */
 async function scan(page: Page, sampleId: string): Promise<void> {

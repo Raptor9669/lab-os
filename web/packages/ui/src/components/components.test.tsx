@@ -149,4 +149,39 @@ describe('Table', () => {
     const box = screen.getByRole('table', { name: 'Samples' }).parentElement;
     expect(box).toHaveClass('overflow-x-auto', 'relative');
   });
+
+  it('is reached by keyboard only while it is wider than its box', () => {
+    const measured: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(measure: () => void) {
+          measured.push(measure);
+        }
+        observe = () => undefined;
+        disconnect = () => undefined;
+      },
+    );
+    render(
+      <Table aria-label="Bills">
+        <tbody />
+      </Table>,
+    );
+    const box = screen.getByRole('table', { name: 'Bills' }).parentElement;
+    const width = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(1200);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    expect(box).not.toHaveAttribute('tabindex');
+
+    measured.forEach((measure) => {
+      measure();
+    });
+    expect(box).toHaveAttribute('tabindex', '0');
+
+    width.mockReturnValue(800);
+    measured.forEach((measure) => {
+      measure();
+    });
+    expect(box).not.toHaveAttribute('tabindex');
+    vi.unstubAllGlobals();
+  });
 });

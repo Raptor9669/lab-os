@@ -15,6 +15,8 @@ export const CODE_WRONG = 'CONSENT_CODE_WRONG';
 
 export interface CodeCheckProps {
   patient: Patient;
+  /** The numbers on their record the code may go to. */
+  contacts: Patient['contacts'];
   /** The language the message with the code is written in. */
   language: string;
   /** The code sent last, once there is one. */
@@ -34,6 +36,7 @@ export interface CodeCheckProps {
  */
 export function CodeCheck({
   patient,
+  contacts,
   language,
   check,
   onSent,
@@ -44,7 +47,7 @@ export function CodeCheck({
 }: CodeCheckProps) {
   const { t } = useTranslation(['consent', 'identity']);
   const clock = useLabClock();
-  const [mobile, setMobile] = useState(patient.contacts[0]?.mobile);
+  const [mobile, setMobile] = useState(contacts[0]?.mobile);
   const [channel, setChannel] = useState<MessageChannel>(MessageChannel.sms);
   const send = useSendMobileCheck({ mutation: { onSuccess: onSent } });
 
@@ -67,7 +70,7 @@ export function CodeCheck({
       <ChoiceGroup
         name="mobile"
         legend={t('code.mobile')}
-        choices={patient.contacts.map((contact) => ({
+        choices={contacts.map((contact) => ({
           value: contact.mobile,
           label: `${formatMobile(contact.mobile)} (${t(`identity:relationship.${contact.relationship}`)})`,
         }))}

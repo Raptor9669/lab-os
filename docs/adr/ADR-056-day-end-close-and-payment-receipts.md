@@ -4,6 +4,8 @@
 - **Date:** 2026-12-17
 - **Changes:** implementation guide §22.12 (what `day_end_close` holds). Builds on ADR-040 (payments),
   ADR-053 (discounts), ADR-054 (advances and dues) and ADR-055 (refunds)
+- **Changed by:** ADR-136, which keeps tax deducted out of the close and shows cheques with bank transfers; ADR-139, which adds the float, what was
+  banked and handed over, and closing for someone else
 
 ## Context
 
@@ -58,7 +60,7 @@ there was a difference.
 
 - The desk's day ends with a count against the records, and every rupee short or over has a reason.
 - A supervisor sees at a glance who hasn't closed and where the differences are.
-- Card payments join the close when the payment gateway does.
+- Card payments join the close as ADR-120 decides, without waiting for a payment gateway.
 
 ## Alternatives considered
 

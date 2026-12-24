@@ -38,6 +38,7 @@ import { PatientPermissions } from '../patients/permissions';
 import { isEmail } from '../patients/registration-form';
 import { languageName } from '../privacy-notice/notice-document';
 import { DoctorCopy } from './doctor-copy';
+import { VisitHandovers } from './handover';
 import { ReportPermissions } from './permissions';
 import { DELIVERY_STATUS_TONES } from './report-format';
 import { ReportPrint } from './report-print';
@@ -85,15 +86,19 @@ export function ReportDelivery({ visitId }: { visitId: string }) {
       </Link>
     ) : null;
   const waiting =
-    data.beingAmended === true
-      ? t('delivery.beingAmended')
-      : data.reportStatus !== 'authorised' && data.interim !== true
-        ? t('delivery.notSigned')
-        : undefined;
+    data.reportStatus === 'cancelled'
+      ? t('report.cancelled')
+      : data.beingAmended === true
+        ? t('delivery.beingAmended')
+        : data.reportStatus !== 'authorised' && data.interim !== true
+          ? t('delivery.notSigned')
+          : undefined;
   if (waiting !== undefined)
     return (
       <div className="flex flex-col gap-2">
         <p className="text-muted-foreground">{waiting}</p>
+        {/* A voided report is still told, while the visit waits for another. */}
+        <VisitHandovers handovers={data.handovers.filter((each) => each.cause === 'voided')} />
         {open}
       </div>
     );
@@ -101,7 +106,7 @@ export function ReportDelivery({ visitId }: { visitId: string }) {
     <div className="flex flex-col gap-4">
       {open}
       {data.interim === true ? <Alert tone="info">{t('delivery.interim')}</Alert> : null}
-      {data.versionUnsent === true ? <Alert tone="warning">{t('delivery.versionUnsent')}</Alert> : null}
+      <VisitHandovers handovers={data.handovers} />
       {data.sensitive ? <Alert tone="warning">{t('delivery.sensitive')}</Alert> : null}
       {data.heldFor === undefined ? null : (
         <Alert tone="warning">

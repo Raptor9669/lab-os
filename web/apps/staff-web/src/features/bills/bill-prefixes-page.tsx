@@ -28,6 +28,8 @@ import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
+import { useCan } from '../../app/session';
+import { BillWordingCard } from './bill-wording';
 import { BILLS_FEATURE, BillPermissions } from './permissions';
 
 /** A prefix as the server takes it (server: BillPrefix). */
@@ -36,9 +38,13 @@ const PREFIX = /^[A-Z][A-Z0-9]{0,3}$/;
 export function BillPrefixesPage() {
   const { t } = useTranslation('billing');
   useDocumentTitle(t('prefixes.title'));
+  const canSetWording = useCan(BillPermissions.manageWording);
   return (
     <ScreenAccess feature={BILLS_FEATURE} permission={BillPermissions.managePrefixes}>
-      <BillPrefixes />
+      <div className="flex flex-col gap-6">
+        <BillPrefixes />
+        {canSetWording ? <BillWordingCard /> : null}
+      </div>
     </ScreenAccess>
   );
 }

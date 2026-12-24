@@ -4,6 +4,7 @@
 - **Date:** 2026-12-19
 - **Changes:** implementation guide §22.13 (what `specimen` owns: `storage_rack`, `storage`,
   `retention` and `disposal`, and the statuses Stored and Disposed). Builds on ADR-041 and ADR-063
+- **Changed by:** ADR-147, which keeps a sample still needed, and lets a stored one be rejected
 
 ## Context
 
@@ -49,6 +50,7 @@ Everyone who sees samples sees racks and where samples are.
 ## Consequences
 
 - Rejected samples are disposed of too, without being stored.
+- The bags the waste leaves in, and their handover, are the waste register's (ADR-109).
 - A rack's grid size can't change once it is added: a different rack is a new one.
 - Plan §3.6's records retention is a separate matter: the retention schedule (plan §4.7) applies to
   records, not tubes.

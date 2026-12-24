@@ -81,7 +81,7 @@ internal class FhirTest {
                         UUID.randomUUID(),
                         report,
                         patient,
-                        false,
+                        FhirDocumentReference.Status.SUPERSEDED,
                         Instant.parse("2026-12-01T10:00:00Z"),
                         "Complete blood count",
                         "files/reports/a.pdf",
@@ -110,6 +110,8 @@ internal class FhirTest {
         addressLine = null,
         pincode = null,
         email = null,
+        abhaNumber = null,
+        abhaAddress = "invented@abdm",
         mergedInto = mergedInto,
     )
 

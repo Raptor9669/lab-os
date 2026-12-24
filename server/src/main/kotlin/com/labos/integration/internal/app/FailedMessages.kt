@@ -2,6 +2,7 @@ package com.labos.integration.internal.app
 
 import com.labos.integration.internal.db.OutboundMessageRepository
 import com.labos.integration.internal.domain.FailedMessage
+import com.labos.platform.Listing
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.ResourceNotFound
@@ -26,10 +27,10 @@ internal class FailedMessages(
 ) {
     private val readOnly = TransactionTemplate(transactionManager).apply { isReadOnly = true }
 
-    fun ofLab(lab: TenantId): List<FailedMessage> {
+    fun ofLab(lab: TenantId): Listing<FailedMessage> {
         policy.require(IntegrationPermissions.VIEW_FAILED_MESSAGES, Purpose.SUPPORT)
         tenants.find(lab) ?: throw ResourceNotFound("tenant")
-        return TenantContext.runAs(lab) { checkNotNull(readOnly.execute { messages.failed(LIST_SIZE) }) }
+        return TenantContext.runAs(lab) { checkNotNull(readOnly.execute { Listing.first(LIST_SIZE, messages::failed) }) }
     }
 
     private companion object {

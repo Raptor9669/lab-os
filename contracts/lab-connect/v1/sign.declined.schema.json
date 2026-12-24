@@ -20,7 +20,8 @@
         "certificate_not_found",
         "pin_refused",
         "token_failed",
-        "expired"
+        "expired",
+        "not_a_report"
       ]
     },
     "detail": {

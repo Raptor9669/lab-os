@@ -40,18 +40,14 @@ import { RefundPermissions } from './permissions';
 import {
   isRefundValidationKey,
   MAX_REFUND_TEXT,
-  type RefundKind,
+  type RefundAction,
+  givesMoney,
   refundSchema,
   type RefundSubject,
   type RefundValues,
   serverRefundError,
+  takesAmount,
 } from './refund-form';
-
-/** A refund the desk may ask for now, giving back at most [returnablePaise]. */
-export interface RefundAction {
-  kind: RefundKind;
-  returnablePaise: number;
-}
 
 interface RefundPanelProps {
   subject: RefundSubject;
@@ -60,6 +56,8 @@ interface RefundPanelProps {
   /** Its refunds, newest first. */
   refunds: readonly Refund[];
   actions: readonly RefundAction[];
+  /** The tests a cancellation calls off, by name. */
+  tests?: readonly string[];
 }
 
 const STATUS_TONE: Record<RefundStatus, 'warning' | 'success' | 'danger' | 'neutral'> = {
@@ -70,11 +68,10 @@ const STATUS_TONE: Record<RefundStatus, 'warning' | 'success' | 'danger' | 'neut
 };
 
 /**
- * A bill's or an advance's refunds, and the ways to ask for one (ADR-055): to cancel the bill, to
- * give back part of a bill paid in full, or what is left of an advance. While one waits, no other is
- * asked for; it may be withdrawn.
+ * A bill's or an advance's refunds, and the ways to ask for one (ADR-055, ADR-139). While one waits,
+ * no other is asked for; it may be withdrawn.
  */
-export function RefundPanel({ subject, number, refunds, actions }: RefundPanelProps) {
+export function RefundPanel({ subject, number, refunds, actions, tests = [] }: RefundPanelProps) {
   const { t } = useTranslation(['billing', 'common']);
   const titleId = useId();
   const clock = useLabClock();
@@ -98,9 +95,23 @@ export function RefundPanel({ subject, number, refunds, actions }: RefundPanelPr
   // What the desk is told once it has asked: issued at once, or sent for approval.
   const asked = (refund: Refund): string => {
     if (refund.status === 'pending') return t('refunds.sent');
-    if (refund.number === undefined) return t('refunds.cancelled');
-    const done = { number: refund.number, amount: formatRupees(refund.amountPaise) };
-    return refund.cancelsBill ? t('refunds.cancelledWith', done) : t('refunds.issued', done);
+    const amount = formatRupees(refund.amountPaise);
+    switch (refund.kind) {
+      case 'reversal':
+        return t('refunds.reversed', { amount });
+      case 'rebill':
+        return refund.movedTo === undefined
+          ? t('refunds.toBillAgain')
+          : t('refunds.toBillAgainWith', { advance: refund.movedTo.number });
+      case 'cancellation':
+        return refund.number === undefined
+          ? t('refunds.cancelled')
+          : t('refunds.cancelledWith', { number: refund.number, amount });
+      case 'credit':
+        return t('refunds.credited', { number: refund.number, amount });
+      case 'refund':
+        return t('refunds.issued', { number: refund.number, amount });
+    }
   };
 
   if (refunds.length === 0 && offered.length === 0 && message === undefined) return null;
@@ -114,7 +125,7 @@ export function RefundPanel({ subject, number, refunds, actions }: RefundPanelPr
           <div className="flex flex-wrap gap-2">
             {offered.map((action) => (
               <Button
-                key={action.kind}
+                key={keyOf(action)}
                 variant="secondary"
                 size="sm"
                 onClick={() => {
@@ -122,7 +133,12 @@ export function RefundPanel({ subject, number, refunds, actions }: RefundPanelPr
                   setAsking(action);
                 }}
               >
-                {t(`refunds.ask.${action.kind}`)}
+                {action.kind === 'reversal'
+                  ? t('refunds.ask.reversal', {
+                      amount: formatRupees(action.payment.amountPaise),
+                      method: t(`method.${action.payment.method}`),
+                    })
+                  : t(`refunds.ask.${action.kind}`)}
               </Button>
             ))}
           </div>
@@ -135,6 +151,7 @@ export function RefundPanel({ subject, number, refunds, actions }: RefundPanelPr
           subject={subject}
           number={number}
           action={asking}
+          tests={tests}
           onCancel={() => {
             setAsking(undefined);
           }}
@@ -166,7 +183,7 @@ export function RefundPanel({ subject, number, refunds, actions }: RefundPanelPr
                   </span>
                 </TableCell>
                 <TableCell>
-                  {t(refund.cancelsBill ? 'refunds.cancellation' : 'refunds.refund')}
+                  {t(`refunds.kinds.${refund.kind}`)}
                   {refund.number === undefined ? null : (
                     <>
                       {' '}
@@ -242,22 +259,28 @@ function useRefundInvalidation(subject: RefundSubject): () => void {
   };
 }
 
+/** Names [action] among the ones offered: a payment is taken off by its own button. */
+function keyOf(action: RefundAction): string {
+  return action.kind === 'reversal' ? `reversal-${action.payment.id}` : action.kind;
+}
+
 interface RefundFormProps {
   subject: RefundSubject;
   number: string;
   action: RefundAction;
+  tests: readonly string[];
   onCancel: () => void;
   onAsked: (refund: Refund) => void;
 }
 
 /** Asks for a refund with its reason. One idempotency key covers the form, so a retry never asks twice. */
-function RefundForm({ subject, number, action, onCancel, onAsked }: RefundFormProps) {
+function RefundForm({ subject, number, action, tests, onCancel, onAsked }: RefundFormProps) {
   const { t } = useTranslation(['billing', 'common']);
   const id = useId();
   const [idempotencyKey] = useState(newIdempotencyKey);
-  const { kind, returnablePaise } = action;
+  const { kind } = action;
   const form = useForm<RefundValues, unknown, NewRefund>({
-    resolver: zodResolver(refundSchema(kind, subject, returnablePaise)),
+    resolver: zodResolver(refundSchema(action, subject)),
     defaultValues: { amount: '', method: 'cash', reason: '' },
     mode: 'onTouched',
   });
@@ -283,12 +306,15 @@ function RefundForm({ subject, number, action, onCancel, onAsked }: RefundFormPr
   const placed =
     create.error instanceof ApiProblem &&
     create.error.errors.some((error) => serverRefundError(error.field, error.code));
-  const givesMoney = kind !== 'cancel' || returnablePaise > 0;
+  const title =
+    action.kind === 'reversal'
+      ? t('refunds.form.reversal', { number, amount: formatRupees(action.payment.amountPaise) })
+      : t(`refunds.form.${action.kind}`, { number });
 
   return (
     <form
       noValidate
-      aria-label={t(`refunds.form.${kind}`, { number })}
+      aria-label={title}
       className="flex flex-col gap-4 rounded-md border p-4"
       onSubmit={(event) => {
         void form.handleSubmit((refund) => {
@@ -296,26 +322,22 @@ function RefundForm({ subject, number, action, onCancel, onAsked }: RefundFormPr
         })(event);
       }}
     >
-      <h3 className="font-medium">{t(`refunds.form.${kind}`, { number })}</h3>
+      <h3 className="font-medium">{title}</h3>
       {create.error === null || placed ? null : <ProblemAlert problem={create.error} />}
-      {kind === 'cancel' ? (
-        <p className="text-sm text-muted-foreground">
-          {returnablePaise === 0
-            ? t('refunds.form.nothingPaid')
-            : t('refunds.form.allPaid', { amount: formatRupees(returnablePaise) })}
-        </p>
-      ) : (
+      {errors.root === undefined ? null : <Alert tone="danger">{message(errors.root.message)}</Alert>}
+      <Consequence action={action} tests={tests} />
+      {action.kind !== 'reversal' && takesAmount(action) ? (
         <Field
           id={`${id}-amount`}
           label={t('payment.amount')}
-          hint={t('refunds.form.amountHint', { amount: formatRupees(returnablePaise) })}
+          hint={t('refunds.form.amountHint', { amount: formatRupees(action.upToPaise) })}
           error={message(errors.amount?.message)}
           required
         >
           {(control) => <Input {...control} {...form.register('amount')} inputMode="decimal" className="max-w-40" />}
         </Field>
-      )}
-      {givesMoney ? (
+      ) : null}
+      {givesMoney(action) ? (
         <Controller
           control={form.control}
           name="method"
@@ -326,6 +348,8 @@ function RefundForm({ subject, number, action, onCancel, onAsked }: RefundFormPr
               choices={[
                 { value: 'cash', label: t('method.cash') },
                 { value: 'upi', label: t('method.upi') },
+                { value: 'card', label: t('method.card') },
+                { value: 'bank-transfer', label: t('method.bank-transfer') },
               ]}
               value={field.value}
               onChange={field.onChange}
@@ -355,4 +379,31 @@ function RefundForm({ subject, number, action, onCancel, onAsked }: RefundFormPr
       </div>
     </form>
   );
+}
+
+/** What [action] does beyond giving money, said before it is asked for: a cancellation calls the bill's tests off. */
+function Consequence({ action, tests }: { action: RefundAction; tests: readonly string[] }) {
+  const { t } = useTranslation('billing');
+  switch (action.kind) {
+    case 'refund':
+    case 'advance':
+      return null;
+    case 'credit':
+    case 'reversal':
+    case 'rebill':
+      return <p className="text-sm text-muted-foreground">{t(`refunds.form.effect.${action.kind}`)}</p>;
+    case 'cancellation':
+      return (
+        <div className="flex flex-col gap-2">
+          <Alert tone="warning">
+            {t('refunds.form.effect.cancellation', { count: tests.length, tests: tests.join(', ') })}
+          </Alert>
+          <p className="text-sm text-muted-foreground">
+            {action.upToPaise === 0
+              ? t('refunds.form.nothingPaid')
+              : t('refunds.form.allPaid', { amount: formatRupees(action.upToPaise) })}
+          </p>
+        </div>
+      );
+  }
 }

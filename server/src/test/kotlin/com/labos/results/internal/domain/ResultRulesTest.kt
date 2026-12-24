@@ -2,10 +2,12 @@ package com.labos.results.internal.domain
 
 import com.labos.catalog.Formula
 import com.labos.catalog.RangeSex
+import com.labos.catalog.TestId
 import com.labos.catalog.TestVersionDetails
 import com.labos.identity.Sex
 import com.labos.instruments.AnalyzerId
 import com.labos.instruments.InstrumentResultId
+import com.labos.platform.UserId
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
@@ -20,12 +22,103 @@ internal class ResultRulesTest {
     @Test
     @Verifies("REQ-RSLT-003")
     fun `the range used is the one for the patient's sex and age, and a patient recorded as other gets ranges for anyone only`() {
-        ResultRules.range(HAEMOGLOBIN, Sex.FEMALE, ADULT)?.low shouldBe BigDecimal("12")
-        ResultRules.range(HAEMOGLOBIN, Sex.MALE, ADULT)?.low shouldBe BigDecimal("13")
-        ResultRules.range(HAEMOGLOBIN, Sex.OTHER, ADULT) shouldBe null
-        ResultRules.range(HAEMOGLOBIN, Sex.MALE, NEWBORN)?.low shouldBe BigDecimal("14")
-        ResultRules.range(HAEMOGLOBIN, Sex.OTHER, NEWBORN)?.low shouldBe BigDecimal("14")
-        ResultRules.range(HAEMOGLOBIN, Sex.FEMALE, CHILD_FROM) shouldBe null
+        ResultRules.range(HAEMOGLOBIN, PatientBasis(Sex.FEMALE, ADULT))?.low shouldBe BigDecimal("12")
+        ResultRules.range(HAEMOGLOBIN, PatientBasis(Sex.MALE, ADULT))?.low shouldBe BigDecimal("13")
+        ResultRules.range(HAEMOGLOBIN, PatientBasis(Sex.OTHER, ADULT)) shouldBe null
+        ResultRules.range(HAEMOGLOBIN, PatientBasis(Sex.MALE, NEWBORN))?.low shouldBe BigDecimal("14")
+        ResultRules.range(HAEMOGLOBIN, PatientBasis(Sex.OTHER, NEWBORN))?.low shouldBe BigDecimal("14")
+        ResultRules.range(HAEMOGLOBIN, PatientBasis(Sex.FEMALE, CHILD_FROM)) shouldBe null
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-029")
+    fun `a patient whose age isn't known for certain gets a range only when it holds for every age they may be`() {
+        fun low(
+            from: Int,
+            to: Int,
+            parameter: TestVersionDetails.Parameter = HAEMOGLOBIN,
+        ) = ResultRules.range(parameter, PatientBasis(Sex.FEMALE, from, ageFromDays = from, ageToDays = to))?.low?.toPlainString()
+
+        low(ADULT, ADULT + 364) shouldBe "12"
+        // Some of the ages they may be have another range, or none.
+        low(CHILD_FROM - 1, CHILD_FROM) shouldBe null
+        low(NEWBORN, ADULT) shouldBe null
+        // Two ranges with the same limits, side by side, are as good as one; with a day between them they aren't.
+        val adult = HAEMOGLOBIN.ranges.single { it.sex == RangeSex.FEMALE }
+
+        fun split(second: Int) =
+            HAEMOGLOBIN.copy(
+                ranges = listOf(adult.copy(ageToDays = ADULT), adult.copy(ageFromDays = second, low = BigDecimal("12.0"))),
+            )
+        low(ADULT - 10, ADULT + 10, split(ADULT)) shouldBe "12"
+        low(ADULT - 10, ADULT + 10, split(ADULT + 1)) shouldBe null
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-029", "REQ-RSLT-004")
+    fun `a patient whose age isn't known for certain is held to the tightest critical limits of every age they may be`() {
+        val adult = WITH_CRITICAL_LIMITS.ranges.first { it.sex != RangeSex.MALE }
+        val parameter =
+            WITH_CRITICAL_LIMITS.copy(
+                ranges =
+                    listOf(
+                        adult.copy(ageFromDays = 0, ageToDays = ADULT, criticalLow = BigDecimal("7")),
+                        adult.copy(ageFromDays = ADULT, ageToDays = null, low = BigDecimal("12.5"), criticalLow = BigDecimal("8")),
+                    ),
+            )
+
+        fun flag(value: String) =
+            ResultRules.evaluate(value, parameter, PatientBasis(Sex.FEMALE, ADULT, ageFromDays = ADULT - 1, ageToDays = ADULT + 1)).flag
+
+        flag("7.5") shouldBe Flag.CRITICAL_LOW
+        flag("13") shouldBe Flag.NO_RANGE
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-030")
+    fun `a value sent without a unit is looked at on its own, unless the lab vouched for the unit it is in`() {
+        fun sent(
+            units: String,
+            assumed: String? = null,
+        ) = revision(Flag.NORMAL).copy(analyzer = analyzer("N").copy(units = units, assumedUnit = assumed))
+
+        listOf(sent("g/dL"), sent("", "g/dL"), sent(" ", "g/dL")).map { it.needsReview } shouldBe listOf(false, false, false)
+        listOf(sent(""), sent(" ")).map { it.unitMissing to it.needsReview } shouldBe listOf(true to true, true to true)
+        // A parameter reported as its text has no unit to miss.
+        sent("").copy(evaluation = Evaluation("Positive", null, Flag.NORMAL, null)).needsReview shouldBe false
+        listOf("", " ").map { ResultRules.evaluate("25", HAEMOGLOBIN, PatientBasis(Sex.FEMALE, ADULT), it).flag }.toSet() shouldBe
+            setOf(Flag.UNIT_MISSING)
+        // The parameter's unit changed since the mapping was approved: the lab vouched for another one.
+        ResultRules.evaluate("13", HAEMOGLOBIN, PatientBasis(Sex.FEMALE, ADULT), sent("", "g/L").analyzer?.unit).flag shouldBe
+            Flag.UNIT_MISMATCH
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-027")
+    fun `a reflex rule reads a flagged value, or one its limits settle, and never one nobody could compare`() {
+        val abnormal =
+            TestVersionDetails.Reflex(
+                TestId(UUID.randomUUID()),
+                abnormal = true,
+                below = null,
+                above = null,
+                source = "Placeholder",
+            )
+        val past = abnormal.copy(abnormal = false, below = BigDecimal("10"), above = BigDecimal("16"))
+
+        fun calls(
+            rule: TestVersionDetails.Reflex,
+            value: String,
+            sex: Sex = Sex.FEMALE,
+        ) = ResultRules.callsFor(rule, evaluate(value, sex = sex), decimals = 1)
+
+        listOf("11.9", "15.6").map { calls(abnormal, it) } shouldBe listOf(true, true)
+        calls(abnormal, "13") shouldBe false
+        calls(abnormal, "11.9", Sex.OTHER) shouldBe false
+        listOf("9.9", "16.1", "<9", ">16").map { calls(past, it) } shouldBe listOf(true, true, true, true)
+        listOf("10", "16", "<12", "***").map { calls(past, it) } shouldBe listOf(false, false, false, false)
+        // The rule's own limits need no range for the patient.
+        calls(past, "9.9", Sex.OTHER) shouldBe true
     }
 
     @Test
@@ -52,8 +145,8 @@ internal class ResultRulesTest {
             it.flag shouldBe Flag.NO_RANGE
             it.range shouldBe null
         }
-        ResultRules.evaluate("250", ONE_SIDED, Sex.FEMALE, ADULT).flag shouldBe Flag.HIGH
-        ResultRules.evaluate("5", ONE_SIDED, Sex.FEMALE, ADULT).flag shouldBe Flag.NORMAL
+        ResultRules.evaluate("250", ONE_SIDED, PatientBasis(Sex.FEMALE, ADULT)).flag shouldBe Flag.HIGH
+        ResultRules.evaluate("5", ONE_SIDED, PatientBasis(Sex.FEMALE, ADULT)).flag shouldBe Flag.NORMAL
     }
 
     @Test
@@ -71,12 +164,16 @@ internal class ResultRulesTest {
             it.reported shouldBe "13.0"
         }
         evaluate("13.0", analyzerUnits = "g/dL").flag shouldBe Flag.NORMAL
-        evaluate("13.0", analyzerUnits = "").flag shouldBe Flag.NORMAL
+        evaluate("13.0", analyzerUnits = "").let {
+            it.flag shouldBe Flag.UNIT_MISSING
+            it.range shouldBe null
+        }
     }
 
     @Test
     fun `a parameter without a unit is reported as its text, with no flag`() {
-        ResultRules.evaluate(" B Positive ", BLOOD_GROUP, Sex.FEMALE, ADULT) shouldBe Evaluation("B Positive", null, null, null)
+        ResultRules.evaluate(" B Positive ", BLOOD_GROUP, PatientBasis(Sex.FEMALE, ADULT)) shouldBe
+            Evaluation("B Positive", null, null, null)
     }
 
     @Test
@@ -182,14 +279,14 @@ internal class ResultRulesTest {
     fun `a value beyond a critical limit is flagged critical, and the limit itself is not, and the limits used are kept`() {
         val critical = WITH_CRITICAL_LIMITS
 
-        fun flag(value: String) = ResultRules.evaluate(value, critical, Sex.FEMALE, ADULT).flag
+        fun flag(value: String) = ResultRules.evaluate(value, critical, PatientBasis(Sex.FEMALE, ADULT)).flag
 
         flag("6.9") shouldBe Flag.CRITICAL_LOW
         flag("7.0") shouldBe Flag.LOW
         flag("20.0") shouldBe Flag.HIGH
         flag("20.04") shouldBe Flag.HIGH
         flag("20.05") shouldBe Flag.CRITICAL_HIGH
-        ResultRules.evaluate("6.9", critical, Sex.FEMALE, ADULT).range shouldBe
+        ResultRules.evaluate("6.9", critical, PatientBasis(Sex.FEMALE, ADULT)).range shouldBe
             RangeUsed(BigDecimal("12.0"), BigDecimal("15.5"), BigDecimal("7.0"), BigDecimal("20.0"))
         Flag.entries.filter { it.critical } shouldContainExactly listOf(Flag.CRITICAL_LOW, Flag.CRITICAL_HIGH)
     }
@@ -197,7 +294,7 @@ internal class ResultRulesTest {
     @Test
     @Verifies("REQ-RSLT-022")
     fun `a value behind a limit sign is flagged where the sign settles it, kept as it came, and not numeric otherwise`() {
-        fun flag(value: String) = ResultRules.evaluate(value, WITH_CRITICAL_LIMITS, Sex.FEMALE, ADULT).flag
+        fun flag(value: String) = ResultRules.evaluate(value, WITH_CRITICAL_LIMITS, PatientBasis(Sex.FEMALE, ADULT)).flag
 
         flag(">20") shouldBe Flag.CRITICAL_HIGH
         flag(">= 20") shouldBe Flag.HIGH
@@ -211,7 +308,7 @@ internal class ResultRulesTest {
         flag("<12") shouldBe Flag.LOW
         flag("<=12") shouldBe Flag.NOT_NUMERIC
         flag("<13") shouldBe Flag.NOT_NUMERIC
-        ResultRules.evaluate(" >= 20.15 ", WITH_CRITICAL_LIMITS, Sex.FEMALE, ADULT).reported shouldBe ">= 20.15"
+        ResultRules.evaluate(" >= 20.15 ", WITH_CRITICAL_LIMITS, PatientBasis(Sex.FEMALE, ADULT)).reported shouldBe ">= 20.15"
         // With no range a sign settles nothing, and a version without critical limits rings at nothing.
         evaluate(">500", sex = Sex.OTHER).flag shouldBe Flag.NOT_NUMERIC
         evaluate(">500").flag shouldBe Flag.HIGH
@@ -249,7 +346,7 @@ internal class ResultRulesTest {
         fun evaluated(
             value: String,
             age: Int = ADULT,
-        ) = ResultRules.evaluate(value, bySex, Sex.OTHER, age)
+        ) = ResultRules.evaluate(value, bySex, PatientBasis(Sex.OTHER, age))
 
         evaluated("7.9").flag shouldBe Flag.CRITICAL_LOW
         evaluated("20.1").flag shouldBe Flag.CRITICAL_HIGH
@@ -264,16 +361,18 @@ internal class ResultRulesTest {
         evaluated("13.0", age = NEWBORN).flag shouldBe Flag.NORMAL
         // With no range for the age, every range's critical limits count.
         val adultsOnly = bySex.copy(ranges = bySex.ranges.take(2))
-        ResultRules.evaluate("7.5", adultsOnly, Sex.FEMALE, NEWBORN).flag shouldBe Flag.CRITICAL_LOW
-        ResultRules.evaluate("13.0", adultsOnly, Sex.FEMALE, NEWBORN).flag shouldBe Flag.NO_RANGE
+        ResultRules.evaluate("7.5", adultsOnly, PatientBasis(Sex.FEMALE, NEWBORN)).flag shouldBe Flag.CRITICAL_LOW
+        ResultRules.evaluate("13.0", adultsOnly, PatientBasis(Sex.FEMALE, NEWBORN)).flag shouldBe Flag.NO_RANGE
     }
 
     @Test
     @Verifies("REQ-RSLT-008")
     fun `a value of an answer list is kept as its answer and flagged by it, and an analyzer's other value is not in the list`() {
-        ResultRules.evaluate(" positive ", RAPID_CARD, Sex.FEMALE, ADULT) shouldBe Evaluation("Positive", null, Flag.ABNORMAL, null)
-        ResultRules.evaluate("NEGATIVE", RAPID_CARD, Sex.FEMALE, ADULT) shouldBe Evaluation("Negative", null, Flag.NORMAL, null)
-        ResultRules.evaluate("Weak", RAPID_CARD, Sex.FEMALE, ADULT) shouldBe Evaluation("Weak", null, Flag.NOT_IN_LIST, null)
+        ResultRules.evaluate(" positive ", RAPID_CARD, PatientBasis(Sex.FEMALE, ADULT)) shouldBe
+            Evaluation("Positive", null, Flag.ABNORMAL, null)
+        ResultRules.evaluate("NEGATIVE", RAPID_CARD, PatientBasis(Sex.FEMALE, ADULT)) shouldBe
+            Evaluation("Negative", null, Flag.NORMAL, null)
+        ResultRules.evaluate("Weak", RAPID_CARD, PatientBasis(Sex.FEMALE, ADULT)) shouldBe Evaluation("Weak", null, Flag.NOT_IN_LIST, null)
     }
 
     @Test
@@ -303,11 +402,43 @@ internal class ResultRulesTest {
         normal.copy(analyzer = analyzer("A")).needsReview shouldBe true
     }
 
+    @Test
+    @Verifies("REQ-RSLT-032")
+    fun `a parameter that can't be measured is reported in words, compared with nothing, and needs a reason to replace a value`() {
+        val (evaluation, reason) = ResultRules.notMeasurable(NotMeasurable.PLATELETS_CLUMPED, " Smear read ", replaces = true, HAEMOGLOBIN)
+        evaluation shouldBe Evaluation("Not measurable: platelets clumped", HAEMOGLOBIN.unit, Flag.NOT_MEASURABLE, null)
+        reason shouldBe "Smear read"
+        (evaluation.flag in Flag.UNREAD) shouldBe true
+        shouldThrow<InvalidValue> { ResultRules.notMeasurable(NotMeasurable.CLOTTED, " ", replaces = true, HAEMOGLOBIN) }
+            .fieldErrors
+            .map { it.field } shouldBe listOf("reason")
+        // Staff write what they need in a parameter of free text.
+        val freeText = HAEMOGLOBIN.copy(unit = null, ranges = emptyList())
+        shouldThrow<InvalidValue> { ResultRules.notMeasurable(NotMeasurable.CLOTTED, null, replaces = false, freeText) }
+            .fieldErrors
+            .map { it.code } shouldBe listOf("NotAllowed")
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-033")
+    fun `the values withdrawn are no longer the parameter's, and the next one says what became of them`() {
+        val withdrawn = revision(Flag.NORMAL).copy(withdrawal = Withdrawal("Tubes swapped", Instant.EPOCH, UserId(UUID.randomUUID())))
+        val parameter = ParameterResult(UUID.randomUUID(), "HB", listOf(withdrawn))
+        parameter.current shouldBe null
+        parameter.reasonFor(null) shouldBe ParameterResult.AFTER_WITHDRAWAL
+        val measured = parameter.copy(revisions = listOf(withdrawn, revision(Flag.NORMAL).copy(number = 2)))
+        measured.current?.number shouldBe 2
+        measured.reasonFor("Rerun") shouldBe "Rerun"
+        measured.copy(revisions = emptyList()).reasonFor("Rerun") shouldBe null
+        ResultRules.withdrawalReason(" Tubes swapped ") shouldBe "Tubes swapped"
+        listOf("", "ab", "x".repeat(501), "a\u0007bc").forEach { shouldThrow<InvalidWithdrawal> { ResultRules.withdrawalReason(it) } }
+    }
+
     private fun evaluate(
         value: String,
         sex: Sex = Sex.FEMALE,
         analyzerUnits: String? = null,
-    ): Evaluation = ResultRules.evaluate(value, HAEMOGLOBIN, sex, ADULT, analyzerUnits)
+    ): Evaluation = ResultRules.evaluate(value, HAEMOGLOBIN, PatientBasis(sex, ADULT), analyzerUnits)
 
     private fun revision(flag: Flag?): Revision =
         Revision(

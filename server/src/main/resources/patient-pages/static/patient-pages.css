@@ -375,3 +375,65 @@ legend {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
+
+/* The results on a report's page (ADR-158). The words beside each drawing say what it shows, so colour never does alone. */
+.results .result {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.results .result p {
+  margin: 0;
+}
+
+.results .result-name {
+  font-weight: 600;
+}
+
+.results .outside {
+  font-weight: 700;
+}
+
+.results .narrative {
+  white-space: pre-line;
+}
+
+.results svg {
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  margin: 0.5rem 0;
+}
+
+.range-bar {
+  height: 1rem;
+}
+
+.range-bar .bar {
+  fill: #c9ccd1;
+}
+
+.range-bar .range {
+  fill: var(--success);
+}
+
+.range-bar .mark {
+  fill: var(--text);
+}
+
+.trend {
+  height: 4rem;
+  background: var(--surface);
+}
+
+.trend polyline {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.results .history {
+  margin: 0;
+  padding-left: 1.25rem;
+}

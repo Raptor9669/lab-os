@@ -37,7 +37,8 @@ enum class TatStage(
             when (status) {
                 "in-process" -> IN_PROCESS
                 "to-validate" -> TO_VALIDATE
-                else -> TO_SIGN
+                "validated" -> TO_SIGN
+                else -> error("A test $status is on no one's board")
             }
     }
 }

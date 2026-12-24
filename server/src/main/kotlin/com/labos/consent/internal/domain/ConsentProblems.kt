@@ -33,6 +33,12 @@ class NoMobileOnRecord : BusinessRuleViolation(
     "The patient has no mobile number on record to send a code to",
 )
 
+/** The patient may be under 18, and the number isn't a parent's or guardian's, who chooses for them (ADR-132). */
+class GuardianNumberNeeded : BusinessRuleViolation(
+    "CONSENT_GUARDIAN_NUMBER_NEEDED",
+    "A parent's or guardian's mobile number on the record confirms a child's choices",
+)
+
 /** The invitation's link no longer lets the patient choose: it was answered, replaced or has expired (ADR-031). */
 class InvitationClosed : BusinessRuleViolation("CONSENT_INVITATION_CLOSED", "This invitation is closed")
 

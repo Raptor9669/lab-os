@@ -12,6 +12,7 @@ import com.labos.orders.VisitId
 import com.labos.platform.SiteId
 import com.labos.platform.UserId
 import com.labos.results.TestResultId
+import com.labos.specimen.SampleRemark
 import com.labos.specimen.SpecimenId
 import java.math.BigDecimal
 import java.time.Instant
@@ -91,6 +92,12 @@ enum class Flag(
     /** The analyzer sent it in a unit that isn't the parameter's, so it isn't compared. */
     UNIT_MISMATCH("unit-mismatch"),
 
+    /** The analyzer sent it with no unit, and the lab vouched for none, so it isn't compared (REQ-RSLT-030). */
+    UNIT_MISSING("unit-missing"),
+
+    /** The parameter couldn't be measured on this sample, as staff say with why (ADR-144): it is no value at all. */
+    NOT_MEASURABLE("not-measurable"),
+
     /** An answer of the parameter's answer list the pathologist marked abnormal (ADR-067). */
     ABNORMAL("abnormal"),
 
@@ -101,7 +108,13 @@ enum class Flag(
     /** Whether the value is beyond a critical limit, so it opens a critical alert (ADR-068). */
     val critical: Boolean get() = this == CRITICAL_LOW || this == CRITICAL_HIGH
 
+    /** Whether the value is no number in the parameter's unit, so nothing is worked out from it or compared with it. */
+    val unread: Boolean get() = this in UNREAD
+
     companion object {
+        /** The flags of values that are no number in their parameter's unit. */
+        val UNREAD = setOf(NOT_NUMERIC, UNIT_MISMATCH, UNIT_MISSING, NOT_MEASURABLE)
+
         fun fromCode(code: String): Flag = entries.first { it.code == code }
     }
 }
@@ -142,7 +155,15 @@ data class AnalyzerSource(
     val flags: String,
     /** The analyzer's status of the result; blank when it sent none. */
     val status: String = "",
+    /**
+     * The unit the approved mapping says the value is in: for one sent with none (ADR-127), or with a
+     * spelling of the parameter's unit it approves (ADR-144).
+     */
+    val assumedUnit: String? = null,
 ) {
+    /** The unit the value is in, as the lab vouched for it or the analyzer sent it; blank when neither says. */
+    val unit: String get() = assumedUnit ?: units
+
     /** Whether the analyzer flagged the value: anything but nothing or N, for normal. */
     val flagged: Boolean get() = flags.isNotBlank() && flags.trim() != NORMAL
 
@@ -182,7 +203,37 @@ enum class RevisionKind(
     }
 }
 
-/** One value a result had (REQ-RSLT-002). Never changed. */
+/**
+ * Why a parameter can't be measured on a sample, with the [words] the report prints (REQ-RSLT-032,
+ * ADR-144). A pathologist approves the list and its words.
+ */
+enum class NotMeasurable(
+    val code: String,
+    val words: String,
+) {
+    PLATELETS_CLUMPED("platelets-clumped", "Not measurable: platelets clumped"),
+    HAEMOLYSED("haemolysed", "Not measurable: sample haemolysed"),
+    LIPAEMIC("lipaemic", "Not measurable: sample lipaemic"),
+    ICTERIC("icteric", "Not measurable: sample icteric"),
+    CLOTTED("clotted", "Not measurable: sample clotted"),
+    INSUFFICIENT("insufficient", "Not measurable: sample insufficient"),
+    INTERFERENCE("interference", "Not measurable: interfering substance"),
+    NO_READING("no-reading", "Not measurable: analyzer gave no reading"),
+    ;
+
+    companion object {
+        fun fromCode(code: String): NotMeasurable = entries.first { it.code == code }
+    }
+}
+
+/** Why a value was withdrawn from its test, when and by whom (REQ-RSLT-033, ADR-144). */
+data class Withdrawal(
+    val reason: String,
+    val at: Instant,
+    val by: UserId,
+)
+
+/** One value a result had (REQ-RSLT-002). Never changed, only marked once it is withdrawn. */
 data class Revision(
     val number: Int,
     /** The value as received or entered: for a dilution, the reading on the diluted sample. */
@@ -203,13 +254,35 @@ data class Revision(
     val formula: String? = null,
     /** Whether it is the value before it, read again against a corrected sex or age (ADR-103). */
     val reassessed: Boolean = false,
+    /** Why there is no value, when the parameter can't be measured (ADR-144). */
+    val notMeasurable: NotMeasurable? = null,
+    /** Why it is no longer the test's, when it was withdrawn as another sample's (ADR-144). */
+    val withdrawal: Withdrawal? = null,
 ) {
+    /** Its value read against [definition] for [patient], as measured: diluted, or in the unit its analyzer sent. */
+    fun readAgainst(
+        definition: TestVersionDetails.Parameter,
+        patient: PatientBasis,
+    ): Evaluation {
+        val measured = dilutionFactor?.let { ResultRules.diluted(value, it) } ?: value
+        return ResultRules.evaluate(measured, definition, patient, analyzer?.unit)
+    }
+
     /**
      * Whether a technologist must look at it on its own (REQ-RSLT-006): anything but a normal value
-     * no analyzer flagged or sent as less than final, and no delta check failed.
+     * no analyzer flagged, sent as less than final or sent without a unit the lab vouched for, and no
+     * delta check failed.
      */
     val needsReview: Boolean
-        get() = evaluation.flag != Flag.NORMAL || analyzer?.flagged == true || analyzer?.unsettled == true || delta?.failed == true
+        get() =
+            evaluation.flag != Flag.NORMAL || analyzer?.flagged == true || analyzer?.unsettled == true || delta?.failed == true ||
+                unitMissing
+
+    /** Whether it is beyond a critical limit, so it opens a critical alert (ADR-068). */
+    val critical: Boolean get() = evaluation.flag?.critical == true
+
+    /** Whether the value should be in a unit, and neither the analyzer nor the lab said which (REQ-RSLT-030). */
+    val unitMissing: Boolean get() = evaluation.unit != null && analyzer?.unit?.isBlank() == true
 }
 
 /**
@@ -281,6 +354,12 @@ data class LateValue(
     val receivedAt: Instant,
 )
 
+/** [revision] as it was recorded for [parameter], as it was before it. */
+data class RecordedValue(
+    val parameter: ParameterResult,
+    val revision: Revision,
+)
+
 /** A parameter of a test's result, with its revisions, oldest first, and the values that came too late to be one. */
 data class ParameterResult(
     val id: UUID,
@@ -288,7 +367,18 @@ data class ParameterResult(
     val revisions: List<Revision>,
     val lateValues: List<LateValue> = emptyList(),
 ) {
-    val current: Revision? get() = revisions.lastOrNull()
+    /** The values not withdrawn. */
+    private val standing: List<Revision> get() = revisions.filter { it.withdrawal == null }
+
+    val current: Revision? get() = standing.lastOrNull()
+
+    /** Why the next value has [given] as its reason: none for the first, and what happened when those before were withdrawn. */
+    fun reasonFor(given: String?): String? =
+        when {
+            revisions.isEmpty() -> null
+            current == null -> AFTER_WITHDRAWAL
+            else -> given
+        }
 
     /**
      * Whether the value is an analyzer's that came after one a person entered (REQ-RSLT-006): the
@@ -296,17 +386,22 @@ data class ParameterResult(
      * unseen, however normal it looks.
      */
     val afterHandEntry: Boolean
-        get() = current?.source == ValueSource.ANALYZER && revisions.any { it.source == ValueSource.MANUAL }
+        get() = current?.source == ValueSource.ANALYZER && standing.any { it.source == ValueSource.MANUAL }
 
     /**
      * Whether analyzers sent the parameter more than one value (REQ-RSLT-025): their results are
      * heard in no promised order, so a person confirms that the one that stands is the last run.
      */
     val analyzerRepeated: Boolean
-        get() = current?.source == ValueSource.ANALYZER && revisions.count { it.source == ValueSource.ANALYZER } > 1
+        get() = current?.source == ValueSource.ANALYZER && standing.count { it.source == ValueSource.ANALYZER } > 1
 
     /** Whether a technologist must look at the value on its own; a parameter with no value yet always. */
     val needsReview: Boolean get() = current?.let { it.needsReview || afterHandEntry || analyzerRepeated } ?: true
+
+    companion object {
+        /** Why a value follows ones that were withdrawn. */
+        const val AFTER_WITHDRAWAL = "The values before it were withdrawn"
+    }
 }
 
 /** A test an accepted sample carries, at the version ordered, and its parameters' results (ADR-044). */
@@ -318,8 +413,8 @@ data class TestResult(
     val siteId: SiteId,
     val sampleId: String,
     val testVersionId: TestVersionId,
-    val patientSex: Sex,
-    val ageDays: Int,
+    /** Who the patient was when the sample was collected, which chooses the ranges. */
+    val patient: PatientBasis,
     val collectedAt: Instant,
     val receivedAt: Instant,
     val acceptedAt: Instant,
@@ -333,13 +428,19 @@ data class TestResult(
     val parameters: List<ParameterResult>,
     /** Each time it was reopened after validation, the earliest first (ADR-101). */
     val reopenings: List<TestReopening> = emptyList(),
-    /** Whether it was validated against a sex or age the lab has since corrected, and not read again yet (ADR-103). */
+    /** Whether it was validated against a sex, age or pregnancy the lab has since corrected, and not read again yet (ADR-103). */
     val patientCorrected: Boolean = false,
+    /** The version whose ranges its values are read against, once a signatory approved a correction (ADR-145); null for its own. */
+    val rangesVersionId: TestVersionId? = null,
+    /** Whether it was validated against ranges since corrected, and not read again yet. */
+    val rangesCorrected: Boolean = false,
     /** Whether its visit is urgent: the worklist lists it first. */
     val urgent: Boolean = false,
+    /** What was wrong with the sample when the lab accepted it (ADR-145). */
+    val sampleRemarks: List<SampleRemark> = emptyList(),
 ) {
-    /** Whether any value needs looking at on its own, so the test can't be validated in a batch. */
-    val needsReview: Boolean get() = parameters.any { it.needsReview }
+    /** Whether the sample or any value needs looking at on its own, so the test can't be validated in a batch. */
+    val needsReview: Boolean get() = sampleRemarks.isNotEmpty() || parameters.any { it.needsReview }
 
     /**
      * Refuses a test whose work is over, which takes no more values: validated (REQ-RSLT-005),
@@ -369,6 +470,7 @@ data class TestResult(
     fun checkValidatable() {
         if (parameters.any { it.current == null }) throw ValuesMissing()
         if (parameters.any { it.current?.evaluation?.flag == Flag.UNIT_MISMATCH }) throw UnitMismatch()
+        if (parameters.any { it.current?.evaluation?.flag == Flag.UNIT_MISSING }) throw UnitMissing()
         if (parameters.any { it.current?.evaluation?.flag == Flag.NOT_IN_LIST }) throw NotInList()
     }
 

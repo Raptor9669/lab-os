@@ -13,6 +13,8 @@ export const ReportPermissions = {
   deliver: 'reporting.report.deliver',
   /** Held by the lab admin: whether reports go out on their own, and how long links open. */
   configureDelivery: 'reporting.delivery.configure',
+  /** Held by the lab admin: drawing a signed report's data for an evidence certificate (ADR-118). */
+  drawEvidence: 'reporting.report.draw-evidence',
   /** Held by the lab admin: how reports print, such as the earlier results they show (ADR-075). */
   configure: 'reporting.report.configure',
 } as const;

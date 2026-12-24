@@ -6,14 +6,17 @@ import com.labos.platform.TenantContext
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.quality.internal.db.jooq.Tables.QC_MATERIAL
+import com.labos.quality.internal.db.jooq.Tables.QC_REQUIREMENT
 import com.labos.quality.internal.db.jooq.Tables.QC_RULE_SET
 import com.labos.quality.internal.db.jooq.Tables.QC_TARGET
 import com.labos.quality.internal.db.jooq.tables.records.QcMaterialRecord
 import com.labos.quality.internal.db.jooq.tables.records.QcTargetRecord
 import com.labos.quality.internal.domain.QcMaterial
+import com.labos.quality.internal.domain.QcRequirement
 import com.labos.quality.internal.domain.QcRule
 import com.labos.quality.internal.domain.QcRuleSet
 import com.labos.quality.internal.domain.QcTarget
+import com.labos.quality.internal.domain.WhenQcMissing
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
@@ -156,6 +159,32 @@ internal class QcSetupRepository(
             .returning(QC_RULE_SET.VERSION)
             .fetchOne()
             ?.version ?: error("The rule set was written")
+    }
+
+    /** What the lab does with results measured without QC that passed (ADR-145). */
+    fun requirement(): QcRequirement =
+        dsl.selectFrom(QC_REQUIREMENT).fetchOne { QcRequirement(WhenQcMissing.fromCode(it.whenMissing), it.withinHours) }
+            ?: QcRequirement.DEFAULT
+
+    fun setRequirement(
+        requirement: QcRequirement,
+        at: Instant,
+        by: UserId,
+    ) {
+        dsl
+            .insertInto(QC_REQUIREMENT)
+            .set(QC_REQUIREMENT.TENANT_ID, TenantContext.current().value)
+            .set(QC_REQUIREMENT.WHEN_MISSING, requirement.whenMissing.code)
+            .set(QC_REQUIREMENT.WITHIN_HOURS, requirement.withinHours)
+            .set(QC_REQUIREMENT.SET_AT, at.atUtc())
+            .set(QC_REQUIREMENT.SET_BY, by.value)
+            .onConflict(QC_REQUIREMENT.TENANT_ID)
+            .doUpdate()
+            .set(QC_REQUIREMENT.WHEN_MISSING, requirement.whenMissing.code)
+            .set(QC_REQUIREMENT.WITHIN_HOURS, requirement.withinHours)
+            .set(QC_REQUIREMENT.SET_AT, at.atUtc())
+            .set(QC_REQUIREMENT.SET_BY, by.value)
+            .execute()
     }
 
     private fun sameSubject(

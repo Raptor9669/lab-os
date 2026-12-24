@@ -43,6 +43,7 @@ test.describe('Advances and dues', () => {
     await expect(desk.getByRole('heading', { level: 1, name: 'Bill of Supply' })).toBeVisible();
     await choose(desk, 'Paid by', 'Advance');
     await expect(desk.getByRole('radio', { name: /A\d{5}: ₹1,000 left$/ })).toBeChecked();
+    await desk.getByRole('textbox', { name: 'Amount (₹)' }).fill('800');
     await expectAccessible(desk);
     await desk.getByRole('button', { name: 'Record payment' }).click();
     await expect(desk.getByText('₹800 paid from an advance.')).toBeVisible();

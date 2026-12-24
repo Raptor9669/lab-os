@@ -12,6 +12,8 @@ data class SiteDetails(
     val address: String?,
     /** Its registration number under the law its rule-pack names ([RulePacks]), or null. */
     val registrationNumber: String?,
+    /** Its GST registration, which its bills name, or null. */
+    val gstin: String? = null,
 )
 
 /**

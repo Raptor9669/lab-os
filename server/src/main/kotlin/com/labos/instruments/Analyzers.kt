@@ -17,6 +17,16 @@ data class MeasuredParameter(
     val parameterCode: String,
 )
 
+/** What one of an analyzer's codes is mapped to: a parameter, its unit, and the analyzer's approved spellings of the unit. */
+data class AnalyzerCode(
+    val parameter: MeasuredParameter,
+    val unit: String?,
+    val unitSpellings: List<String> = emptyList(),
+) {
+    /** The unit a value sent in [units] is in: the parameter's for one of its approved spellings (ADR-144). */
+    fun unitOf(units: String): String = if (unit != null && units in unitSpellings) unit else units
+}
+
 /**
  * The lab's analyzers, for the module that checks their quality control (ADR-083). It checks no
  * permission: the use case calling it has checked its own.
@@ -27,4 +37,10 @@ interface Analyzers {
 
     /** What [analyzer] measures, by its approved mappings (ADR-043). */
     fun measures(analyzer: AnalyzerId): Set<MeasuredParameter>
+
+    /**
+     * What each of [analyzer]'s codes measures, by its approved mappings: a parameter of one test, or of
+     * several, such as one done fasting and after a meal (ADR-144).
+     */
+    fun codes(analyzer: AnalyzerId): Map<String, List<AnalyzerCode>>
 }

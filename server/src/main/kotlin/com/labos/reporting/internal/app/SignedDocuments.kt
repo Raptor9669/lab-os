@@ -23,7 +23,6 @@ import com.labos.reporting.internal.signing.SigningProperties
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
-import java.util.Base64
 
 /**
  * The documents a batch asks a token to sign (implementation guide §10.4): each report rendered as
@@ -123,7 +122,7 @@ internal class SignedDocuments(
                 authorisedAt = ReportFormat.dateTime(signingTime),
                 departments = departments(plan.leadDepartments).takeIf { plan.coSigned },
                 verificationUrl = verificationUrl,
-                qrCode = "data:image/svg+xml;base64," + Base64.getEncoder().encodeToString(QrCodes.svg(verificationUrl).toByteArray()),
+                qrCode = QrCodes.svgDataUri(verificationUrl),
             )
         val coSignatories =
             plan.coSignatories.map { (colleague, theirs) ->

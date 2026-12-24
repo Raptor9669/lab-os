@@ -13,6 +13,7 @@ import com.labos.orders.internal.domain.SendOutStatus
 import com.labos.orders.internal.web.api.ReferenceLabsApi
 import com.labos.orders.internal.web.api.SendOutsApi
 import com.labos.orders.internal.web.api.model.NewSendOut
+import com.labos.orders.internal.web.api.model.NewSendOutReturn
 import com.labos.orders.internal.web.api.model.PrescriptionType
 import com.labos.orders.internal.web.api.model.ReferenceLabList
 import com.labos.orders.internal.web.api.model.SendOutList
@@ -34,6 +35,7 @@ import java.util.UUID
 import com.labos.orders.internal.web.api.model.NewReferenceLab as NewReferenceLabView
 import com.labos.orders.internal.web.api.model.ReferenceLab as ReferenceLabView
 import com.labos.orders.internal.web.api.model.SendOut as SendOutView
+import com.labos.orders.internal.web.api.model.SendOutReturn as SendOutReturnView
 import com.labos.orders.internal.web.api.model.SendOutStatus as SendOutStatusView
 
 /** Reference labs and the tests sent to them (contract: contracts/openapi/orders/orders.yaml, ADR-066). */
@@ -65,7 +67,9 @@ internal class SendOutController(
 
     @Requires(OrdersPermissions.SEND_OUT, Purpose.CARE)
     override fun listSendOuts(status: SendOutStatusView): ResponseEntity<SendOutList> =
-        ResponseEntity.ok(SendOutList(sendOuts.list(SendOutStatus.fromCode(status.value)).map { it.toView() }))
+        sendOuts.list(SendOutStatus.fromCode(status.value)).let { listed ->
+            ResponseEntity.ok(SendOutList(listed.items.map { it.toView() }, listed.more))
+        }
 
     @Requires(OrdersPermissions.SEND_OUT, Purpose.CARE)
     override fun sendOut(
@@ -85,6 +89,12 @@ internal class SendOutController(
         file: MultipartFile,
         reference: String?,
     ): ResponseEntity<SendOutView> = ResponseEntity.ok(sendOuts.receive(SendOutId(sendOutId), file.bytes, reference).toView())
+
+    @Requires(OrdersPermissions.SEND_OUT, Purpose.CARE)
+    override fun returnSendOut(
+        sendOutId: UUID,
+        newSendOutReturn: NewSendOutReturn,
+    ): ResponseEntity<SendOutView> = ResponseEntity.ok(sendOuts.giveBack(SendOutId(sendOutId), newSendOutReturn.reason).toView())
 
     @Requires(OrdersPermissions.SEND_OUT, Purpose.CARE)
     override fun getSendOutReport(sendOutId: UUID): ResponseEntity<Resource> {
@@ -124,6 +134,10 @@ internal class SendOutController(
                         contentType = PrescriptionType.forValue(report.type.mediaType),
                         sizeBytes = report.sizeBytes,
                     )
+                },
+            returned =
+                sendOut.returned?.let {
+                    SendOutReturnView(at = it.at.atUtc(), by = it.by?.let(staffNames::get), reason = it.reason)
                 },
         )
     }

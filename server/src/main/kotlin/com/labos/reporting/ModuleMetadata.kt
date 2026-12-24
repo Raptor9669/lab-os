@@ -20,7 +20,10 @@ import org.springframework.modulith.PackageInfo
  * template serves Phase 1's departments, by department when the lab asks (ADR-078); microbiology's
  * and histopathology's templates come with their modules. A sensitive report's results are seen only
  * by staff allowed to, and each view is audited (ADR-079). The desk prints a signed report on a
- * report printer at its site, through Lab Connect (ADR-082).
+ * report printer at its site, through Lab Connect (ADR-082). A signed report that a corrected
+ * record or an undone merge leaves saying something else is listed for its signatories (ADR-103).
+ * Whoever still has to get a signed report, or be told that it was voided, is listed for the desk,
+ * with why (ADR-142).
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */
@@ -28,8 +31,9 @@ import org.springframework.modulith.PackageInfo
 @ApplicationModule(
     displayName = "Reporting",
     allowedDependencies = [
-        "platform", "identity", "catalog", "orders", "orders :: events", "results", "results :: events", "connect",
-        "connect :: events", "consent", "integration", "integration :: events", "billing", "billing :: events", "quality",
+        "platform", "identity", "identity :: events", "catalog", "orders", "orders :: events", "results", "results :: events",
+        "connect", "connect :: events", "consent", "consent :: events", "integration", "integration :: events", "billing",
+        "billing :: events", "quality", "specimen",
     ],
 )
 class ModuleMetadata

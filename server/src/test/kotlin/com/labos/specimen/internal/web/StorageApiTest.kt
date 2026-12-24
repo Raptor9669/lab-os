@@ -6,6 +6,7 @@ import com.labos.test.IntegrationTest
 import com.labos.test.PricedLab
 import com.labos.test.TestDatabase
 import com.labos.test.TestLabs
+import com.labos.test.TestReports
 import com.labos.test.TestResults
 import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
@@ -35,6 +36,7 @@ internal class StorageApiTest
         private val mvc: MockMvc,
         private val labs: TestLabs,
         private val results: TestResults,
+        private val reports: TestReports,
         private val json: JsonMapper,
     ) {
         @Test
@@ -134,7 +136,8 @@ internal class StorageApiTest
         @Test
         @Verifies("REQ-SPEC-011")
         fun `samples kept their tube type's days are due, and disposed of by waste category, freeing their positions`() {
-            val lab = results.lab().let { PricedLab(it.tenant, it.cbc, it.abo) }
+            val signing = reports.lab()
+            val lab = PricedLab(signing.tenant, signing.cbc, signing.abo)
             val admin = labs.staff(lab.tenant, StandardRole.LAB_ADMIN)
             val bench = labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)
             val rack = addRack(admin, lab.tenant.siteId.value).id()
@@ -145,11 +148,7 @@ internal class StorageApiTest
                     "$.sampleId",
                 )
 
-            retention(admin, listOf(mapOf("tube" to "edta", "days" to 0))).andExpect { retentionRefused("items[0].days", "Range") }
-            retention(admin, listOf(mapOf("tube" to "edta", "days" to 2), mapOf("tube" to "edta", "days" to 3))).andExpect {
-                retentionRefused("items[1].tube", "Duplicate")
-            }
-            retention(bench, listOf(mapOf("tube" to "edta", "days" to 2))).andExpect { status { isForbidden() } }
+            refusesWrongRetention(admin, bench)
             retention(admin, listOf(mapOf("tube" to "edta", "days" to 2), mapOf("tube" to "serum", "days" to null))).andExpect {
                 status { isOk() }
                 jsonPath("$.items.length()") { value(8) }
@@ -171,6 +170,15 @@ internal class StorageApiTest
             results.enter(bench, count, "HB", version = 1, value = "13.0").andExpect { status { isOk() } }
             results.enter(bench, count, "TLC", version = 2, value = "7.50").andExpect { status { isOk() } }
             results.validate(bench, count, version = 3).andExpect { status { isOk() } }
+            // Its values are in, but a signatory may still ask for a repeat until the report is signed.
+            val report = reports.awaitReady(signing)
+            dispose(bench, listOf(stored, rejected), "yellow").andExpect { refused("SPECIMEN_REPORT_UNSIGNED") }
+            due(bench).andExpect { jsonPath("$.items[0].keptFor") { value("report-unsigned") } }
+            reports.sign(signing, report.id)
+            due(bench).andExpect {
+                jsonPath("$.items[0].keptFor") { doesNotExist() }
+                jsonPath("$.more") { value(false) }
+            }
             val key = UUID.randomUUID()
             dispose(bench, listOf(stored, rejected), "yellow", key).andExpect {
                 status { isCreated() }
@@ -188,6 +196,26 @@ internal class StorageApiTest
             shouldThrow<SQLException> {
                 TestDatabase.executeAsOwner("update specimen.storage set freed_at = null where specimen_id = '$stored'")
             }.sqlState shouldBe CHECK_VIOLATION
+        }
+
+        @Test
+        @Verifies("REQ-SPEC-016")
+        fun `a stored sample whose test is still at the bench is rejected, and keeps its position until disposed of`() {
+            val lab = labs.withPricedTests()
+            val bench = labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)
+            val rack = addRack(labs.staff(lab.tenant, StandardRole.LAB_ADMIN), lab.tenant.siteId.value).id()
+            val sample = accepted(lab)
+            store(bench, sample, rack).andExpect { status { isOk() } }
+
+            send(bench, "$SPECIMENS/$sample/rejection", mapOf("reason" to "clotted")).andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("rejected") }
+                jsonPath("$.storage.position") { value("A1") }
+                jsonPath("$.rejection.recollection.status") { value("open") }
+            }
+            dispose(bench, listOf(sample), "yellow").andExpect { status { isCreated() } }
+            mvc.get("$RACKS/$rack") { with(bench) }.andExpect { jsonPath("$.rack.occupied") { value(0) } }
+            send(bench, "$SPECIMENS/$sample/rejection", mapOf("reason" to "clotted")).andExpect { status { isOk() } }
         }
 
         private fun labelled(lab: PricedLab): UUID {
@@ -271,6 +299,17 @@ internal class StorageApiTest
             rack: UUID,
             position: String? = null,
         ): ResultActionsDsl = send(bench, "$SPECIMENS/$sample/storage", mapOf("rackId" to rack, "position" to position))
+
+        private fun refusesWrongRetention(
+            admin: RequestPostProcessor,
+            bench: RequestPostProcessor,
+        ) {
+            retention(admin, listOf(mapOf("tube" to "edta", "days" to 0))).andExpect { retentionRefused("items[0].days", "Range") }
+            retention(admin, listOf(mapOf("tube" to "edta", "days" to 2), mapOf("tube" to "edta", "days" to 3))).andExpect {
+                retentionRefused("items[1].tube", "Duplicate")
+            }
+            retention(bench, listOf(mapOf("tube" to "edta", "days" to 2))).andExpect { status { isForbidden() } }
+        }
 
         private fun retention(
             staff: RequestPostProcessor,

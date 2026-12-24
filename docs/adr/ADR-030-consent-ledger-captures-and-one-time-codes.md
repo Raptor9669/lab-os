@@ -3,6 +3,7 @@
 - **Status:** Proposed
 - **Date:** 2026-12-14
 - **Changes:** implementation guide §22.8 (`consent_record`); adds `capture` and `mobile_check`. Builds on ADR-019 and ADR-014
+- **Changed by:** ADR-132, which names the parent or guardian who consents for a child
 
 ## Context
 

@@ -35,6 +35,14 @@ internal class SubscriptionRepository(
             .limit(1)
             .fetchOne(::toSubscription)
 
+    /** Every subscription started by [at] and not cancelled, in no order. */
+    fun startedBy(at: Instant): List<Subscription> =
+        dsl
+            .selectFrom(TENANT_SUBSCRIPTION)
+            .where(TENANT_SUBSCRIPTION.CANCELLED_AT.isNull)
+            .and(TENANT_SUBSCRIPTION.EFFECTIVE_FROM.le(at.atUtc()))
+            .fetch(::toSubscription)
+
     /** The move due to start after [at], if one is waiting: a change starts no later than renewal. */
     fun startingAfter(at: Instant): Subscription? =
         dsl

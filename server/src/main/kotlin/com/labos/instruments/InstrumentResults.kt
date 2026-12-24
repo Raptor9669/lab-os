@@ -19,6 +19,11 @@ data class InstrumentResult(
     val parameterCode: String,
     val value: String,
     val units: String,
+    /**
+     * The unit the approved mapping says the value is in: when the analyzer sent none (ADR-127), or a
+     * spelling of the parameter's unit the mapping approves (ADR-144). Null when nobody said.
+     */
+    val assumedUnit: String?,
     val referenceRange: String,
     val flags: String,
     /** The analyzer's result status, such as F for final or C for a correction. */
@@ -37,4 +42,10 @@ interface InstrumentResults {
 
     /** Those of [ids] the lab received, by ID, such as the values LIS verification compares (ADR-085). */
     fun find(ids: Collection<InstrumentResultId>): Map<InstrumentResultId, InstrumentResult>
+
+    /**
+     * Puts received results [ids] back in the unmatched queue, as their values were withdrawn from the
+     * test they had matched (ADR-144): staff give each to the sample it belongs to, or dismiss it.
+     */
+    fun takeBack(ids: Set<InstrumentResultId>)
 }

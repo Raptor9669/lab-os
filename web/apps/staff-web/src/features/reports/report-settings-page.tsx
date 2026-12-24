@@ -14,6 +14,7 @@ import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { REPORTS_FEATURE, ReportPermissions } from './permissions';
+import { AppearanceFields, appearanceOf, draftOf, LogoAndSample } from './report-appearance';
 
 /** How many earlier results a report can show (contract: ReportSettingsChange). */
 const EARLIER_CHOICES = ['0', '1', '2', '3'] as const;
@@ -55,13 +56,20 @@ function Settings() {
         {t('common:status.loading')}
       </p>
     );
-  return <SettingsForm settings={settings.data} onStale={() => void settings.refetch()} />;
+  const onStale = () => void settings.refetch();
+  return (
+    <div className="flex flex-col gap-6">
+      <SettingsForm settings={settings.data} onStale={onStale} />
+      <LogoAndSample settings={settings.data} onStale={onStale} />
+    </div>
+  );
 }
 
 /**
  * How the lab's reports print: how many of the patient's earlier results of each test a report
  * shows beside the current one, a cumulative report (ADR-075), and the room the lab's pre-printed
- * letterhead takes, when it has some (ADR-077), and whether tests print by department (ADR-078).
+ * letterhead takes, when it has some (ADR-077), whether tests print by department (ADR-078), and
+ * how reports look (ADR-155).
  */
 function SettingsForm({ settings, onStale }: { settings: ReportSettings; onStale: () => void }) {
   const { t } = useTranslation('reporting');
@@ -72,6 +80,7 @@ function SettingsForm({ settings, onStale }: { settings: ReportSettings; onStale
   const [paper, setPaper] = useState(settings.letterhead === undefined ? 'plain' : 'letterhead');
   const [top, setTop] = useState(String(settings.letterhead?.topMm ?? ''));
   const [bottom, setBottom] = useState(String(settings.letterhead?.bottomMm ?? ''));
+  const [appearance, setAppearance] = useState(() => draftOf(settings.appearance));
   const [invalid, setInvalid] = useState({ top: false, bottom: false });
   const [saved, setSaved] = useState(false);
   const save = useChangeReportSettings({
@@ -111,6 +120,7 @@ function SettingsForm({ settings, onStale }: { settings: ReportSettings; onStale
               data: {
                 earlierResults: Number(earlier),
                 departments: LAYOUTS.find((value) => value === layout) ?? DepartmentLayout.together,
+                appearance: appearanceOf(appearance),
                 ...(onLetterhead && topMm !== undefined && bottomMm !== undefined
                   ? { letterhead: { topMm, bottomMm } }
                   : {}),
@@ -202,6 +212,7 @@ function SettingsForm({ settings, onStale }: { settings: ReportSettings; onStale
               </div>
             ) : null}
           </div>
+          <AppearanceFields draft={appearance} onChange={setAppearance} />
           <Button type="submit" className="w-fit" disabled={save.isPending}>
             {save.isPending ? t('reportSettings.saving') : t('reportSettings.save')}
           </Button>

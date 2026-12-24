@@ -31,6 +31,9 @@ enum class ReportStatus(
 
     /** A signatory has signed it: its signed version is the report, until an amendment (ADR-073). */
     AUTHORISED("authorised"),
+
+    /** Every test was cancelled before one was signed (ADR-100): it waits for no one, unless a test is added. */
+    CANCELLED("cancelled"),
     ;
 
     companion object {
@@ -55,6 +58,8 @@ data class Report(
     val amendment: Amendment? = null,
     /** The interim version signed last, while the report's other tests are still to come (ADR-076). */
     val interimVersion: Int? = null,
+    /** What a signatory wrote on it for this patient, which its next version prints (ADR-157). */
+    val comment: SignatoryComment? = null,
 ) {
     init {
         require(interimVersion == null || (status != ReportStatus.AUTHORISED && amendment == null)) {
@@ -71,8 +76,31 @@ data class Report(
      */
     val testsReturnable: Boolean get() = !signed || amendment != null
 
-    /** Whether a signatory may sign it now as an interim: a draft with a test validated, not being amended (ADR-076). */
-    val interimSignable: Boolean get() = status == ReportStatus.DRAFT && progress.validated > 0 && amendment == null
+    /** Whether a signatory may comment on it: a version of it is still to be signed (ADR-157). */
+    val commentable: Boolean get() = status == ReportStatus.DRAFT || status == ReportStatus.READY
+
+    /**
+     * Whether a signatory may sign it now as an interim: a draft with a test validated, also while it is
+     * being amended (ADR-076, ADR-141).
+     */
+    val interimSignable: Boolean get() = status == ReportStatus.DRAFT && progress.validated > 0
+}
+
+/** What a signatory [by] wrote on one patient's report at [at], about the results validated by then (ADR-157). */
+data class SignatoryComment(
+    val text: String,
+    val at: Instant,
+    val by: UserId,
+) {
+    init {
+        require(text.isNotBlank() && text.length <= MAX_LENGTH) { "A comment says something, briefly" }
+    }
+
+    override fun toString(): String = "SignatoryComment(at=$at)"
+
+    companion object {
+        const val MAX_LENGTH = 1_000
+    }
 }
 
 /**
@@ -155,7 +183,30 @@ data class ReportContent(
     val settings: ReportSettings = ReportSettings.DEFAULT,
     /** What the site's NABL accreditation lets the report claim on the day it was gathered (ADR-084). */
     val accreditation: ReportAccreditation? = null,
+    /** The version signed last, which the next one follows; null before the first. */
+    val previous: PreviousVersion? = null,
 ) {
+    /** The number the version signed next has: a voided version keeps its own (ADR-141). */
+    val nextVersion: Int get() = (previous?.number ?: 0) + 1
+
+    /**
+     * Why the next version amends one a reader may hold: the amendment under way, or the one its
+     * interim was signed for, which the version completing it is still part of (ADR-141).
+     */
+    val amendment: ReportModel.Amendment?
+        get() =
+            report.amendment?.let { ReportModel.Amendment(it.replaces, it.reason) }
+                ?: previous?.takeIf { report.interimVersion == it.number }?.let { interim ->
+                    interim.amendmentReason?.let { ReportModel.Amendment(interim.number, it) }
+                }
+
+    /** The number of the version before the next one, when that was voided (ADR-141). */
+    val replacesVoided: Int? get() = previous?.takeIf { it.status == ReportVersionStatus.VOIDED }?.number
+
+    /** Whether a test was validated after the signatory's comment was written, so the comment may not fit it (ADR-157). */
+    val commentOutdated: Boolean
+        get() = report.comment?.let { comment -> tests.any { it.validated && it.result?.validatedAt?.isAfter(comment.at) == true } } == true
+
     /** What the lab has yet to give before the report can be signed. */
     val missing: List<MissingDetail>
         get() =
@@ -167,6 +218,15 @@ data class ReportContent(
             )
 
     override fun toString(): String = "ReportContent(${report.id})"
+}
+
+/** The version of a report signed last, as the next one follows it. */
+data class PreviousVersion(
+    val number: Int,
+    val status: ReportVersionStatus,
+    val amendmentReason: String?,
+) {
+    override fun toString(): String = "PreviousVersion(number=$number, status=$status)"
 }
 
 /** One of a visit's tests on its report. */
@@ -183,25 +243,53 @@ data class ReportTest(
     val validated: Boolean get() = result?.validated == true
 }
 
-/** Only a draft with a validated test, not being amended, is signed as an interim report (ADR-076). */
+/** Only a draft with a validated test is signed as an interim report (ADR-076). */
 class InterimNotAllowed :
-    StateConflict("REPORTING_INTERIM_NOT_ALLOWED", "Only a draft report with a validated test, not being amended, is signed as an interim")
+    StateConflict("REPORTING_INTERIM_NOT_ALLOWED", "Only a draft report with a validated test is signed as an interim")
 
 /** The lab has given no pre-printed letterhead to print on (ADR-077). */
 class LetterheadNotSet :
     StateConflict("REPORTING_LETTERHEAD_NOT_SET", "The lab has given no pre-printed letterhead to print on")
 
 /** The version was signed before Lab OS kept what each version printed, so it has no copy for letterhead (ADR-077). */
-class LetterheadCopyUnavailable :
-    StateConflict("REPORTING_LETTERHEAD_COPY_UNAVAILABLE", "The version was signed before copies for letterhead were kept")
+class ReportCopyUnavailable :
+    StateConflict("REPORTING_COPY_UNAVAILABLE", "The version was signed before what copies are printed from was kept")
 
 /** Only a signed report, not already being amended, can be amended (ADR-073). */
 class ReportNotAmendable :
     StateConflict("REPORTING_REPORT_NOT_AMENDABLE", "Only a signed report, not already being amended, can be amended")
 
+/** Only an amendment under way is called off (ADR-141). */
+class ReportNotBeingAmended : StateConflict("REPORTING_REPORT_NOT_BEING_AMENDED", "The report isn't being amended")
+
+/** The report no longer prints what its signed version does, so the amendment goes on to its next version (ADR-141). */
+class AmendmentChanged :
+    StateConflict("REPORTING_AMENDMENT_CHANGED", "A test is still at the bench, or a result has changed since the report was signed")
+
+/** Only a report with a signed version in force is voided (ADR-141). */
+class ReportNotVoidable : StateConflict("REPORTING_REPORT_NOT_VOIDABLE", "Only a signed report can be voided")
+
+/** Voiding a report: the reason is missing or too long. */
+class InvalidVoid(
+    errors: List<FieldError>,
+) : InvalidInput("REPORTING_VOID_INVALID", "The report can't be voided as asked", errors)
+
+/** A visit whose report is signed in one patient's name moves to another only once that report is voided (ADR-141). */
+class VisitReportSigned :
+    StateConflict("REPORTING_VISIT_REPORT_SIGNED", "The visit's report is signed: void it before moving the visit to another patient")
+
 /** A signed report's tests go back to the bench only by amending it (ADR-101). */
 class ReportSigned :
     StateConflict("REPORTING_REPORT_SIGNED", "The report has a signed version: amend it to send a test back to the bench")
+
+/** Only a report that still waits for a signature takes a signatory's comment (ADR-157). */
+class ReportNotCommentable :
+    StateConflict("REPORTING_REPORT_NOT_COMMENTABLE", "Only a report waiting to be signed takes a comment: amend a signed one first")
+
+/** A signatory's comment is empty or too long. */
+class InvalidComment(
+    errors: List<FieldError>,
+) : InvalidInput("REPORTING_COMMENT_INVALID", "Write a comment of up to ${SignatoryComment.MAX_LENGTH} characters", errors)
 
 /** Sending tests back to the bench: the reason is missing or too long, or a test named isn't one of the report's validated tests. */
 class InvalidTestReturn(

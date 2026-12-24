@@ -15,6 +15,8 @@ data class AcceptedTest(
     val testVersionId: TestVersionId,
     val testId: TestId,
     val parameters: List<String>,
+    /** Whether its work was dropped: the test cancelled, or its sample rejected. No analyzer is asked for it (ADR-144). */
+    val dropped: Boolean = false,
 )
 
 /** A sample the lab accepted (ADR-041), with its tests. */
@@ -27,7 +29,7 @@ data class AcceptedSample(
 ) {
     /** The codes of [mappings] for the parameters of this sample's tests: what an analyzer's order cache holds for it. */
     fun codes(mappings: List<MappedCode>): List<String> =
-        mappings.filter { mapping -> test(mapping) != null }.map { it.code }.distinct()
+        mappings.filter { mapping -> test(mapping)?.dropped == false }.map { it.code }.distinct()
 
     /** The test of this sample that [mapping]'s parameter belongs to, or null when the sample has none. */
     fun test(
@@ -54,6 +56,9 @@ enum class ResultOutcome(
     /** For a test the sample wasn't accepted for. */
     NOT_ORDERED("not-ordered"),
 
+    /** For a code the analyzer sends for several tests, two of which the sample has: nothing says which it is (ADR-144). */
+    AMBIGUOUS("ambiguous"),
+
     /** A quality-control result. */
     QUALITY_CONTROL("quality-control"),
 
@@ -78,19 +83,29 @@ data class Match(
 /**
  * Matches each result of an analyzer's message with what the lab ordered (ADR-043): through the
  * analyzer's approved mappings only, to an accepted sample's ordered test, and held unless the
- * analyzer was live when the message came.
+ * analyzer was live when the message came. A code may be for several tests, such as one done fasting
+ * and after a meal: it is the one the sample was taken for (ADR-144).
  */
 object ResultMatching {
     fun match(
         result: ResultLine,
         live: Boolean,
-        mappings: Map<String, MappedCode>,
+        mappings: Map<String, List<MappedCode>>,
         sample: AcceptedSample?,
     ): Match {
         if (result.qc) return Match(ResultOutcome.QUALITY_CONTROL)
         if (sample == null) return Match(ResultOutcome.UNMATCHED)
-        val mapping = mappings[result.test] ?: return Match(ResultOutcome.UNMAPPED, specimenId = sample.specimenId)
-        val test = sample.test(mapping) ?: return Match(ResultOutcome.NOT_ORDERED, mapping.mappingId, sample.specimenId)
+        val mapped = mappings[result.test].orEmpty()
+        if (mapped.isEmpty()) return Match(ResultOutcome.UNMAPPED, specimenId = sample.specimenId)
+        val ordered = mapped.mapNotNull { mapping -> sample.test(mapping)?.let { mapping to it } }
+        // A test whose work goes on comes before one that was dropped.
+        val candidates = ordered.filterNot { (_, test) -> test.dropped }.ifEmpty { ordered }
+        val (mapping, test) =
+            candidates.singleOrNull() ?: return if (candidates.isEmpty()) {
+                Match(ResultOutcome.NOT_ORDERED, mapped.singleOrNull()?.mappingId, sample.specimenId)
+            } else {
+                Match(ResultOutcome.AMBIGUOUS, specimenId = sample.specimenId)
+            }
         val outcome = if (live) ResultOutcome.RECEIVED else ResultOutcome.HELD
         return Match(outcome, mapping.mappingId, sample.specimenId, test, mapping.parameterCode)
     }

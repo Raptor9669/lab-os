@@ -4,6 +4,7 @@
 - **Date:** 2026-12-14
 - **Changes:** implementation guide §22.11 (what orders owns in iteration 1.1) and §22.3, §22.4
   (`Sites`, `UsageMeter`). Builds on ADR-037 (tests) and ADR-038 (prices)
+- **Changed by:** ADR-148, which shows how to prepare for each test
 
 ## Context
 

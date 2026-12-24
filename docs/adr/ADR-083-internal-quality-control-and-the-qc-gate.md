@@ -4,6 +4,8 @@
 - **Date:** 2026-12-21
 - **Changes:** implementation guide §22.15 (what `quality` owns in Phase 1, and its API) and §22.16
   (validation waits for the QC gate). Builds on ADR-043 and ADR-044
+- **Changed by:** ADR-126, which lists the results released since the last good run; ADR-145, under which the gate
+  also looks for quality control that is missing
 
 ## Context
 
@@ -82,5 +84,6 @@ privacy-only plan has no analyzers and no QC.
 - The lab must set its targets from its own runs before a test is checked; until then QC is recorded
   but never closes the gate. The checks need no approval of ours: the rules are published ones, the
   numbers are the lab's.
-- Still to come: QC values read from analyzers' QC messages, QC for instruments without an
+- QC values read from analyzers' messages came with ADR-123.
+- Still to come: QC for instruments without an
   interface, the QC due before the day's first patient sample, and external quality schemes.

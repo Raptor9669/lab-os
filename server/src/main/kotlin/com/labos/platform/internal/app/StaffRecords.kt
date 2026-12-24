@@ -8,6 +8,7 @@ import com.labos.platform.StaleVersion
 import com.labos.platform.UserId
 import com.labos.platform.internal.db.ActiveGrant
 import com.labos.platform.internal.db.AppUserRepository
+import com.labos.platform.internal.db.NcahpRegistrationRepository
 import com.labos.platform.internal.db.RoleGrantRepository
 import com.labos.platform.internal.db.StaffProfileRepository
 import com.labos.platform.internal.db.UserStatus
@@ -25,6 +26,7 @@ internal class StaffRecords(
     private val users: AppUserRepository,
     private val grants: RoleGrantRepository,
     private val profiles: StaffProfileRepository,
+    private val registrations: NcahpRegistrationRepository,
     private val auditLog: AuditLog,
 ) {
     fun createAccount(
@@ -76,6 +78,30 @@ internal class StaffRecords(
                 "councilValidUntil" to registration?.validUntil?.toString(),
             )
         auditLog.record(AuditEntry("platform.user.profile-changed", ACCOUNT, profile.userId.value, Purpose.STATUTORY, detail))
+    }
+
+    /** Records [registration] as [user]'s with the allied and healthcare council (ADR-117), in place of any they had. */
+    fun saveNcahpRegistration(
+        user: UserId,
+        registration: NcahpRegistration,
+        at: OffsetDateTime,
+        by: UUID?,
+    ) {
+        registrations.save(user, registration, at, by)
+        val detail = mapOf("validUntil" to registration.validUntil.toString())
+        auditLog.record(AuditEntry("platform.user.ncahp-registration-changed", ACCOUNT, user.value, Purpose.STATUTORY, detail))
+    }
+
+    /** Names the account at [expectedVersion] [displayName], and moves it to its next version. */
+    fun rename(
+        id: UserId,
+        expectedVersion: Int,
+        displayName: String,
+        at: OffsetDateTime,
+        by: UUID?,
+    ) {
+        if (!users.rename(id, expectedVersion, displayName, at, by)) throw StaleVersion()
+        auditLog.record(AuditEntry("platform.user.renamed", ACCOUNT, id.value, Purpose.STATUTORY))
     }
 
     /** Moves the account at [expectedVersion] to its next version, in [status] when it is given. */

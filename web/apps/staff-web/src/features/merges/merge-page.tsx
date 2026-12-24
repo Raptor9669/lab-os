@@ -1,12 +1,5 @@
 import { newIdempotencyKey } from '@labos/api-client';
-import {
-  getSearchPatientsQueryKey,
-  type Patient,
-  type PatientSummary,
-  searchPatients,
-  useGetPatient,
-  useMergePatients,
-} from '@labos/api-client/identity';
+import { type Patient, useGetPatient, useMergePatients } from '@labos/api-client/identity';
 import { formatDateTime } from '@labos/i18n';
 import {
   Alert,
@@ -15,7 +8,6 @@ import {
   CardContent,
   CardHeader,
   Field,
-  Input,
   Table,
   TableBody,
   TableCell,
@@ -24,7 +16,7 @@ import {
   TableRow,
   Textarea,
 } from '@labos/ui';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,6 +25,7 @@ import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { formatMobile, usePatientFormat } from '../patients/format';
+import { PatientFinder } from '../patients/patient-finder';
 import { PATIENTS_FEATURE } from '../patients/permissions';
 import { mergeFieldProblem, type ReasonProblem, reasonProblem } from './merge-reason';
 import { MergePermissions } from './permissions';
@@ -98,79 +91,21 @@ function FindDuplicate({
   chosen: string | undefined;
   onChoose: (id: string | undefined) => void;
 }) {
-  const { t } = useTranslation(['identity', 'common']);
-  const format = usePatientFormat();
-  const [draft, setDraft] = useState('');
-  const [query, setQuery] = useState('');
-  const found = useQuery({
-    queryKey: [...getSearchPatientsQueryKey({ query }), 'merge'],
-    queryFn: ({ signal }) => searchPatients({ query, limit: 20 }, { signal }),
-    enabled: query !== '',
-  });
-  // Neither the record itself nor one already merged can be merged into it.
-  const candidates = (found.data?.items ?? []).filter(
-    (each) => each.id !== kept.id && each.mergedIntoNumber === undefined,
-  );
-
+  const { t } = useTranslation('identity');
   return (
     <section aria-labelledby="merge-find" className="flex flex-col gap-3">
       <h2 id="merge-find" className="font-medium">
         {t('merges.findTitle', { number: kept.patientNumber })}
       </h2>
-      <search>
-        <form
-          noValidate
-          className="flex items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onChoose(undefined);
-            setQuery(draft.trim());
-          }}
-        >
-          <Field id="merge-search" label={t('merges.findLabel')} className="max-w-xl flex-1">
-            {(control) => (
-              <Input
-                {...control}
-                value={draft}
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={100}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                }}
-              />
-            )}
-          </Field>
-          <Button type="submit">{t('search.submit')}</Button>
-        </form>
-      </search>
-      {query === '' ? null : found.isPending ? (
-        <p aria-busy className="text-muted-foreground">
-          {t('common:status.loading')}
-        </p>
-      ) : found.isError ? (
-        <ProblemAlert problem={found.error} onRetry={() => void found.refetch()} />
-      ) : candidates.length === 0 ? (
-        <p className="text-muted-foreground">{t('merges.noneFound')}</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {candidates.map((candidate: PatientSummary) => (
-            <li key={candidate.id}>
-              <Button
-                variant={candidate.id === chosen ? 'primary' : 'secondary'}
-                aria-pressed={candidate.id === chosen}
-                className="h-auto w-full max-w-xl justify-start text-left"
-                onClick={() => {
-                  onChoose(candidate.id);
-                }}
-              >
-                <span className="font-mono">{candidate.patientNumber}</span> {candidate.fullName} ·{' '}
-                {format.sexAndAge(candidate.sex, candidate.age)}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <PatientFinder
+        label={t('merges.findLabel')}
+        noneFound={t('merges.noneFound')}
+        exclude={kept.id}
+        chosen={chosen}
+        onChoose={(patient) => {
+          onChoose(patient?.id);
+        }}
+      />
     </section>
   );
 }

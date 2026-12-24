@@ -24,6 +24,7 @@ import com.labos.platform.UserId
 import com.labos.platform.internal.db.AppUserRepository
 import com.labos.pricing.internal.app.RateCards
 import com.labos.results.internal.app.CriticalCalls
+import com.labos.results.internal.domain.ContactForm
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationContext
 import org.springframework.transaction.support.TransactionTemplate
@@ -86,7 +87,7 @@ internal class DemoCatalogue(
         if (!approved) {
             ActorContext.runAs(staff.getValue(DemoStaff.SIGNATORY)) {
                 val version = checkNotNull(transactions.execute { tests.find(id) }).version
-                manageTests.review(id, version, TestDecision.Approve(NOT_REVIEWED))
+                manageTests.review(id, version, TestDecision.Approve(note = NOT_REVIEWED, rangeGapsReason = NOT_REVIEWED))
             }
         }
         val priced =
@@ -110,7 +111,9 @@ internal class DemoCatalogue(
     /** Names who hears of an overdue critical alert, unless the lab has named someone, so the escalation can be tried. */
     private fun nameEscalationContact() {
         val current = criticalCalls.policy()
-        if (current.escalation == null) criticalCalls.setPolicy(current.callWithinMinutes, ESCALATION_NAME, ESCALATION_MOBILE)
+        if (current.escalation == null) {
+            criticalCalls.setPolicy(current.callWithinMinutes, ContactForm(ESCALATION_NAME, ESCALATION_MOBILE))
+        }
     }
 
     /** A test of the demo catalogue: the lab's code for it, its first version and its walk-in price. */

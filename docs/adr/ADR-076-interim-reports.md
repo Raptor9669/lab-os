@@ -5,6 +5,8 @@
 - **Changes:** implementation guide §10.2 (the general template is at version 8) and §22.17 (a
   report's interim version, and a version's interim marks). Builds on ADR-046, ADR-047, ADR-048 and
   ADR-073
+- **Changed by:** ADR-141, which allows an interim while a report is being amended; ADR-142, which lists an interim
+  that reached no one
 
 ## Context
 

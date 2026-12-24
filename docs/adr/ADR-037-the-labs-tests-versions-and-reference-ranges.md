@@ -4,6 +4,8 @@
 - **Date:** 2026-12-14
 - **Changes:** implementation guide §22.9 (what the catalogue owns, and its events). Builds on
   ADR-010 (IDs and readable numbers) and the base catalogue and mapping tool of iteration 0.4
+- **Changed by:** ADR-129, which has a pathologist confirm the ages and sexes a version leaves without a range;
+  ADR-145, which reads earlier results against a later version's ranges; ADR-148, which lets a lab retire a test
 
 ## Context
 

@@ -62,7 +62,7 @@ describe('sites', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(
-      await screen.findByText("The site's details are saved. Reports drawn from now on print them."),
+      await screen.findByText("The site's details are saved. Reports and bills made from now on print them."),
     ).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /Address/ })).toHaveValue('12 Fixture Road, Sector 14\nGurugram 122001');
     const [sent] = api.sentTo(`PUT ${GURUGRAM}/details`);
@@ -88,6 +88,25 @@ describe('sites', () => {
 
     expect(await screen.findByText('Enter the address: up to 4 lines and 300 characters.')).toBeInTheDocument();
     expect(api.sentTo(`PUT ${MAIN}/details`)[0]?.body).toEqual({ address: '1 Main Road, Pune 411001' });
+  });
+
+  it('keep their GSTIN when another detail changes, and say when one is mistyped [REQ-PLAT-022]', async () => {
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [`GET ${MAIN}`]: json({ ...mainSiteDetails, gstin: '06AAAAA0000A1Z6' }),
+      [`PUT ${MAIN}/details`]: problem(400, 'PLATFORM_SITE_DETAILS_INVALID', [{ field: 'gstin', code: 'Pattern' }]),
+    });
+    const { user } = renderApp(`/sites/${mainSite.id}`);
+
+    await user.type(await screen.findByRole('textbox', { name: /Address/ }), '1 Main Road, Pune 411001');
+    expect(screen.getByRole('textbox', { name: 'GSTIN' })).toHaveValue('06AAAAA0000A1Z6');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(api.sentTo(`PUT ${MAIN}/details`)[0]?.body).toEqual({
+      address: '1 Main Road, Pune 411001',
+      gstin: '06AAAAA0000A1Z6',
+    });
+    expect(await screen.findByText(/This isn't a valid GSTIN/)).toBeInTheDocument();
   });
 
   it("aren't open to the front desk", async () => {

@@ -1,13 +1,19 @@
 import {
   type Answer,
   type BaseTest,
+  type CollectionTiming,
+  CollectionTimingMoment,
   Department,
   type NewTest,
   type ParameterForm,
   RangeSex,
   type ReferenceRange,
+  type ReflexRule,
+  type ReportComment,
+  type SampleStability,
   type TestVersion,
   type TestVersionForm,
+  Trimester,
   Tube,
 } from '@labos/api-client/catalog';
 import type { resources } from '@labos/i18n';
@@ -26,7 +32,10 @@ export const limits = {
   name: 100,
   method: 100,
   preparation: 500,
+  reportComment: 1_000,
   hours: 720,
+  stabilityHours: 8_760,
+  timingMinutes: 1_440,
   parameters: 60,
   ranges: 20,
   decimals: 4,
@@ -38,6 +47,7 @@ export const limits = {
   deltaPercent: 1000,
   deltaDays: 365,
   formula: 200,
+  reflexes: 5,
 } as const;
 
 /** How the bench enters a parameter without a unit (ADR-067): as free text, from its answer list, or as a narrative. */
@@ -80,6 +90,8 @@ export interface RangeValues {
   /** Beyond these a value is critical and opens a critical alert (ADR-068); blank for none. */
   criticalLow: string;
   criticalHigh: string;
+  /** The trimester a range for women is for (ADR-110); blank for one that says nothing of pregnancy. */
+  trimester: Trimester | '';
   source: string;
 }
 
@@ -102,12 +114,57 @@ export interface CalculationValues {
   source: string;
 }
 
+/** When a reflex rule applies (ADR-112): to any abnormal value, or to one under or over limits of its own. */
+export type ReflexWhen = 'abnormal' | 'limits';
+export const REFLEX_WHEN: readonly ReflexWhen[] = ['abnormal', 'limits'];
+
+/** Another of the lab's tests, as a reflex rule names it. */
+export interface ReflexTestValue {
+  id: string;
+  code: string;
+  name: string;
+}
+
+/** A test a parameter's value may call for (ADR-112), and the rule's source. */
+export interface ReflexValues {
+  test: ReflexTestValue | null;
+  when: ReflexWhen;
+  below: string;
+  above: string;
+  source: string;
+}
+
+/** How many hours a test's sample keeps before the lab receives it, at each temperature, and the source (ADR-111). */
+export interface StabilityValues {
+  roomHours: string;
+  fridgeHours: string;
+  frozenHours: string;
+  source: string;
+}
+
+/** When the sample is taken (ADR-130): blank for any time, and the minutes only after a meal or a dose. */
+export interface ReportCommentValues {
+  text: string;
+  source: string;
+}
+
+export interface TimingValues {
+  moment: CollectionTimingMoment | '';
+  minutesAfter: string;
+}
+
+/** Whether [moment] is some minutes after a meal or a dose. */
+export const countsFrom = (moment: TimingValues['moment']): boolean =>
+  moment === 'after-meal' || moment === 'after-dose';
+
 export interface ParameterValues {
   code: string;
   name: string;
   /** The base test picked, whose unit decides whether the parameter has decimals and ranges. */
   baseTest: BaseTest | null;
   decimals: string;
+  /** The unit reports print it in instead of the base test's, one of those it offers; blank for its own (ADR-114). */
+  displayUnit: string;
   ranges: RangeValues[];
   /** For a parameter without a unit: how the bench enters it, and its answers when from a list. */
   entry: Entry;
@@ -116,6 +173,8 @@ export interface ParameterValues {
   delta: DeltaValues;
   /** For a parameter with a unit: how it is worked out from others, when it is. */
   calculation: CalculationValues;
+  /** For a parameter with a unit or an answer list: the tests its value may call for. */
+  reflexes: ReflexValues[];
 }
 
 export interface VersionValues {
@@ -130,6 +189,10 @@ export interface VersionValues {
   preparation: string;
   /** A sensitive test, such as HIV or a genetic test: its report never goes out by WhatsApp or SMS on its own (plan §3.5). */
   sensitive: boolean;
+  /** All blank when the lab sets no limits. */
+  stability: StabilityValues;
+  timing: TimingValues;
+  reportComment: ReportCommentValues;
   parameters: ParameterValues[];
 }
 
@@ -143,8 +206,15 @@ export const emptyRange = (): RangeValues => ({
   high: '',
   criticalLow: '',
   criticalHigh: '',
+  trimester: '',
   source: '',
 });
+
+export const noStability = (): StabilityValues => ({ roomHours: '', fridgeHours: '', frozenHours: '', source: '' });
+
+export const noReportComment = (): ReportCommentValues => ({ text: '', source: '' });
+
+export const anyTime = (): TimingValues => ({ moment: '', minutesAfter: '' });
 
 export const emptyAnswer = (): AnswerValues => ({ label: '', abnormal: false });
 
@@ -152,16 +222,20 @@ export const noDelta = (): DeltaValues => ({ on: false, maxChange: '', maxPercen
 
 export const noCalculation = (): CalculationValues => ({ on: false, formula: '', source: '' });
 
+export const emptyReflex = (): ReflexValues => ({ test: null, when: 'abnormal', below: '', above: '', source: '' });
+
 export const emptyParameter = (): ParameterValues => ({
   code: '',
   name: '',
   baseTest: null,
   decimals: '',
+  displayUnit: '',
   ranges: [],
   entry: 'text',
   answers: [],
   delta: noDelta(),
   calculation: noCalculation(),
+  reflexes: [],
 });
 
 /** How a saved parameter is entered: from its answers, as a narrative, or as text. */
@@ -180,8 +254,21 @@ export const emptyVersion = (): VersionValues => ({
   urgentHours: '',
   preparation: '',
   sensitive: false,
+  stability: noStability(),
+  timing: anyTime(),
+  reportComment: noReportComment(),
   parameters: [emptyParameter()],
 });
+
+function stabilityValuesOf(stability: SampleStability | undefined): StabilityValues {
+  const typed = (hours: number | undefined) => (hours === undefined ? '' : String(hours));
+  return {
+    roomHours: typed(stability?.roomHours),
+    fridgeHours: typed(stability?.fridgeHours),
+    frozenHours: typed(stability?.frozenHours),
+    source: stability?.source ?? '',
+  };
+}
 
 /** The form for a change to test [code]'s [version]: its draft, or the active version a draft starts from. */
 export function valuesOf(code: string, version: TestVersion): VersionValues {
@@ -196,11 +283,18 @@ export function valuesOf(code: string, version: TestVersion): VersionValues {
     urgentHours: version.turnaroundHours.urgent === undefined ? '' : String(version.turnaroundHours.urgent),
     preparation: version.preparation ?? '',
     sensitive: version.sensitive,
+    stability: stabilityValuesOf(version.stability),
+    reportComment: { text: version.reportComment?.text ?? '', source: version.reportComment?.source ?? '' },
+    timing: {
+      moment: version.timing?.moment ?? '',
+      minutesAfter: version.timing?.minutesAfter === undefined ? '' : String(version.timing.minutesAfter),
+    },
     parameters: version.parameters.map((parameter) => ({
       code: parameter.code,
       name: parameter.name,
       baseTest: parameter.baseTest,
       decimals: parameter.decimals === undefined ? '' : String(parameter.decimals),
+      displayUnit: parameter.displayUnit ?? '',
       ranges: parameter.ranges.map(rangeValuesOf),
       entry: entryOf(parameter.answers, parameter.narrative),
       answers: (parameter.answers ?? []).map((answer) => ({ label: answer.label, abnormal: answer.abnormal })),
@@ -218,7 +312,18 @@ export function valuesOf(code: string, version: TestVersion): VersionValues {
         parameter.calculation === undefined
           ? noCalculation()
           : { on: true, formula: parameter.calculation.formula, source: parameter.calculation.source },
+      reflexes: (parameter.reflexes ?? []).map(reflexValuesOf),
     })),
+  };
+}
+
+function reflexValuesOf(rule: ReflexRule): ReflexValues {
+  return {
+    test: { id: rule.testId, code: rule.testCode, name: rule.testName },
+    when: rule.whenAbnormal ? 'abnormal' : 'limits',
+    below: rule.below === undefined ? '' : String(rule.below),
+    above: rule.above === undefined ? '' : String(rule.above),
+    source: rule.source,
   };
 }
 
@@ -235,6 +340,7 @@ function rangeValuesOf(range: ReferenceRange): RangeValues {
     high: range.high === undefined ? '' : String(range.high),
     criticalLow: range.criticalLow === undefined ? '' : String(range.criticalLow),
     criticalHigh: range.criticalHigh === undefined ? '' : String(range.criticalHigh),
+    trimester: range.trimester ?? '',
     source: range.source,
   };
 }
@@ -260,9 +366,13 @@ const rangeShape = z
     high: z.string().trim(),
     criticalLow: z.string().trim(),
     criticalHigh: z.string().trim(),
+    trimester: z.union([z.enum(Trimester), z.literal('')]),
     source: required(limits.source),
   })
   .superRefine((range, context) => {
+    if (range.trimester !== '' && range.sex !== RangeSex.female) {
+      context.addIssue({ code: 'custom', path: ['trimester'], message: 'trimesterFemale' });
+    }
     const from = whole(range.fromValue);
     const fromDays = from === undefined ? undefined : toDays(from, range.fromUnit);
     if (fromDays === undefined || fromDays >= limits.ageDays) {
@@ -323,12 +433,15 @@ const parameterShape = z
     name: required(limits.name),
     baseTest: z.custom<BaseTest | null>(),
     decimals: z.string(),
+    displayUnit: z.string(),
     // Checked below, and only for a parameter with a unit: one without has no ranges to check.
     ranges: z.array(z.custom<RangeValues>()).max(limits.ranges, 'tooManyRanges'),
     entry: z.enum(['text', 'answers', 'narrative']),
     answers: z.array(z.object({ label: z.string(), abnormal: z.boolean() })),
     delta: z.custom<DeltaValues>(),
     calculation: z.custom<CalculationValues>(),
+    // Checked below, and only for a parameter whose value a rule can read.
+    reflexes: z.array(z.custom<ReflexValues>()).max(limits.reflexes, 'tooManyReflexes'),
   })
   .superRefine((parameter, context) => {
     if (parameter.baseTest === null) {
@@ -336,7 +449,11 @@ const parameterShape = z
       return;
     }
     if (parameter.baseTest.unit === undefined) {
-      if (parameter.entry === 'answers') checkAnswers(parameter.answers, context);
+      if (parameter.entry === 'answers') {
+        checkAnswers(parameter.answers, context);
+        // An answer is only ever abnormal: it has no limits to be under or over.
+        checkReflexes(parameter.reflexes.map(onAbnormal), context);
+      }
       return;
     }
     const decimals = whole(parameter.decimals);
@@ -350,10 +467,37 @@ const parameterShape = z
     });
     if (parameter.delta.on) checkDelta(parameter.delta, context);
     if (parameter.calculation.on) checkCalculation(parameter.calculation, context);
+    checkReflexes(parameter.reflexes, context);
   });
 
-/** The characters a formula may have (ADR-071); the server alone reads it whole and checks its codes. */
-const FORMULA = /^[\sA-Za-z0-9{}()+\-*/.]+$/;
+const onAbnormal = (rule: ReflexValues): ReflexValues => ({ ...rule, when: 'abnormal' });
+
+/** Reflex rules (ADR-112): each another test, named once, its limits when it has them, and its source. */
+function checkReflexes(rules: ReflexValues[], context: z.RefinementCtx) {
+  const seen = new Set<string>();
+  rules.forEach((rule, index) => {
+    const issue = (field: keyof ReflexValues, message: ValidationKey) => {
+      context.addIssue({ code: 'custom', path: ['reflexes', index, field], message });
+    };
+    if (rule.test === null) issue('test', 'reflexTestRequired');
+    else if (seen.has(rule.test.id)) issue('test', 'duplicateReflex');
+    else seen.add(rule.test.id);
+    if (rule.when === 'limits') {
+      const below = limitOf(rule.below.trim());
+      const above = limitOf(rule.above.trim());
+      if (below === null) issue('below', 'limit');
+      if (above === null) issue('above', 'limit');
+      if (below === undefined && above === undefined) issue('below', 'reflexNoLimit');
+      if (typeof below === 'number' && typeof above === 'number' && above < below) issue('above', 'reflexAboveBelow');
+    }
+    const source = rule.source.trim();
+    if (source === '') issue('source', 'required');
+    else if (source.length > limits.source) issue('source', 'tooLong');
+  });
+}
+
+/** The characters a formula may have (ADR-071, ADR-149); the server alone reads it whole and checks its codes. */
+const FORMULA = /^[\sA-Za-z0-9{}()+\-*/.^,]+$/;
 
 /** A calculated parameter's formula and source, as far as the form can check them. */
 function checkCalculation(calculation: CalculationValues, context: z.RefinementCtx) {
@@ -427,8 +571,73 @@ const versionShape = {
   urgentHours: z.string(),
   preparation: text(limits.preparation),
   sensitive: z.boolean(),
+  stability: z.object({ roomHours: z.string(), fridgeHours: z.string(), frozenHours: z.string(), source: z.string() }),
+  reportComment: z.object({ text: text(limits.reportComment), source: text(limits.source) }),
+  timing: z.object({
+    moment: z.union([z.enum(CollectionTimingMoment), z.literal('')]),
+    minutesAfter: z.string(),
+  }),
   parameters: z.array(parameterShape).min(1, 'parametersRequired').max(limits.parameters, 'tooManyParameters'),
 };
+
+const STABILITY_HOURS = ['roomHours', 'fridgeHours', 'frozenHours'] as const;
+
+/** Stability limits (ADR-111): none at all, or whole hours at one temperature or more, with their source. */
+function checkStability(stability: StabilityValues, context: z.RefinementCtx) {
+  const source = stability.source.trim();
+  const entered = STABILITY_HOURS.filter((field) => stability[field].trim() !== '');
+  if (entered.length === 0 && source === '') return;
+  for (const field of entered) {
+    const hours = whole(stability[field]);
+    if (hours === undefined || hours < 1 || hours > limits.stabilityHours) {
+      context.addIssue({ code: 'custom', path: ['stability', field], message: 'stabilityHours' });
+    }
+  }
+  if (entered.length === 0) {
+    context.addIssue({ code: 'custom', path: ['stability', 'roomHours'], message: 'stabilityNoLimit' });
+  }
+  if (source === '' || source.length > limits.source) {
+    context.addIssue({
+      code: 'custom',
+      path: ['stability', 'source'],
+      message: source === '' ? 'required' : 'tooLong',
+    });
+  }
+}
+
+/** Checked stability limits as the server takes them, or nothing when there are none. */
+function stabilityForm(stability: StabilityValues): SampleStability | undefined {
+  const source = stability.source.trim();
+  if (source === '') return undefined;
+  return {
+    ...Object.fromEntries(
+      STABILITY_HOURS.filter((field) => stability[field].trim() !== '').map((field) => [
+        field,
+        Number(stability[field].trim()),
+      ]),
+    ),
+    source,
+  };
+}
+
+/** A checked timing as the server takes it, or nothing when any time will do. */
+function timingForm({ moment, minutesAfter }: TimingValues): CollectionTiming | undefined {
+  if (moment === '') return undefined;
+  return countsFrom(moment) ? { moment, minutesAfter: Number(minutesAfter.trim()) } : { moment };
+}
+
+/** A report comment and its source (ADR-131): both, or neither. */
+function checkReportComment({ text, source }: ReportCommentValues, context: z.RefinementCtx) {
+  if (text !== '' && source === '') {
+    context.addIssue({ code: 'custom', path: ['reportComment', 'source'], message: 'required' });
+  } else if (text === '' && source !== '') {
+    context.addIssue({ code: 'custom', path: ['reportComment', 'text'], message: 'required' });
+  }
+}
+
+/** A checked report comment as the server takes it, or nothing when there is none. */
+const reportCommentForm = (comment: ReportCommentValues): ReportComment | undefined =>
+  comment.text === '' ? undefined : comment;
 
 type ParsedVersion = z.output<z.ZodObject<typeof versionShape>>;
 
@@ -445,6 +654,14 @@ function checkVersion(version: ParsedVersion, context: z.RefinementCtx) {
       context.addIssue({ code: 'custom', path: ['urgentHours'], message: 'aboveRoutine' });
     }
   }
+  checkStability(version.stability, context);
+  checkReportComment(version.reportComment, context);
+  if (countsFrom(version.timing.moment)) {
+    const minutes = whole(version.timing.minutesAfter);
+    if (minutes === undefined || minutes < 1 || minutes > limits.timingMinutes) {
+      context.addIssue({ code: 'custom', path: ['timing', 'minutesAfter'], message: 'timingMinutes' });
+    }
+  }
   const seen = new Set<string>();
   version.parameters.forEach((parameter, index) => {
     const code = parameter.code.toUpperCase();
@@ -457,6 +674,9 @@ function checkVersion(version: ParsedVersion, context: z.RefinementCtx) {
 
 /** The version, as the contract takes it. Only a parameter with a unit has decimals and ranges. */
 function toForm(version: ParsedVersion): TestVersionForm {
+  const stability = stabilityForm(version.stability);
+  const timing = timingForm(version.timing);
+  const reportComment = reportCommentForm(version.reportComment);
   const urgent = version.urgentHours.trim();
   return {
     name: version.name,
@@ -469,6 +689,9 @@ function toForm(version: ParsedVersion): TestVersionForm {
     ...(version.method === '' ? {} : { method: version.method }),
     ...(version.preparation === '' ? {} : { preparation: version.preparation }),
     sensitive: version.sensitive,
+    ...(stability === undefined ? {} : { stability }),
+    ...(timing === undefined ? {} : { timing }),
+    ...(reportComment === undefined ? {} : { reportComment }),
     parameters: version.parameters.map(toParameterForm),
   };
 }
@@ -477,11 +700,17 @@ function toParameterForm(parameter: ParsedVersion['parameters'][number]): Parame
   const { baseTest } = parameter;
   if (baseTest === null) throw new Error('A parameter is checked for its base test before it is sent');
   const measured = baseTest.unit !== undefined;
+  const reflexes = measured
+    ? parameter.reflexes
+    : parameter.entry === 'answers'
+      ? parameter.reflexes.map(onAbnormal)
+      : [];
   return {
     code: parameter.code.toUpperCase(),
     name: parameter.name,
     baseTest: baseTest.code,
     ...(measured ? { decimals: Number(parameter.decimals.trim()) } : {}),
+    ...(parameter.displayUnit === '' ? {} : { displayUnit: parameter.displayUnit }),
     ...(!measured && parameter.entry === 'answers'
       ? { answers: parameter.answers.map((answer) => ({ label: answer.label.trim(), abnormal: answer.abnormal })) }
       : {}),
@@ -490,6 +719,7 @@ function toParameterForm(parameter: ParsedVersion['parameters'][number]): Parame
     ...(measured && parameter.calculation.on
       ? { calculation: { formula: parameter.calculation.formula.trim(), source: parameter.calculation.source.trim() } }
       : {}),
+    ...(reflexes.length > 0 ? { reflexes: reflexes.map(reflexForm) } : {}),
     ranges: measured
       ? parameter.ranges.map((typed) => {
           const range = rangeShape.parse(typed);
@@ -502,10 +732,25 @@ function toParameterForm(parameter: ParsedVersion['parameters'][number]): Parame
             ...(range.high === '' ? {} : { high: Number(range.high) }),
             ...(range.criticalLow === '' ? {} : { criticalLow: Number(range.criticalLow) }),
             ...(range.criticalHigh === '' ? {} : { criticalHigh: Number(range.criticalHigh) }),
+            ...(range.trimester === '' ? {} : { trimester: range.trimester }),
             source: range.source,
           };
         })
       : [],
+  };
+}
+
+/** A checked reflex rule as the server takes it. */
+function reflexForm(rule: ReflexValues): NonNullable<ParameterForm['reflexes']>[number] {
+  if (rule.test === null) throw new Error('A reflex rule is checked for its test before it is sent');
+  const below = rule.when === 'limits' ? rule.below.trim() : '';
+  const above = rule.when === 'limits' ? rule.above.trim() : '';
+  return {
+    testId: rule.test.id,
+    whenAbnormal: rule.when === 'abnormal',
+    ...(below === '' ? {} : { below: Number(below) }),
+    ...(above === '' ? {} : { above: Number(above) }),
+    source: rule.source.trim(),
   };
 }
 
@@ -552,6 +797,10 @@ const validationKeys = new Set<string>([
   'belowLow',
   'criticalAboveLow',
   'criticalBelowHigh',
+  'trimesterFemale',
+  'stabilityHours',
+  'stabilityNoLimit',
+  'timingMinutes',
   'answersSize',
   'duplicateAnswer',
   'deltaChange',
@@ -559,6 +808,11 @@ const validationKeys = new Set<string>([
   'deltaNoLimit',
   'deltaDays',
   'formula',
+  'tooManyReflexes',
+  'reflexTestRequired',
+  'duplicateReflex',
+  'reflexNoLimit',
+  'reflexAboveBelow',
 ] satisfies ValidationKey[]);
 
 export function isValidationKey(value: string): value is ValidationKey {
@@ -579,6 +833,7 @@ const serverErrorCodes = new Set<string>([
   'NotAllowed',
   'NoLimit',
   'NotAfterFrom',
+  'NotFemale',
   'BelowLow',
   'AboveLow',
   'BelowHigh',

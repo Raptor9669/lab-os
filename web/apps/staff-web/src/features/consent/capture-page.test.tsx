@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import { fakeApi, json, problem, unreachable } from '../../test/fake-api';
 import {
+  childPatient,
   consentCapture,
   deskSession,
   mobileCheck,
@@ -8,6 +9,7 @@ import {
   NOTICE_PATH,
   noticeVersion,
   patient,
+  patientConsents,
   patientRecord,
   signedIn,
 } from '../../test/fixtures';
@@ -166,6 +168,50 @@ describe('taking consent at the desk', () => {
       'This patient has been sent five codes in the last hour. Try again later.',
     );
     expect(screen.queryByRole('textbox', { name: 'Code from the message' })).not.toBeInTheDocument();
+  });
+
+  it('has a parent choose for a child, by name, with a code to their own number', async () => {
+    const child = childPatient('parent');
+    const api = fakeApi({
+      ...signedIn(),
+      ...patientRecord(child, { ...patientConsents(child), child: true }),
+      [SEND]: json({ ...mobileCheck, mobileLastFour: '0001' }, 201),
+      [RECORD]: json(
+        { ...consentCapture(['testing-and-reporting']), guardian: { name: 'Test Parent', relationship: 'parent' } },
+        201,
+      ),
+    });
+    const { user } = renderApp(PAGE);
+
+    expect(
+      await screen.findByText(/^This patient may be under 18\. Their parent or guardian reads/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: "98765 43210 (Patient's own)" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'I agree to: Testing and reporting' }));
+    await user.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(api.sentTo(SEND)[0]?.body).toMatchObject({ mobile: '9876500001' });
+
+    await user.type(await screen.findByRole('textbox', { name: 'Code from the message' }), '123456{Enter}');
+    const name = screen.getByRole('textbox', { name: "Parent's or guardian's name" });
+    expect(name).toHaveFocus();
+    expect(screen.getByText('Enter the name of the parent or guardian.')).toBeInTheDocument();
+    expect(api.sentTo(RECORD)).toEqual([]);
+
+    await user.type(name, ' Test Parent {Enter}');
+    expect(await screen.findByText(/^Choices recorded on/)).toBeInTheDocument();
+    expect(api.sentTo(RECORD)[0]?.body).toMatchObject({ guardianName: 'Test Parent', code: '123456' });
+  });
+
+  it("needs a parent's or guardian's number on a child's record", async () => {
+    const child = childPatient();
+    fakeApi({ ...signedIn(), ...patientRecord(child, { ...patientConsents(child), child: true }) });
+
+    renderApp(PAGE);
+
+    expect(
+      await screen.findByText(/Add the parent's or guardian's mobile number to the record first\.$/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send code' })).not.toBeInTheDocument();
   });
 
   it('needs a mobile number on the record to send the code to', async () => {

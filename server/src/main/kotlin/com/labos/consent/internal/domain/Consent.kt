@@ -67,6 +67,8 @@ internal data class Capture(
     val choices: List<PurposeChoice>,
     /** The invitation the patient answered on their own phone; null at the desk (ADR-031). */
     val invitationId: UUID?,
+    /** The parent or guardian who chose for the patient; null when the patient chose (ADR-132). */
+    val guardian: Guardian? = null,
 ) {
     val given: List<String> get() = choices.filter { it.given }.map { it.purpose }
     val declined: List<String> get() = choices.filterNot { it.given }.map { it.purpose }
@@ -91,6 +93,8 @@ internal data class PurposeConsent(
     val status: ConsentStatus,
     val since: Instant?,
     val noticeVersion: Int?,
+    /** Whether they withdrew it on another of their merged records, which counts here too (ADR-059). */
+    val onOtherRecord: Boolean = false,
 )
 
 /** A purpose a patient consented to and hasn't withdrawn. */
@@ -110,6 +114,8 @@ internal data class CaptureSummary(
 /** A patient's consents, purpose by purpose, and the latest capture behind them. */
 internal data class PatientConsents(
     val patientId: PatientId,
+    /** Whether the patient may be under 18 today, so a parent or guardian chooses for them (ADR-132). */
+    val child: Boolean,
     val purposes: List<PurposeConsent>,
     val lastCapture: Capture?,
 ) {
@@ -117,12 +123,14 @@ internal data class PatientConsents(
         /**
          * Where [patientId] stands on each purpose of the lab's current notice, [currentPurposes],
          * then on any other purpose they still consent to. A purpose is given while a consent
-         * record is open. Otherwise it stands as the latest of the captures that offered it
-         * (declined) and the withdrawals that ended it (withdrawn); it is not asked when neither
+         * record is open, unless [withdrawn] has one from another of the person's records since it
+         * was given (REQ-CONS-012). Otherwise it stands as the latest of the captures that offered
+         * it (declined) and the withdrawals that ended it (withdrawn); it is not asked when neither
          * has happened.
          */
         fun of(
             patientId: PatientId,
+            child: Boolean,
             currentPurposes: List<String>,
             open: List<OpenConsent>,
             captures: List<CaptureSummary>,
@@ -133,6 +141,7 @@ internal data class PatientConsents(
             val purposes = currentPurposes + (openByPurpose.keys - currentPurposes.toSet()).sorted()
             return PatientConsents(
                 patientId = patientId,
+                child = child,
                 purposes = purposes.map { purpose -> standing(purpose, openByPurpose[purpose], captures, withdrawn) },
                 lastCapture = lastCapture,
             )
@@ -144,12 +153,21 @@ internal data class PatientConsents(
             captures: List<CaptureSummary>,
             withdrawn: List<WithdrawnConsent>,
         ): PurposeConsent {
-            if (given != null) return PurposeConsent(purpose, ConsentStatus.GIVEN, given.givenAt, given.noticeVersion)
             val asked = captures.filter { purpose in it.offered }.maxByOrNull { it.capturedAt }
             val withdrawal = withdrawn.filter { it.purpose == purpose }.maxByOrNull { it.withdrawnAt }
             return when {
+                given != null && (withdrawal == null || !withdrawal.withdrawnAt.isAfter(given.givenAt)) -> {
+                    PurposeConsent(purpose, ConsentStatus.GIVEN, given.givenAt, given.noticeVersion)
+                }
+
                 withdrawal != null && (asked == null || withdrawal.withdrawnAt.isAfter(asked.capturedAt)) -> {
-                    PurposeConsent(purpose, ConsentStatus.WITHDRAWN, withdrawal.withdrawnAt, withdrawal.noticeVersion)
+                    PurposeConsent(
+                        purpose,
+                        ConsentStatus.WITHDRAWN,
+                        withdrawal.withdrawnAt,
+                        withdrawal.noticeVersion,
+                        withdrawal.onOtherRecord,
+                    )
                 }
 
                 asked != null -> {

@@ -21,7 +21,9 @@ internal class OpsMessageController(
 ) : OpsMessagesApi {
     @Requires(IntegrationPermissions.VIEW_FAILED_MESSAGES, Purpose.SUPPORT)
     override fun listFailedMessages(labId: UUID): ResponseEntity<FailedMessageList> =
-        ResponseEntity.ok(FailedMessageList(failedMessages.ofLab(TenantId(labId)).map { it.toView() }))
+        failedMessages.ofLab(TenantId(labId)).let { listed ->
+            ResponseEntity.ok(FailedMessageList(listed.items.map { it.toView() }, listed.more))
+        }
 }
 
 private fun FailedMessage.toView(): FailedMessageView =

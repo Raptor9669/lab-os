@@ -3,6 +3,7 @@
 - **Status:** Proposed
 - **Date:** 2026-12-14
 - **Changes:** implementation guide §22.8 (the breach register and `processing_record`). Builds on ADR-030, ADR-032 and ADR-033
+- **Changed by:** ADR-150, which lists a request near its time limit
 
 ## Context
 

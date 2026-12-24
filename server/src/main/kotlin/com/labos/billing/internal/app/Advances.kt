@@ -9,8 +9,10 @@ import com.labos.billing.internal.db.RefundRepository
 import com.labos.billing.internal.domain.Advance
 import com.labos.billing.internal.domain.AdvanceForm
 import com.labos.billing.internal.domain.AdvanceNumbers
+import com.labos.billing.internal.domain.BillSupplier
 import com.labos.billing.internal.domain.FinancialYear
 import com.labos.billing.internal.domain.InvalidAdvance
+import com.labos.billing.internal.domain.NumberedBill
 import com.labos.billing.internal.domain.PaymentMethod
 import com.labos.billing.internal.domain.SeriesFull
 import com.labos.identity.PatientId
@@ -23,8 +25,6 @@ import com.labos.platform.Entitlements
 import com.labos.platform.FieldError
 import com.labos.platform.IST
 import com.labos.platform.Ids
-import com.labos.platform.LabDetails
-import com.labos.platform.Labs
 import com.labos.platform.Paise
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
@@ -44,9 +44,11 @@ internal data class AdvanceDetails(
     val spent: Paise,
     /** What its refunds gave back, or wait to (ADR-055). */
     val refunded: Paise,
-    val supplier: LabDetails,
+    val supplier: BillSupplier,
     val site: SiteDetails,
     val staffNames: Map<UserId, String>,
+    /** The cancelled bill its money was moved from; null for money taken at the desk (ADR-139). */
+    val fromBill: NumberedBill? = null,
 ) {
     val left: Paise get() = advance.amount - spent - refunded
 }
@@ -62,7 +64,7 @@ internal class Advances(
     private val policy: Policy,
     private val patients: Patients,
     private val sites: Sites,
-    private val labs: Labs,
+    private val suppliers: BillSuppliers,
     private val prefixes: SitePrefixes,
     private val bills: BillRepository,
     private val advances: AdvanceRepository,
@@ -78,7 +80,7 @@ internal class Advances(
         val site =
             sites.find(form.siteId)?.takeIf { policy.allows(BillingPermissions.TAKE_PAYMENTS, it.id) } ?: throw ResourceNotFound("site")
         val patient = patients.labels(listOf(form.patientId))[form.patientId] ?: throw ResourceNotFound("patient")
-        require(form.method != PaymentMethod.ADVANCE) { "An advance is cash or UPI" }
+        require(form.method != PaymentMethod.ADVANCE) { "An advance is money" }
         // The site's lock keeps its receipt numbers and prefix true; the patient's, the cash counted.
         bills.lockSite(site.id)
         val payer = money.lockPayer(form.patientId)
@@ -133,7 +135,7 @@ internal class Advances(
         return details(listOf(advance)).single()
     }
 
-    /** [form]'s UPI reference, or every reason the advance can't be taken as asked. */
+    /** [form]'s reference, or every reason the advance can't be taken as asked. */
     private fun checked(
         form: AdvanceForm,
         payer: PatientRecords,
@@ -161,15 +163,17 @@ internal class Advances(
         val refunded = refunds.reserved(advances.map { it.id })
         val siteDetails = advances.map { it.siteId }.distinct().associateWith { checkNotNull(sites.find(it)) { "No site $it" } }
         val staffNames = names.of(advances.mapNotNull { it.receivedBy }.toSet())
-        val supplier = labs.current()
+        val supplierOf = suppliers.of(siteDetails.values)
+        val fromBills = bills.vouchers(advances.mapNotNull { it.fromBill }.toSet())
         return advances.map {
             AdvanceDetails(
                 advance = it,
                 spent = spent[it.id] ?: Paise.ZERO,
                 refunded = refunded[it.id] ?: Paise.ZERO,
-                supplier = supplier,
+                supplier = supplierOf.getValue(it.siteId),
                 site = siteDetails.getValue(it.siteId),
                 staffNames = staffNames,
+                fromBill = it.fromBill?.let { bill -> NumberedBill(bill, fromBills.getValue(bill).number) },
             )
         }
     }

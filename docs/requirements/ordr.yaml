@@ -91,7 +91,7 @@
   title: The bench sends out tests whose sample is accepted, and records the reference lab's report
   statement: >
     The bench sends out one or more of a visit's tests whose sample is accepted to a reference lab,
-    and each moves to Sent out, once. When the reference lab's report comes back, the bench records
+    and each moves to Sent out; a test is at one reference lab at a time. When the reference lab's report comes back, the bench records
     it, a PDF or photo kept unchanged as long as our report, and the test moves to Result received.
     Each step and each opening of the report is audited.
   source: [plan §3.1, plan §3.2, guide §22.11, ADR-058, ADR-066]
@@ -159,13 +159,13 @@
   statement: >
     The desk or the lab admin cancels one or more of a visit's tests with a reason of up to 500
     characters; a test that has all its values is cancelled only by staff who may approve it, the
-    lab admin or a signatory; a test a signed report carries or has carried, even one being
-    amended, or one cancelled already, is refused. Each cancelled test keeps why, by whom, when and the status it had, and shows as
+    lab admin or a signatory; one cancelled already is refused, and so is a test a signed report carries or has
+    carried, which only that report's amendment withdraws (ADR-141). Each cancelled test keeps why, by whom, when and the status it had, and shows as
     Cancelled with its reason. A cancelled test leaves the worklists and takes no more values,
     the visit's report counts only the tests still to be done, and a bill made afterwards bills
-    only those. Cancelling a visit's bill cancels every test of the visit no signed report
-    carries, with the refund's reason.
-  source: [plan §3.2, guide §22.11, ADR-100]
+    only those. Cancelling a visit's bill with its tests, which the screen says before it is asked, cancels every test
+    of the visit no signed report carries, with the refund's reason; cancelling it to bill again cancels none.
+  source: [plan §3.2, guide §22.11, ADR-100, ADR-139, ADR-141]
   risk: high
   verify: automated
 
@@ -188,4 +188,97 @@
     samples. A visit entered without a number isn't checked: the lab admin's review is its check.
   source: [plan §6.4, ADR-092]
   risk: medium
+  verify: automated
+
+- id: REQ-ORDR-018
+  title: A visit records the completed weeks of a pregnancy, and a correction of them with its reason
+  statement: >
+    A visit records whether the patient is pregnant and, if so, the completed weeks from 1 to 42 when
+    they are known; weeks of no pregnancy are refused. Staff who correct visits correct the answer
+    with a reason; each correction is kept with what the visit said before, audited, and heard by
+    other modules as a change that reference ranges go by.
+  source: [plan §11, guide §22.11, ADR-110]
+  risk: high
+  verify: automated
+
+- id: REQ-ORDR-019
+  title: A test added to a visit takes the visit's own rate card, once, and never after its reports are signed
+  statement: >
+    An approved reflex test is added to its visit at the price now on the visit's rate card, or the
+    walk-in price. It is refused when the visit has or had the test, is full, or has every test on a
+    signed report, and when the test has no approved version or no price. It is audited and published.
+  source: [plan §3.4, guide §22.11, ADR-112]
+  risk: high
+  verify: automated
+
+- id: REQ-ORDR-020
+  title: A visit keeps each panel it has every test of, as it was then
+  statement: >
+    When a visit is made, each panel in use whose every test it has, however ordered, is kept with its
+    code and heading. A test is in one panel at most: the one with more tests, then the first by code.
+    The tests keep their own prices, and later changes to the panel never change the visit.
+  source: [plan §8, guide §22.11, ADR-113]
+  risk: medium
+  verify: automated
+
+- id: REQ-ORDR-021
+  title: A visit says when its patient withdrew consent to testing before its tests were done
+  statement: >
+    When a patient withdraws their consent to testing and reporting, each of their visits with a test
+    that can still be cancelled says when they did, on whichever of the person's records it was made.
+    Staff who cancel tests see those visits in one list, the earliest withdrawn first, at the sites
+    they work at. Nothing is cancelled, held or hidden on its own. A visit leaves the list when its
+    tests are cancelled or reported, or when the patient consents again. Each marking and its end is
+    audited.
+  source: [plan §4.2, guide §22.11, ADR-133]
+  risk: high
+  verify: automated
+
+- id: REQ-ORDR-022
+  title: A visit made on the wrong patient moves to the right one
+  statement: >
+    The lab admin or a signatory moves a visit to another patient, with a reason. The visit goes by that
+    patient's details from then on and keeps who it was made on. The move is refused while a bill of the
+    visit stands or a signed report names the patient it was made on, and to a record merged into
+    another. It is audited and published.
+  source: [plan §3.2, guide §22.11, ADR-141]
+  risk: high
+  verify: automated
+
+- id: REQ-ORDR-023
+  title: A site's visits are listed by the day they were registered
+  statement: >
+    Staff see the visits registered at a site they work at on a day in India, the latest first, with how far
+    each visit's tests are.
+  source: [plan §3.7, guide §22.11, ADR-142]
+  risk: medium
+  verify: automated
+
+- id: REQ-ORDR-024
+  title: A test the reference lab didn't do comes back to the bench and may be sent out again
+  statement: >
+    The bench records, with a reason, that a test sent out wasn't done there. The test is in process again
+    and its sample may be rejected, until its values are entered. What was sent, and a report received, are
+    kept. A cancelled test is no longer listed as out.
+  source: [plan §3.1, guide §22.11, ADR-143]
+  risk: high
+  verify: automated
+
+- id: REQ-ORDR-025
+  title: The desk and the patient see how to prepare for each test
+  statement: >
+    A test's preparation and collection timing show at booking and on the visit, and print on the patient's slip.
+    Booking also says when the patient already has a visit today.
+  source: [plan §3, guide §22.11, ADR-148]
+  risk: medium
+  verify: automated
+
+- id: REQ-ORDR-026
+  title: A visit's rate card is corrected before it is billed
+  statement: >
+    With a reason, a visit's tests and packages still to be done take the prices in effect now on another card, the same
+    card, or the walk-in rate. It is refused while the visit has a bill, or when the card has no price for one of
+    them. The tests and their results don't change, and each correction is kept with the totals before and after.
+  source: [guide §22.11, ADR-153]
+  risk: high
   verify: automated

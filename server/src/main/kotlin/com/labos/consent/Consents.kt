@@ -35,6 +35,9 @@ interface Consents {
  * depends on it, so a change to them is a change to this list too.
  */
 object ConsentPurposes {
+    /** Testing the patient's samples and reporting the results: what the lab is for (ADR-133). */
+    const val TESTING = "testing-and-reporting"
+
     /** Reports sent as a link in a WhatsApp message (plan §11). */
     const val REPORT_BY_WHATSAPP = "report-by-whatsapp"
 
@@ -43,4 +46,10 @@ object ConsentPurposes {
 
     /** Reports sent as a link by email, to the patient's own address (ADR-081). */
     const val REPORT_BY_EMAIL = "report-by-email"
+
+    /** What a bill came to, sent in a WhatsApp message (ADR-159). */
+    const val BILL_BY_WHATSAPP = "bill-by-whatsapp"
+
+    /** What a bill came to, sent in a text message. */
+    const val BILL_BY_SMS = "bill-by-sms"
 }

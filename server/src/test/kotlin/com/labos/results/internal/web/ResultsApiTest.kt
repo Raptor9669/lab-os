@@ -17,6 +17,7 @@ import com.labos.test.asSystem
 import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.containsInAnyOrder
@@ -43,6 +44,7 @@ internal class ResultsApiTest
         private val labs: TestLabs,
         private val instruments: TestInstruments,
         private val results: TestResults,
+        private val catalog: TestCatalog,
         private val visits: Visits,
         private val json: JsonMapper,
     ) {
@@ -111,6 +113,25 @@ internal class ResultsApiTest
                 jsonPath("$.items[1].urgent") { doesNotExist() }
             }
             mvc.get("$TEST_RESULTS/$test") { with(lab.bench) }.andExpect { jsonPath("$.urgent") { value(true) } }
+        }
+
+        @Test
+        @Verifies("REQ-RSLT-037")
+        fun `the worklist shows one department's tests, and says when it lists all there are`() {
+            val lab = results.lab()
+            val urine = labs.pricedTest(lab.tenant, "URINE", 10_000, tube = "urine", department = "clinical_pathology")
+            val blood = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val other = instruments.acceptedSample(lab.tenant, urine)
+            results.await(lab.bench, blood.sampleId, count = 1)
+            results.await(lab.bench, other.sampleId, count = 1)
+
+            mvc.get("$TEST_RESULTS?department=clinical_pathology") { with(lab.bench) }.andExpect {
+                status { isOk() }
+                jsonPath("$.items[*].testCode") { value(contains("URINE")) }
+                jsonPath("$.more") { value(false) }
+            }
+            mvc.get("$TEST_RESULTS?department=microbiology") { with(lab.bench) }.andExpect { jsonPath("$.items.length()") { value(0) } }
+            mvc.get("$TEST_RESULTS?department=unknown") { with(lab.bench) }.andExpect { status { isBadRequest() } }
         }
 
         @Test
@@ -342,6 +363,74 @@ internal class ResultsApiTest
             validateAll(lab.bench, normal to 3).andExpect { status { isOk() } }
             results.validate(lab.bench, low, version = 3).andExpect { jsonPath("$.status") { value("validated") } }
             results.validate(lab.bench, group, version = 2).andExpect { jsonPath("$.status") { value("validated") } }
+        }
+
+        @Test
+        @Verifies("REQ-RSLT-032")
+        fun `a parameter that can't be measured says why, and the test is validated on its own`() {
+            val lab = results.lab()
+            val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val cbc = results.await(lab.bench, tube.sampleId, count = 1).getValue("CBC")
+            results.notMeasurable(lab.bench, cbc, "TLC", version = 1, why = "clotted", more = mapOf("value" to "7.5")).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].code") { value("NotAlone") }
+            }
+            results.notMeasurable(lab.bench, cbc, "TLC", version = 1, why = "clotted").andExpect {
+                status { isOk() }
+                jsonPath("$.results[1].value.reportedValue") { value("Not measurable: sample clotted") }
+                jsonPath("$.results[1].value.flag") { value("not-measurable") }
+                jsonPath("$.results[1].value.notMeasurable") { value("clotted") }
+                jsonPath("$.results[1].value.range") { doesNotExist() }
+            }
+            results.enter(lab.bench, cbc, "HB", version = 2, value = "13.0").andExpect {
+                jsonPath("$.status") { value("to-validate") }
+                jsonPath("$.reviewNeeded") { value(true) }
+            }
+            validateAll(lab.bench, cbc to 3).andExpect { jsonPath("$.code") { value("RESULTS_REVIEW_NEEDED") } }
+            results.validate(lab.bench, cbc, version = 3).andExpect { jsonPath("$.status") { value("validated") } }
+        }
+
+        @Test
+        @Verifies("REQ-RSLT-033")
+        fun `values of another sample are withdrawn with a reason, stay in the history, and make way for the sample's own`() {
+            val lab = results.lab()
+            val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val cbc = results.await(lab.bench, tube.sampleId, count = 1).getValue("CBC")
+            results.withdraw(lab.bench, cbc, version = 1, reason = "Tubes swapped").andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("RESULTS_NOTHING_TO_WITHDRAW") }
+            }
+            results.enter(lab.bench, cbc, "HB", version = 1, value = "9.0").andExpect { status { isOk() } }
+            results.enter(lab.bench, cbc, "TLC", version = 2, value = "7.5").andExpect { status { isOk() } }
+            results.withdraw(lab.bench, cbc, version = 3, reason = " ").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("RESULTS_WITHDRAWAL_INVALID") }
+            }
+            results.withdraw(lab.bench, cbc, version = 2, reason = "Tubes swapped").andExpect { status { isPreconditionFailed() } }
+            results.withdraw(labs.staff(lab.tenant, StandardRole.FRONT_DESK), cbc, version = 3, reason = "Tubes swapped").andExpect {
+                status { isForbidden() }
+            }
+            results.withdraw(lab.bench, cbc, version = 3, reason = "Tubes swapped").andExpect {
+                status { isOk() }
+                header { string("ETag", "\"4\"") }
+                jsonPath("$.status") { value("in-process") }
+                jsonPath("$.values") { value(0) }
+                jsonPath("$.results[0].value") { doesNotExist() }
+                jsonPath("$.results[0].revisions[0].reportedValue") { value("9.0") }
+                jsonPath("$.results[0].revisions[0].withdrawn.reason") { value("Tubes swapped") }
+            }
+
+            results.enter(lab.bench, cbc, "HB", version = 4, value = "13.0").andExpect {
+                status { isOk() }
+                jsonPath("$.results[0].value.reportedValue") { value("13.0") }
+                jsonPath("$.results[0].revisions.length()") { value(2) }
+            }
+            results.enter(lab.bench, cbc, "TLC", version = 5, value = "7.5").andExpect { status { isOk() } }
+            results.validate(lab.bench, cbc, version = 6).andExpect { jsonPath("$.status") { value("validated") } }
+            results.withdraw(lab.bench, cbc, version = 7, reason = "Tubes swapped").andExpect {
+                jsonPath("$.code") { value("RESULTS_TEST_VALIDATED") }
+            }
+            labs.audited(lab.tenant, "results").filter { it == "results.test-result.values-withdrawn" } shouldHaveSize 1
         }
 
         /** A blood count of a new accepted sample, with [hb] and [tlc] entered: at version 3. */

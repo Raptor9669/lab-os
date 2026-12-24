@@ -75,7 +75,7 @@ internal class ReportLetterheadTest
             forgetModel(version)
             copy(signatory, report.id, version).andExpect {
                 status { isConflict() }
-                jsonPath("$.code") { value("REPORTING_LETTERHEAD_COPY_UNAVAILABLE") }
+                jsonPath("$.code") { value("REPORTING_COPY_UNAVAILABLE") }
             }
         }
 

@@ -47,6 +47,8 @@ const POLL_MS = 1_000;
 const COUNT = /^[0-9]{1,4}$/;
 /** The tube rows the paper form prints. */
 const PAPER_TUBES = 6;
+/** What the paper form asks of each tube, for back-entry to take (ADR-092). */
+const PAPER_COLUMNS = ['tube', 'label', 'collectedAt', 'receivedAt', 'collectedBy'] as const;
 
 /**
  * The downtime kit (ADR-092): blocks of sample IDs kept for each site's pre-printed labels, which
@@ -421,7 +423,7 @@ function PaperForm() {
         <table className="mt-6 w-full border-collapse text-sm">
           <thead>
             <tr>
-              {(['tube', 'label', 'collectedAt', 'receivedAt'] as const).map((column) => (
+              {PAPER_COLUMNS.map((column) => (
                 <th key={column} className="border border-black p-2 text-left font-medium">
                   {t(`downtime.paper.columns.${column}`)}
                 </th>
@@ -431,8 +433,8 @@ function PaperForm() {
           <tbody>
             {Array.from({ length: PAPER_TUBES }, (_, row) => (
               <tr key={row}>
-                {Array.from({ length: 4 }, (__, cell) => (
-                  <td key={cell} className="h-12 border border-black p-2" />
+                {PAPER_COLUMNS.map((column) => (
+                  <td key={column} className="h-12 border border-black p-2" />
                 ))}
               </tr>
             ))}

@@ -1,6 +1,7 @@
 package com.labos.specimen.internal.app
 
 import com.labos.platform.Entitlements
+import com.labos.platform.Listing
 import com.labos.platform.Policy
 import com.labos.platform.Purpose
 import com.labos.platform.SiteId
@@ -31,10 +32,10 @@ internal class FindRejections(
 ) {
     /** The rejected samples whose task is open, the oldest rejection first, at most [MAX_LISTED]. */
     @Transactional(readOnly = true)
-    fun toRecollect(): List<SpecimenDetails> {
+    fun toRecollect(): Listing<SpecimenDetails> {
         val visible = visibleSites()
-        if (visible.isEmpty()) return emptyList()
-        return findSpecimens.details(specimens.toRecollect(visible, MAX_LISTED))
+        if (visible.isEmpty()) return Listing.none()
+        return Listing.first(MAX_LISTED) { specimens.toRecollect(visible, it) }.map(findSpecimens::details)
     }
 
     /** The samples received from [from] to [until], days in India, and the rejections among them. */
@@ -55,7 +56,7 @@ internal class FindRejections(
     }
 
     private fun visibleSites(): List<SiteId> {
-        entitlements.require(SpecimenFeatures.SAMPLES)
+        entitlements.requireReadable(SpecimenFeatures.SAMPLES)
         policy.require(SpecimenPermissions.VIEW_SAMPLES, Purpose.CARE)
         return sites.all().map { it.id }.filter { policy.allows(SpecimenPermissions.VIEW_SAMPLES, it) }
     }

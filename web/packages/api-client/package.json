@@ -20,7 +20,8 @@
     "./quality": "./src/generated/quality/quality.ts",
     "./results": "./src/generated/results/results.ts",
     "./saas": "./src/generated/saas/saas.ts",
-    "./specimen": "./src/generated/specimen/specimen.ts"
+    "./specimen": "./src/generated/specimen/specimen.ts",
+    "./statutory": "./src/generated/statutory/statutory.ts"
   },
   "scripts": {
     "generate": "orval --config orval.config.ts",

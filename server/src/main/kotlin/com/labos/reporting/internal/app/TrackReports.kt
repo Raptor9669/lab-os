@@ -2,6 +2,7 @@ package com.labos.reporting.internal.app
 
 import com.labos.orders.VisitId
 import com.labos.orders.Visits
+import com.labos.orders.events.OrderItemsAdded
 import com.labos.orders.events.OrderItemsCancelled
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
@@ -38,19 +39,19 @@ internal class TrackReports(
     private val clock: Clock,
 ) {
     /**
-     * Counts [visitId]'s report again after tests of the visit were cancelled (ADR-100): a report
-     * waiting only on them is now ready. A visit with no report yet gets none from a cancellation.
+     * Counts [visitId]'s report again after tests of the visit were cancelled (ADR-100), when a report
+     * waiting only on them is now ready and one with no test left is cancelled, or added (ADR-112),
+     * when a ready one waits for them. A visit with no report yet gets none from either.
      */
     @Transactional
-    fun cancelled(visitId: VisitId) {
+    fun testsChanged(visitId: VisitId) {
         if (reports.findByVisit(visitId) != null) validated(visitId)
     }
 
     @Transactional
     fun validated(visitId: VisitId) {
         val visit = visits.find(visitId) ?: return log.warn("Visit {} isn't the lab's", visitId)
-        // A visit whose tests are all cancelled has nothing to report (ADR-100).
-        if (visit.items.isEmpty()) return
+        if (visit.items.isEmpty()) return cancel(visitId)
         val now = clock.nowMicros()
         val started = reports.insertIfAbsent(ReportId(Ids.new()), visit.id, visit.siteId, visit.items.size, visit.urgent, now)
         val report = checkNotNull(reports.lockByVisit(visitId)) { "A visit's report exists once started" }
@@ -63,12 +64,23 @@ internal class TrackReports(
         }
 
         val progress = ReportProgress.of(visit, testResults.ofVisit(visitId))
-        if (progress == report.progress) return
+        if (progress == report.progress && report.status != ReportStatus.CANCELLED) return
         val ready = progress.status == ReportStatus.READY
         reports.update(report.id, progress, if (ready) report.readyAt ?: now else null, now, report.version)
         // Signatures given for the report as it was no longer say what it says (ADR-106).
         coSignings.discard(report.id, now)
         if (ready && report.status != ReportStatus.READY) audit("reporting.report.ready", report)
+    }
+
+    /** Cancels [visitId]'s report, if it has one: with every test cancelled it has nothing to report (ADR-100). */
+    private fun cancel(visitId: VisitId) {
+        val report = reports.lockByVisit(visitId)?.takeIf { it.status == ReportStatus.DRAFT || it.status == ReportStatus.READY } ?: return
+        // A test a signed version carries is never cancelled, so nothing signed is left behind.
+        check(!report.signed && report.amendment == null) { "Report ${report.id} has a signed version, and no test" }
+        val now = clock.nowMicros()
+        reports.cancel(report.id, now, report.version)
+        coSignings.discard(report.id, now)
+        audit("reporting.report.cancelled", report)
     }
 
     private fun audit(
@@ -84,7 +96,7 @@ internal class TrackReports(
     }
 }
 
-/** Hears of validated results from results, and of cancelled tests from orders. */
+/** Hears of validated results from results, and of cancelled and added tests from orders. */
 @Component
 internal class ReportingListener(
     private val track: TrackReports,
@@ -93,5 +105,8 @@ internal class ReportingListener(
     fun on(event: ResultValidated) = track.validated(event.visitId)
 
     @TenantEventListener
-    fun on(event: OrderItemsCancelled) = track.cancelled(event.visitId)
+    fun on(event: OrderItemsCancelled) = track.testsChanged(event.visitId)
+
+    @TenantEventListener
+    fun on(event: OrderItemsAdded) = track.testsChanged(event.visitId)
 }

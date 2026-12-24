@@ -16,12 +16,22 @@ tags:
     description: The staff member's browser session.
   - name: staff
     description: The lab's staff accounts, and the roles they hold at its sites.
+  - name: staff-registrations
+    description: Professional registrations and training, and which registrations are ending (plan §4.3, ADR-117).
   - name: sites
     description: The lab's sites.
   - name: shared-pcs
     description: >
       Shared PCs the lab admin enrolled, and the shifts of the people who switch back on them with
       a PIN (guide §8.3, ADR-060).
+  - name: retention
+    description: How long records are kept, and the legal holds that keep them longer (plan §4.7, ADR-115).
+  - name: emergency-access
+    description: Restricted records opened in an emergency, and their review (plan §6.5, ADR-116).
+  - name: attention
+    description: What waits for the signed-in staff member to act on (ADR-150).
+  - name: ops-undelivered-events
+    description: Events a listener failed for a day, for our own team (ADR-150).
   - name: operator-session
     description: The operator's browser session in the ops console, on its own host only.
 paths:
@@ -41,6 +51,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/StaffSession'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+  /api/v1/platform/attention:
+    get:
+      tags: [attention]
+      operationId: listAttention
+      summary: List what waits for the signed-in staff member
+      description: >
+        Privacy duties near their time limit, signing certificates that end within 30 days, and what a new lab still
+        has to set up (ADR-150). Each is there only for someone who may act on it, and none names a patient.
+      x-permission: authenticated
+      responses:
+        '200':
+          description: What waits, one item for each kind, the most pressing kind first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttentionList'
         '401':
           $ref: '../common/responses.yaml#/Unauthorized'
   /api/v1/platform/session/tenant:
@@ -267,6 +295,46 @@ paths:
           $ref: '../common/responses.yaml#/PreconditionFailed'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/platform/staff/{userId}/name:
+    put:
+      tags: [staff]
+      operationId: renameStaffMember
+      summary: Correct a staff member's name
+      description: >
+        What they did already keeps the name it was recorded with. Their email can't be changed, because it is how they
+        sign in to every lab they work for: add them again with the right one, and deactivate this account (ADR-151).
+      x-permission: platform.staff.manage
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffName'
+      responses:
+        '200':
+          description: The staff member, with their new name.
+          headers:
+            ETag:
+              description: The staff member's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMember'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
   /api/v1/platform/staff/{userId}/profile:
     put:
       tags: [staff]
@@ -310,6 +378,155 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '412':
           $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/platform/staff/{userId}/ncahp-registration:
+    put:
+      tags: [staff]
+      operationId: changeNcahpRegistration
+      summary: Record a technologist's registration with the allied and healthcare council
+      description: >
+        Records the number and the last day of the staff member's registration under the NCAHP Act,
+        2021, in place of what was recorded before (ADR-117).
+      x-permission: platform.staff.manage
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NcahpRegistration'
+      responses:
+        '200':
+          description: The staff member, with their new registration.
+          headers:
+            ETag:
+              description: The staff member's new version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMember'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/platform/staff/{userId}/training:
+    get:
+      tags: [staff-registrations]
+      operationId: getStaffTraining
+      summary: Get a staff member's training, the latest first
+      description: At most 200, and the minutes completed in the last twelve months, which leave out struck-out entries.
+      x-permission: platform.staff.view
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Their training.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainingRecord'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+    post:
+      tags: [staff-registrations]
+      operationId: recordStaffTraining
+      summary: Record training a staff member completed
+      x-permission: platform.staff.manage
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewTraining'
+      responses:
+        '201':
+          description: The training is recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Training'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/platform/staff/{userId}/training/{trainingId}/strike-out:
+    post:
+      tags: [staff-registrations]
+      operationId: strikeOutStaffTraining
+      summary: Strike out training recorded wrongly
+      description: The entry stays, with the reason, and no longer counts. An entry is struck out once.
+      x-permission: platform.staff.manage
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/TrainingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrainingStrikeOut'
+      responses:
+        '200':
+          description: The entry, struck out.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Training'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/platform/staff-registrations:
+    get:
+      tags: [staff-registrations]
+      operationId: listStaffRegistrations
+      summary: List how the staff's registrations stand
+      description: >
+        Active technologists and signatories, and anyone else with a registration recorded, in name
+        order: whether each registration is valid, ends within 90 days or has ended, and the training
+        completed in the last twelve months (ADR-117).
+      x-permission: platform.staff.view
+      responses:
+        '200':
+          description: The registrations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffRegistrationList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
   /api/v1/platform/sites:
     get:
       tags: [sites]
@@ -362,8 +579,9 @@ paths:
       operationId: changeSiteDetails
       summary: Change the details a site's documents print
       description: >
-        Sets the site's postal address, and its registration number where its rule-pack names a
-        registration law. A registration number is refused for a site whose rule-pack names none.
+        Sets the site's postal address, its GSTIN when it has one, and its registration number where its
+        rule-pack names a registration law. A registration number is refused for a site whose
+        rule-pack names none, and a GSTIN whose check character is wrong.
       x-permission: platform.site.manage
       parameters:
         - $ref: '#/components/parameters/SiteId'
@@ -595,6 +813,246 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/platform/retention:
+    get:
+      tags: [retention]
+      operationId: getRetentionStanding
+      summary: Get the retention schedule and what the latest nightly run found
+      description: >
+        How long each kind of record is kept and why, whether counsel has confirmed it, and how many
+        records the latest run found past their period, held and deleted (ADR-115).
+      x-permission: platform.retention.manage
+      responses:
+        '200':
+          description: The schedule and the latest run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionStanding'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/platform/legal-holds:
+    get:
+      tags: [retention]
+      operationId: listLegalHolds
+      summary: List the lab's legal holds, those in force first
+      x-permission: platform.retention.manage
+      responses:
+        '200':
+          description: Every hold, released ones included.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHoldList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [retention]
+      operationId: placeLegalHold
+      summary: Place a legal hold
+      description: >
+        Keeps every record of one patient, or every record of one entry of the retention schedule,
+        past its period until the hold is released (ADR-115). A hold on a patient covers the records
+        merged with theirs.
+      x-permission: platform.retention.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewLegalHold'
+      responses:
+        '201':
+          description: The hold is in force.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHold'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/platform/legal-holds/{holdId}/release:
+    post:
+      tags: [retention]
+      operationId: releaseLegalHold
+      summary: Release a legal hold
+      description: The records it kept go back to their period. A hold is released once.
+      x-permission: platform.retention.manage
+      parameters:
+        - $ref: '#/components/parameters/HoldId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegalHoldRelease'
+      responses:
+        '200':
+          description: The hold, released.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHold'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/platform/emergency-accesses:
+    get:
+      tags: [emergency-access]
+      operationId: listEmergencyAccesses
+      summary: List emergency accesses, those waiting for a review first
+      description: At most 200. Each names the visit, never the patient or a result.
+      x-permission: platform.emergency-access.review
+      responses:
+        '200':
+          description: The lab's emergency accesses.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyAccessList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [emergency-access]
+      operationId: openInEmergency
+      summary: Open a restricted record in an emergency
+      description: >
+        Lets the staff member see the values of one report or test result their role withholds, for an
+        hour, with a written reason (ADR-116). It never lets them print or download a letterhead copy.
+        Each view is audited, and someone else reviews the access afterwards.
+        PLATFORM_EMERGENCY_ACCESS_NOT_NEEDED when their role shows it anyway. 404 when the lab has no
+        such restricted record that they see.
+      x-permission: platform.emergency-access.open
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewEmergencyAccess'
+      responses:
+        '201':
+          description: The record is open to them until `expiresAt`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyAccess'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/platform/emergency-accesses/{accessId}/review:
+    post:
+      tags: [emergency-access]
+      operationId: reviewEmergencyAccess
+      summary: Review an emergency access
+      description: >
+        Says whether it was justified, and why. It is reviewed once, and never by whoever opened the
+        record (PLATFORM_EMERGENCY_ACCESS_OWN).
+      x-permission: platform.emergency-access.review
+      parameters:
+        - $ref: '#/components/parameters/AccessId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyAccessReview'
+      responses:
+        '200':
+          description: The access, reviewed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyAccess'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /ops/v1/platform/undelivered-events:
+    get:
+      tags: [ops-undelivered-events]
+      operationId: listUndeliveredEvents
+      summary: List the events given up on
+      description: >
+        The events a listener didn't finish within a day of trying, the oldest first, at most 100. Each is work a lab is
+        missing. An event names no patient.
+      x-permission: platform.undelivered-event.recover
+      responses:
+        '200':
+          description: The events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UndeliveredEventList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /ops/v1/platform/undelivered-events/{eventId}/retry:
+    post:
+      tags: [ops-undelivered-events]
+      operationId: retryUndeliveredEvent
+      summary: Deliver an event again
+      description: >
+        Once the cause is fixed: it is tried again within a minute or two, and for a day if it still fails. Delivering
+        an event twice changes nothing more.
+      x-permission: platform.undelivered-event.recover
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: It will be delivered again.
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
   /ops/v1/platform/session:
     get:
       tags: [operator-session]
@@ -626,6 +1084,30 @@ components:
       in: path
       required: true
       description: One of the lab's shared PCs.
+      schema:
+        type: string
+        format: uuid
+    TrainingId:
+      name: trainingId
+      in: path
+      required: true
+      description: An entry of the staff member's training.
+      schema:
+        type: string
+        format: uuid
+    AccessId:
+      name: accessId
+      in: path
+      required: true
+      description: One of the lab's emergency accesses.
+      schema:
+        type: string
+        format: uuid
+    HoldId:
+      name: holdId
+      in: path
+      required: true
+      description: One of the lab's legal holds.
       schema:
         type: string
         format: uuid
@@ -757,6 +1239,8 @@ components:
             $ref: '#/components/schemas/RoleGrant'
         profile:
           $ref: '#/components/schemas/StaffProfile'
+        ncahpRegistration:
+          $ref: '#/components/schemas/NcahpRegistration'
         addedAt:
           type: string
           format: date-time
@@ -825,6 +1309,137 @@ components:
           type: string
           format: date
           description: The last day it is valid. Absent for a registration without a renewal date.
+    NcahpRegistration:
+      type: object
+      description: A registration with the allied and healthcare council, as its certificate gives it (ADR-117).
+      required: [number, validUntil]
+      properties:
+        number:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Up to 40 letters, digits, spaces and . / -, starting with a letter or digit, once trimmed.
+          example: DL/MLT/2027/00142
+        validUntil:
+          type: string
+          format: date
+          description: The last day it is valid.
+    NewTraining:
+      type: object
+      required: [title, provider, completedOn, minutes]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        provider:
+          type: string
+          minLength: 1
+          maxLength: 200
+        completedOn:
+          type: string
+          format: date
+        minutes:
+          type: integer
+          format: int32
+          minimum: 15
+          maximum: 6000
+    TrainingStrikeOut:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    Training:
+      type: object
+      required: [id, title, provider, completedOn, minutes, recordedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        provider:
+          type: string
+        completedOn:
+          type: string
+          format: date
+        minutes:
+          type: integer
+          format: int32
+        recordedAt:
+          type: string
+          format: date-time
+        recordedByName:
+          type: string
+        struckOutAt:
+          type: string
+          format: date-time
+        struckOutByName:
+          type: string
+        struckOutReason:
+          type: string
+    TrainingRecord:
+      type: object
+      required: [items, minutesInYear, minutesNeeded]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Training'
+        minutesInYear:
+          type: integer
+          format: int32
+          description: Completed in the last twelve months.
+        minutesNeeded:
+          type: integer
+          format: int32
+          description: What the council asks for each year.
+    RegistrationStanding:
+      type: string
+      enum: [valid, expiring, expired]
+    StandingRegistration:
+      type: object
+      required: [standing]
+      properties:
+        standing:
+          $ref: '#/components/schemas/RegistrationStanding'
+        validUntil:
+          type: string
+          format: date
+          description: Absent for a registration without a renewal date.
+    StaffRegistration:
+      type: object
+      required: [userId, displayName, technologist, minutesInYear]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        technologist:
+          type: boolean
+          description: Whether they hold the technologist role, so the council's registration and training are theirs to keep.
+        council:
+          $ref: '#/components/schemas/StandingRegistration'
+        ncahp:
+          $ref: '#/components/schemas/StandingRegistration'
+        minutesInYear:
+          type: integer
+          format: int32
+    StaffRegistrationList:
+      type: object
+      required: [items, minutesNeeded]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffRegistration'
+        minutesNeeded:
+          type: integer
+          format: int32
     StaffStatus:
       type: string
       enum: [active, deactivated]
@@ -843,6 +1458,16 @@ components:
       type: string
       description: A standard role (guide §8.4).
       enum: [front_desk, phlebotomist, technologist, signatory, quality_manager, accounts, lab_admin]
+    StaffName:
+      type: object
+      required: [displayName]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^\s*\S.*$'
+          description: Their full name, as the lab knows them.
     NewStaffMember:
       type: object
       required: [displayName, email, roles]
@@ -926,6 +1551,10 @@ components:
               type: string
               description: The site's registration number under the law its rule-pack names.
               example: HR/GGN/2026/0142
+            gstin:
+              type: string
+              description: The site's GST registration, which its bills name.
+              example: 06AAAAA0000A1Z6
             rules:
               $ref: '#/components/schemas/SiteRules'
             version:
@@ -981,6 +1610,13 @@ components:
           description: >
             Letters, digits, spaces and . / -, starting with a letter or digit. Only for a site whose
             rule-pack names a registration law; leave it out to clear it.
+        gstin:
+          type: string
+          maxLength: 20
+          description: >
+            The site's GST registration, 15 letters and digits; leave it out to clear it, or for a lab that
+            isn't registered.
+          example: 06AAAAA0000A1Z6
     OperatorSession:
       type: object
       description: One of our team, signed in to the ops console.
@@ -1029,6 +1665,290 @@ components:
           format: int32
           minimum: 0
           description: How many people are on shift at it now.
+    RetentionScheduleEntry:
+      type: object
+      description: One kind of record in the retention schedule, with its texts by language.
+      required: [key, confirmed, record, period, basis]
+      properties:
+        key:
+          type: string
+          example: reports
+        confirmed:
+          type: boolean
+          description: Whether counsel and the quality manager have confirmed the period and its basis.
+        record:
+          type: object
+          additionalProperties:
+            type: string
+        period:
+          type: object
+          additionalProperties:
+            type: string
+        basis:
+          type: object
+          additionalProperties:
+            type: string
+    RetentionRunKind:
+      type: object
+      description: What a run found of one kind of record.
+      required: [kind, scheduleKey, pastPeriod, held, deleted]
+      properties:
+        kind:
+          type: string
+          example: reporting.reports
+        scheduleKey:
+          type: string
+          example: reports
+        pastPeriod:
+          type: integer
+          format: int32
+          minimum: 0
+        held:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Of those past their period, how many a legal hold keeps.
+        deleted:
+          type: integer
+          format: int32
+          minimum: 0
+    RetentionRun:
+      type: object
+      required: [finishedAt, deleting, kinds]
+      properties:
+        finishedAt:
+          type: string
+          format: date-time
+        deleting:
+          type: boolean
+          description: Whether the run could delete records of confirmed entries.
+        kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/RetentionRunKind'
+    RetentionStanding:
+      type: object
+      required: [schedule, deleting]
+      properties:
+        schedule:
+          type: array
+          items:
+            $ref: '#/components/schemas/RetentionScheduleEntry'
+        deleting:
+          type: boolean
+          description: Whether runs delete records of confirmed entries now.
+        latestRun:
+          $ref: '#/components/schemas/RetentionRun'
+    NewLegalHold:
+      type: object
+      description: Names either a patient or an entry of the schedule, never both.
+      required: [reason]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        scheduleKey:
+          type: string
+          example: reports
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        reference:
+          type: string
+          maxLength: 100
+          description: The number of the case, notice or order.
+    LegalHoldRelease:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    LegalHold:
+      type: object
+      required: [id, reason, placedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        patientId:
+          type: string
+          format: uuid
+        patientNumber:
+          type: string
+        scheduleKey:
+          type: string
+        reason:
+          type: string
+        reference:
+          type: string
+        placedAt:
+          type: string
+          format: date-time
+        placedByName:
+          type: string
+        releasedAt:
+          type: string
+          format: date-time
+        releasedByName:
+          type: string
+        releaseReason:
+          type: string
+    LegalHoldList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LegalHold'
+    RestrictedRecordKind:
+      type: string
+      enum: [report, test-result]
+    NewEmergencyAccess:
+      type: object
+      required: [recordKind, recordId, reason]
+      properties:
+        recordKind:
+          $ref: '#/components/schemas/RestrictedRecordKind'
+        recordId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 500
+    EmergencyAccessReview:
+      type: object
+      required: [justified, note]
+      properties:
+        justified:
+          type: boolean
+        note:
+          type: string
+          minLength: 1
+          maxLength: 500
+    EmergencyAccess:
+      type: object
+      required: [id, recordKind, recordId, visitNumber, reason, openedAt, expiresAt, reviewable]
+      properties:
+        id:
+          type: string
+          format: uuid
+        recordKind:
+          $ref: '#/components/schemas/RestrictedRecordKind'
+        recordId:
+          type: string
+          format: uuid
+        visitNumber:
+          type: string
+        reason:
+          type: string
+        openedAt:
+          type: string
+          format: date-time
+        openedByName:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        reviewable:
+          type: boolean
+          description: Whether it waits for a review that the reader may give.
+        reviewedAt:
+          type: string
+          format: date-time
+        reviewedByName:
+          type: string
+        justified:
+          type: boolean
+        reviewNote:
+          type: string
+    AttentionKind:
+      type: string
+      description: >
+        `own-certificate-ending` is the staff member's own signing certificate, and `certificate-ending` anyone's, for
+        the lab admin. The kinds from `set-up-site` on are what a new lab still has to set up.
+      enum:
+        - breach-open
+        - rights-request-due
+        - own-certificate-ending
+        - certificate-ending
+        - client-over-limit
+        - set-up-site
+        - set-up-notice
+        - set-up-tests
+        - set-up-prices
+        - set-up-signing
+        - set-up-escalation
+    AttentionItem:
+      type: object
+      required: [kind, count]
+      properties:
+        kind:
+          $ref: '#/components/schemas/AttentionKind'
+        count:
+          type: integer
+          format: int32
+          minimum: 1
+        dueAt:
+          type: string
+          format: date-time
+          description: The first time limit among them, which may have passed; absent when they have none.
+    AttentionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttentionItem'
+    UndeliveredEvent:
+      type: object
+      required: [id, labId, event, listener, publishedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        labId:
+          type: string
+          format: uuid
+        event:
+          type: string
+          example: SampleAccepted
+        listener:
+          type: string
+          description: What didn't finish it.
+          example: SampleListener.on
+        publishedAt:
+          type: string
+          format: date-time
+        labName:
+          type: string
+    UndeliveredEventList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UndeliveredEvent'
+        more:
+          type: boolean
+          description: Whether there are more than are listed.
+    EmergencyAccessList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmergencyAccess'
+        more:
+          type: boolean
+          description: Whether there are more than are listed; absent from a list that is never cut.
     NewSharedDevice:
       type: object
       required: [name, siteId]

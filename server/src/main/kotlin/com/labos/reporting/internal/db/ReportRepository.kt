@@ -12,6 +12,7 @@ import com.labos.reporting.internal.domain.Amendment
 import com.labos.reporting.internal.domain.Report
 import com.labos.reporting.internal.domain.ReportProgress
 import com.labos.reporting.internal.domain.ReportStatus
+import com.labos.reporting.internal.domain.SignatoryComment
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
 import java.time.Instant
@@ -73,6 +74,15 @@ internal class ReportRepository(
 
     fun findByVisit(visit: VisitId): Report? = dsl.selectFrom(REPORT).where(REPORT.VISIT_ID.eq(visit.value)).fetchOne()?.let(::toReport)
 
+    /** Those of [visits] whose report waits for a signature, its first or an amendment's. */
+    fun unsigned(visits: Collection<VisitId>): Set<VisitId> =
+        dsl
+            .select(REPORT.VISIT_ID)
+            .from(REPORT)
+            .where(REPORT.VISIT_ID.`in`(visits.map { it.value }))
+            .and(REPORT.STATUS.`in`(ReportStatus.DRAFT.code, ReportStatus.READY.code))
+            .fetchSet { VisitId(it.value1()) }
+
     /** Moves [id] on to [progress], if it is still at [expectedVersion]. */
     fun update(
         id: ReportId,
@@ -89,6 +99,24 @@ internal class ReportRepository(
                 .set(REPORT.VALIDATED, progress.validated)
                 .set(REPORT.FLAGGED, progress.flagged)
                 .set(REPORT.READY_AT, readyAt?.atUtc())
+                .set(REPORT.UPDATED_AT, at.atUtc())
+                .set(REPORT.VERSION, expectedVersion + 1)
+                .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
+                .execute()
+        check(updated == 1) { "Report $id changed while it was locked" }
+    }
+
+    /** Marks [id] cancelled at [at], its visit having no test left, if it is still at [expectedVersion]. */
+    fun cancel(
+        id: ReportId,
+        at: Instant,
+        expectedVersion: Int,
+    ) {
+        val updated =
+            dsl
+                .update(REPORT)
+                .set(REPORT.STATUS, ReportStatus.CANCELLED.code)
+                .setNull(REPORT.READY_AT)
                 .set(REPORT.UPDATED_AT, at.atUtc())
                 .set(REPORT.VERSION, expectedVersion + 1)
                 .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
@@ -155,7 +183,8 @@ internal class ReportRepository(
 
     /**
      * Records [id]'s interim version [number], signed at [at], if it is still at [expectedVersion]: it
-     * stays a draft, following its results, until its next version is signed (ADR-076).
+     * stays a draft, following its results, until its next version is signed (ADR-076). An amendment it
+     * was signed for is done: the interim replaced the version being amended (ADR-141).
      */
     fun signInterim(
         id: ReportId,
@@ -168,6 +197,10 @@ internal class ReportRepository(
                 .update(REPORT)
                 .set(REPORT.INTERIM_VERSION, number)
                 .set(REPORT.AUTHORISED_AT, at.atUtc())
+                .setNull(REPORT.AMENDS)
+                .setNull(REPORT.AMENDMENT_REASON)
+                .setNull(REPORT.AMENDMENT_STARTED_AT)
+                .setNull(REPORT.AMENDMENT_STARTED_BY)
                 .set(REPORT.UPDATED_AT, at.atUtc())
                 .set(REPORT.VERSION, expectedVersion + 1)
                 .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
@@ -175,7 +208,67 @@ internal class ReportRepository(
         check(updated == 1) { "Report $id changed while it was locked" }
     }
 
-    /** Moves [id]'s row version on, if it is still at [expectedVersion], as a co-signature does (ADR-106): a batch made before it stops. */
+    /**
+     * Ends [id]'s amendment with nothing amended (ADR-141), if it is still at [expectedVersion]: its
+     * signed version stands again, in full, or as [interim], the number of an interim version.
+     */
+    fun callOffAmendment(
+        id: ReportId,
+        interim: Int?,
+        at: Instant,
+        expectedVersion: Int,
+    ) {
+        val restored = dsl.update(REPORT).set(REPORT.INTERIM_VERSION, interim)
+        if (interim == null) restored.set(REPORT.STATUS, ReportStatus.AUTHORISED.code)
+        val updated =
+            restored
+                .setNull(REPORT.AMENDS)
+                .setNull(REPORT.AMENDMENT_REASON)
+                .setNull(REPORT.AMENDMENT_STARTED_AT)
+                .setNull(REPORT.AMENDMENT_STARTED_BY)
+                .set(REPORT.UPDATED_AT, at.atUtc())
+                .set(REPORT.VERSION, expectedVersion + 1)
+                .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
+                .execute()
+        check(updated == 1) { "Report $id changed while it was locked" }
+    }
+
+    /** Takes [id], whose versions are voided, back to [progress] with nothing signed (ADR-141), if it is still at [expectedVersion]. */
+    fun void(
+        id: ReportId,
+        progress: ReportProgress,
+        readyAt: Instant?,
+        at: Instant,
+        expectedVersion: Int,
+    ) {
+        val updated =
+            dsl
+                .update(REPORT)
+                .set(REPORT.STATUS, progress.status.code)
+                .set(REPORT.TESTS, progress.tests)
+                .set(REPORT.VALIDATED, progress.validated)
+                .set(REPORT.FLAGGED, progress.flagged)
+                .set(REPORT.READY_AT, readyAt?.atUtc())
+                .setNull(REPORT.AUTHORISED_AT)
+                .setNull(REPORT.COMMENT)
+                .setNull(REPORT.COMMENTED_AT)
+                .setNull(REPORT.COMMENTED_BY)
+                .setNull(REPORT.INTERIM_VERSION)
+                .setNull(REPORT.AMENDS)
+                .setNull(REPORT.AMENDMENT_REASON)
+                .setNull(REPORT.AMENDMENT_STARTED_AT)
+                .setNull(REPORT.AMENDMENT_STARTED_BY)
+                .set(REPORT.UPDATED_AT, at.atUtc())
+                .set(REPORT.VERSION, expectedVersion + 1)
+                .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
+                .execute()
+        check(updated == 1) { "Report $id changed while it was locked" }
+    }
+
+    /**
+     * Moves [id]'s row version on, if it is still at [expectedVersion], as a co-signature does (ADR-106): a
+     * batch made before it stops.
+     */
     fun touch(
         id: ReportId,
         expectedVersion: Int,
@@ -183,6 +276,46 @@ internal class ReportRepository(
         val updated =
             dsl
                 .update(REPORT)
+                .set(REPORT.VERSION, expectedVersion + 1)
+                .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
+                .execute()
+        check(updated == 1) { "Report $id changed while it was locked" }
+    }
+
+    /** Keeps [comment] on [id], or none, at [at], if it is still at [expectedVersion]: a batch made before it stops (ADR-157). */
+    fun comment(
+        id: ReportId,
+        comment: SignatoryComment?,
+        at: Instant,
+        expectedVersion: Int,
+    ) {
+        val updated =
+            dsl
+                .update(REPORT)
+                .set(REPORT.COMMENT, comment?.text)
+                .set(REPORT.COMMENTED_AT, comment?.at?.atUtc())
+                .set(REPORT.COMMENTED_BY, comment?.by?.value)
+                .set(REPORT.UPDATED_AT, at.atUtc())
+                .set(REPORT.VERSION, expectedVersion + 1)
+                .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
+                .execute()
+        check(updated == 1) { "Report $id changed while it was locked" }
+    }
+
+    /**
+     * Moves [id]'s row version on as its visit goes to another patient (ADR-141), if it is still at
+     * [expectedVersion]: a batch made before it stops, and a comment written of the patient before goes (ADR-157).
+     */
+    fun visitMoved(
+        id: ReportId,
+        expectedVersion: Int,
+    ) {
+        val updated =
+            dsl
+                .update(REPORT)
+                .setNull(REPORT.COMMENT)
+                .setNull(REPORT.COMMENTED_AT)
+                .setNull(REPORT.COMMENTED_BY)
                 .set(REPORT.VERSION, expectedVersion + 1)
                 .where(REPORT.ID.eq(id.value).and(REPORT.VERSION.eq(expectedVersion)))
                 .execute()
@@ -225,5 +358,9 @@ internal class ReportRepository(
                     )
                 },
             interimVersion = record.interimVersion,
+            comment =
+                record.comment?.let {
+                    SignatoryComment(it, checkNotNull(record.commentedAt).toInstant(), UserId(checkNotNull(record.commentedBy)))
+                },
         )
 }

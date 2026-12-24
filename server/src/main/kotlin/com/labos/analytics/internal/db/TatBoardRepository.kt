@@ -41,7 +41,7 @@ internal class TatBoardRepository(
         now: Instant,
         limit: Int,
     ): OpenTests {
-        val unvalidated = read(site, RPT_TEST_RESULT.STATUS.ne(VALIDATED), now, limit)
+        val unvalidated = read(site, RPT_TEST_RESULT.STATUS.`in`(AT_BENCH), now, limit)
         val unsigned =
             read(
                 site,
@@ -52,7 +52,7 @@ internal class TatBoardRepository(
                             DSL
                                 .select(RPT_REPORT.VISIT_ID)
                                 .from(RPT_REPORT)
-                                .where(RPT_REPORT.SITE_ID.eq(site.value).and(RPT_REPORT.STATUS.ne(AUTHORISED))),
+                                .where(RPT_REPORT.SITE_ID.eq(site.value).and(RPT_REPORT.STATUS.`in`(UNSIGNED))),
                         ),
                     ).andNotExists(
                         DSL
@@ -125,7 +125,10 @@ internal class TatBoardRepository(
 
     private companion object {
         const val VALIDATED = "validated"
-        const val AUTHORISED = "authorised"
+
+        /** A test a person still works on: not one cancelled, or whose sample was rejected (ADR-100, ADR-102). */
+        val AT_BENCH = listOf("in-process", "to-validate")
+        val UNSIGNED = listOf("draft", "ready")
 
         /** When a test is due: its receipt plus the hours of its target (ADR-086). */
         fun due(): Field<OffsetDateTime> = TurnaroundSql.plusHours(RPT_TEST_RESULT.RECEIVED_AT, TurnaroundSql.targetHours())

@@ -17,13 +17,21 @@ import org.springframework.modulith.PackageInfo
  * Other modules read visits through [Visits], as billing does to bill them (ADR-040), and move
  * their items on through [OrderItems], as accepting a sample does (ADR-041).
  *
- * Still to come, in Phase 1: adding and cancelling items, their later statuses and panels.
+ * An approved reflex test is added to its visit through [AddedTests], at its price now on the
+ * visit's card (ADR-112).
+ *
+ * When a patient withdraws their consent to testing, their visits with tests still to be done say so,
+ * for the desk to cancel them (ADR-133).
+ *
+ * A visit that has every test of a panel keeps the panel, whose name heads them on the report (ADR-113).
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */
 @PackageInfo
 @ApplicationModule(
     displayName = "Orders",
-    allowedDependencies = ["platform", "integration", "identity", "identity :: events", "catalog", "pricing"],
+    allowedDependencies = [
+        "platform", "integration", "identity", "identity :: events", "consent", "consent :: events", "catalog", "pricing",
+    ],
 )
 class ModuleMetadata

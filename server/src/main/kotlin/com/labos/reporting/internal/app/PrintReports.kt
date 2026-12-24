@@ -65,10 +65,11 @@ internal class PrintReports(
     private val contents: ReportContents,
     private val releases: ReleaseChecks,
     private val sensitiveReports: SensitiveReports,
-    private val letterheadCopies: PrintLetterheadCopies,
+    private val printCopies: PrintCopies,
     private val printing: Printing,
     private val files: FileStore,
     private val prints: ReportPrintRepository,
+    private val handovers: Handovers,
     private val orderItems: OrderItems,
     private val auditLog: AuditLog,
     private val clock: Clock,
@@ -97,7 +98,7 @@ internal class PrintReports(
         val pdf =
             when (stationery) {
                 Stationery.PLAIN -> signedPdf(version)
-                Stationery.LETTERHEAD -> letterheadCopies.forPrinting(version.id)
+                Stationery.LETTERHEAD -> printCopies.forPrinting(version.id)
             }
         val job = printing.printDocument(printer.id, pdf, copies)
         prints.insert(job, version, clock.nowMicros())
@@ -122,11 +123,14 @@ internal class PrintReports(
 
     /**
      * Hears from connect that a print job came out: when it carried a report, the visit's tests are
-     * Released (ADR-098). A job that fails or expires says nothing, so they stay Authorised.
+     * Released (ADR-098), and its patient has it on paper (ADR-142). A job that fails or expires says
+     * nothing, so they stay Authorised.
      */
     @Transactional
     fun printed(event: PrintJobPrinted) {
-        prints.visitOf(event.printJobId)?.let(orderItems::released)
+        val printed = prints.ofJob(event.printJobId) ?: return
+        orderItems.released(printed.visitId)
+        handovers.printed(printed.versionId)
     }
 
     /** Report printer [id], which must be at [report]'s site. */

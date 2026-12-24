@@ -5,7 +5,8 @@ import java.util.UUID
 
 /**
  * What the desk typed into the search box, read the way the contract describes: a patient ID
- * finds that patient, a mobile number finds everyone with it, and anything else is a name.
+ * finds that patient, a mobile number finds everyone with it, an ABHA number or
+ * address finds whoever has it, and anything else is a name.
  */
 sealed interface PatientQuery {
     data class ByNumber(
@@ -14,6 +15,14 @@ sealed interface PatientQuery {
 
     data class ByMobile(
         val mobile: MobileNumber,
+    ) : PatientQuery
+
+    data class ByAbhaNumber(
+        val number: AbhaNumber,
+    ) : PatientQuery
+
+    data class ByAbhaAddress(
+        val address: AbhaAddress,
     ) : PatientQuery
 
     /**
@@ -38,8 +47,15 @@ sealed interface PatientQuery {
         fun of(entered: String): PatientQuery {
             val text = entered.trim()
             if (text.isEmpty() || text.length > MAX_LENGTH) throw InvalidSearchQuery()
-            PatientNumber.parse(text)?.let { return ByNumber(it) }
-            MobileNumber.parse(text)?.let { return ByMobile(it) }
+            return PatientNumber.parse(text)?.let(::ByNumber)
+                ?: MobileNumber.parse(text)?.let(::ByMobile)
+                ?: AbhaNumber.parse(text)?.let(::ByAbhaNumber)
+                ?: if ('@' in text) byAbhaAddress(text) else byName(text)
+        }
+
+        private fun byAbhaAddress(text: String): PatientQuery = ByAbhaAddress(AbhaAddress.parse(text) ?: throw InvalidSearchQuery())
+
+        private fun byName(text: String): PatientQuery {
             if (text.any(Char::isDigit)) throw InvalidSearchQuery()
             val name = NameNormaliser.normalise(text)
             val words = name.wordForms.map(::withoutCoveredPrefixes).distinct()

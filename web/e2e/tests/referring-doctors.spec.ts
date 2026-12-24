@@ -24,7 +24,7 @@ test.describe('Referring doctors', () => {
     const record = desk.url();
 
     await desk.getByRole('region', { name: 'Visits' }).getByRole('link', { name: 'New visit' }).click();
-    const finder = desk.getByRole('searchbox', { name: 'Find a test or package' });
+    const finder = desk.getByRole('searchbox', { name: 'Find a test, panel or package' });
     await finder.fill(code);
     await finder.press('Enter');
     await desk.getByRole('combobox', { name: 'Site' }).selectOption({ label: 'Demo Diagnostics, Sector 14' });

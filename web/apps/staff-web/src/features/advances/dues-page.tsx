@@ -25,7 +25,7 @@ import { BILLS_FEATURE, BillPermissions } from '../bills/permissions';
 
 export function DuesPage() {
   return (
-    <ScreenAccess feature={BILLS_FEATURE} permission={BillPermissions.view}>
+    <ScreenAccess feature={BILLS_FEATURE} readable permission={BillPermissions.view}>
       <Dues />
     </ScreenAccess>
   );

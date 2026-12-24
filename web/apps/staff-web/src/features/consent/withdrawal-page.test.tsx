@@ -20,8 +20,8 @@ const since = '2026-12-14T08:05:00Z';
 const consenting = patientConsents(
   patient,
   [
-    { purpose: 'testing-and-reporting', status: 'given', since, noticeVersion: 1 },
-    { purpose: 'report-by-sms', status: 'given', since, noticeVersion: 1 },
+    { purpose: 'testing-and-reporting', status: 'given', onOtherRecord: false, since, noticeVersion: 1 },
+    { purpose: 'report-by-sms', status: 'given', onOtherRecord: false, since, noticeVersion: 1 },
   ],
   consentCapture(['testing-and-reporting', 'report-by-sms']),
 );

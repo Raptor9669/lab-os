@@ -23,6 +23,7 @@ internal class EntitlementsController(
             PlanEntitlements(
                 features = current.features.sorted(),
                 limits = current.limits.toSortedMap().map { (key, value) -> PlanLimit(key = key, value = value) },
+                readOnlyFeatures = current.readOnly.sorted(),
             ),
         )
     }

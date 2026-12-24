@@ -70,7 +70,18 @@ spring:
 server:
   port: ${LABOS_PORT:8080}
   shutdown: graceful
-  forward-headers-strategy: framework
+  # The load balancer's X-Forwarded-* headers are read by Tomcat, and only on connections from the
+  # load balancer itself (ADR-107). A request's address is then the one the load balancer saw, never
+  # one the client wrote.
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      # The load balancers' subnets, as a comma-separated list of CIDR ranges. A server that names
+      # none doesn't start.
+      internal-proxies: ${LABOS_TRUSTED_PROXIES}
+      # The host decides which application answers (ADR-035). The load balancer passes the Host
+      # header on unchanged and sends no X-Forwarded-Host, so one could only be the client's.
+      host-header: ""
   error:
     include-message: never
     include-stacktrace: never
@@ -110,6 +121,11 @@ labos:
     idempotency:
       retention: 72h
       cleanup-interval: 1h
+    # The retention engine (ADR-115) counts what is past its period every night. It deletes nothing
+    # until counsel has confirmed the schedule, this is turned on, and the entry is marked confirmed.
+    retention:
+      delete: ${LABOS_RETENTION_DELETE:false}
+      batch-size: 200
     # An event a listener didn't finish is delivered again without waiting for a restart (guide §5.4).
     events:
       retry-interval: 1m

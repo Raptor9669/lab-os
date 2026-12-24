@@ -8,6 +8,7 @@ import com.labos.consent.internal.domain.Capture
 import com.labos.consent.internal.domain.CaptureChannel
 import com.labos.consent.internal.domain.CodeUsed
 import com.labos.consent.internal.domain.ConsentEnd
+import com.labos.consent.internal.domain.Guardian
 import com.labos.consent.internal.domain.InvalidCapture
 import com.labos.consent.internal.domain.MobileCheck
 import com.labos.consent.internal.domain.NoticeNotPublished
@@ -44,6 +45,8 @@ internal data class ConsentChoices(
     val purposes: List<String>,
     val mobileCheckId: UUID,
     val code: String,
+    /** The parent or guardian who chose for the patient, by name; null when the patient chose (ADR-132). */
+    val guardianName: String? = null,
 ) {
     override fun toString(): String = "ConsentChoices(noticeVersion=$noticeVersion, language=$language, purposes=$purposes)"
 }
@@ -61,6 +64,7 @@ internal data class ConsentChoices(
 internal class ConsentRecorder(
     private val notices: NoticeRepository,
     private val captures: CaptureRepository,
+    private val guardians: Guardians,
     private val privacyLinks: PrivacyLinks,
     private val messaging: Messaging,
     private val events: ApplicationEventPublisher,
@@ -77,7 +81,8 @@ internal class ConsentRecorder(
 
     /**
      * Records [choices] for [patient] on [notice], vouched for by [check], through [channel]; through
-     * [invitation] on the patient's own phone, or at the desk when it is null.
+     * [invitation] on the patient's own phone, or at the desk when it is null. For a patient who may
+     * be under 18, a parent or guardian chose, and [check] went to their number.
      */
     fun record(
         patient: PatientId,
@@ -100,6 +105,7 @@ internal class ConsentRecorder(
                 capturedBy = ActorContext.current().userId?.value,
                 choices = notice.purposes.map { PurposeChoice(it, it in choices.purposes) },
                 invitationId = invitation,
+                guardian = Guardian.choosing(guardians.neededFor(patient), choices.guardianName, check.relationship),
             )
         // One capture at a time for a patient, so two can't both open a record for one purpose.
         captures.lockPatient(patient)
@@ -124,6 +130,7 @@ internal class ConsentRecorder(
                         put("given", capture.given.joinToString(","))
                         put("declined", capture.declined.joinToString(","))
                         invitation?.let { put("invitationId", it) }
+                        capture.guardian?.let { put("guardian", it.relationship) }
                     },
             ),
         )

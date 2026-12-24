@@ -131,6 +131,14 @@ templates:
       en: "{labName}: we need a new sample for your tests of {date}. Please come to {siteName} when you can, or call the lab. To see or withdraw your consent, open {privacy}"
       hi: "{labName}: {date} की आपकी जाँच के लिए हमें एक नया सैंपल चाहिए। कृपया सुविधा अनुसार {siteName} आएँ, या लैब को कॉल करें। अपनी सहमति देखने या वापस लेने के लिए खोलें: {privacy}"
 
+  # What a patient's bill came to, when the desk sends it (ADR-159). It names no test and isn't the bill.
+  - key: billing.bill-summary
+    parameters: [labName, number, total, paid, due, privacy]
+    links: [privacy]
+    text:
+      en: "{labName}: your bill {number} is for Rs {total}. Paid Rs {paid}, due Rs {due}. Ask the lab for the bill itself. To see or withdraw your consent, open {privacy}"
+      hi: "{labName}: आपका बिल {number} Rs {total} का है। भुगतान Rs {paid}, बकाया Rs {due}। बिल की प्रति लैब से लें। अपनी सहमति देखने या वापस लेने के लिए खोलें: {privacy}"
+
   # To the lab's escalation contact, one of its own staff, when a critical alert passes its call time
   # (ADR-088). It names no patient, test or value; the contact opens the critical-calls board.
   - key: results.critical-overdue
@@ -138,3 +146,14 @@ templates:
     text:
       en: "{labName}: a critical result for visit {visit} at {siteName} has not been called in {minutes} minutes. Open critical calls in Lab OS."
       hi: "{labName}: {siteName} पर विज़िट {visit} के क्रिटिकल परिणाम की सूचना {minutes} मिनट में नहीं दी गई है। Lab OS में क्रिटिकल कॉल खोलें।"
+
+  # To the address a lab names for a site, when a Lab Connect PC there stays offline while the site is
+  # open (ADR-121). It goes by email only, so no lab registers it.
+  - key: connect.device-offline
+    parameters: [labName, device, siteName, since]
+    text:
+      en: "{labName}: the Lab Connect PC {device} at {siteName} has been offline since {since}. Analyzer results wait on that PC and labels can't print there. Check that the PC is on and connected to the internet."
+      hi: "{labName}: {siteName} का Lab Connect पीसी {device} {since} से ऑफ़लाइन है। एनालाइज़र के परिणाम उसी पीसी पर रुके हैं और वहाँ लेबल नहीं छप सकते। देखें कि पीसी चालू है और इंटरनेट से जुड़ा है।"
+    subject:
+      en: "{device} at {siteName} is offline"
+      hi: "{siteName} का {device} ऑफ़लाइन है"

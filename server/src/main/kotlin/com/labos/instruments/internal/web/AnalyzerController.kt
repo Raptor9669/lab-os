@@ -129,7 +129,9 @@ internal class AnalyzerController(
 
     @Requires(InstrumentsPermissions.VIEW_MESSAGES)
     override fun listUnmatchedResults(): ResponseEntity<UnmatchedResultList> =
-        ResponseEntity.ok(UnmatchedResultList(findAnalyzers.unmatched().map { it.toView() }))
+        findAnalyzers.unmatched().let { listed ->
+            ResponseEntity.ok(UnmatchedResultList(listed.items.map { it.toView() }, listed.more))
+        }
 
     @Requires(InstrumentsPermissions.RESOLVE_RESULTS, Purpose.CARE)
     override fun assignUnmatchedResult(

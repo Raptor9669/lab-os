@@ -4,6 +4,7 @@ import com.labos.connect.protocol.Ack
 import com.labos.connect.protocol.DeclineReason
 import com.labos.connect.protocol.Outcome
 import com.labos.connect.protocol.Payload
+import com.labos.connect.protocol.ReportSignatures
 import com.labos.connect.protocol.SignDeclined
 import com.labos.connect.protocol.SignRequest
 import com.labos.connect.protocol.SignResponse
@@ -23,9 +24,10 @@ import java.util.concurrent.TimeUnit
 /**
  * Signs the batches the cloud asks the signatory to (guide §10.4 steps 3 and 4, ADR-049), one at a
  * time, off the channel's thread, as the signatory may take minutes over the PIN. It asks only
- * with the token's certificate the batch names, never signs a batch twice, and never without the
- * signatory's PIN. What it answers is sent again on the next connection until the cloud
- * acknowledges it, so an answer is never lost to a dropped connection.
+ * with the token's certificate the batch names, signs nothing but reports ([ReportSignatures]),
+ * never signs a batch twice, and never without the signatory's PIN. What it answers is sent again
+ * on the next connection until the cloud acknowledges it, so an answer is never lost to a dropped
+ * connection.
  */
 class Signer(
     private val token: SigningToken,
@@ -105,6 +107,10 @@ class Signer(
                 ?: throw TokenFailure(DeclineReason.CERTIFICATE_NOT_FOUND, "The token in this PC isn't the one registered in Lab OS")
         val certificate = chain.first()
         val data = request.items.map { it.bytes() }
+        // Whoever sent it: the key is the signatory's own, good for far more than reports.
+        if (!data.all { ReportSignatures.isToBeSigned(it, certificate) }) {
+            throw TokenFailure(DeclineReason.NOT_A_REPORT, "Lab OS sent something that isn't a report to sign, so nothing was signed")
+        }
         var prompt = SignPrompt(request.batchId, request.signatory, data.size, request.checksum(), certificate, request.expiresAt)
         while (true) {
             val pin =

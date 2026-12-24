@@ -3,6 +3,7 @@ package com.labos.orders.internal.domain
 import com.labos.catalog.PackageId
 import com.labos.catalog.TestId
 import com.labos.catalog.TestVersionId
+import com.labos.identity.BornBetween
 import com.labos.identity.PatientId
 import com.labos.identity.PractitionerId
 import com.labos.identity.ReferringPractitioner
@@ -55,6 +56,9 @@ internal enum class OrderItemStatus(
      */
     val atBench: Boolean get() = this == ORDERED || this == IN_PROCESS || this == RESULTED || this == CANCELLED
 
+    /** Whether a signed report in force carries the test. */
+    val signed: Boolean get() = this == AUTHORISED || this == RELEASED || this == DELIVERED
+
     /** Whether the test has all its values, so cancelling it needs approval (ADR-100). */
     val resulted: Boolean get() = this == RESULTED || this == TECHNICALLY_VALIDATED
 
@@ -81,6 +85,12 @@ internal enum class OrderItemMove(
     /** The reference lab's report came back; its values are then entered as any others. */
     RECEIVE_RESULT(OrderItemStatus.RESULT_RECEIVED, setOf(OrderItemStatus.SENT_OUT)),
 
+    /** The reference lab didn't do the test, or it went to the wrong one: the bench has it again (ADR-143). */
+    RECALL(OrderItemStatus.IN_PROCESS, setOf(OrderItemStatus.SENT_OUT, OrderItemStatus.RESULT_RECEIVED)),
+
+    /** The test's values were another sample's, so it waits for its own (ADR-144). */
+    UNRESULT(OrderItemStatus.IN_PROCESS, setOf(OrderItemStatus.RESULTED)),
+
     /**
      * Every parameter of the test has a value. A sent-out test moves too: its values may be typed from
      * the reference lab's report before the report's receipt is recorded, and then it has gone past
@@ -105,6 +115,24 @@ internal enum class OrderItemMove(
 
     /** The test won't be done (ADR-100): any test no signed report carries. */
     CANCEL(OrderItemStatus.CANCELLED, AUTHORISE.from + OrderItemStatus.ORDERED),
+
+    /** An amendment withdrew the test from the signed report that carried it (ADR-141). */
+    WITHDRAW(
+        OrderItemStatus.CANCELLED,
+        setOf(
+            OrderItemStatus.RESULTED,
+            OrderItemStatus.TECHNICALLY_VALIDATED,
+            OrderItemStatus.AUTHORISED,
+            OrderItemStatus.RELEASED,
+            OrderItemStatus.DELIVERED,
+        ),
+    ),
+
+    /** The signed report that carried the test was voided, so nothing signed carries it (ADR-141). */
+    UNSIGN(
+        OrderItemStatus.TECHNICALLY_VALIDATED,
+        setOf(OrderItemStatus.AUTHORISED, OrderItemStatus.RELEASED, OrderItemStatus.DELIVERED),
+    ),
 
     /** The accepted sample carrying the test was rejected, so it waits for the recollected one (ADR-102). */
     RECOLLECT(OrderItemStatus.ORDERED, setOf(OrderItemStatus.IN_PROCESS, OrderItemStatus.RESULTED)),
@@ -131,8 +159,8 @@ internal data class PatientSnapshot(
     val sex: Sex,
     val birthDate: LocalDate,
     val birthDateApproximate: Boolean,
-    /** As the desk recorded it at the visit; null when it wasn't asked. */
-    val pregnant: Boolean?,
+    val born: BornBetween,
+    val pregnancy: PregnancyRecord,
 ) {
     override fun toString(): String = "PatientSnapshot($number)"
 }
@@ -150,12 +178,16 @@ internal data class OrderItem(
     val status: OrderItemStatus,
     /** The line of the visit's package the test is in; null for a test ordered on its own. */
     val packageLine: Int? = null,
+    /** The line of the visit's panel the test is in, whose name the report heads it with; null for a test in none (ADR-113). */
+    val panelLine: Int? = null,
     /** The reference lab it was sent to, as our report names it, once sent out (ADR-066). */
     val sentOutTo: String? = null,
     /** Why it was cancelled, once it is (ADR-100). */
     val cancelReason: String? = null,
     /** Whether a signed report has carried it, even one being amended now (ADR-100). */
     val reported: Boolean = false,
+    /** Whether an amendment took it off the signed report that carried it (ADR-141). */
+    val withdrawn: Boolean = false,
 ) {
     init {
         require((amount == null) == (packageLine != null)) { "A test is priced on its own or by its package" }
@@ -191,10 +223,14 @@ internal data class Visit(
     val rateCard: VisitRateCard? = null,
     /** The packages ordered, by line (ADR-052). */
     val packages: List<VisitPackage> = emptyList(),
+    /** The panels it has every test of, by line (ADR-113). */
+    val panels: List<VisitPanel> = emptyList(),
     /** Who referred the patient, as they were when the visit was made; null when the patient came on their own (ADR-057). */
     val referringDoctor: ReferringPractitioner? = null,
     /** How it was registered on paper during an outage, if it was (ADR-092). */
     val backEntry: VisitBackEntry? = null,
+    /** When the patient withdrew their consent to testing, while tests of the visit are still unfinished (ADR-133). */
+    val testingWithdrawnAt: Instant? = null,
 ) {
     /** The tests still to be done: every test but the cancelled ones (ADR-100). */
     val liveItems: List<OrderItem> get() = items.filterNot { it.cancelled }
@@ -234,7 +270,7 @@ internal data class VisitForm(
     val patientId: PatientId,
     val priority: Priority,
     val tests: List<TestId>,
-    val pregnant: Boolean?,
+    val pregnancy: PregnancyRecord,
     /** The rate card to price on; null for the walk-in rate. */
     val rateCard: RateCardId? = null,
     /** What the card asks the desk for, as typed. */

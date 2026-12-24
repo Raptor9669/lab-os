@@ -40,8 +40,8 @@ sandbox would refuse, and which runs nothing on the lab's pages.
 
 - The slip behind a visit's tests is there when the technologist or the signatory needs it.
 - Photos are kept as taken. The desk takes them, so any place in them is the lab's.
-- When a report is signed long after its visit, the retention engine will lengthen a prescription's
-  lock to match it: Object Lock allows a longer retention, never a shorter one.
+- When a report is signed long after its visit, the retention engine keeps the prescription until the
+  report has gone (ADR-115).
 
 ## Alternatives considered
 

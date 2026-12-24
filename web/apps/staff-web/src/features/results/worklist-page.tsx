@@ -1,4 +1,5 @@
 import {
+  Department,
   getListTestResultsQueryKey,
   type TestResultStatus,
   type TestResultSummary,
@@ -15,6 +16,7 @@ import {
   ChoiceGroup,
   Field,
   Input,
+  Select,
   Table,
   TableBody,
   TableCell,
@@ -27,6 +29,7 @@ import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '../../app/hooks';
+import { MoreRows } from '../../app/more-rows';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
@@ -44,6 +47,7 @@ const SAMPLE_ID = /^\d{10}$/;
 /** What the worklist shows: the tests still at the bench, those waiting for validation, or those done. */
 type View = 'open' | 'to-validate' | 'validated';
 
+const DEPARTMENTS = Object.values(Department);
 const VIEWS: readonly View[] = ['open', 'to-validate', 'validated'];
 
 export function WorklistPage() {
@@ -61,7 +65,7 @@ export function WorklistPage() {
  * Tests whose values are all normal are validated together; any other is opened and validated on its own.
  */
 function Worklist() {
-  const { t } = useTranslation(['results', 'common']);
+  const { t } = useTranslation(['results', 'catalog', 'common']);
   const id = useId();
   const queryClient = useQueryClient();
   const canValidate = useCan(ResultPermissions.validate);
@@ -69,11 +73,13 @@ function Worklist() {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [done, setDone] = useState<string>();
   const [sampleId, setSampleId] = useState<string>();
+  const [department, setDepartment] = useState<Department>();
   const status: TestResultStatus | undefined = view === 'open' ? undefined : view;
-  const params =
-    status === undefined && sampleId === undefined
-      ? undefined
-      : { ...(status === undefined ? {} : { status }), ...(sampleId === undefined ? {} : { sampleId }) };
+  const params = {
+    ...(status === undefined ? {} : { status }),
+    ...(sampleId === undefined ? {} : { sampleId }),
+    ...(department === undefined ? {} : { department }),
+  };
   const worklist = useListTestResults(params, { query: { refetchInterval: REFRESH_MS } });
   const tests = worklist.data?.items ?? [];
   const batchable = canValidate ? tests.filter(validatedTogether) : [];
@@ -115,6 +121,26 @@ function Worklist() {
             setDone(undefined);
           }}
         />
+        <Field id={`${id}-department`} label={t('worklist.department')} className="w-64">
+          {(control) => (
+            <Select
+              {...control}
+              value={department ?? ''}
+              onChange={(event) => {
+                setDepartment(DEPARTMENTS.find((each) => each === event.target.value));
+                setChosen(new Set());
+                setDone(undefined);
+              }}
+            >
+              <option value="">{t('worklist.allDepartments')}</option>
+              {DEPARTMENTS.map((each) => (
+                <option key={each} value={each}>
+                  {t(`catalog:tests.departments.${each}`)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
         <SampleSearch
           applied={sampleId}
           onApply={(next) => {
@@ -161,7 +187,10 @@ function Worklist() {
             {sampleId === undefined ? t(`worklist.empty.${view}`) : t('worklist.search.none', { sampleId })}
           </p>
         ) : (
-          <WorklistTable tests={tests} chosen={chosen} onChoose={batchable.length === 0 ? undefined : choose} />
+          <>
+            <MoreRows more={worklist.data.more} hint={t('worklist.more')} />
+            <WorklistTable tests={tests} chosen={chosen} onChoose={batchable.length === 0 ? undefined : choose} />
+          </>
         )}
       </CardContent>
     </Card>
@@ -309,8 +338,10 @@ function WorklistTable({ tests, chosen, onChoose }: WorklistTableProps) {
             <TableCell className="tabular-nums">
               {t('worklist.valuesIn', { values: test.values, parameters: test.parameters })}{' '}
               {test.urgent === true ? <Badge tone="danger">{t('worklist.urgent')}</Badge> : null}
+              {test.sampleRemarks === undefined ? null : <Badge tone="warning">{t('worklist.sampleRemarks')}</Badge>}
               {test.sensitive ? <Badge tone="warning">{t('worklist.sensitive')}</Badge> : null}
               {test.qcHeld ? <Badge tone="danger">{t('worklist.qcHeld')}</Badge> : null}
+              {test.qcMissing === true && !test.qcHeld ? <Badge tone="warning">{t('worklist.qcMissing')}</Badge> : null}
               {test.flagged === 0 ? null : (
                 <Badge tone="danger">{t('worklist.flagged', { count: test.flagged })}</Badge>
               )}

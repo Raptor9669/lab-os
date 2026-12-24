@@ -26,7 +26,11 @@ class InvalidPincode : InvalidInput("IDENTITY_PINCODE_INVALID", "A pincode has s
 
 class InvalidEmail : InvalidInput("IDENTITY_EMAIL_INVALID", "Enter one email address, such as name@example.com")
 
-class InvalidSearchQuery : InvalidInput("IDENTITY_SEARCH_QUERY_INVALID", "Search for a name, a mobile number or a patient ID")
+class InvalidAbhaNumber : InvalidInput("IDENTITY_ABHA_NUMBER_INVALID", "An ABHA number has 14 digits")
+
+class InvalidAbhaAddress : InvalidInput("IDENTITY_ABHA_ADDRESS_INVALID", "An ABHA address looks like name@abdm")
+
+class InvalidSearchQuery : InvalidInput("IDENTITY_SEARCH_QUERY_INVALID", "Search for a name, a mobile number, a patient ID or an ABHA")
 
 class InvalidLabReference : InvalidInput(
     "IDENTITY_LAB_REFERENCE_INVALID",
@@ -35,6 +39,9 @@ class InvalidLabReference : InvalidInput(
 
 /** Another of the lab's patients has the lab reference (ADR-036): the desk opens them instead. */
 class LabReferenceTaken : BusinessRuleViolation("IDENTITY_LAB_REFERENCE_TAKEN", "Another patient has that lab reference")
+
+/** Another of the lab's patients has the ABHA number or address (ADR-119): the desk opens them, or merges the two. */
+class AbhaTaken : BusinessRuleViolation("IDENTITY_ABHA_TAKEN", "Another patient has that ABHA number or address")
 
 /** A patient import with rows that can't be imported; nothing of it is (ADR-036). */
 class InvalidPatientImport(

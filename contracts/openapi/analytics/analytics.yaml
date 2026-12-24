@@ -185,7 +185,7 @@ components:
           type: integer
     PaymentMethod:
       type: string
-      enum: [cash, upi, upi-gateway]
+      enum: [cash, upi, upi-gateway, card, bank-transfer, cheque]
     Collection:
       type: object
       required: [method, takenPaise, refundedPaise]

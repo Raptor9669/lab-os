@@ -6,10 +6,12 @@ import com.labos.billing.internal.app.DaySummary
 import com.labos.billing.internal.domain.DayClose
 import com.labos.billing.internal.domain.DayCloseForm
 import com.labos.billing.internal.domain.DayTakings
+import com.labos.billing.internal.domain.TillCash
 import com.labos.billing.internal.web.api.DayClosesApi
 import com.labos.billing.internal.web.api.model.DayCloseList
 import com.labos.billing.internal.web.api.model.DayCloseSummary
 import com.labos.billing.internal.web.api.model.NewDayClose
+import com.labos.billing.internal.web.api.model.NewDayCloseFor
 import com.labos.platform.Idempotency
 import com.labos.platform.IdempotentResponse
 import com.labos.platform.Paise
@@ -48,17 +50,23 @@ internal class DayCloseController(
     ): ResponseEntity<DayCloseView> =
         idempotency
             .execute(idempotencyKey, CREATE_DAY_CLOSE, newDayClose) {
-                val form =
-                    DayCloseForm(
-                        siteId = SiteId(newDayClose.siteId),
-                        date = newDayClose.date,
-                        countedCash = Paise(newDayClose.countedCashPaise),
-                        countedUpi = Paise(newDayClose.countedUpiPaise),
-                        reason = newDayClose.reason,
-                    )
-                val summary = closeDays.close(form)
-                IdempotentResponse.created(checkNotNull(summary.close).toView(summary.site, emptyMap()))
+                created(closeDays.close(newDayClose.toForm()))
             }.toResponseEntity()
+
+    @Requires(BillingPermissions.CLOSE_FOR_OTHERS, Purpose.BILLING)
+    override fun createDayCloseFor(
+        idempotencyKey: UUID,
+        newDayCloseFor: NewDayCloseFor,
+    ): ResponseEntity<DayCloseView> =
+        idempotency
+            .execute(idempotencyKey, CREATE_DAY_CLOSE_FOR, newDayCloseFor) {
+                created(closeDays.closeFor(newDayCloseFor.toForm()))
+            }.toResponseEntity()
+
+    private fun created(summary: DaySummary): IdempotentResponse<DayCloseView> {
+        val close = checkNotNull(summary.close)
+        return IdempotentResponse.created(close.toView(summary.site, closeDays.namesOn(close)))
+    }
 
     @Requires(BillingPermissions.VIEW_CLOSES, Purpose.BILLING)
     override fun listDayCloses(
@@ -84,11 +92,48 @@ internal class DayCloseController(
 
     private companion object {
         const val CREATE_DAY_CLOSE = "billing.day-close.create"
+        const val CREATE_DAY_CLOSE_FOR = "billing.day-close.create-for"
     }
 }
 
 private fun DaySummary.toView(): DayCloseSummary =
-    DayCloseSummary(site = site.toView(), date = date, takings = takings.toView(), close = close?.toView(site, emptyMap()))
+    DayCloseSummary(
+        site = site.toView(),
+        date = date,
+        takings = takings.toView(),
+        lastLeftPaise = lastLeft.value,
+        close = close?.toView(site, emptyMap()),
+    )
+
+private fun NewDayClose.toForm(): DayCloseForm =
+    DayCloseForm(
+        siteId = SiteId(siteId),
+        date = date,
+        countedCash = Paise(countedCashPaise),
+        countedUpi = Paise(countedUpiPaise),
+        countedCard = Paise(countedCardPaise ?: 0),
+        reason = reason,
+        till = tillOf(openingFloatPaise, bankedCashPaise, handedOverPaise, handedOverTo),
+    )
+
+private fun NewDayCloseFor.toForm(): DayCloseForm =
+    DayCloseForm(
+        siteId = SiteId(siteId),
+        date = date,
+        countedCash = Paise(countedCashPaise),
+        countedUpi = Paise(countedUpiPaise),
+        countedCard = Paise(countedCardPaise ?: 0),
+        reason = reason,
+        till = tillOf(openingFloatPaise, bankedCashPaise, handedOverPaise, handedOverTo),
+        forUser = UserId(userId),
+    )
+
+private fun tillOf(
+    openingFloat: Long?,
+    banked: Long?,
+    handedOver: Long?,
+    handedOverTo: UUID?,
+): TillCash = TillCash(Paise(openingFloat ?: 0), Paise(banked ?: 0), Paise(handedOver ?: 0), handedOverTo?.let(::UserId))
 
 private fun SiteDetails.toView(): BillSiteView = BillSiteView(id = id.value, code = code, name = name)
 
@@ -102,11 +147,19 @@ private fun DayClose.toView(
         date = date,
         closedAt = closedAt.atUtc(),
         closedBy = staffNames[userId],
+        closedForThemBy = if (closedBy != userId) staffNames[closedBy] else null,
+        openingFloatPaise = till.openingFloat.value,
+        bankedCashPaise = till.banked.value,
+        handedOverPaise = till.handedOver.value,
+        handedOverTo = till.handedOverTo?.let(staffNames::get),
+        cashLeftPaise = cashLeft.value,
         takings = takings.toView(),
         countedCashPaise = countedCash.value,
         countedUpiPaise = countedUpi.value,
+        countedCardPaise = countedCard.value,
         cashDifferencePaise = cashDifference,
         upiDifferencePaise = upiDifference,
+        cardDifferencePaise = cardDifference,
         reason = reason,
     )
 
@@ -116,8 +169,13 @@ private fun DayTakings.toView(): DayTakingsView =
         cashOutPaise = cashOut.value,
         upiInPaise = upiIn.value,
         upiOutPaise = upiOut.value,
+        cardInPaise = cardIn.value,
+        cardOutPaise = cardOut.value,
+        bankInPaise = bankIn.value,
+        bankOutPaise = bankOut.value,
         expectedCashPaise = expectedCash,
         expectedUpiPaise = expectedUpi,
+        expectedCardPaise = expectedCard,
         billsCount = billsCount,
         billedPaise = billed.value,
         discountsPaise = discounts.value,

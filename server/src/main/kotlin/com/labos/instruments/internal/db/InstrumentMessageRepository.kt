@@ -6,8 +6,10 @@ import com.labos.connect.protocol.HostQuery
 import com.labos.instruments.AnalyzerId
 import com.labos.instruments.InstrumentResult
 import com.labos.instruments.InstrumentResultId
+import com.labos.instruments.QcMeasurement
 import com.labos.instruments.internal.db.jooq.Tables.INSTRUMENT_MESSAGE
 import com.labos.instruments.internal.db.jooq.Tables.INSTRUMENT_RESULT
+import com.labos.instruments.internal.db.jooq.Tables.TEST_MAPPING
 import com.labos.instruments.internal.db.jooq.tables.records.InstrumentResultRecord
 import com.labos.instruments.internal.domain.Match
 import com.labos.instruments.internal.domain.ResultOutcome
@@ -46,12 +48,17 @@ internal data class StoredResult(
     val match: Match,
     /** How staff resolved it, once it left the unmatched queue that way. */
     val resolution: Resolution? = null,
+    /** When its value was withdrawn from the test it had matched, and it came back to the queue (ADR-144). */
+    val takenBackAt: Instant? = null,
 )
 
-/** Who took a result out of the unmatched queue, when, and why if they dismissed it (REQ-INST-011). */
+/**
+ * How a result left the unmatched queue (REQ-INST-011): when, by whom, or by the system when its sample
+ * was accepted (ADR-092), and why if staff dismissed it.
+ */
 internal data class Resolution(
     val at: Instant,
-    val by: UserId,
+    val by: UserId?,
     val note: String?,
 )
 
@@ -210,7 +217,12 @@ internal class InstrumentMessageRepository(
             .from(INSTRUMENT_RESULT)
             .join(INSTRUMENT_MESSAGE)
             .on(INSTRUMENT_MESSAGE.TENANT_ID.eq(INSTRUMENT_RESULT.TENANT_ID), INSTRUMENT_MESSAGE.ID.eq(INSTRUMENT_RESULT.MESSAGE_ID))
-            .where(INSTRUMENT_RESULT.SAMPLE_ID.eq(sampleId), INSTRUMENT_RESULT.OUTCOME.eq(ResultOutcome.UNMATCHED.code))
+            .where(
+                INSTRUMENT_RESULT.SAMPLE_ID.eq(sampleId),
+                INSTRUMENT_RESULT.OUTCOME.eq(ResultOutcome.UNMATCHED.code),
+                // One taken back from this very sample's test waits for staff to say whose it is (ADR-144).
+                INSTRUMENT_RESULT.TAKEN_BACK_AT.isNull,
+            )
             .orderBy(INSTRUMENT_MESSAGE.RECEIVED_AT, INSTRUMENT_RESULT.RECORD, INSTRUMENT_RESULT.ID)
             .forUpdate()
             .of(INSTRUMENT_RESULT)
@@ -248,6 +260,33 @@ internal class InstrumentMessageRepository(
             .also { check(it == 1) { "Only a locked unmatched result is assigned" } }
     }
 
+    /**
+     * Puts those of [ids] that are received results back in the unmatched queue at [at] (ADR-144), and
+     * says which they were. What it was matched with, and who assigned it, is in the audit trail.
+     */
+    fun takeBack(
+        ids: Set<InstrumentResultId>,
+        at: Instant,
+    ): List<ResultInMessage> {
+        if (ids.isEmpty()) return emptyList()
+        val back =
+            dsl
+                .update(INSTRUMENT_RESULT)
+                .set(INSTRUMENT_RESULT.OUTCOME, ResultOutcome.UNMATCHED.code)
+                .setNull(INSTRUMENT_RESULT.MAPPING_ID)
+                .setNull(INSTRUMENT_RESULT.SPECIMEN_ID)
+                .setNull(INSTRUMENT_RESULT.ORDER_ITEM_ID)
+                .setNull(INSTRUMENT_RESULT.TEST_VERSION_ID)
+                .setNull(INSTRUMENT_RESULT.PARAMETER_CODE)
+                .setNull(INSTRUMENT_RESULT.RESOLVED_AT)
+                .setNull(INSTRUMENT_RESULT.RESOLVED_BY)
+                .set(INSTRUMENT_RESULT.TAKEN_BACK_AT, at.atUtc())
+                .where(INSTRUMENT_RESULT.ID.`in`(ids.map { it.value }), INSTRUMENT_RESULT.OUTCOME.eq(ResultOutcome.RECEIVED.code))
+                .returning(INSTRUMENT_RESULT.ID)
+                .fetch(INSTRUMENT_RESULT.ID)
+        return back.map { checkNotNull(find(InstrumentResultId(it))) }
+    }
+
     /** Dismisses the unmatched result [id], as [by] did at [at], for [note] (REQ-INST-011). */
     fun dismiss(
         id: InstrumentResultId,
@@ -275,10 +314,18 @@ internal class InstrumentMessageRepository(
             emptyMap()
         } else {
             dsl
-                .select(INSTRUMENT_RESULT.asterisk(), INSTRUMENT_MESSAGE.ANALYZER_ID, INSTRUMENT_MESSAGE.RECEIVED_AT)
-                .from(INSTRUMENT_RESULT)
+                .select(
+                    INSTRUMENT_RESULT.asterisk(),
+                    INSTRUMENT_MESSAGE.ANALYZER_ID,
+                    INSTRUMENT_MESSAGE.RECEIVED_AT,
+                    TEST_MAPPING.UNIT_WHEN_NONE,
+                    TEST_MAPPING.UNIT,
+                    TEST_MAPPING.UNIT_SPELLINGS,
+                ).from(INSTRUMENT_RESULT)
                 .join(INSTRUMENT_MESSAGE)
                 .on(INSTRUMENT_MESSAGE.TENANT_ID.eq(INSTRUMENT_RESULT.TENANT_ID), INSTRUMENT_MESSAGE.ID.eq(INSTRUMENT_RESULT.MESSAGE_ID))
+                .leftJoin(TEST_MAPPING)
+                .on(TEST_MAPPING.TENANT_ID.eq(INSTRUMENT_RESULT.TENANT_ID), TEST_MAPPING.ID.eq(INSTRUMENT_RESULT.MAPPING_ID))
                 .where(INSTRUMENT_RESULT.ID.`in`(ids.map { it.value }), INSTRUMENT_RESULT.OUTCOME.eq(ResultOutcome.RECEIVED.code))
                 .fetch { row ->
                     val result = row.into(INSTRUMENT_RESULT)
@@ -291,6 +338,12 @@ internal class InstrumentMessageRepository(
                         parameterCode = checkNotNull(result.parameterCode),
                         value = result.value,
                         units = result.units,
+                        assumedUnit =
+                            if (result.units.isBlank()) {
+                                row[TEST_MAPPING.UNIT_WHEN_NONE]
+                            } else {
+                                row[TEST_MAPPING.UNIT]?.takeIf { result.units.trim() in row[TEST_MAPPING.UNIT_SPELLINGS] }
+                            },
                         referenceRange = result.referenceRange,
                         flags = result.flags,
                         status = result.resultStatus,
@@ -298,6 +351,28 @@ internal class InstrumentMessageRepository(
                     )
                 }.associateBy { it.id }
         }
+
+    /** The quality-control values of message [message], in its order. */
+    fun qc(message: UUID): List<QcMeasurement> =
+        dsl
+            .select(INSTRUMENT_RESULT.asterisk(), INSTRUMENT_MESSAGE.RECEIVED_AT)
+            .from(INSTRUMENT_RESULT)
+            .join(INSTRUMENT_MESSAGE)
+            .on(INSTRUMENT_MESSAGE.TENANT_ID.eq(INSTRUMENT_RESULT.TENANT_ID), INSTRUMENT_MESSAGE.ID.eq(INSTRUMENT_RESULT.MESSAGE_ID))
+            .where(INSTRUMENT_RESULT.MESSAGE_ID.eq(message), INSTRUMENT_RESULT.OUTCOME.eq(ResultOutcome.QUALITY_CONTROL.code))
+            .orderBy(INSTRUMENT_RESULT.RECORD)
+            .fetch { row ->
+                val result = row.into(INSTRUMENT_RESULT)
+                QcMeasurement(
+                    id = InstrumentResultId(result.id),
+                    record = result.record,
+                    sampleId = result.sampleId,
+                    code = result.code,
+                    value = result.value,
+                    units = result.units,
+                    receivedAt = row[INSTRUMENT_MESSAGE.RECEIVED_AT].toInstant(),
+                )
+            }
 
     private fun toResult(record: InstrumentResultRecord): StoredResult =
         StoredResult(
@@ -325,8 +400,9 @@ internal class InstrumentMessageRepository(
                 ),
             resolution =
                 record.resolvedAt?.let {
-                    Resolution(it.toInstant(), UserId(checkNotNull(record.resolvedBy)), record.resolutionNote)
+                    Resolution(it.toInstant(), record.resolvedBy?.let(::UserId), record.resolutionNote)
                 },
+            takenBackAt = record.takenBackAt?.toInstant(),
         )
 
     private fun withMessage(

@@ -46,7 +46,10 @@ class PlatformConfiguration {
      * of it (rule 6), so its purpose is statutory. Sites hold no personal data, so anyone on staff
      * may list them, for any purpose. A site's details are what the lab's documents must print by
      * law, so changing them is statutory too, and the lab admin's. Which PCs are shared, and so
-     * where a PIN opens a session, is access control too (ADR-060).
+     * where a PIN opens a session, is access control too (ADR-060). Legal holds keep records for the
+     * law, so they are statutory as well (ADR-115). The lab admin sees that a sensitive result exists
+     * but not its values, so an emergency opens it to them; another admin or the quality manager
+     * reviews that, since nobody reviews their own (ADR-116).
      */
     @Bean
     fun platformPermissions(): PermissionSet =
@@ -63,6 +66,15 @@ class PlatformConfiguration {
                 PermissionDefinition(PlatformPermissions.VIEW_SITES, Purpose.entries.toSet(), StandardRole.entries.toSet(), support = true),
                 PermissionDefinition(PlatformPermissions.MANAGE_SITES, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
                 PermissionDefinition(PlatformPermissions.MANAGE_DEVICES, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(PlatformPermissions.MANAGE_RETENTION, setOf(Purpose.STATUTORY), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(PlatformPermissions.OPEN_IN_EMERGENCY, setOf(Purpose.CARE), setOf(StandardRole.LAB_ADMIN)),
+                PermissionDefinition(
+                    PlatformPermissions.REVIEW_EMERGENCY_ACCESS,
+                    setOf(Purpose.STATUTORY),
+                    setOf(StandardRole.LAB_ADMIN, StandardRole.QUALITY_MANAGER),
+                ),
+                // Our own team finds and delivers again the events a listener failed for a day (ADR-150).
+                PermissionDefinition(PlatformPermissions.RECOVER_EVENTS, setOf(Purpose.SUPPORT), roles = emptySet(), operators = true),
             ),
         )
 
@@ -82,6 +94,10 @@ internal object PlatformPermissions {
     const val VIEW_SITES = "platform.site.view"
     const val MANAGE_SITES = "platform.site.manage"
     const val MANAGE_DEVICES = "platform.device.manage"
+    const val MANAGE_RETENTION = "platform.retention.manage"
+    const val OPEN_IN_EMERGENCY = "platform.emergency-access.open"
+    const val REVIEW_EMERGENCY_ACCESS = "platform.emergency-access.review"
+    const val RECOVER_EVENTS = "platform.undelivered-event.recover"
 }
 
 /** The platform's plan limits. Adding a staff member checks [USERS] against the active accounts. */

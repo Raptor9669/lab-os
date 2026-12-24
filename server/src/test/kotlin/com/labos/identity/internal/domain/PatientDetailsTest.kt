@@ -1,5 +1,6 @@
 package com.labos.identity.internal.domain
 
+import com.labos.identity.BornBetween
 import com.labos.identity.Sex
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
@@ -28,6 +29,7 @@ class PatientDetailsTest {
         name.latin shouldBe "rahul sarma"
         PatientName.of("Savitri").asEntered shouldBe "Savitri"
         PatientName.of("R. K. D'Souza-Rao").asEntered shouldBe "R. K. D'Souza-Rao"
+        PatientName.of("B/O Fixture Devi").asEntered shouldBe "B/O Fixture Devi"
     }
 
     @Test
@@ -42,7 +44,7 @@ class PatientDetailsTest {
     @Test
     @Verifies("REQ-IDEN-004")
     fun `names can't contain digits, so no number hides in one`() {
-        listOf("Rahul 2", "", " ", "-Rahul", "Rahul@Sharma", "x".repeat(PatientName.MAX_LENGTH + 1)).forEach {
+        listOf("Rahul 2", "", " ", "-Rahul", "Rahul@Sharma", "B/", "B/O/Devi", "x".repeat(PatientName.MAX_LENGTH + 1)).forEach {
             shouldThrow<InvalidPatientName> { PatientName.of(it) }
         }
     }
@@ -55,8 +57,23 @@ class PatientDetailsTest {
         BirthDate.of(BirthInput.InYear(1981), today) shouldBe BirthDate(LocalDate.of(1981, 7, 1), BirthDatePrecision.YEAR)
         BirthDate.of(BirthInput.AtAge(45, AgeUnit.YEARS), today) shouldBe
             BirthDate(LocalDate.of(1981, 12, 14), BirthDatePrecision.ESTIMATED)
-        BirthDate.of(BirthInput.AtAge(8, AgeUnit.MONTHS), today) shouldBe BirthDate(LocalDate.of(2026, 4, 14), BirthDatePrecision.ESTIMATED)
-        BirthDate.of(BirthInput.AtAge(12, AgeUnit.DAYS), today) shouldBe BirthDate(LocalDate.of(2026, 12, 2), BirthDatePrecision.ESTIMATED)
+        BirthDate.of(BirthInput.AtAge(8, AgeUnit.MONTHS), today) shouldBe
+            BirthDate(LocalDate.of(2026, 4, 14), BirthDatePrecision.ESTIMATED_MONTHS)
+        BirthDate.of(BirthInput.AtAge(12, AgeUnit.DAYS), today) shouldBe
+            BirthDate(LocalDate.of(2026, 12, 2), BirthDatePrecision.ESTIMATED_DAYS)
+    }
+
+    @Test
+    @Verifies("REQ-RSLT-029")
+    fun `the days someone may have been born on follow from what they gave`() {
+        fun between(input: BirthInput) = BirthDate.of(input, today).between
+
+        between(BirthInput.OnDate(LocalDate.of(1981, 3, 2))) shouldBe BornBetween.on(LocalDate.of(1981, 3, 2))
+        between(BirthInput.InYear(1981)) shouldBe BornBetween(LocalDate.of(1981, 1, 1), LocalDate.of(1981, 12, 31))
+        // Someone who is 45 turned 45 today at the latest, and turns 46 tomorrow at the earliest.
+        between(BirthInput.AtAge(45, AgeUnit.YEARS)) shouldBe BornBetween(LocalDate.of(1980, 12, 15), LocalDate.of(1981, 12, 14))
+        between(BirthInput.AtAge(8, AgeUnit.MONTHS)) shouldBe BornBetween(LocalDate.of(2026, 3, 15), LocalDate.of(2026, 4, 14))
+        between(BirthInput.AtAge(12, AgeUnit.DAYS)) shouldBe BornBetween.on(LocalDate.of(2026, 12, 2))
     }
 
     @Test

@@ -20,6 +20,9 @@ import java.util.UUID
 internal class NoticeRepository(
     private val dsl: DSLContext,
 ) {
+    /** Whether the lab has published any notice. */
+    fun anyPublished(): Boolean = dsl.fetchExists(NOTICE)
+
     /** The lab's notice from [template]: its ID and how many versions it has. */
     fun find(template: String): NoticeRef? =
         dsl

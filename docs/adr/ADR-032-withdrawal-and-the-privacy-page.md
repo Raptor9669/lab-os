@@ -3,6 +3,9 @@
 - **Status:** Proposed
 - **Date:** 2026-12-14
 - **Changes:** implementation guide §22.8 (the privacy page and its links). Builds on ADR-030 and ADR-031
+- **Changed by:** ADR-133, which lists the visits whose tests staff should cancel; ADR-140, which
+  closes the privacy page links when a number
+  leaves the record
 
 ## Context
 

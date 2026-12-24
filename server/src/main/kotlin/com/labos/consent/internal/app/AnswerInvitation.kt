@@ -6,6 +6,7 @@ import com.labos.consent.internal.db.InvitationRepository
 import com.labos.consent.internal.db.NoticeRepository
 import com.labos.consent.internal.domain.Capture
 import com.labos.consent.internal.domain.CodeScope
+import com.labos.consent.internal.domain.Guardian
 import com.labos.consent.internal.domain.Invitation
 import com.labos.consent.internal.domain.InvitationClosed
 import com.labos.consent.internal.domain.InvitationEnd
@@ -37,8 +38,13 @@ internal data class InvitationPage(
     val notice: NoticeVersion,
     /** Who the choices are for, without the whole name. */
     val initials: String,
-    /** The numbers on the patient's record, in its order; the page shows their last four digits only. */
-    val mobiles: List<PatientMobile>,
+    /** Whether the patient may be under 18, so a parent or guardian answers for them (ADR-132). */
+    val child: Boolean,
+    /**
+     * The numbers on the patient's record that can confirm their choices, each with its place there;
+     * the page shows their last four digits only.
+     */
+    val mobiles: List<IndexedValue<PatientMobile>>,
     /** The code the patient asked for through this invitation, while it is unused, if the page names it. */
     val check: MobileCheck?,
     /** What the patient recorded, once they have. */
@@ -59,6 +65,7 @@ internal class AnswerInvitation(
     private val invitations: InvitationRepository,
     private val captures: CaptureRepository,
     private val mobileChecks: MobileChecks,
+    private val guardians: Guardians,
     private val recorder: ConsentRecorder,
     private val clock: Clock,
 ) {
@@ -72,11 +79,13 @@ internal class AnswerInvitation(
         val invitation = invitationFor(token)
         if (!invitation.opensAt(clock.nowMicros())) throw PermissionDenied(ConsentPermissions.ANSWER_INVITATION)
         val patient = invitation.patientId
+        val child = guardians.neededFor(patient)
         return InvitationPage(
             invitation = invitation,
             notice = notices.latestVersion(PatientNotice.TEMPLATE) ?: throw NoticeNotPublished(),
             initials = patients.initials(patient) ?: throw ResourceNotFound("patient"),
-            mobiles = patients.mobiles(patient).orEmpty(),
+            child = child,
+            mobiles = patients.mobiles(patient).orEmpty().withIndex().filter { !child || Guardian.holds(it.value.relationship) },
             check = mobileCheckId?.let { mobileChecks.unused(patient, it, CodeScope.Invitation(invitation.id)) },
             capture = captures.answering(invitation.id),
         )
@@ -93,6 +102,7 @@ internal class AnswerInvitation(
         policy.require(ConsentPermissions.ANSWER_INVITATION, Purpose.STATUTORY)
         val invitation = openInvitationFor(token)
         val number = patients.mobiles(invitation.patientId)?.getOrNull(mobileIndex) ?: throw MobileNotOnRecord()
+        guardians.requireConfirming(invitation.patientId, number)
         val notice = mobileChecks.noticeIn(language)
         return mobileChecks.send(invitation.patientId, number, channel, language, notice, CodeScope.Invitation(invitation.id))
     }

@@ -82,6 +82,89 @@ describe('analyzers', () => {
     expect(sent[0]?.headers.get('Idempotency-Key')).toMatch(UUID);
   });
 
+  it('[REQ-INST-014] [REQ-INST-015] sets up an analyzer on a serial port that speaks HL7', async () => {
+    const serial = {
+      port: 'COM3',
+      baudRate: 19200,
+      dataBits: 8,
+      parity: 'even' as const,
+      stopBits: 1,
+      flowControl: 'none' as const,
+    };
+    const onSerial = {
+      ...haematologyAnalyzer,
+      link: { mode: 'serial' as const, serial },
+      dialect: 'hl7-v2-obr' as const,
+    };
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [`GET ${ANALYZERS_PATH}`]: json({ items: [] }),
+      [`GET ${DEVICES_PATH}`]: json({ items: [deskPc] }),
+      [`POST ${ANALYZERS_PATH}`]: json(onSerial, 201),
+      ...analyzerReplies(analyzerDetails(onSerial, [])),
+    });
+    const { user } = renderApp('/analyzers');
+
+    await user.click(await screen.findByRole('button', { name: 'Add an analyzer' }));
+    const form = within(screen.getByRole('form', { name: 'Add an analyzer' }));
+    await user.type(form.getByRole('textbox', { name: 'Name at the lab' }), 'Haematology 1');
+    await user.type(form.getByRole('textbox', { name: 'Make' }), 'Synthetic');
+    await user.type(form.getByRole('textbox', { name: 'Model' }), 'H-100');
+    await user.selectOptions(form.getByRole('combobox', { name: 'Lab Connect PC' }), deskPc.id);
+    await user.click(form.getByRole('radio', { name: "The analyzer is on the PC's serial port" }));
+    expect(form.queryByRole('textbox', { name: "The analyzer's address" })).not.toBeInTheDocument();
+    await user.click(form.getByRole('button', { name: 'Add the analyzer' }));
+    expect(form.getByText('Enter a port such as COM3 or /dev/ttyUSB0.')).toBeInTheDocument();
+
+    await user.type(form.getByRole('textbox', { name: 'Serial port' }), 'COM3');
+    await user.selectOptions(form.getByRole('combobox', { name: 'Baud rate' }), '19200');
+    await user.selectOptions(form.getByRole('combobox', { name: 'Parity' }), 'Even');
+    await user.selectOptions(form.getByRole('combobox', { name: 'It speaks' }), 'HL7 v2, sample ID in OBR-3');
+    expect(form.getByText(/Lab Connect can't tell it which tests to run/)).toBeInTheDocument();
+    await user.click(form.getByRole('button', { name: 'Add the analyzer' }));
+
+    expect(await screen.findByText('Serial port COM3, 19200 baud')).toBeInTheDocument();
+    expect(screen.getByText('HL7 v2, sample ID in OBR-3')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${ANALYZERS_PATH}`)[0]?.body).toMatchObject({
+      link: { mode: 'serial', serial },
+      dialect: 'hl7-v2-obr',
+    });
+  });
+
+  it('[REQ-INST-017] sets up an analyzer that asks for its tests, with the port it takes them on', async () => {
+    const link = { mode: 'listen' as const, host: '192.168.1.60', port: 5000, ordersPort: 6000 };
+    const asks = { ...haematologyAnalyzer, link, dialect: 'ihe-law' as const };
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [`GET ${ANALYZERS_PATH}`]: json({ items: [] }),
+      [`GET ${DEVICES_PATH}`]: json({ items: [deskPc] }),
+      [`POST ${ANALYZERS_PATH}`]: json(asks, 201),
+      ...analyzerReplies(analyzerDetails(asks, [])),
+    });
+    const { user } = renderApp('/analyzers');
+
+    await user.click(await screen.findByRole('button', { name: 'Add an analyzer' }));
+    const form = within(screen.getByRole('form', { name: 'Add an analyzer' }));
+    await user.type(form.getByRole('textbox', { name: 'Name at the lab' }), 'Haematology 1');
+    await user.type(form.getByRole('textbox', { name: 'Make' }), 'Synthetic');
+    await user.type(form.getByRole('textbox', { name: 'Model' }), 'H-100');
+    await user.selectOptions(form.getByRole('combobox', { name: 'Lab Connect PC' }), deskPc.id);
+    await user.type(form.getByRole('textbox', { name: "The analyzer's address" }), '192.168.1.60');
+    await user.type(form.getByRole('textbox', { name: 'Port' }), '5000');
+    expect(form.queryByRole('textbox', { name: 'Port for its tests' })).not.toBeInTheDocument();
+    await user.selectOptions(form.getByRole('combobox', { name: 'It speaks' }), 'HL7 v2.5.1, IHE LAW profile');
+    await user.click(form.getByRole('button', { name: 'Add the analyzer' }));
+    expect(form.getByText('An analyzer of the LAW profile connects to the PC. Choose that.')).toBeInTheDocument();
+    expect(form.getByText('Enter a port from 1 to 65535.')).toBeInTheDocument();
+
+    await user.click(form.getByRole('radio', { name: 'The analyzer connects to the PC' }));
+    await user.type(form.getByRole('textbox', { name: 'Port for its tests' }), '6000');
+    await user.click(form.getByRole('button', { name: 'Add the analyzer' }));
+
+    expect(await screen.findByText('Port for its tests')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${ANALYZERS_PATH}`)[0]?.body).toMatchObject({ link, dialect: 'ihe-law' });
+  });
+
   it("drafts a code for a test's parameter, for the signatory to approve", async () => {
     const drafted = { ...hgbMapping, id: '9f16c7d8-e9f0-4a1b-8c2d-d3e4f5a6b7c8', code: 'WBC', parameterCode: 'TLC' };
     const api = fakeApi({
@@ -108,11 +191,22 @@ describe('analyzers', () => {
     await user.type(form.getByRole('textbox', { name: "Analyzer's code" }), 'WBC');
     await user.selectOptions(form.getByRole('combobox', { name: 'Test' }), 'Complete blood count (CBC)');
     await user.selectOptions(await form.findByRole('combobox', { name: 'Parameter' }), 'Haemoglobin (HB)');
+    // Nobody has said yet that the analyzer reports in the parameter's unit when it sends none.
+    const vouched = form.getByRole('checkbox', { name: /sends no unit with this code, and is set to report in g\/dL/ });
+    expect(vouched).not.toBeChecked();
+    await user.click(vouched);
+    await user.type(form.getByRole('textbox', { name: 'Other ways the analyzer writes g/dL' }), 'gm/dl, g%, ');
     await user.click(form.getByRole('button', { name: 'Draft the code' }));
 
     expect(await codes.findByText('Code WBC drafted. A signatory approves it.')).toBeInTheDocument();
     const sent = api.sentTo(`POST ${ANALYZER}/test-mappings`);
-    expect(sent[0]?.body).toEqual({ code: 'WBC', testId: cbc.id, parameterCode: 'HB' });
+    expect(sent[0]?.body).toEqual({
+      code: 'WBC',
+      testId: cbc.id,
+      parameterCode: 'HB',
+      unitWhenNone: 'g/dL',
+      unitSpellings: ['gm/dl', 'g%'],
+    });
     expect(sent[0]?.headers.get('Idempotency-Key')).toMatch(UUID);
   });
 
@@ -167,7 +261,7 @@ describe('the unmatched queue', () => {
     await user.click(await screen.findByRole('link', { name: 'Unmatched results' }));
     const card = within(await screen.findByRole('region', { name: 'HGB for sample ID 0000000031' }));
     expect(card.getByText('9.9 g/dL')).toBeInTheDocument();
-    await user.click(card.getByRole('button', { name: 'Assign HGB for 0000000031 to a sample' }));
+    await user.click(card.getByRole('button', { name: 'Assign to a sample: HGB for 0000000031' }));
     const form = within(card.getByRole('form', { name: 'Assign to a sample' }));
     await user.type(form.getByRole('textbox', { name: "The sample's ID" }), '0000000030');
     await user.click(form.getByRole('button', { name: 'Assign' }));

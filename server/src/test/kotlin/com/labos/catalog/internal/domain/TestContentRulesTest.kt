@@ -1,6 +1,12 @@
 package com.labos.catalog.internal.domain
 
+import com.labos.catalog.CollectionMoment
+import com.labos.catalog.CollectionTiming
+import com.labos.catalog.DisplayUnit
 import com.labos.catalog.Formula
+import com.labos.catalog.SampleStability
+import com.labos.catalog.SampleTemperature
+import com.labos.catalog.Trimester
 import com.labos.catalog.Tube
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
@@ -8,6 +14,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
+import java.util.UUID
 
 /** The rules a version of a test meets before it is saved (REQ-CATL-004, REQ-CATL-005, ADR-037). */
 internal class TestContentRulesTest {
@@ -31,6 +38,131 @@ internal class TestContentRulesTest {
         content.parameters.map { it.baseTest } shouldContainExactly listOf("HB", "ABO")
         content.parameters[0].ranges.map { it.low } shouldContainExactly listOf(BigDecimal("12"), BigDecimal("13"))
         content.parameters[0].ranges.map { it.high } shouldContainExactly listOf(BigDecimal("15.5"), BigDecimal("17"))
+    }
+
+    @Test
+    @Verifies("REQ-CATL-012")
+    fun `a range for women may be for a trimester, beside the ordinary one, and only once each`() {
+        fun trimester(
+            sex: String,
+            trimester: String,
+        ) = range(sex, 0, null, "10").copy(trimester = trimester)
+
+        val content =
+            TestContentRules.check(
+                form(parameter("HB", "HB", 1, range("any", 0, null, "12"), trimester("female", "first"), trimester("female", "third"))),
+                units,
+            )
+        content.parameters[0].ranges.map { it.trimester } shouldContainExactly listOf(null, Trimester.FIRST, Trimester.THIRD)
+
+        errors(form(parameter("HB", "HB", 1, trimester("female", "first"), trimester("female", "first")))) shouldContainExactly
+            listOf("parameters[0].ranges[1]" to "Overlap")
+        errors(form(parameter("HB", "HB", 1, trimester("any", "first"), trimester("male", "second")))) shouldContainExactly
+            listOf("parameters[0].ranges[0].trimester" to "NotFemale", "parameters[0].ranges[1].trimester" to "NotFemale")
+        errors(form(parameter("HB", "HB", 1, trimester("female", "fourth")))) shouldContainExactly
+            listOf("parameters[0].ranges[0].trimester" to "Unknown")
+    }
+
+    @Test
+    @Verifies("REQ-CATL-018")
+    fun `a timing has minutes exactly when it is counted from a meal or a dose`() {
+        fun checked(
+            moment: String,
+            minutes: Int?,
+        ) = form(parameter("HB", "HB", 1)).copy(timing = TimingForm(moment, minutes))
+        TestContentRules.check(checked("fasting", null), units).timing shouldBe CollectionTiming(CollectionMoment.FASTING)
+        TestContentRules.check(checked("after-meal", 120), units).timing shouldBe CollectionTiming(CollectionMoment.AFTER_MEAL, 120)
+
+        errors(checked("noon", null)) shouldContainExactly listOf("timing.moment" to "Unknown")
+        errors(checked("after-dose", null)) shouldContainExactly listOf("timing.minutesAfter" to "Required")
+        errors(checked("fasting", 60)) shouldContainExactly listOf("timing.minutesAfter" to "NotAllowed")
+        errors(checked("after-meal", 1_441)) shouldContainExactly listOf("timing.minutesAfter" to "Range")
+    }
+
+    @Test
+    @Verifies("REQ-CATL-019")
+    fun `a report comment comes with its source, and neither is too long`() {
+        fun commented(
+            text: String,
+            source: String,
+        ) = form(parameter("HB", "HB", 1)).copy(reportComment = ReportCommentForm(text, source))
+        TestContentRules.check(commented(" Placeholder comment.\nSecond line. ", " Fixture guideline "), units).reportComment shouldBe
+            ReportComment("Placeholder comment.\nSecond line.", "Fixture guideline")
+        TestContentRules.check(form(parameter("HB", "HB", 1)), units).reportComment shouldBe null
+
+        errors(commented(" ", "Fixture guideline")) shouldContainExactly listOf("reportComment.text" to "Required")
+        errors(commented("x".repeat(1_001), "")) shouldContainExactly
+            listOf("reportComment.text" to "Size", "reportComment.source" to "Required")
+    }
+
+    @Test
+    @Verifies("REQ-CATL-013")
+    fun `stability limits are hours at one temperature or more, with their source`() {
+        val hb = parameter("HB", "HB", 1)
+        TestContentRules.check(form(hb).copy(stability = StabilityForm(8, null, 720, " Kit insert ")), units).stability shouldBe
+            SampleStability(mapOf(SampleTemperature.ROOM to 8, SampleTemperature.FROZEN to 720), "Kit insert")
+
+        errors(form(hb).copy(stability = StabilityForm(null, null, null, "Kit insert"))) shouldContainExactly
+            listOf("stability.roomHours" to "Required")
+        errors(form(hb).copy(stability = StabilityForm(0, 8_761, null, " "))) shouldContainExactly
+            listOf("stability.roomHours" to "Range", "stability.fridgeHours" to "Range", "stability.source" to "Required")
+    }
+
+    @Test
+    @Verifies("REQ-CATL-014")
+    fun `a reflex rule adds another of the lab's tests to an abnormal value or one past its limits, with its source`() {
+        val next = UUID.randomUUID()
+        val rule = ReflexForm(next, abnormal = true, below = null, above = null, source = " Lab protocol ")
+        val hb = parameter("HB", "HB", 1)
+        val past = rule.copy(abnormal = false, below = BigDecimal("7.50"), above = BigDecimal("20"))
+
+        fun reflexErrors(parameter: ParameterForm) =
+            shouldThrow<InvalidTest> { TestContentRules.check(form(parameter), units, setOf(next)) }.fieldErrors.map { it.field to it.code }
+
+        TestContentRules
+            .check(form(hb.copy(reflexes = listOf(rule))), units, setOf(next))
+            .parameters
+            .single()
+            .reflexes shouldContainExactly listOf(ReflexRule(next, true, null, null, "Lab protocol"))
+        TestContentRules
+            .check(form(hb.copy(reflexes = listOf(past))), units, setOf(next))
+            .parameters
+            .single()
+            .reflexes
+            .single()
+            .below shouldBe BigDecimal("7.5")
+
+        reflexErrors(hb.copy(reflexes = listOf(rule.copy(testId = UUID.randomUUID()), rule, rule.copy(source = " ")))) shouldContainExactly
+            listOf(
+                "parameters[0].reflexes[0].testId" to "Unknown",
+                "parameters[0].reflexes[2].testId" to "Duplicate",
+                "parameters[0].reflexes[2].source" to "Required",
+            )
+        reflexErrors(hb.copy(reflexes = listOf(rule.copy(abnormal = false)))) shouldContainExactly
+            listOf("parameters[0].reflexes[0]" to "NoLimit")
+        reflexErrors(hb.copy(reflexes = listOf(past.copy(abnormal = true)))) shouldContainExactly
+            listOf("parameters[0].reflexes[0].below" to "NotAllowed")
+        reflexErrors(hb.copy(reflexes = listOf(past.copy(below = BigDecimal("21.25"))))) shouldContainExactly
+            listOf("parameters[0].reflexes[0].below" to "Decimals", "parameters[0].reflexes[0].above" to "BelowLow")
+        reflexErrors(parameter("ABO", "ABO", null).copy(reflexes = listOf(rule))) shouldContainExactly
+            listOf("parameters[0].reflexes" to "NotAllowed")
+    }
+
+    @Test
+    @Verifies("REQ-CATL-016")
+    fun `a display unit is one the base test's unit converts to exactly`() {
+        TestContentRules
+            .check(form(parameter("PLT", "TLC", 0).copy(displayUnit = "lakhs/cumm")), units)
+            .parameters
+            .single()
+            .displayUnit shouldBe DisplayUnit.LAKHS_PER_CUMM
+        errors(
+            form(
+                parameter("HB", "HB", 1).copy(displayUnit = "lakhs/cumm"),
+                parameter("TLC", "TLC", 1).copy(displayUnit = "dozens"),
+                parameter("ABO", "ABO", null).copy(displayUnit = "cells/cumm"),
+            ),
+        ) shouldContainExactly (0..2).map { "parameters[$it].displayUnit" to "NotAllowed" }
     }
 
     @Test
@@ -216,7 +348,7 @@ internal class TestContentRulesTest {
         errors(
             form(
                 parameter("HB", "HB", 1).copy(calculation = CalculationForm(" ", "")),
-                parameter("TLC", "TLC", 1).copy(calculation = CalculationForm("{HB} ^ 2", "Placeholder")),
+                parameter("TLC", "TLC", 1).copy(calculation = CalculationForm("{HB} % 2", "Placeholder")),
                 parameter("ABO", "ABO", null).copy(calculation = ratio),
             ),
         ) shouldContainExactly

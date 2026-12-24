@@ -46,12 +46,12 @@ internal class RefundApiTest
 
             val key = UUID.randomUUID()
             val asked =
-                refund(desk, mapOf("billId" to bill, "cancelBill" to true, "method" to "cash", "reason" to " Visit called off "), key)
+                refund(desk, mapOf("billId" to bill, "kind" to "cancellation", "method" to "cash", "reason" to " Visit called off "), key)
                     .andExpect {
                         status { isCreated() }
                         header { string("ETag", "\"1\"") }
                         jsonPath("$.status") { value("pending") }
-                        jsonPath("$.cancelsBill") { value(true) }
+                        jsonPath("$.kind") { value("cancellation") }
                         jsonPath("$.amountPaise") { value(10_000) }
                         jsonPath("$.reason") { value("Visit called off") }
                         jsonPath("$.bill.id") { value(bill.toString()) }
@@ -59,11 +59,11 @@ internal class RefundApiTest
                         jsonPath("$.number") { doesNotExist() }
                         jsonPath("$.approvable") { value(false) }
                     }.id()
-            refund(desk, mapOf("billId" to bill, "cancelBill" to true, "method" to "cash", "reason" to " Visit called off "), key)
+            refund(desk, mapOf("billId" to bill, "kind" to "cancellation", "method" to "cash", "reason" to " Visit called off "), key)
                 .andExpect { status { isCreated() } }
                 .id() shouldBe asked
             pay(desk, bill, "cash", 100).andExpect { refused("BILLING_REFUND_PENDING") }
-            refund(desk, mapOf("billId" to bill, "cancelBill" to true, "method" to "cash", "reason" to "Again")).andExpect {
+            refund(desk, mapOf("billId" to bill, "kind" to "cancellation", "method" to "cash", "reason" to "Again")).andExpect {
                 refused("BILLING_REFUND_PENDING")
             }
             decide(desk, asked, "approval", 1).andExpect { status { isForbidden() } }
@@ -100,10 +100,10 @@ internal class RefundApiTest
             val patient = labs.patient(admin)
             val unpaid = createBill(admin, labs.visit(admin, patient, lab.tenant.siteId, lab.cbc))
 
-            refund(admin, mapOf("billId" to unpaid, "cancelBill" to true, "method" to "cash", "reason" to "Wrong test")).andExpect {
+            refund(admin, mapOf("billId" to unpaid, "kind" to "cancellation", "method" to "cash", "reason" to "Wrong test")).andExpect {
                 invalid("method", "NotAllowed")
             }
-            refund(admin, mapOf("billId" to unpaid, "cancelBill" to true, "reason" to "Wrong test")).andExpect {
+            refund(admin, mapOf("billId" to unpaid, "kind" to "cancellation", "reason" to "Wrong test")).andExpect {
                 status { isCreated() }
                 jsonPath("$.status") { value("issued") }
                 jsonPath("$.amountPaise") { value(0) }
@@ -114,7 +114,7 @@ internal class RefundApiTest
                 jsonPath("$.status") { value("cancelled") }
                 jsonPath("$.duePaise") { value(0) }
             }
-            refund(admin, mapOf("billId" to unpaid, "cancelBill" to true, "reason" to "Again")).andExpect {
+            refund(admin, mapOf("billId" to unpaid, "kind" to "cancellation", "reason" to "Again")).andExpect {
                 refused("BILLING_BILL_CANCELLED")
             }
 
@@ -150,8 +150,8 @@ internal class RefundApiTest
             val patient = labs.patient(desk)
             val advance = takeAdvance(desk, patient, lab.tenant.siteId.value, 50_000)
 
-            refund(desk, mapOf("advanceId" to advance, "cancelBill" to true, "reason" to "No")).andExpect {
-                invalid("cancelBill", "NotAllowed")
+            refund(desk, mapOf("advanceId" to advance, "kind" to "cancellation", "reason" to "No")).andExpect {
+                invalid("kind", "NotAllowed")
             }
             refund(desk, mapOf("advanceId" to advance, "amountPaise" to 50_001, "method" to "cash", "reason" to "Leaving")).andExpect {
                 invalid("amountPaise", "MoreThanRefundable")
@@ -196,8 +196,8 @@ internal class RefundApiTest
             val kothrud = labs.addSite(lab.tenant, "KOTH")
             val elsewhere = labs.staff(lab.tenant, StandardRole.ACCOUNTS, site = kothrud)
 
-            refund(elsewhere, mapOf("billId" to bill, "cancelBill" to true, "reason" to "No")).andExpect { status { isNotFound() } }
-            val asked = refund(desk, mapOf("billId" to bill, "cancelBill" to true, "reason" to "No")).id()
+            refund(elsewhere, mapOf("billId" to bill, "kind" to "cancellation", "reason" to "No")).andExpect { status { isNotFound() } }
+            val asked = refund(desk, mapOf("billId" to bill, "kind" to "cancellation", "reason" to "No")).id()
             decide(elsewhere, asked, "approval", 1).andExpect { status { isNotFound() } }
             mvc.get(PENDING) { with(elsewhere) }.andExpect { jsonPath("$.items.length()") { value(0) } }
             mvc.get("$REFUNDS/$asked") { with(elsewhere) }.andExpect { status { isNotFound() } }
@@ -211,7 +211,7 @@ internal class RefundApiTest
                 mapOf("billId" to bill, "advanceId" to UUID.randomUUID(), "amountPaise" to 1, "method" to "cash", "reason" to "No"),
             )
                 .andExpect { invalid("advanceId", "NotAllowed") }
-            refund(desk, mapOf("billId" to bill, "cancelBill" to true, "amountPaise" to 1, "reason" to " ")).andExpect {
+            refund(desk, mapOf("billId" to bill, "kind" to "cancellation", "amountPaise" to 1, "reason" to " ")).andExpect {
                 status { isBadRequest() }
                 jsonPath("$.errors[*].field") { value(contains("amountPaise", "reason")) }
             }

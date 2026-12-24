@@ -8,7 +8,9 @@ import com.labos.billing.internal.domain.AdvanceForm
 import com.labos.billing.internal.domain.PaymentMethod
 import com.labos.billing.internal.web.api.AdvancesApi
 import com.labos.billing.internal.web.api.model.AdvanceList
+import com.labos.billing.internal.web.api.model.AdvanceMethod
 import com.labos.billing.internal.web.api.model.NewAdvance
+import com.labos.billing.internal.web.api.model.RefundOf
 import com.labos.identity.PatientId
 import com.labos.platform.Idempotency
 import com.labos.platform.IdempotentResponse
@@ -25,8 +27,6 @@ import java.util.UUID
 import com.labos.billing.internal.web.api.model.Advance as AdvanceView
 import com.labos.billing.internal.web.api.model.BillPatient as BillPatientView
 import com.labos.billing.internal.web.api.model.BillSite as BillSiteView
-import com.labos.billing.internal.web.api.model.BillSupplier as BillSupplierView
-import com.labos.billing.internal.web.api.model.MoneyMethod as MoneyMethodView
 
 /** Patients' advances and their receipts (contract: contracts/openapi/billing/billing.yaml, ADR-054). */
 @RestController
@@ -72,10 +72,11 @@ private fun AdvanceDetails.toView(): AdvanceView =
         number = advance.number,
         receivedAt = advance.receivedAt.atUtc(),
         receivedBy = advance.receivedBy?.let(staffNames::get),
-        supplier = BillSupplierView(legalName = supplier.legalName),
+        supplier = supplier.toView(),
         site = BillSiteView(id = site.id.value, code = site.code, name = site.name),
         patient = BillPatientView(id = advance.patientId.value, number = advance.patientNumber, fullName = advance.patientName),
-        method = MoneyMethodView.forValue(advance.method.code),
+        method = AdvanceMethod.forValue(advance.method.code),
+        fromBill = fromBill?.let { RefundOf(id = checkNotNull(it.id) { "A bill the lab made is kept" }.value, number = it.number) },
         amountPaise = advance.amount.value,
         reference = advance.reference,
         spentPaise = spent.value,

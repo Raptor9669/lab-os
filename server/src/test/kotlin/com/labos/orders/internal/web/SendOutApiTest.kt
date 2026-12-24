@@ -1,11 +1,14 @@
 package com.labos.orders.internal.web
 
 import com.jayway.jsonpath.JsonPath
+import com.labos.orders.OrderItemId
+import com.labos.orders.OrderItems
 import com.labos.platform.StandardRole
 import com.labos.test.IntegrationTest
 import com.labos.test.PricedLab
 import com.labos.test.TestLabs
 import com.labos.test.TestTenant
+import com.labos.test.asSystem
 import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainExactly
@@ -25,6 +28,7 @@ import org.springframework.test.web.servlet.multipart
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
+import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.json.JsonMapper
 import java.time.Duration
 import java.util.UUID
@@ -37,6 +41,8 @@ internal class SendOutApiTest
         private val mvc: MockMvc,
         private val labs: TestLabs,
         private val json: JsonMapper,
+        private val orderItems: OrderItems,
+        private val transactions: TransactionTemplate,
     ) {
         @Test
         @Verifies("REQ-ORDR-008")
@@ -181,6 +187,73 @@ internal class SendOutApiTest
         }
 
         @Test
+        @Verifies("REQ-ORDR-024")
+        fun `a test the reference lab didn't do comes back with a reason, and is sent out again`() {
+            val lab = labs.withPricedTests()
+            val (visit, items) = inProcess(lab)
+            val bench = labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)
+            val wrong = referenceLab(lab.tenant)
+            val right =
+                addLab(labs.staff(lab.tenant, StandardRole.LAB_ADMIN), "Another Fixture Lab").andExpect {
+                    status { isCreated() }
+                }.id()
+            val byItem = send(bench, items, wrong).andExpect { status { isCreated() } }.byItem()
+            val sent = items.map(byItem::getValue)
+
+            giveBack(bench, sent[0], " ").andExpect { invalid("ORDERS_SEND_OUT_RETURN_INVALID", "reason", "Required") }
+            repeat(2) {
+                giveBack(bench, sent[0], " Sample haemolysed ").andExpect {
+                    status { isOk() }
+                    jsonPath("$.status") { value("returned") }
+                    jsonPath("$.returned.reason") { value("Sample haemolysed") }
+                }
+            }
+            receive(bench, sent[0], PDF).andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("ORDERS_SEND_OUT_PAST") }
+            }
+            labs.itemStatuses(bench, visit) shouldContainExactly listOf("in_process", "sent_out")
+
+            send(bench, items.take(1), right).andExpect { status { isCreated() } }
+            mvc.get("$VISITS/$visit") { with(bench) }.andExpect {
+                jsonPath("$.items[0].sentOutTo") { value("Another Fixture Lab") }
+            }
+            mvc.get("$SEND_OUTS?status=returned") {
+                with(bench)
+            }.andExpect { jsonPath("$.items[*].id") { value(contains(sent[0].toString())) } }
+
+            labs.cancelTests(labs.staff(lab.tenant, StandardRole.LAB_ADMIN), visit)
+            mvc.get("$SEND_OUTS?status=sent") { with(bench) }.andExpect { jsonPath("$.items.length()") { value(0) } }
+            giveBack(bench, sent[1], "Sample lost").andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("ORDERS_SEND_OUT_PAST") }
+            }
+            giveBack(labs.staff(lab.tenant, StandardRole.FRONT_DESK), sent[1], "Sample lost").andExpect { status { isForbidden() } }
+        }
+
+        @Test
+        @Verifies("REQ-ORDR-024")
+        fun `a sent-out test whose values were withdrawn can still be given back, once it has none`() {
+            val lab = labs.withPricedTests()
+            val (visit, items) = inProcess(lab)
+            val bench = labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)
+            val sent = send(bench, items.take(1), referenceLab(lab.tenant)).andExpect { status { isCreated() } }.ids().single()
+            val item = listOf(OrderItemId(items.first()))
+
+            lab.tenant.asSystem { transactions.executeWithoutResult { orderItems.resulted(item) } }
+            giveBack(bench, sent, "Wrong lab").andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("ORDERS_SEND_OUT_PAST") }
+            }
+            lab.tenant.asSystem { transactions.executeWithoutResult { orderItems.valuesWithdrawn(item) } }
+            giveBack(bench, sent, "Wrong lab").andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("returned") }
+            }
+            labs.itemStatuses(bench, visit) shouldContainExactly listOf("in_process", "in_process")
+        }
+
+        @Test
         @Verifies("REQ-ORDR-009")
         fun `a test not yet accepted, of two visits, or at another site is not sent out, nor to a retired lab`() {
             val lab = labs.withPricedTests()
@@ -286,6 +359,18 @@ internal class SendOutApiTest
                 sendJson(staff, mapOf("orderItemIds" to items, "referenceLabId" to referenceLab, "note" to note), key)
             }
 
+        private fun giveBack(
+            staff: RequestPostProcessor,
+            sendOut: UUID,
+            reason: String,
+        ): ResultActionsDsl =
+            mvc.put("$SEND_OUTS/$sendOut/return") {
+                with(staff)
+                with(csrfToken())
+                contentType = MediaType.APPLICATION_JSON
+                content = json.writeValueAsString(mapOf("reason" to reason))
+            }
+
         private fun receive(
             staff: RequestPostProcessor,
             sendOut: UUID,
@@ -323,6 +408,12 @@ internal class SendOutApiTest
         }
 
         private fun ResultActionsDsl.id(): UUID = UUID.fromString(JsonPath.read(andReturn().response.contentAsString, "$.id"))
+
+        /** The ID of each send-out, by the test it is of. */
+        private fun ResultActionsDsl.byItem(): Map<UUID, UUID> =
+            JsonPath.read<List<Map<String, Any>>>(andReturn().response.contentAsString, "$.items[*]").associate {
+                UUID.fromString(it["orderItemId"] as String) to UUID.fromString(it["id"] as String)
+            }
 
         private fun ResultActionsDsl.ids(): List<UUID> =
             JsonPath.read<List<String>>(andReturn().response.contentAsString, "$.items[*].id").map(UUID::fromString)

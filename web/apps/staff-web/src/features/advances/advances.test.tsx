@@ -96,7 +96,7 @@ describe("a patient's advances and dues", () => {
     await user.type(form.getByRole('textbox', { name: 'UPI reference' }), 'upi123456');
     await user.click(form.getByRole('button', { name: 'Take advance' }));
 
-    expect(await form.findByText('A payment with this UPI reference is already recorded.')).toBeInTheDocument();
+    expect(await form.findByText('A payment with this reference is already recorded.')).toBeInTheDocument();
     expect(form.getByRole('textbox', { name: 'UPI reference' })).toHaveFocus();
     expect(form.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -155,6 +155,7 @@ describe('a bill paid from an advance', () => {
     expect(advances.getAllByRole('radio')).toHaveLength(1);
     // The patient's only advance with something left is chosen for them.
     expect(advances.getByRole('radio', { name: 'MAIN/2627/A00001: ₹300 left' })).toBeChecked();
+    await user.type(form.getByRole('textbox', { name: 'Amount (₹)' }), '450');
     await user.click(form.getByRole('button', { name: 'Record payment' }));
     expect(form.getByRole('textbox', { name: 'Amount (₹)' })).toHaveAccessibleDescription(
       '₹450 is due. That is more than is left of the advance.',

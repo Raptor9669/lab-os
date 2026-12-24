@@ -89,6 +89,9 @@ internal class NamedRateCards(
                 status = RateCardStatus.ACTIVE,
                 referenceLabel = checked.referenceLabel,
                 unlisted = checked.unlisted,
+                onCredit = checked.onCredit,
+                client = checked.client,
+                creditLimit = checked.creditLimit,
                 version = 0,
                 createdAt = now,
             )
@@ -115,6 +118,9 @@ internal class NamedRateCards(
                 name = checked.name,
                 referenceLabel = checked.referenceLabel,
                 unlisted = checked.unlisted,
+                onCredit = checked.onCredit,
+                client = checked.client,
+                creditLimit = checked.creditLimit,
                 status = status,
                 version = expectedVersion + 1,
             )
@@ -187,7 +193,7 @@ internal class NamedRateCards(
     }
 
     private fun viewing() {
-        entitlements.require(PricingFeatures.RATES)
+        entitlements.requireReadable(PricingFeatures.RATES)
         policy.require(PricingPermissions.VIEW_RATES, Purpose.BILLING)
     }
 
@@ -217,6 +223,9 @@ internal class NamedRateCards(
                         "status" to card.status.code,
                         "unlisted" to card.unlisted.code,
                         "asksReference" to (card.referenceLabel != null),
+                        "onCredit" to card.onCredit,
+                        "namesClient" to (card.client != null),
+                        "creditLimitPaise" to card.creditLimit?.value,
                     ),
             ),
         )

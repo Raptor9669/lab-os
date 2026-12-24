@@ -6,6 +6,8 @@
 - **Changes:** ADR-044 and ADR-099 (a value behind a limit sign is no longer always *not
   numeric*), ADR-068 (a critical alert can open for a patient no one range applies to),
   REQ-RSLT-004, implementation guide §22.16 and §22.17. Answers the first question ADR-099 left open
+- **Changed by:** ADR-128, for a patient whose age is known only by its year; ADR-129, for ranges that leave
+  someone out
 
 ## Context
 

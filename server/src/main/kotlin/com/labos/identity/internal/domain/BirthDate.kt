@@ -1,7 +1,9 @@
 package com.labos.identity.internal.domain
 
+import com.labos.identity.BornBetween
 import java.time.LocalDate
 import java.time.Period
+import java.time.temporal.TemporalAdjusters
 
 enum class BirthDatePrecision(
     val code: String,
@@ -12,9 +14,18 @@ enum class BirthDatePrecision(
     /** The patient knows the year only; the date is 1 July of it. */
     YEAR("year"),
 
-    /** Worked out from the age the patient gave ("45Y", "8M", "12D") on the day they registered. */
+    /** Worked out from the age in years the patient gave ("45Y") on the day they registered. */
     ESTIMATED("estimated"),
+
+    /** Worked out from an age in months ("8M"). */
+    ESTIMATED_MONTHS("estimated-months"),
+
+    /** Worked out from an age in days ("12D"). */
+    ESTIMATED_DAYS("estimated-days"),
     ;
+
+    /** Whether it was worked out from an age, whatever its unit. */
+    val fromAge: Boolean get() = this == ESTIMATED || this == ESTIMATED_MONTHS || this == ESTIMATED_DAYS
 
     companion object {
         fun fromCode(code: String): BirthDatePrecision = entries.first { it.code == code }
@@ -58,6 +69,19 @@ data class BirthDate(
     val date: LocalDate,
     val precision: BirthDatePrecision,
 ) {
+    /**
+     * The days the patient may have been born on (ADR-128): someone who is 8 months old was born up to
+     * a month before the day 8 months ago, and someone who knows their year, on any day of it.
+     */
+    val between: BornBetween
+        get() =
+            when (precision) {
+                BirthDatePrecision.EXACT, BirthDatePrecision.ESTIMATED_DAYS -> BornBetween(date, date)
+                BirthDatePrecision.YEAR -> BornBetween(date.withDayOfYear(1), date.with(TemporalAdjusters.lastDayOfYear()))
+                BirthDatePrecision.ESTIMATED -> BornBetween(date.minusYears(1).plusDays(1), date)
+                BirthDatePrecision.ESTIMATED_MONTHS -> BornBetween(date.minusMonths(1).plusDays(1), date)
+            }
+
     fun ageOn(day: LocalDate): Age = Period.between(date, day).let { Age(it.years, it.months, it.days) }
 
     companion object {
@@ -85,13 +109,20 @@ data class BirthDate(
                     }
 
                     is BirthInput.AtAge -> {
-                        BirthDate(before(today, input), BirthDatePrecision.ESTIMATED)
+                        BirthDate(before(today, input), precisionOf(input.unit))
                     }
                 }
             val earliest = today.minusYears(MAX_AGE_YEARS.toLong())
             if (birthDate.date.isAfter(today) || birthDate.date.isBefore(earliest)) throw BirthDateOutOfRange()
             return birthDate
         }
+
+        private fun precisionOf(unit: AgeUnit): BirthDatePrecision =
+            when (unit) {
+                AgeUnit.YEARS -> BirthDatePrecision.ESTIMATED
+                AgeUnit.MONTHS -> BirthDatePrecision.ESTIMATED_MONTHS
+                AgeUnit.DAYS -> BirthDatePrecision.ESTIMATED_DAYS
+            }
 
         private fun before(
             today: LocalDate,

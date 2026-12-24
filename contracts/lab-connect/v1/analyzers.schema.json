@@ -14,8 +14,7 @@
         "required": [
           "id",
           "name",
-          "link",
-          "dialect"
+          "link"
         ],
         "properties": {
           "id": {
@@ -28,38 +27,36 @@
             "maxLength": 80
           },
           "link": {
-            "description": "connect: the agent connects to the analyzer. listen: the agent listens on the port, and accepts the analyzer's address only",
-            "type": "object",
-            "required": [
-              "mode",
-              "host",
-              "port"
-            ],
-            "properties": {
-              "mode": {
-                "enum": [
-                  "connect",
-                  "listen"
-                ]
+            "description": "connect: the agent connects to the analyzer. listen: the agent listens on the port, and accepts the analyzer's address only. serial: the analyzer is on a serial port of the agent's PC (ADR-124)",
+            "oneOf": [
+              {
+                "$ref": "#/$defs/network"
               },
-              "host": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 253
-              },
-              "port": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 65535
+              {
+                "$ref": "#/$defs/serial"
               }
-            },
-            "additionalProperties": false
+            ]
           },
           "dialect": {
             "$ref": "#/$defs/dialect"
+          },
+          "hl7": {
+            "$ref": "#/$defs/hl7"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "dialect"
+            ]
+          },
+          {
+            "required": [
+              "hl7"
+            ]
+          }
+        ]
       }
     }
   },
@@ -157,6 +154,203 @@
         },
         "instrument": {
           "$ref": "#/$defs/field"
+        }
+      },
+      "additionalProperties": false
+    },
+    "network": {
+      "type": "object",
+      "required": [
+        "mode",
+        "host",
+        "port"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "connect",
+            "listen"
+          ]
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "ordersPort": {
+          "description": "Where the analyzer takes the tests it is told, on a connection the agent makes for them (ADR-134); only with an hl7 dialect that has orders, on a link that listens",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "additionalProperties": false
+    },
+    "serial": {
+      "type": "object",
+      "required": [
+        "mode",
+        "serial"
+      ],
+      "properties": {
+        "mode": {
+          "const": "serial"
+        },
+        "serial": {
+          "type": "object",
+          "required": [
+            "port",
+            "baudRate",
+            "dataBits",
+            "parity",
+            "stopBits",
+            "flowControl"
+          ],
+          "properties": {
+            "port": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "baudRate": {
+              "type": "integer",
+              "minimum": 300,
+              "maximum": 115200
+            },
+            "dataBits": {
+              "type": "integer",
+              "minimum": 7,
+              "maximum": 8
+            },
+            "parity": {
+              "enum": [
+                "none",
+                "odd",
+                "even"
+              ]
+            },
+            "stopBits": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2
+            },
+            "flowControl": {
+              "enum": [
+                "none",
+                "rts-cts",
+                "xon-xoff"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "segmentPosition": {
+      "description": "A field of a segment and a component of it, both counted from 1 as HL7 v2 does",
+      "type": "object",
+      "required": [
+        "segment",
+        "field",
+        "component"
+      ],
+      "properties": {
+        "segment": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9]{2}$"
+        },
+        "field": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "component": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "hl7": {
+      "description": "Where the analyzer's model puts each thing in its HL7 v2 results (ADR-125)",
+      "type": "object",
+      "required": [
+        "code",
+        "name",
+        "sampleId",
+        "controlRoles",
+        "testCode",
+        "units",
+        "instrument",
+        "value",
+        "referenceRange",
+        "flags",
+        "status",
+        "completedAt"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "sampleId": {
+          "$ref": "#/$defs/segmentPosition"
+        },
+        "role": {
+          "$ref": "#/$defs/segmentPosition"
+        },
+        "controlRoles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "testCode": {
+          "$ref": "#/$defs/segmentPosition"
+        },
+        "units": {
+          "$ref": "#/$defs/segmentPosition"
+        },
+        "instrument": {
+          "$ref": "#/$defs/segmentPosition"
+        },
+        "value": {
+          "$ref": "#/$defs/field"
+        },
+        "referenceRange": {
+          "$ref": "#/$defs/field"
+        },
+        "flags": {
+          "$ref": "#/$defs/field"
+        },
+        "status": {
+          "$ref": "#/$defs/field"
+        },
+        "completedAt": {
+          "$ref": "#/$defs/field"
+        },
+        "orders": {
+          "description": "How the analyzer is told a sample's tests when it asks for them, as IHE's LAW profile has it (ADR-134); absent when its queries are refused",
+          "type": "object",
+          "required": [
+            "codingSystem"
+          ],
+          "properties": {
+            "codingSystem": {
+              "description": "The coding system of the analyzer's own test codes, in OBR-4",
+              "type": "string",
+              "pattern": "^99[A-Za-z0-9]{1,10}$"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

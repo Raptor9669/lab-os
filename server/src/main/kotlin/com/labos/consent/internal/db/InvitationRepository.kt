@@ -64,7 +64,7 @@ internal class InvitationRepository(
             .fetchOne()
             ?.toInvitation()
 
-    /** Closes [patient]'s open invitation, if any, as [reason] at [at]. */
+    /** Closes [patient]'s open invitation, if one was issued by [at], as [reason]. */
     fun closeOpen(
         patient: PatientId,
         at: Instant,
@@ -74,7 +74,7 @@ internal class InvitationRepository(
             .update(INVITATION)
             .set(INVITATION.CLOSED_AT, at.atUtc())
             .set(INVITATION.CLOSED_REASON, reason.code)
-            .where(INVITATION.PATIENT_ID.eq(patient.value), INVITATION.CLOSED_AT.isNull)
+            .where(INVITATION.PATIENT_ID.eq(patient.value), INVITATION.CLOSED_AT.isNull, INVITATION.ISSUED_AT.le(at.atUtc()))
             .execute()
     }
 

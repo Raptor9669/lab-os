@@ -29,7 +29,16 @@ class TestCodeTaken : BusinessRuleViolation("CATALOG_TEST_CODE_TAKEN", "The lab 
 class TestNeedsDepartment :
     StateConflict("CATALOG_TEST_DEPARTMENT_MISSING", "Save the draft with its department before it is approved")
 
+/** A draft whose ranges leave some patients out, approved without saying why that is right (ADR-129). */
+class TestHasRangeGaps :
+    BusinessRuleViolation("CATALOG_TEST_RANGE_GAPS", "Some patients have no reference range: add it, or say why none is right")
+
 class TestDraftRejected : StateConflict("CATALOG_TEST_DRAFT_REJECTED", "Save the rejected draft again before it is reviewed")
+
+/** A panel that breaks the catalogue's rules (ADR-113), each named by its field. */
+class InvalidPanel(
+    errors: List<FieldError>,
+) : InvalidInput("CATALOG_PANEL_INVALID", "The panel is invalid", errors)
 
 /** A package that breaks the catalogue's rules (ADR-052), each named by its field. */
 class InvalidPackage(

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 const TONES = {
   labelled: 'neutral',
   collected: 'info',
+  'in-transit': 'info',
   received: 'warning',
   accepted: 'success',
   rejected: 'danger',

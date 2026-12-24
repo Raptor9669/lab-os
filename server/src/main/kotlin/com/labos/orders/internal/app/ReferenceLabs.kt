@@ -38,7 +38,7 @@ internal class ReferenceLabs(
     /** The reference labs in use, by name, for those who send tests out. */
     @Transactional(readOnly = true)
     fun inUse(): List<ReferenceLab> {
-        entitlements.require(OrdersFeatures.VISITS)
+        entitlements.requireReadable(OrdersFeatures.VISITS)
         policy.require(OrdersPermissions.SEND_OUT, Purpose.CARE)
         return sendOuts.referenceLabsInUse()
     }

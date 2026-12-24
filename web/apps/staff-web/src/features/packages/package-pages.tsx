@@ -1,5 +1,12 @@
-import { getGetPackageQueryKey, getListPackagesQueryKey, useGetPackage } from '@labos/api-client/catalog';
-import { Alert, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@labos/ui';
+import { newIdempotencyKey } from '@labos/api-client';
+import {
+  getGetPackageQueryKey,
+  getListPackagesQueryKey,
+  type Package,
+  useChangePackage,
+  useCreatePackage,
+  useGetPackage,
+} from '@labos/api-client/catalog';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -9,51 +16,65 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
 import { TESTS_FEATURE } from '../catalogue/permissions';
-import { PackageForm } from './package-form';
-import { PackageStatusBadge } from './packages-page';
+import { TestSetForm } from '../test-sets/test-set-form';
+import { TestSetDetail } from '../test-sets/test-set-views';
 import { PackagePermissions } from './permissions';
 
 /** The lab admin makes a package; its prices are set on the rate cards. */
 export function NewPackagePage() {
   const { t } = useTranslation('catalog');
   useDocumentTitle(t('packageForm.newTitle'));
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   return (
     <ScreenAccess feature={TESTS_FEATURE} permission={PackagePermissions.manage}>
       <div className="flex flex-col gap-6">
         <BackToPackages />
-        <PackageForm
-          onSaved={(saved) => {
-            queryClient.setQueryData(getGetPackageQueryKey(saved.id), saved);
-            void queryClient.invalidateQueries({ queryKey: getListPackagesQueryKey() });
-            void navigate({
-              to: '/packages/$packageId',
-              params: { packageId: saved.id },
-              state: { packageMade: true },
-            });
-          }}
-          onCancel={() => void navigate({ to: '/packages' })}
-        />
+        <NewPackage />
       </div>
     </ScreenAccess>
+  );
+}
+
+/** One key covers the form, so a retry never makes the package twice. */
+function NewPackage() {
+  const navigate = useNavigate();
+  const keep = useKeepPackage();
+  const [idempotencyKey] = useState(newIdempotencyKey);
+  const create = useCreatePackage({
+    mutation: {
+      onSuccess: (saved) => {
+        keep(saved);
+        void navigate({ to: '/packages/$packageId', params: { packageId: saved.id }, state: { packageMade: true } });
+      },
+    },
+  });
+  return (
+    <TestSetForm
+      kind="package"
+      saving={create.isPending}
+      error={create.error}
+      onCreate={(data) => {
+        create.mutate({ data, headers: { 'Idempotency-Key': idempotencyKey } });
+      }}
+      onCancel={() => void navigate({ to: '/packages' })}
+    />
   );
 }
 
 export function PackagePage() {
   return (
     <ScreenAccess feature={TESTS_FEATURE} permission={PackagePermissions.view}>
-      <PackageDetail />
+      <div className="flex flex-col gap-6">
+        <BackToPackages />
+        <PackageDetail />
+      </div>
     </ScreenAccess>
   );
 }
 
-/** A package's tests, each at its active version, and the admin's changes to it. */
 function PackageDetail() {
   const { t } = useTranslation(['catalog', 'common']);
   const { packageId } = useParams({ from: '/packages/$packageId' });
   const canManage = useCan(PackagePermissions.manage);
-  const queryClient = useQueryClient();
   const pkg = useGetPackage(packageId);
   const [changing, setChanging] = useState(false);
   const made = useRouterState({ select: (state) => state.location.state.packageMade === true });
@@ -68,68 +89,68 @@ function PackageDetail() {
       </p>
     );
   }
-  const details = pkg.data;
-
   return (
-    <div className="flex flex-col gap-6">
-      <BackToPackages />
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex max-w-3xl flex-col gap-1">
-          <h1 className="flex items-center gap-3 text-xl font-semibold">
-            {details.name}
-            <PackageStatusBadge orderable={details.orderable} retired={details.status === 'retired'} />
-          </h1>
-          <p className="font-mono text-muted-foreground">{details.code}</p>
-        </div>
-        {canManage && !changing ? (
-          <Button
-            variant="secondary"
-            onClick={() => {
+    <TestSetDetail
+      kind="package"
+      set={pkg.data}
+      onChange={
+        canManage && !changing
+          ? () => {
               setChanging(true);
               setNotice(undefined);
+            }
+          : undefined
+      }
+      form={
+        changing ? (
+          <ChangePackage
+            pkg={pkg.data}
+            onDone={(saved) => {
+              setChanging(false);
+              if (saved !== undefined) setNotice(t('packageForm.saved', { code: saved.code }));
             }}
-          >
-            {t('packages.change')}
-          </Button>
-        ) : null}
-      </header>
-      {changing ? (
-        <PackageForm
-          pkg={details}
-          onSaved={(saved) => {
-            queryClient.setQueryData(getGetPackageQueryKey(saved.id), saved);
-            void queryClient.invalidateQueries({ queryKey: getListPackagesQueryKey() });
-            setChanging(false);
-            setNotice(t('packageForm.saved', { code: saved.code }));
-          }}
-          onCancel={() => {
-            setChanging(false);
-          }}
-        />
-      ) : null}
-      {notice === undefined && made ? <Alert tone="success">{t('packages.made', { code: details.code })}</Alert> : null}
-      {notice === undefined ? null : <Alert tone="success">{notice}</Alert>}
-      <p className="max-w-prose text-sm text-muted-foreground">{t('packages.pricesOnCards')}</p>
-      <Table>
-        <TableHead>
-          <tr>
-            <TableHeader>{t('packages.columns.code')}</TableHeader>
-            <TableHeader>{t('packages.columns.test')}</TableHeader>
-          </tr>
-        </TableHead>
-        <TableBody>
-          {details.tests.map((test) => (
-            <TableRow key={test.testId}>
-              <TableCell className="font-medium">{test.code}</TableCell>
-              <TableCell>
-                {test.name ?? <span className="text-warning">{t('packages.noActiveVersion')}</span>}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+          />
+        ) : null
+      }
+      notice={notice ?? (made ? t('packages.made', { code: pkg.data.code }) : undefined)}
+    />
   );
+}
+
+/** Changes [pkg] at the version it was opened at, then says what was saved; nothing when it was closed. */
+function ChangePackage({ pkg, onDone }: { pkg: Package; onDone: (saved?: Package) => void }) {
+  const keep = useKeepPackage();
+  const change = useChangePackage({
+    mutation: {
+      onSuccess: (saved) => {
+        keep(saved);
+        onDone(saved);
+      },
+    },
+  });
+  return (
+    <TestSetForm
+      kind="package"
+      set={pkg}
+      saving={change.isPending}
+      error={change.error}
+      onChange={(data) => {
+        change.mutate({ packageId: pkg.id, data, headers: { 'If-Match': `"${String(pkg.version)}"` } });
+      }}
+      onCancel={() => {
+        onDone();
+      }}
+    />
+  );
+}
+
+/** Keeps a saved package for its page, and has the list read again. */
+function useKeepPackage() {
+  const queryClient = useQueryClient();
+  return (saved: Package) => {
+    queryClient.setQueryData(getGetPackageQueryKey(saved.id), saved);
+    void queryClient.invalidateQueries({ queryKey: getListPackagesQueryKey() });
+  };
 }
 
 function BackToPackages() {

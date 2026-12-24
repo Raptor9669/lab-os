@@ -6,6 +6,7 @@ import com.labos.identity.internal.IdentityFeatures
 import com.labos.identity.internal.IdentityPermissions
 import com.labos.identity.internal.db.PatientNumberSeries
 import com.labos.identity.internal.db.PatientRepository
+import com.labos.identity.internal.domain.AbhaTaken
 import com.labos.identity.internal.domain.LabReferenceTaken
 import com.labos.identity.internal.domain.Patient
 import com.labos.identity.internal.domain.PatientForm
@@ -53,6 +54,7 @@ internal class RegisterPatient(
         // The counter first, as imports take it: a lab reference found free stays free until this commits.
         val number = numbers.next()
         if (details.labReference != null && patients.hasLabReference(details.labReference)) throw LabReferenceTaken()
+        if (patients.hasAbha(details.abha)) throw AbhaTaken()
         val patient = Patient(PatientId.new(), number, details, registeredAt = now, version = 1)
 
         patients.insert(patient, by = ActorContext.current().userId?.value)

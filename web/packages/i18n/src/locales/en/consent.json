@@ -60,6 +60,7 @@
       "not_asked": "Not asked"
     },
     "since": "Since {{date}}, under notice version {{version}}",
+    "onOtherRecord": "Withdrawn on another of their merged records",
     "lastCapture": "Last recorded on {{date}}, confirmed with a code sent to the number ending {{lastFour}}.",
     "ask": "Ask for consent",
     "askAgain": "Record new choices",
@@ -635,5 +636,22 @@
       "name": "Name",
       "registeredAt": "Registered"
     }
+  },
+  "guardian": {
+    "child": "This patient may be under 18. Their parent or guardian reads the notice, chooses for them, and confirms with a code sent to their own number.",
+    "childInvite": "This patient may be under 18. Their parent or guardian opens the link and chooses for them, with a code sent to their own number.",
+    "noMobile": "This patient may be under 18, so their parent or guardian chooses for them. Add the parent's or guardian's mobile number to the record first.",
+    "name": "Parent's or guardian's name",
+    "nameHint": "By giving their name, they say that they are 18 or older and are this patient's parent or lawful guardian.",
+    "nameRequired": "Enter the name of the parent or guardian.",
+    "nameOfAdults": "Guardian's name, if a guardian is choosing",
+    "nameOfAdultsHint": "Only for an adult with a lawful guardian, with the code sent to the guardian's number. Leave it empty when the patient chooses for themselves.",
+    "chose": "Chosen by {{name}}, {{relationship}}.",
+    "relationship": {
+      "parent": "their parent",
+      "guardian": "their guardian"
+    },
+    "missing": "This patient may be under 18, and these choices name no parent or guardian. Ask their parent or guardian for their choices.",
+    "adult": "A parent or guardian chose for this patient, who is 18 or older now. Ask the patient for their own choices, unless they have a lawful guardian."
   }
 }

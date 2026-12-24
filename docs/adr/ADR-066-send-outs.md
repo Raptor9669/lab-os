@@ -5,6 +5,7 @@
 - **Changes:** implementation guide §22.11 (what `orders` owns: `reference_lab` beside `send_out`;
   the item statuses Sent out and Result received are reached through it) and §10.2 (the general
   report template's version 3). Builds on ADR-039, ADR-048, ADR-058 and ADR-065
+- **Changed by:** ADR-143, under which a test comes back undone and may be sent out again
 
 ## Context
 

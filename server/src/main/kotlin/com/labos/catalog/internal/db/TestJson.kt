@@ -1,17 +1,21 @@
 package com.labos.catalog.internal.db
 
+import com.labos.catalog.DisplayUnit
 import com.labos.catalog.Formula
 import com.labos.catalog.RangeSex
+import com.labos.catalog.Trimester
 import com.labos.catalog.internal.domain.Answer
 import com.labos.catalog.internal.domain.CalculationRule
 import com.labos.catalog.internal.domain.DeltaRule
 import com.labos.catalog.internal.domain.ReferenceRange
+import com.labos.catalog.internal.domain.ReflexRule
 import com.labos.catalog.internal.domain.TestParameter
 import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.KotlinModule
 import tools.jackson.module.kotlin.readValue
 import java.math.BigDecimal
+import java.util.UUID
 
 /**
  * A version's parameters as the catalog schema stores them: a JSON array in report order, each with
@@ -43,6 +47,8 @@ internal object TestJson {
             narrative,
             delta?.let { StoredDelta(it.maxChange?.toPlainString(), it.maxPercent, it.withinDays, it.source) },
             calculation?.let { StoredCalculation(it.formula.text, it.source) },
+            reflexes.map { StoredReflex(it.testId, it.abnormal, it.below?.toPlainString(), it.above?.toPlainString(), it.source) },
+            displayUnit?.label,
         )
 
     private fun ReferenceRange.stored() =
@@ -55,6 +61,7 @@ internal object TestJson {
             source,
             criticalLow?.toPlainString(),
             criticalHigh?.toPlainString(),
+            trimester?.code,
         )
 
     internal data class StoredParameter(
@@ -70,6 +77,10 @@ internal object TestJson {
         val delta: StoredDelta? = null,
         /** Absent in a version saved before calculated parameters (ADR-071): measured or entered. */
         val calculation: StoredCalculation? = null,
+        /** Absent in a version saved before reflex rules (ADR-112): none. */
+        val reflexes: List<StoredReflex> = emptyList(),
+        /** Absent in a version saved before display units (ADR-114): the base test's unit. */
+        val displayUnit: String? = null,
     ) {
         fun parameter() =
             TestParameter(
@@ -84,8 +95,18 @@ internal object TestJson {
                 narrative,
                 delta?.let { DeltaRule(it.maxChange?.let(::BigDecimal), it.maxPercent, it.withinDays, it.source) },
                 calculation?.let { CalculationRule(Formula.parse(it.formula), it.source) },
+                reflexes.map { ReflexRule(it.testId, it.abnormal, it.below?.let(::BigDecimal), it.above?.let(::BigDecimal), it.source) },
+                displayUnit?.let { checkNotNull(DisplayUnit.fromLabel(it)) { "A display unit in use is never removed" } },
             )
     }
+
+    internal data class StoredReflex(
+        val testId: UUID,
+        val abnormal: Boolean,
+        val below: String?,
+        val above: String?,
+        val source: String,
+    )
 
     internal data class StoredCalculation(
         val formula: String,
@@ -114,6 +135,8 @@ internal object TestJson {
         /** Absent in a version saved before critical limits (ADR-068): none. */
         val criticalLow: String? = null,
         val criticalHigh: String? = null,
+        /** Absent in a version saved before ranges by trimester (ADR-110): none. */
+        val trimester: String? = null,
     ) {
         fun range() =
             ReferenceRange(
@@ -125,6 +148,7 @@ internal object TestJson {
                 source,
                 criticalLow?.let(::BigDecimal),
                 criticalHigh?.let(::BigDecimal),
+                trimester?.let { checkNotNull(Trimester.fromCode(it)) },
             )
     }
 }

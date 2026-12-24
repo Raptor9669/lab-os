@@ -77,8 +77,8 @@ data class CriticalAlert(
     val closedAt: Instant?,
     val closedAs: AlertClosure?,
     val calls: List<CriticalCall>,
-    /** When the escalation contact was sent the alert, still open at its due time (ADR-088). */
-    val escalatedAt: Instant? = null,
+    /** The messages that sent the alert, still open at its due time, to the lab's contacts, in order (ADR-088, ADR-146). */
+    val escalations: List<Escalation> = emptyList(),
     /**
      * The alert whose call this one corrects (ADR-105): someone was told of a critical value since
      * replaced by one that isn't, and is owed a call back. Null for an alert a critical value opened.
@@ -98,6 +98,21 @@ data class CriticalAlert(
         }
 }
 
+/** Which of the lab's escalation contacts a message went to: the second only once the first's failed (ADR-146). */
+enum class EscalationStep(
+    val code: String,
+) {
+    FIRST("first"),
+    SECOND("second"),
+}
+
+/** One message that sent an overdue alert to a contact: when it was queued, and when it failed for good, if it did. */
+data class Escalation(
+    val contact: EscalationStep,
+    val sentAt: Instant,
+    val failedAt: Instant? = null,
+)
+
 /** Whom an overdue alert is sent to (ADR-088): one of the lab's staff, such as the pathologist on call. */
 data class EscalationContact(
     val name: String,
@@ -111,14 +126,28 @@ data class EscalationContact(
     }
 }
 
+/** An escalation contact as the lab admin gives it, before it is checked. */
+data class ContactForm(
+    val name: String?,
+    val mobile: String?,
+)
+
 /**
- * The lab's call time (ADR-068): how long staff have to tell someone of a critical value; and the
- * contact an alert still open at its time is sent to, if the lab names one (ADR-088).
+ * The lab's call time (ADR-068): how long staff have to tell someone of a critical value; the
+ * contact an alert still open at its time is sent to, if the lab names one (ADR-088); and the second,
+ * tried when the first one's message fails for good (ADR-146).
  */
 data class CriticalPolicy(
     val callWithinMinutes: Int,
     val escalation: EscalationContact? = null,
+    val secondEscalation: EscalationContact? = null,
 ) {
+    fun contact(step: EscalationStep): EscalationContact? =
+        when (step) {
+            EscalationStep.FIRST -> escalation
+            EscalationStep.SECOND -> secondEscalation
+        }
+
     fun dueFrom(openedAt: Instant): Instant = openedAt.plus(Duration.ofMinutes(callWithinMinutes.toLong()))
 
     companion object {
@@ -129,25 +158,45 @@ data class CriticalPolicy(
         val DEFAULT = CriticalPolicy(DEFAULT_MINUTES)
         private val MOBILE = Regex("^[6-9][0-9]{9}$")
 
-        /** [minutes] and the escalation contact's [name] and [mobile], both or neither, as a policy, if the lab may set it. */
+        /**
+         * [minutes], the escalation contact and the second one as a policy, if the lab may set it: each
+         * contact with both its name and its mobile number, or neither, and a second only after a first.
+         */
         fun of(
             minutes: Int,
-            name: String? = null,
-            mobile: String? = null,
+            escalation: ContactForm? = null,
+            secondEscalation: ContactForm? = null,
         ): CriticalPolicy {
-            val contactName = name?.trim()?.takeIf { it.isNotEmpty() }
-            val contactMobile = mobile?.trim()?.takeIf { it.isNotEmpty() }
-            val errors =
-                listOfNotNull(
-                    FieldError("callWithinMinutes", "Range").takeIf { minutes !in MIN_MINUTES..MAX_MINUTES },
-                    FieldError("escalation.name", "Required").takeIf { contactName == null && contactMobile != null },
-                    FieldError("escalation.name", "Size").takeIf { contactName != null && contactName.length > MAX_NAME_LENGTH },
-                    FieldError("escalation.mobile", "Required").takeIf { contactMobile == null && contactName != null },
-                    FieldError("escalation.mobile", "Pattern").takeIf { contactMobile != null && !MOBILE.matches(contactMobile) },
-                )
+            val errors = mutableListOf<FieldError>()
+            if (minutes !in MIN_MINUTES..MAX_MINUTES) errors += FieldError("callWithinMinutes", "Range")
+            val first = contact(escalation, "escalation", errors)
+            val second = contact(secondEscalation, "secondEscalation", errors)
+            if (errors.isEmpty() && second != null) {
+                if (first == null) errors += FieldError("escalation.name", "Required")
+                if (first?.mobile == second.mobile) errors += FieldError("secondEscalation.mobile", "Duplicate")
+            }
             if (errors.isNotEmpty()) throw InvalidCriticalPolicy(errors)
-            val contact = if (contactName != null && contactMobile != null) EscalationContact(contactName, contactMobile) else null
-            return CriticalPolicy(minutes, contact)
+            return CriticalPolicy(minutes, first, second)
+        }
+
+        /** [form]'s contact, or null when it names none; what is wrong with it is added to [errors], under [field]. */
+        private fun contact(
+            form: ContactForm?,
+            field: String,
+            errors: MutableList<FieldError>,
+        ): EscalationContact? {
+            val name = form?.name?.trim().orEmpty()
+            val mobile = form?.mobile?.trim().orEmpty()
+            if (name.isEmpty() && mobile.isEmpty()) return null
+            when {
+                name.isEmpty() -> errors += FieldError("$field.name", "Required")
+                name.length > MAX_NAME_LENGTH -> errors += FieldError("$field.name", "Size")
+            }
+            when {
+                mobile.isEmpty() -> errors += FieldError("$field.mobile", "Required")
+                !MOBILE.matches(mobile) -> errors += FieldError("$field.mobile", "Pattern")
+            }
+            return EscalationContact(name, mobile)
         }
     }
 }

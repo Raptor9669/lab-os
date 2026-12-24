@@ -10,6 +10,9 @@ class AnalyzerNameTaken : BusinessRuleViolation("INSTRUMENTS_ANALYZER_NAME_TAKEN
 /** Another analyzer listens on the port of the same device. */
 class ListenPortTaken : BusinessRuleViolation("INSTRUMENTS_LISTEN_PORT_TAKEN", "Another analyzer listens on that port of the device")
 
+/** Another analyzer is on the serial port of the same device. */
+class SerialPortTaken : BusinessRuleViolation("INSTRUMENTS_SERIAL_PORT_TAKEN", "Another analyzer is on that serial port of the device")
+
 /** The device is unknown, revoked or at a site the staff member doesn't work at, so it can't reach an analyzer. */
 class DeviceUnavailable :
     BusinessRuleViolation("INSTRUMENTS_DEVICE_UNAVAILABLE", "The device isn't an active Lab Connect device of a site you work at")
@@ -34,6 +37,10 @@ class SampleUnknown : BusinessRuleViolation("INSTRUMENTS_SAMPLE_UNKNOWN", "The l
 
 /** The analyzer's code has no approved mapping, so the result can't be assigned to a test. */
 class ResultUnmapped : BusinessRuleViolation("INSTRUMENTS_RESULT_UNMAPPED", "The analyzer's code for the result has no approved mapping")
+
+/** The sample has two tests the analyzer's code may be for, so nothing says which the result is (ADR-144). */
+class ResultAmbiguous :
+    BusinessRuleViolation("INSTRUMENTS_RESULT_AMBIGUOUS", "The sample has two tests the result may be for")
 
 /** The sample wasn't accepted for the test the result's code maps to. */
 class ResultNotOrdered : BusinessRuleViolation(

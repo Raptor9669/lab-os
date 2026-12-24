@@ -22,6 +22,8 @@ import com.labos.connect.protocol.ProtocolVersions
 import com.labos.connect.protocol.UnknownMessage
 import com.labos.connect.protocol.Welcome
 import com.labos.labconnect.agent.analyzers.AnalyzerHub
+import com.labos.labconnect.agent.analyzers.KeyProtection
+import com.labos.labconnect.agent.analyzers.OfflineBuffer
 import com.labos.labconnect.common.DeviceCredentials
 import com.labos.labconnect.common.DeviceKeys
 import com.labos.labconnect.common.Outbox
@@ -245,7 +247,8 @@ internal class AgentSessionTest {
         eager.received(message(Ack.done(first)))
         eager.received(message(Ack.failed(second, "Not this device's analyzer")))
         analyzers.journal.pending().shouldBeEmpty()
-        Files.exists(home.analyzerFiles.rejected.resolve("$second.json")) shouldBe true
+        analyzers.close()
+        OfflineBuffer.existing(home.analyzerFiles.buffer, KeyProtection.ofThisPc()).use { it.refused().single().id shouldBe second }
     }
 
     private fun home(lifetime: Duration = Duration.ofDays(90)): AgentHome {

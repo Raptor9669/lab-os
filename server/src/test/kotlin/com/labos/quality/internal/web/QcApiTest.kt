@@ -10,6 +10,7 @@ import com.labos.test.TestLabs
 import com.labos.test.TestQuality
 import com.labos.test.TestQuality.Companion.LEVEY_JENNINGS
 import com.labos.test.TestQuality.Companion.MATERIALS
+import com.labos.test.TestQuality.Companion.REQUIREMENT
 import com.labos.test.TestQuality.Companion.RULE_SETS
 import com.labos.test.TestQuality.Companion.RUNS
 import com.labos.test.TestQuality.Companion.TARGETS
@@ -19,6 +20,7 @@ import com.labos.test.TestTenant
 import com.labos.test.csrfToken
 import com.labos.testkit.Verifies
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import org.hamcrest.Matchers.contains
 import org.junit.jupiter.api.Test
@@ -77,6 +79,23 @@ internal class QcApiTest
                 jsonPath("$.code") { value("QUALITY_MATERIAL_UNUSABLE") }
             }
             labs.audited(lab.tenant, "quality") shouldContainAll listOf("quality.qc-material.added", "quality.qc-material.retired")
+        }
+
+        @Test
+        @Verifies("REQ-QUAL-017")
+        fun `the lab warns of results without QC over a day until the signatory or quality manager chooses otherwise`() {
+            val lab = setUp()
+            mvc.get(REQUIREMENT) { with(lab.bench) }.andExpect {
+                jsonPath("$.whenMissing") { value("warn") }
+                jsonPath("$.withinHours") { value(24) }
+            }
+            quality.require(lab.bench, "hold").andExpect { status { isForbidden() } }
+            listOf(0, 169).forEach { hours ->
+                quality.require(lab.signatory, "hold", hours).andExpect { jsonPath("$.code") { value("QUALITY_REQUIREMENT_INVALID") } }
+            }
+            repeat(2) { quality.require(lab.signatory, "hold", 12).andExpect { status { isOk() } } }
+            quality.require(lab.signatory, "ignore", 12).andExpect { jsonPath("$.whenMissing") { value("ignore") } }
+            labs.audited(lab.tenant, "quality").filter { it == "quality.qc-requirement.set" } shouldHaveSize 2
         }
 
         @Test

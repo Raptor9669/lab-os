@@ -4,6 +4,9 @@
 - **Date:** 2026-12-14
 - **Changes:** implementation guide §22.12 (what billing owns in iteration 1.1) and §22.3
   (`Labs`, `Sites.all`), §22.11 (orders' `Visits`). Builds on ADR-039 (visits)
+- **Changed by:** ADR-135, which has a bill name its site's address, GSTIN and registration; ADR-136, which
+  adds cheques and tax deducted by a payer; ADR-139, which adds a payment taken off its bill, and a bill
+  made in place of another
 
 ## Context
 

@@ -110,6 +110,36 @@ internal class AliquotApiTest
         }
 
         @Test
+        @Verifies("REQ-SPEC-024")
+        fun `a sample names its aliquots before it is rejected, and they stay as they are until rejected themselves`() {
+            val lab = labs.withPricedTests()
+            val bench = labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)
+            val sample = accepted(lab)
+            val (_, abo) = items(bench, sample)
+            val poured = pour(bench, sample, abo).andExpect { status { isCreated() } }.andReturn().response.contentAsString
+            val aliquot = UUID.fromString(JsonPath.read(poured, "$.aliquot.id"))
+            val aliquotSampleId = JsonPath.read<String>(poured, "$.aliquot.sampleId")
+
+            find(bench, sample).andExpect {
+                jsonPath("$.status") { value("accepted") }
+                jsonPath("$.aliquots[*].sampleId") { value(contains(aliquotSampleId)) }
+            }
+            reject(bench, sample).andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("rejected") }
+                jsonPath("$.aliquots[*].sampleId") { value(contains(aliquotSampleId)) }
+            }
+            find(bench, aliquot).andExpect {
+                jsonPath("$.status") { value("accepted") }
+                jsonPath("$.tests[*].orderItemId") { value(contains(abo.toString())) }
+            }
+            reject(bench, aliquot).andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("rejected") }
+            }
+        }
+
+        @Test
         @Verifies("REQ-SPEC-012")
         fun `an aliquot's label prints as it is poured, on a printer at its site`() {
             val lab = labs.withPricedTests()
@@ -267,6 +297,22 @@ internal class AliquotApiTest
                     with(csrfToken())
                 }.andExpect { status { isOk() } }
         }
+
+        private fun find(
+            staff: RequestPostProcessor,
+            sample: UUID,
+        ): ResultActionsDsl = mvc.get("$SPECIMENS/$sample") { with(staff) }
+
+        private fun reject(
+            bench: RequestPostProcessor,
+            sample: UUID,
+        ): ResultActionsDsl =
+            mvc.put("$SPECIMENS/$sample/rejection") {
+                with(bench)
+                with(csrfToken())
+                contentType = MediaType.APPLICATION_JSON
+                content = json.writeValueAsString(mapOf("reason" to "haemolysed"))
+            }
 
         private fun pour(
             bench: RequestPostProcessor,

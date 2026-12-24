@@ -70,7 +70,7 @@ interface PatientPages {
         language: String,
     )
 
-    /** The address the request came from, as the load balancer reports it, for rate limits. */
+    /** The address the request came from, as the load balancer saw it (ADR-107), for rate limits. */
     fun clientAddress(request: HttpServletRequest): String
 }
 

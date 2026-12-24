@@ -7,6 +7,7 @@ import com.labos.platform.internal.db.jooq.Tables.AUDIT_EVENT
 import com.labos.platform.todayInIst
 import com.labos.test.InMemoryStaffDirectory
 import com.labos.test.IntegrationTest
+import com.labos.test.TestDatabase
 import com.labos.test.TestSignIn
 import com.labos.test.TestTenants
 import com.labos.test.csrfToken
@@ -20,12 +21,14 @@ import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.MockHttpServletRequestDsl
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -38,6 +41,7 @@ internal class LabsApiTest
     constructor(
         private val mvc: MockMvc,
         private val signIn: TestSignIn,
+        private val json: JsonMapper,
         private val tenants: TestTenants,
         private val directory: InMemoryStaffDirectory,
         private val dsl: DSLContext,
@@ -209,6 +213,78 @@ internal class LabsApiTest
         }
 
         @Test
+        @Verifies("REQ-PLAT-031")
+        fun `an operator adds a branch to a lab, corrects its state, and closes it, but never the last one open`() {
+            val lab = idOf(setUp(newLab()).andReturn().response.contentAsString)
+            val key = UUID.randomUUID()
+            val branch = mapOf("code" to "WEST", "name" to "Invented Diagnostics, West", "stateCode" to "IN-MH", "pincode" to "411002")
+            addSite(lab, branch + ("code" to "MAIN")).andExpect {
+                status { isConflict() }
+                jsonPath("$.code") { value("PLATFORM_SITE_CODE_TAKEN") }
+            }
+            val added = addSite(lab, branch, key).andExpect { status { isCreated() } }.andReturn().response.contentAsString
+            val site = idOf(added)
+            idOf(addSite(lab, branch, key).andReturn().response.contentAsString) shouldBe site
+            giveStateDetails(site)
+
+            val moved = branch - "code" + mapOf("stateCode" to "IN-KA", "name" to "Invented Diagnostics, Hosur Road", "status" to "active")
+            changeSite(lab, site, 9, moved).andExpect { status { isPreconditionFailed() } }
+            changeSite(lab, site, 1, moved).andExpect {
+                status { isOk() }
+                jsonPath("$.stateCode") { value("IN-KA") }
+                jsonPath("$.version") { value(2) }
+            }
+            stateDetails(site) shouldBe listOf(null, null)
+            changeSite(lab, site, 2, moved + ("status" to "closed")).andExpect { jsonPath("$.status") { value("closed") } }
+
+            val sites = mvc.get("$LABS/$lab/sites") { with(signIn.asOperator()) }.andReturn().response.contentAsString
+            JsonPath.read<List<String>>(sites, "$.items[*].status") shouldBe listOf("active", "closed")
+            val main = JsonPath.read<String>(sites, "$.items[0].id")
+            changeSite(lab, main, 1, moved + ("status" to "closed")).andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("PLATFORM_LAST_OPEN_SITE") }
+            }
+            // Another lab's site is never found through this one.
+            val other = idOf(setUp(newLab()).andReturn().response.contentAsString)
+            changeSite(other, site, 3, moved).andExpect { status { isNotFound() } }
+        }
+
+        @Test
+        @Verifies("REQ-SAAS-013")
+        fun `an operator gives a lab an add-on and an agreed limit with a reason, and ends one`() {
+            val lab = idOf(setUp(newLab(plan = "solo")).andReturn().response.contentAsString)
+            grant(lab, mapOf("entitlement" to "platform.users", "limit" to 12, "reason" to " ")).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("SAAS_OVERRIDE_INVALID") }
+            }
+            grant(lab, mapOf("entitlement" to "platform.parking", "limit" to 1, "reason" to "Agreed")).andExpect {
+                jsonPath("$.code") { value("SAAS_ENTITLEMENT_UNKNOWN") }
+            }
+            grant(lab, mapOf("entitlement" to "quality.qc", "included" to false, "reason" to "Asked")).andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("SAAS_FEATURE_IN_EVERY_PLAN") }
+            }
+            val granted =
+                grant(lab, mapOf("entitlement" to "platform.users", "limit" to 12, "reason" to "Contract of December"))
+                    .andExpect { status { isCreated() } }
+                    .andReturn()
+                    .response.contentAsString
+            JsonPath.read<List<Int>>(granted, "$.limits[?(@.key == 'platform.users')].value") shouldBe listOf(12)
+            val override = JsonPath.read<String>(granted, "$.overrides[0].id")
+
+            val ended =
+                mvc
+                    .put("$LABS/$lab/entitlement-overrides/$override/end") {
+                        with(signIn.asOperator())
+                        with(csrfToken())
+                    }.andExpect { status { isOk() } }
+                    .andReturn()
+                    .response.contentAsString
+            JsonPath.read<List<Int>>(ended, "$.limits[?(@.key == 'platform.users')].value") shouldBe listOf(3)
+            JsonPath.read<List<Any>>(ended, "$.overrides").size shouldBe 0
+        }
+
+        @Test
         fun `staff never reach the ops API, not even a lab admin`() {
             val admin = signIn.asAdmin(tenants.create())
 
@@ -255,6 +331,60 @@ internal class LabsApiTest
                       "renewsOn": "${lab.renewsOn}"
                     }
                     """.trimIndent()
+            }
+
+        private fun addSite(
+            labId: String,
+            site: Map<String, Any>,
+            key: UUID = UUID.randomUUID(),
+        ): ResultActionsDsl = mvc.post("$LABS/$labId/sites") { send(site, key) }
+
+        private fun changeSite(
+            labId: String,
+            site: String,
+            version: Int,
+            change: Map<String, Any>,
+        ): ResultActionsDsl =
+            mvc.put("$LABS/$labId/sites/$site") {
+                send(change)
+                header("If-Match", "\"$version\"")
+            }
+
+        private fun grant(
+            labId: String,
+            override: Map<String, Any>,
+        ): ResultActionsDsl = mvc.post("$LABS/$labId/entitlement-overrides") { send(override, UUID.randomUUID()) }
+
+        private fun MockHttpServletRequestDsl.send(
+            body: Any,
+            key: UUID? = null,
+        ) {
+            with(signIn.asOperator())
+            with(csrfToken())
+            key?.let { header("Idempotency-Key", it) }
+            contentType = MediaType.APPLICATION_JSON
+            content = json.writeValueAsString(body)
+        }
+
+        /** Gives [site] a registration number and a GSTIN, as its lab admin would have. */
+        private fun giveStateDetails(site: String) {
+            TestDatabase.ownerConnection().use { connection ->
+                connection
+                    .prepareStatement(
+                        "update platform.site set registration_number = 'MH-1', gstin = '27AAPFU0939F1ZV' where id = ?",
+                    ).use {
+                        it.setObject(1, UUID.fromString(site))
+                        it.executeUpdate() shouldBe 1
+                    }
+            }
+        }
+
+        private fun stateDetails(site: String): List<String?> =
+            TestDatabase.ownerConnection().use { connection ->
+                connection.prepareStatement("select registration_number, gstin from platform.site where id = ?").use {
+                    it.setObject(1, UUID.fromString(site))
+                    it.executeQuery().use { row -> if (row.next()) listOf(row.getString(1), row.getString(2)) else emptyList() }
+                }
             }
 
         private fun renew(

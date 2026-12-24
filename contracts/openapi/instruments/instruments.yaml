@@ -45,13 +45,14 @@ paths:
       operationId: addAnalyzer
       summary: Add an analyzer
       description: >
-        An analyzer on the lab's network that an active device of the lab reaches over TCP, at the
-        device's site. It starts in validation: what it sends is kept and its results held until a
+        An analyzer on the lab's network that an active device of the lab reaches over TCP, or on a serial
+        port of its PC, at the device's site. It starts in validation: what it sends is kept and its results held until a
         signatory approves its interface validation. The device gets its analyzers once this
         commits. PLATFORM_PLAN_LIMIT_REACHED when the plan's analyzers are all in use;
         INSTRUMENTS_DEVICE_UNAVAILABLE when the device isn't an active device of a site the staff
         member works at; INSTRUMENTS_ANALYZER_NAME_TAKEN when another analyzer has the name;
-        INSTRUMENTS_LISTEN_PORT_TAKEN when another analyzer listens on the port of the device.
+        INSTRUMENTS_LISTEN_PORT_TAKEN when another analyzer listens on the port of the device;
+        INSTRUMENTS_SERIAL_PORT_TAKEN when another analyzer is on the serial port of the device.
       x-permission: instruments.analyzer.manage
       parameters:
         - $ref: '../common/parameters.yaml#/IdempotencyKey'
@@ -401,7 +402,8 @@ paths:
         live when it was sent, or else held. Its exact text never changes. INSTRUMENTS_RESULT_RESOLVED
         when it is no longer in the queue; INSTRUMENTS_SAMPLE_UNKNOWN when the lab hasn't accepted a
         sample with that ID; INSTRUMENTS_RESULT_UNMAPPED when the analyzer's code has no approved
-        mapping; INSTRUMENTS_RESULT_NOT_ORDERED when the sample wasn't accepted for the mapped test.
+        mapping; INSTRUMENTS_RESULT_NOT_ORDERED when the sample wasn't accepted for the mapped test;
+        INSTRUMENTS_RESULT_AMBIGUOUS when it has two tests the code is mapped to (ADR-144).
       x-permission: instruments.result.resolve
       parameters:
         - $ref: '#/components/parameters/ResultId'
@@ -500,32 +502,43 @@ components:
         reach patients; retired when no longer used.
     LinkMode:
       type: string
-      enum: [connect, listen]
+      enum: [connect, listen, serial]
       description: >
         Connect when the device connects to the analyzer's address; listen when the analyzer
-        connects to the device's port, accepted from the analyzer's address only.
+        connects to the device's port, accepted from the analyzer's address only; serial when the
+        analyzer is on a serial port of the device's PC.
     Dialect:
       type: string
-      enum: [lis02-a2]
-      description: The ASTM dialect the analyzer speaks; lis02-a2 is CLSI LIS02-A2 as the standard has it.
+      enum: [lis02-a2, hl7-v2-obr, hl7-v2-spm, ihe-law]
+      description: >
+        The dialect the analyzer speaks. lis02-a2 is ASTM, CLSI LIS02-A2 as the standard has it;
+        hl7-v2-obr is HL7 v2 with the sample ID in OBR-3, as versions before 2.5 have it, and
+        hl7-v2-spm HL7 v2 with it in SPM-2, as later ones do. Analyzers of these two send results and
+        aren't told a sample's tests. ihe-law is HL7 v2.5.1 as IHE's Laboratory Analytical Workflow
+        profile has it: the analyzer asks for a sample's tests, and is told them on a connection of
+        their own (ADR-134).
     MappingStatus:
       type: string
       enum: [draft, approved, retired]
     ResultOutcome:
       type: string
-      enum: [received, held, unmatched, unmapped, not-ordered, quality-control, dismissed]
+      enum: [received, held, unmatched, unmapped, not-ordered, ambiguous, quality-control, dismissed]
       description: >
         Received when it matched a test the sample was accepted for and the analyzer was live;
         held when it matched while the analyzer was in validation; unmatched when the lab doesn't
         know the sample ID; unmapped when the analyzer's code has no approved mapping; not-ordered
-        when the sample wasn't accepted for the test; quality-control for a QC sample; dismissed
+        when the sample wasn't accepted for the test; ambiguous when the code is mapped to several tests
+        and the sample has more than one of them (ADR-144); quality-control for a QC sample; dismissed
         when staff took it out of the unmatched queue as belonging to no patient's sample.
     AnalyzerLink:
       type: object
-      required: [mode, host, port]
+      required: [mode]
+      description: A host and a port to connect or listen, or the serial settings of a serial link.
       properties:
         mode:
           $ref: '#/components/schemas/LinkMode'
+        serial:
+          $ref: '#/components/schemas/SerialSettings'
         host:
           type: string
           minLength: 1
@@ -538,6 +551,55 @@ components:
           minimum: 1
           maximum: 65535
           example: 5000
+        ordersPort:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 65535
+          description: >
+            The analyzer's port for the tests it is told. An ihe-law analyzer needs one, on a link
+            that listens, and no other has one: INSTRUMENTS_ANALYZER_INVALID naming `ordersPort` or
+            `mode` otherwise.
+          example: 6000
+    SerialSettings:
+      type: object
+      required: [port, baudRate, dataBits, parity, stopBits, flowControl]
+      description: A serial port of the device's PC, and its line as the analyzer is set.
+      properties:
+        port:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: The port as the PC names it, COM1 to COM999 on Windows, or its path under /dev.
+          example: COM3
+        baudRate:
+          type: integer
+          format: int32
+          minimum: 300
+          maximum: 115200
+          description: One of 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600 and 115200.
+          example: 9600
+        dataBits:
+          type: integer
+          format: int32
+          minimum: 7
+          maximum: 8
+        parity:
+          $ref: '#/components/schemas/SerialParity'
+        stopBits:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2
+        flowControl:
+          $ref: '#/components/schemas/SerialFlowControl'
+    SerialParity:
+      type: string
+      enum: [none, odd, even]
+    SerialFlowControl:
+      type: string
+      enum: [none, rts-cts, xon-xoff]
+      description: How each end tells the other to wait, by the RTS and CTS wires, by XON and XOFF, or not at all.
     AnalyzerSettings:
       type: object
       required: [name, make, model, deviceId, link, dialect]
@@ -646,6 +708,25 @@ components:
           maxLength: 40
           description: The parameter's code within the test.
           example: WBC
+        unitWhenNone:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: >
+            The parameter's unit, when the analyzer sends this code's values with none and is set to
+            report them in it. Without it, each such value is validated on its own (ADR-127).
+          example: g/dL
+        unitSpellings:
+          type: array
+          maxItems: 5
+          description: >
+            How the analyzer writes the parameter's unit, where it isn't as the lab does. A value sent
+            in one of them is in the parameter's unit, once a signatory approves the mapping (ADR-144).
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
+          example: ['m[IU]/L']
     TestMapping:
       type: object
       required: [id, analyzerId, code, testId, parameterCode, status, createdAt, version]
@@ -663,6 +744,14 @@ components:
           format: uuid
         parameterCode:
           type: string
+        unitWhenNone:
+          type: string
+          description: The unit its values are in when the analyzer sends none, as the lab found it set.
+        unitSpellings:
+          type: array
+          description: The analyzer's spellings of the parameter's unit; absent when it has none (ADR-144).
+          items:
+            type: string
         status:
           $ref: '#/components/schemas/MappingStatus'
         createdAt:
@@ -737,10 +826,16 @@ components:
         resolvedAt:
           type: string
           format: date-time
-          description: When staff assigned it to its sample or dismissed it from the unmatched queue.
+          description: >
+            When it left the unmatched queue: staff assigned it to its sample or dismissed it, or it
+            attached by itself once its sample was accepted (ADR-092).
         resolutionNote:
           type: string
           description: Why it was dismissed.
+        takenBackAt:
+          type: string
+          format: date-time
+          description: When its value was withdrawn from the test it had matched, so it waits again (ADR-144).
     ResultAssignment:
       type: object
       required: [sampleId]
@@ -818,3 +913,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UnmatchedResult'
+        more:
+          type: boolean
+          description: Whether there are more than are listed; absent from a list that is never cut.

@@ -20,6 +20,9 @@ internal enum class RejectionReason(
 
     /** Past its stability limit. */
     PAST_STABILITY("past-stability"),
+
+    /** Lost or broken: the one reason for a sample the lab never received (ADR-145). */
+    LOST("lost"),
     ;
 
     companion object {

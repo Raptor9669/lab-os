@@ -93,6 +93,8 @@ class TestLabs(
     fun patient(
         desk: RequestPostProcessor,
         labReference: String? = null,
+        sex: String = "female",
+        birthYear: Int = BIRTH_YEAR,
     ): UUID =
         id(
             mvc.post("/api/v1/identity/patients") {
@@ -100,8 +102,8 @@ class TestLabs(
                     desk,
                     buildMap {
                         put("fullName", "Test Patient")
-                        put("sex", "female")
-                        put("birth", mapOf("birthYear" to BIRTH_YEAR))
+                        put("sex", sex)
+                        put("birth", mapOf("birthYear" to birthYear))
                         labReference?.let { put("labReference", it) }
                     },
                 )
@@ -133,6 +135,9 @@ class TestLabs(
         sensitive: Boolean = false,
         urgentHours: Int? = null,
         department: String = TestCatalog.HAEMATOLOGY,
+        stability: Map<String, Any>? = null,
+        timing: Map<String, Any>? = null,
+        reportComment: Map<String, Any>? = null,
     ): UUID {
         val test =
             catalog.orderable(
@@ -143,6 +148,9 @@ class TestLabs(
                 sensitive = sensitive,
                 urgentHours = urgentHours,
                 department = department,
+                stability = stability,
+                timing = timing,
+                reportComment = reportComment,
             )
         price(staff(tenant, StandardRole.LAB_ADMIN), test, amountPaise)
         return test
@@ -181,6 +189,28 @@ class TestLabs(
             },
         )
 
+    /** Cancels [visit]'s tests of [codes], or every test when none is named, as [staff] (ADR-100). */
+    fun cancelTests(
+        staff: RequestPostProcessor,
+        visit: UUID,
+        vararg codes: String,
+    ) {
+        val seen = mvc.get("/api/v1/orders/visits/$visit") { with(staff) }.andReturn().response.contentAsString
+        val items =
+            JsonPath
+                .read<List<Map<String, Any>>>(seen, "$.items[*]")
+                .filter { codes.isEmpty() || it["testCode"] in codes }
+                .map { it["id"] }
+        mvc
+            .post("/api/v1/orders/visits/$visit/test-cancellations") {
+                with(staff)
+                with(csrfToken())
+                header("Idempotency-Key", UUID.randomUUID())
+                contentType = MediaType.APPLICATION_JSON
+                content = json.writeValueAsString(mapOf("orderItemIds" to items, "reason" to "Not wanted"))
+            }.andExpect { status { is2xxSuccessful() } }
+    }
+
     /** The status of each test of [visit], in the order the desk ordered them, as [staff] see the visit. */
     fun itemStatuses(
         staff: RequestPostProcessor,
@@ -197,7 +227,8 @@ class TestLabs(
 
     /**
      * A rate card of [kind] the lab admin made, named [name], asking for [referenceLabel] if given,
-     * with [prices] by test and [unlisted] tests refused or at the walk-in price.
+     * with [prices] by test and [unlisted] tests refused or at the walk-in price; its payer settles
+     * later when it is [onCredit].
      */
     fun rateCard(
         tenant: TestTenant,
@@ -206,14 +237,22 @@ class TestLabs(
         kind: String = "scheme",
         referenceLabel: String? = null,
         unlisted: String = "refused",
+        onCredit: Boolean = false,
+        client: Map<String, String>? = null,
+        creditLimitPaise: Long? = null,
     ): UUID {
         val admin = staff(tenant, StandardRole.LAB_ADMIN)
-        val card =
-            id(
-                mvc.post("/api/v1/pricing/rate-cards") {
-                    sendJson(admin, mapOf("kind" to kind, "name" to name, "referenceLabel" to referenceLabel, "unlistedTests" to unlisted))
-                },
-            )
+        val settings =
+            mapOf(
+                "kind" to kind,
+                "name" to name,
+                "referenceLabel" to referenceLabel,
+                "unlistedTests" to unlisted,
+                "onCredit" to onCredit,
+                "client" to client,
+                "creditLimitPaise" to creditLimitPaise,
+            ).filterValues { it != null }
+        val card = id(mvc.post("/api/v1/pricing/rate-cards") { sendJson(admin, settings) })
         prices.forEach { (test, amountPaise) ->
             mvc
                 .post("/api/v1/pricing/rate-cards/$card/prices") { sendJson(admin, mapOf("testId" to test, "amountPaise" to amountPaise)) }
@@ -247,6 +286,19 @@ class TestLabs(
         }
         return made
     }
+
+    /** A panel [tenant]'s admin made with [code] and [tests], headed [name] on reports (ADR-113). */
+    fun panel(
+        tenant: TestTenant,
+        code: String,
+        name: String,
+        tests: List<UUID>,
+    ): UUID =
+        id(
+            mvc.post("/api/v1/catalog/panels") {
+                sendJson(staff(tenant, StandardRole.LAB_ADMIN), mapOf("code" to code, "name" to name, "testIds" to tests))
+            },
+        )
 
     /** Another open site of [tenant], with [code], in [stateCode]. */
     fun addSite(

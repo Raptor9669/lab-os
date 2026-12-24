@@ -31,6 +31,7 @@ import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
 import { lastDays, type Period, PeriodForm } from '../../app/period-form';
+import { MoreRows } from '../../app/more-rows';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { useRememberedState } from '../../app/screen-memory';
@@ -38,6 +39,7 @@ import { useCan } from '../../app/session';
 import { usePatientFormat } from '../patients/format';
 import { ageOn } from '../visits/visit-format';
 import { SAMPLES_FEATURE, SamplePermissions } from './permissions';
+import { useTubeName } from './tube-name';
 
 /** The rejection rate shown first: the last 30 days, today included. */
 const DEFAULT_DAYS = 30;
@@ -108,6 +110,7 @@ function Recollections() {
         {done === undefined ? null : <Alert tone="success">{done}</Alert>}
         {recollect.error === null ? null : <ProblemAlert problem={recollect.error} />}
         {message.error === null ? null : <ProblemAlert problem={message.error} />}
+        <MoreRows more={list.data?.more} />
         {list.isError ? (
           <ProblemAlert problem={list.error} onRetry={() => void list.refetch()} />
         ) : list.isPending ? (
@@ -179,6 +182,7 @@ interface ToRecollectProps {
 
 function ToRecollect({ samples, busy, onRecollect, onClose, onMessage }: ToRecollectProps) {
   const { t } = useTranslation('specimen');
+  const tubeName = useTubeName();
   const clock = useLabClock();
   const format = usePatientFormat();
   const today = todayInIst();
@@ -222,7 +226,7 @@ function ToRecollect({ samples, busy, onRecollect, onClose, onMessage }: ToRecol
                 {sample.visit.number}
               </Link>
             </TableCell>
-            <TableCell>{t(`tubes.${sample.tube}`)}</TableCell>
+            <TableCell>{tubeName(sample)}</TableCell>
             <TableCell>{sample.tests.map((test) => test.code).join(', ')}</TableCell>
             <TableCell>
               {sample.rejection === undefined ? null : t(`reasons.${sample.rejection.reason}`)}{' '}

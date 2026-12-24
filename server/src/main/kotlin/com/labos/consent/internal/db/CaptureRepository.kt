@@ -9,6 +9,7 @@ import com.labos.consent.internal.domain.Capture
 import com.labos.consent.internal.domain.CaptureChannel
 import com.labos.consent.internal.domain.CaptureSummary
 import com.labos.consent.internal.domain.ConsentEnd
+import com.labos.consent.internal.domain.Guardian
 import com.labos.consent.internal.domain.NoticeVersionRef
 import com.labos.consent.internal.domain.OpenConsent
 import com.labos.consent.internal.domain.PurposeChoice
@@ -42,6 +43,7 @@ internal class CaptureRepository(
             .set(CAPTURE.CAPTURED_AT, capture.capturedAt.atUtc())
             .set(CAPTURE.CAPTURED_BY, capture.capturedBy)
             .set(CAPTURE.INVITATION_ID, capture.invitationId)
+            .set(CAPTURE.GUARDIAN_NAME, capture.guardian?.name)
             .set(CAPTURE.RETENTION_CLASS, CAPTURE_RETENTION_CLASS)
             .onConflict(CAPTURE.MOBILE_CHECK_ID)
             .doNothing()
@@ -188,7 +190,7 @@ internal class CaptureRepository(
     private fun find(condition: Condition): Capture? {
         val record =
             dsl
-                .select(CAPTURE.asterisk(), NOTICE_VERSION.NUMBER, NOTICE_TEMPLATE.PURPOSES, MOBILE_CHECK.MOBILE)
+                .select(CAPTURE.asterisk(), NOTICE_VERSION.NUMBER, NOTICE_TEMPLATE.PURPOSES, MOBILE_CHECK.MOBILE, MOBILE_CHECK.RELATIONSHIP)
                 .from(CAPTURE)
                 .join(NOTICE_VERSION)
                 .on(NOTICE_VERSION.TENANT_ID.eq(CAPTURE.TENANT_ID), NOTICE_VERSION.ID.eq(CAPTURE.NOTICE_VERSION_ID))
@@ -219,6 +221,7 @@ internal class CaptureRepository(
             capturedBy = record.get(CAPTURE.CAPTURED_BY),
             choices = record.get(NOTICE_TEMPLATE.PURPOSES).filterNotNull().map { PurposeChoice(it, it in given) },
             invitationId = record.get(CAPTURE.INVITATION_ID),
+            guardian = record.get(CAPTURE.GUARDIAN_NAME)?.let { Guardian(it, record.get(MOBILE_CHECK.RELATIONSHIP)) },
         )
     }
 

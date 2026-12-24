@@ -138,7 +138,7 @@ internal class RunParallelRuns(
     }
 
     private fun viewable() {
-        entitlements.require(QualityFeatures.QC)
+        entitlements.requireReadable(QualityFeatures.QC)
         policy.require(QualityPermissions.EXPLAIN_DIFFERENCES, Purpose.QUALITY)
     }
 

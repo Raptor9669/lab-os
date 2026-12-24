@@ -18,6 +18,8 @@ tags:
     description: The lab's own tests and the base test each maps to.
   - name: tests
     description: The tests the lab offers, version by version, with their parameters and reference ranges.
+  - name: panels
+    description: The lab's panels, tests reported together under one heading (ADR-113).
   - name: packages
     description: The lab's packages of tests, ordered together at one price (ADR-052).
 paths:
@@ -359,7 +361,9 @@ paths:
         The pathologist's decision. An approved version is active from now and never changes; a
         rejection needs a reason, and leaves the draft open to change. CATALOG_TEST_DRAFT_REJECTED
         when the draft was rejected and hasn't been saved since; CATALOG_TEST_DEPARTMENT_MISSING
-        when it was saved before tests named their department, and must be saved again with one.
+        when it was saved before tests named their department, and must be saved again with one;
+        CATALOG_TEST_RANGE_GAPS when some patients have no range (`rangeGaps`) and the approval doesn't
+        say why that is right.
       x-permission: catalog.test.approve
       parameters:
         - $ref: '#/components/parameters/TestId'
@@ -394,6 +398,52 @@ paths:
           $ref: '../common/responses.yaml#/Conflict'
         '412':
           $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/catalog/tests/{testId}/retirement:
+    put:
+      tags: [tests]
+      operationId: setTestRetirement
+      summary: Stop ordering a test, or order it again
+      description: >
+        A retired test can't be ordered or priced, and neither can a package it is in (ADR-148). It keeps its code
+        and its versions, and tests of it already ordered are finished as before.
+      x-permission: catalog.test.edit
+      parameters:
+        - $ref: '#/components/parameters/TestId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestRetirement'
+      responses:
+        '200':
+          description: The test, retired or in use.
+          headers:
+            ETag:
+              description: The test's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Test'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
   /api/v1/catalog/tests/{testId}/versions/{versionNumber}:
     get:
       tags: [tests]
@@ -548,6 +598,131 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '412':
           $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/catalog/panels:
+    get:
+      tags: [panels]
+      operationId: listPanels
+      summary: List the lab's panels
+      description: Every panel the lab has, by code, each test at its active version, or without one when it has none.
+      x-permission: catalog.test.view
+      responses:
+        '200':
+          description: The panels.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PanelList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    post:
+      tags: [panels]
+      operationId: createPanel
+      summary: Make a panel
+      description: >
+        Makes an active panel with the lab's code for it, which never changes, a name and 2 to 30
+        of the lab's tests, each with an approved version. CATALOG_PANEL_INVALID names each field
+        at fault: code Format or Taken, name Required or Size, testIds Size, and testIds[i]
+        NotOrderable or Duplicate.
+      x-permission: catalog.panel.manage
+      parameters:
+        - $ref: '../common/parameters.yaml#/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPanel'
+      responses:
+        '201':
+          description: The panel.
+          headers:
+            Location:
+              description: The panel.
+              schema:
+                type: string
+            ETag:
+              description: The panel's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Panel'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+  /api/v1/catalog/panels/{panelId}:
+    get:
+      tags: [panels]
+      operationId: getPanel
+      summary: Get a panel
+      x-permission: catalog.test.view
+      parameters:
+        - $ref: '#/components/parameters/PanelId'
+      responses:
+        '200':
+          description: The panel.
+          headers:
+            ETag:
+              description: The panel's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Panel'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+    put:
+      tags: [panels]
+      operationId: changePanel
+      summary: Change or retire a panel
+      description: >
+        Replaces the panel's name, tests and status, at its version. A retired panel can't be
+        ordered; visits already made keep it as it was. Errors as when making a panel.
+      x-permission: catalog.panel.manage
+      parameters:
+        - $ref: '#/components/parameters/PanelId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PanelChange'
+      responses:
+        '200':
+          description: The panel, changed.
+          headers:
+            ETag:
+              description: The panel's version, for the next change to it.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Panel'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
 components:
   securitySchemes:
     session:
@@ -564,6 +739,13 @@ components:
         format: uuid
     MappingId:
       name: mappingId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PanelId:
+      name: panelId
       in: path
       required: true
       schema:
@@ -599,6 +781,13 @@ components:
       type: string
       enum: [any, female, male]
       description: Whom a range applies to. A patient whose sex is recorded as other gets ranges for `any` only.
+    Trimester:
+      type: string
+      enum: [first, second, third]
+      description: >
+        The trimester of pregnancy a range is for, on a range for women only (ADR-110): it applies to
+        a pregnant patient in that trimester, in place of the ranges that name none. Absent for a
+        range that says nothing of pregnancy.
     ReferenceRange:
       type: object
       required: [sex, ageFromDays, source]
@@ -633,6 +822,8 @@ components:
           description: >
             The critical high, at least the high limit: a value above it is flagged critical-high and
             opens a critical alert (ADR-068). Absent for none.
+        trimester:
+          $ref: '#/components/schemas/Trimester'
         source:
           type: string
           minLength: 1
@@ -671,6 +862,93 @@ components:
           $ref: '#/components/schemas/DeltaRule'
         calculation:
           $ref: '#/components/schemas/Calculation'
+        reflexes:
+          type: array
+          description: The tests its value may call for (ADR-112); absent for none.
+          items:
+            $ref: '#/components/schemas/ReflexRule'
+        displayUnit:
+          type: string
+          description: The unit reports print the value in, in place of the base test's (ADR-114); absent to print that one.
+          example: lakhs/cumm
+        rangeGaps:
+          type: array
+          description: >
+            Whom its ranges leave out, for a parameter with a unit: their values carry no range and no
+            flag. Absent when everyone has one (ADR-129).
+          items:
+            $ref: '#/components/schemas/RangeGap'
+    RangeGap:
+      type: object
+      description: >
+        Patients with no range: of a sex, from one day of age up to another, and in a trimester where
+        others have a range of their own.
+      required: [sex, ageFromDays]
+      properties:
+        sex:
+          $ref: '#/components/schemas/RangeSex'
+        ageFromDays:
+          type: integer
+          format: int32
+        ageToDays:
+          type: integer
+          format: int32
+          description: The day of age it ends before; absent for no end.
+        trimester:
+          $ref: '#/components/schemas/Trimester'
+    ReflexRuleForm:
+      type: object
+      description: >
+        A test of the lab's to add when the parameter's value calls for it (ADR-112): when it is
+        flagged outside its range, or is an abnormal answer, or when it is under or over a limit.
+        Only for a parameter with a unit or an answer list. Clinical content, approved with the
+        version. Errors name the rule itself with NoLimit when it says neither.
+      required: [testId, whenAbnormal, source]
+      properties:
+        testId:
+          type: string
+          format: uuid
+          description: Another of the lab's tests (Unknown), once for each parameter (Duplicate).
+        whenAbnormal:
+          type: boolean
+          description: Whether any abnormal value calls for it; then it has no limits (NotAllowed).
+        below:
+          type: number
+          description: >
+            A value under this calls for it, in the parameter's unit, with no more decimals than it is
+            reported to (Range, Decimals); only for a parameter with a unit.
+          example: 0.1
+        above:
+          type: number
+          description: A value over this calls for it, at least `below` when both are given (BelowLow).
+          example: 10
+        source:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Where the rule comes from (Required, Size).
+          example: Lab protocol, placeholder
+    ReflexRule:
+      type: object
+      required: [testId, testCode, testName, whenAbnormal, source]
+      properties:
+        testId:
+          type: string
+          format: uuid
+        testCode:
+          type: string
+          example: FT4
+        testName:
+          type: string
+          example: Free T4
+        whenAbnormal:
+          type: boolean
+        below:
+          type: number
+        above:
+          type: number
+        source:
+          type: string
     Calculation:
       type: object
       description: >
@@ -685,7 +963,11 @@ components:
           type: string
           minLength: 1
           maxLength: 200
-          description: Required, or Format when it is anything but arithmetic on codes in braces.
+          description: >
+            Required, or Format when it is anything but arithmetic on codes in braces: numbers, `+ - * / ^`, brackets,
+            `age` (completed years), `sex(a, b)` (a for a female patient, b for a male one), `min(a, b)`, `max(a, b)`
+            and `agefrom(18, a)` (a for a patient at least that old). A patient a formula gives nothing for has a
+            value that can't be calculated (ADR-149).
           example: '{TC} - {HDL} - {TG} / 5'
         source:
           type: string
@@ -789,6 +1071,17 @@ components:
           $ref: '#/components/schemas/DeltaRule'
         calculation:
           $ref: '#/components/schemas/Calculation'
+        reflexes:
+          type: array
+          maxItems: 5
+          description: Only for a parameter with a unit or answers (NotAllowed otherwise), at most 5 (Size).
+          items:
+            $ref: '#/components/schemas/ReflexRuleForm'
+        displayUnit:
+          type: string
+          maxLength: 30
+          description: One of the base test's `displayUnits` (NotAllowed otherwise); absent to print its own unit (ADR-114).
+          example: lakhs/cumm
     TurnaroundTime:
       type: object
       required: [routine]
@@ -841,6 +1134,77 @@ components:
           description: >
             A sensitive test, such as HIV, a genetic test or one PCPNDT flags: its report is never
             sent by WhatsApp or SMS on its own (plan §3.5).
+        stability:
+          $ref: '#/components/schemas/SampleStability'
+        timing:
+          $ref: '#/components/schemas/CollectionTiming'
+        reportComment:
+          $ref: '#/components/schemas/ReportComment'
+    ReportComment:
+      type: object
+      description: >
+        What every report of the test prints under its values, such as how to read them (ADR-131). The
+        same for every patient: the pathologist approves it with the version, and nothing chooses it.
+      required: [text, source]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Printed as written, line breaks included.
+        source:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Where it comes from, such as a guideline and its year. It isn't printed.
+    CollectionTiming:
+      type: object
+      description: >
+        When the sample is taken, for a test where it matters (ADR-130). Tests at different timings are
+        never collected in one sample.
+      required: [moment]
+      properties:
+        moment:
+          type: string
+          enum: [fasting, before-dose, after-meal, after-dose]
+          description: >
+            `before-dose`: just before the next dose of a medicine. `after-dose`: after one, or after a
+            drink given for the test, such as glucose.
+        minutesAfter:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1440
+          description: Minutes since the meal or the dose; with `after-meal` and `after-dose` only, and always.
+          example: 120
+    SampleStability:
+      type: object
+      required: [source]
+      description: >
+        How many hours after collection the lab may still receive the test's sample, at room
+        temperature, in the fridge (2–8 °C) and frozen (ADR-111): at least one of them. A temperature
+        left out is one the sample isn't sent at.
+      properties:
+        roomHours:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 8760
+        fridgeHours:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 8760
+        frozenHours:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 8760
+        source:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Where the limits come from, such as the kit's insert.
     NewTest:
       type: object
       required: [code, version]
@@ -883,6 +1247,12 @@ components:
         sensitive:
           type: boolean
           description: Whether its report is never sent by WhatsApp or SMS on its own (plan §3.5).
+        stability:
+          $ref: '#/components/schemas/SampleStability'
+        timing:
+          $ref: '#/components/schemas/CollectionTiming'
+        reportComment:
+          $ref: '#/components/schemas/ReportComment'
         updatedAt:
           type: string
           format: date-time
@@ -897,6 +1267,9 @@ components:
         reviewNote:
           type: string
           description: The pathologist's note on approving, or their reason for rejecting.
+        rangeGapsReason:
+          type: string
+          description: Why some patients have no range, as the pathologist said on approving it.
         rejectedAt:
           type: string
           format: date-time
@@ -940,6 +1313,17 @@ components:
           description: Every version, newest first.
           items:
             $ref: '#/components/schemas/TestVersionSummary'
+        retiredAt:
+          type: string
+          format: date-time
+          description: When the lab stopped doing the test; absent for one in use.
+    TestRetirement:
+      type: object
+      required: [retired]
+      properties:
+        retired:
+          type: boolean
+          description: Whether the lab has stopped doing the test.
     TestSummary:
       type: object
       required: [id, code, name]
@@ -958,6 +1342,9 @@ components:
           description: The active version's number; absent until one is approved.
         draftStatus:
           $ref: '#/components/schemas/TestVersionStatus'
+        retired:
+          type: boolean
+          description: True when the lab has stopped doing it; absent for a test in use.
     TestList:
       type: object
       required: [items]
@@ -977,6 +1364,14 @@ components:
           type: string
           maxLength: 500
           description: Required to reject.
+        rangeGapsReason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: >
+            Why it is right that some patients have no range. Required to approve a version with
+            `rangeGaps`, and not kept for one without (ADR-129).
+          example: The test is offered to adults only
     BaseTest:
       type: object
       required: [code, name, loinc, specimen]
@@ -994,6 +1389,12 @@ components:
           type: string
           description: The UCUM unit. Absent for a test with no unit.
           example: g/dL
+        displayUnits:
+          type: array
+          description: The units a report can print it in instead, each converted exactly (ADR-114); absent for none.
+          items:
+            type: string
+            example: lakhs/cumm
         specimen:
           type: string
           example: Blood specimen
@@ -1193,3 +1594,82 @@ components:
           properties:
             status:
               $ref: '#/components/schemas/PackageStatus'
+    PanelStatus:
+      type: string
+      description: An active panel heads its tests on new visits; a retired one doesn't, and is kept because visits name it.
+      enum: [active, retired]
+    PanelTest:
+      type: object
+      required: [testId, code]
+      properties:
+        testId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+          description: The active version's name; absent when the test has no active version, so the panel can't be ordered.
+    Panel:
+      type: object
+      required: [id, code, name, status, tests, orderable, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/PanelStatus'
+        tests:
+          type: array
+          description: In the panel's order.
+          items:
+            $ref: '#/components/schemas/PanelTest'
+        orderable:
+          type: boolean
+          description: Active, with every test at an active version.
+        version:
+          type: integer
+    PanelList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Panel'
+    PanelSettings:
+      type: object
+      required: [name, testIds]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        testIds:
+          type: array
+          description: The lab's tests, in the order the panel lists them.
+          minItems: 2
+          maxItems: 30
+          items:
+            type: string
+            format: uuid
+    NewPanel:
+      allOf:
+        - $ref: '#/components/schemas/PanelSettings'
+        - type: object
+          required: [code]
+          properties:
+            code:
+              $ref: '#/components/schemas/TestCode'
+    PanelChange:
+      allOf:
+        - $ref: '#/components/schemas/PanelSettings'
+        - type: object
+          required: [status]
+          properties:
+            status:
+              $ref: '#/components/schemas/PanelStatus'

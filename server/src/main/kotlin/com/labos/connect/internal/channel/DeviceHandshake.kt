@@ -8,7 +8,6 @@ import com.labos.connect.internal.ca.DeviceCertificates
 import com.labos.connect.internal.ca.Pem
 import com.labos.connect.internal.ca.serial
 import jakarta.servlet.http.HttpServletRequest
-import jakarta.servlet.http.HttpServletRequestWrapper
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.server.ServerHttpRequest
@@ -84,29 +83,10 @@ internal class DeviceHandshake(
 
     /**
      * Where the channel came from (ADR-049): the TCP peer when the server ends TLS itself; behind the
-     * load balancer, the address it appended last to `X-Forwarded-For`, the one it saw. Earlier
-     * entries are the client's own to write, so they are never read. Null when it isn't an address.
-     *
-     * Both are read from the request as it arrived. The application's forwarded-header filter gives
-     * the first `X-Forwarded-For` entry as the remote address, and hides the header: an entry the
-     * device could have written itself, which would let a helper claim to be at any site.
+     * load balancer, the address it saw, which Tomcat reads from the entry the load balancer added to
+     * `X-Forwarded-For` and never from the client's own (ADR-107). Null when it isn't an address.
      */
-    private fun addressOf(request: HttpServletRequest): String? {
-        val arrived = asArrived(request)
-        val seen =
-            when (properties.channel.clientCertificate) {
-                ClientCertificate.TLS -> arrived.remoteAddr
-                ClientCertificate.HEADER -> arrived.getHeaders(FORWARDED_FOR)?.toList()?.lastOrNull()?.substringAfterLast(',')?.trim()
-            }
-        return seen?.takeIf(::isAddress)
-    }
-
-    /** [request] without the wrappers filters put around it. */
-    private fun asArrived(request: HttpServletRequest): HttpServletRequest {
-        var current = request
-        while (current is HttpServletRequestWrapper) current = current.request as HttpServletRequest
-        return current
-    }
+    private fun addressOf(request: HttpServletRequest): String? = request.remoteAddr?.takeIf(::isAddress)
 
     /** Whether [text] is an IPv4 or IPv6 address, read without looking any name up. */
     private fun isAddress(text: String): Boolean =
@@ -130,7 +110,6 @@ internal class DeviceHandshake(
 
         /** The leaf certificate the mutual-TLS load balancer checked (guide §11.2). */
         const val CERTIFICATE_HEADER = "X-Amzn-Mtls-Clientcert-Leaf"
-        private const val FORWARDED_FOR = "X-Forwarded-For"
         private const val TLS_CERTIFICATES = "jakarta.servlet.request.X509Certificate"
         private val log = LoggerFactory.getLogger(DeviceHandshake::class.java)
 

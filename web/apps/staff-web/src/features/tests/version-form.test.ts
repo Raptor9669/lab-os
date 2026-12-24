@@ -1,12 +1,15 @@
 import { bloodGroup, haemoglobin } from '../../test/fixtures';
 import {
   emptyRange,
+  emptyReflex,
   emptyVersion,
   fromDays,
   noCalculation,
   noDelta,
   type ParameterValues,
   type RangeValues,
+  type ReflexValues,
+  type TimingValues,
   toDays,
   versionSchema,
   type VersionValues,
@@ -30,11 +33,13 @@ function hb(...ranges: Partial<RangeValues>[]): ParameterValues {
     name: 'Haemoglobin',
     baseTest: haemoglobin,
     decimals: '1',
+    displayUnit: '',
     ranges: ranges.map((range) => ({ ...emptyRange(), source: 'Placeholder source', low: '1', ...range })),
     entry: 'text',
     answers: [],
     delta: noDelta(),
     calculation: noCalculation(),
+    reflexes: [],
   };
 }
 
@@ -45,12 +50,21 @@ function card(entry: ParameterValues['entry'], ...answers: { label: string; abno
     name: 'Card',
     baseTest: bloodGroup,
     decimals: '',
+    displayUnit: '',
     ranges: [],
     entry,
     answers: answers.map((answer) => ({ abnormal: false, ...answer })),
     delta: noDelta(),
     calculation: noCalculation(),
+    reflexes: [],
   };
+}
+
+/** Another of the lab's tests, for a reflex rule to add. */
+const FT4 = { id: '6a7b8c9d-0e1f-4a2b-8c3d-4e5f60718293', code: 'FT4', name: 'Free T4' };
+
+function reflex(test: typeof FT4, values: Partial<ReflexValues> = {}): ReflexValues {
+  return { ...emptyReflex(), test, source: 'Placeholder source', ...values };
 }
 
 function problems(values: VersionValues): string[] {
@@ -89,7 +103,7 @@ describe('the form rules', () => {
       'parameters.0.calculation.formula required',
       'parameters.0.calculation.source required',
     ]);
-    expect(problems(version({ ...hb({ high: '15.5' }), calculation: { ...calculation, formula: 'HB ^ 2' } }))).toEqual([
+    expect(problems(version({ ...hb({ high: '15.5' }), calculation: { ...calculation, formula: 'HB % 2' } }))).toEqual([
       'parameters.0.calculation.formula formula',
     ]);
   });
@@ -128,6 +142,57 @@ describe('the form rules', () => {
       'parameters.0.delta.maxChange deltaChange',
       'parameters.0.delta.maxPercent deltaPercent',
       'parameters.0.delta.withinDays deltaDays',
+    ]);
+  });
+
+  it('sends a report comment with its source, both or neither [REQ-CATL-019]', () => {
+    const commented = (text: string, source: string) => ({ ...version(hb({})), reportComment: { text, source } });
+    expect(versionSchema.parse(commented(' ', ''))).not.toHaveProperty('reportComment');
+    expect(versionSchema.parse(commented(' Placeholder comment ', 'Fixture guideline')).reportComment).toEqual({
+      text: 'Placeholder comment',
+      source: 'Fixture guideline',
+    });
+    expect(problems(commented('Placeholder comment', ''))).toEqual(['reportComment.source required']);
+    expect(problems(commented('', 'Fixture guideline'))).toEqual(['reportComment.text required']);
+    expect(problems(commented('x'.repeat(1001), 'Fixture guideline'))).toEqual(['reportComment.text tooLong']);
+  });
+
+  it('sends stability limits with their source, and none when all are blank [REQ-CATL-013]', () => {
+    expect(versionSchema.parse(version(hb({})))).not.toHaveProperty('stability');
+    const limits = { roomHours: '8', fridgeHours: '', frozenHours: '720', source: ' Kit insert ' };
+    expect(versionSchema.parse({ ...version(hb({})), stability: limits }).stability).toEqual({
+      roomHours: 8,
+      frozenHours: 720,
+      source: 'Kit insert',
+    });
+
+    const none = { roomHours: '', fridgeHours: '', frozenHours: '', source: 'Kit insert' };
+    expect(problems({ ...version(hb({})), stability: none })).toEqual(['stability.roomHours stabilityNoLimit']);
+    expect(problems({ ...version(hb({})), stability: { ...none, fridgeHours: '1.5', source: '' } })).toEqual([
+      'stability.fridgeHours stabilityHours',
+      'stability.source required',
+    ]);
+  });
+
+  it('sends when the sample is taken, with the minutes only after a meal or a dose [REQ-CATL-018]', () => {
+    const at = (moment: TimingValues['moment'], minutesAfter = '') => ({
+      ...version(hb({})),
+      timing: { moment, minutesAfter },
+    });
+    expect(versionSchema.parse(at(''))).not.toHaveProperty('timing');
+    expect(versionSchema.parse(at('fasting', '120')).timing).toEqual({ moment: 'fasting' });
+    expect(versionSchema.parse(at('after-meal', ' 120 ')).timing).toEqual({ moment: 'after-meal', minutesAfter: 120 });
+    expect(problems(at('after-dose'))).toEqual(['timing.minutesAfter timingMinutes']);
+    expect(problems(at('after-dose', '1441'))).toEqual(['timing.minutesAfter timingMinutes']);
+  });
+
+  it('sends the trimester a range for women is for, and refuses one on any other range [REQ-CATL-012]', () => {
+    const parsed = versionSchema.parse(version(hb({ sex: 'female', trimester: 'second' }, { sex: 'female' })));
+    expect(parsed.parameters[0]?.ranges.map((range) => range.trimester)).toEqual(['second', undefined]);
+
+    expect(problems(version(hb({ sex: 'any', trimester: 'first' }, { sex: 'male', trimester: 'first' })))).toEqual([
+      'parameters.0.ranges.0.trimester trimesterFemale',
+      'parameters.0.ranges.1.trimester trimesterFemale',
     ]);
   });
 
@@ -175,6 +240,47 @@ describe('the form rules', () => {
     ]);
   });
 
+  it('sends the tests a value calls for, by its range or limits, or for an abnormal answer [REQ-CATL-014]', () => {
+    const limited = reflex(FT4, { when: 'limits', below: '0.1', above: '10' });
+    const answered = {
+      ...card('answers', { label: 'Positive', abnormal: true }, { label: 'Negative' }),
+      reflexes: [limited],
+    };
+    const parsed = versionSchema.parse(version({ ...hb({}), reflexes: [limited] }, answered));
+
+    expect(parsed.parameters[0]?.reflexes).toEqual([
+      { testId: FT4.id, whenAbnormal: false, below: 0.1, above: 10, source: 'Placeholder source' },
+    ]);
+    // An answer has no limits to be past: the rule is for an abnormal one.
+    expect(parsed.parameters[1]?.reflexes).toEqual([
+      { testId: FT4.id, whenAbnormal: true, source: 'Placeholder source' },
+    ]);
+  });
+
+  it('wants each reflex rule to name a test once, with a limit when it goes by limits, and its source [REQ-CATL-014]', () => {
+    const rules = [
+      emptyReflex(),
+      reflex(FT4, { when: 'limits', source: ' ' }),
+      reflex(FT4, { when: 'limits', below: '5', above: '2' }),
+    ];
+    expect(problems(version({ ...hb({}), reflexes: rules }))).toEqual([
+      'parameters.0.reflexes.0.test reflexTestRequired',
+      'parameters.0.reflexes.0.source required',
+      'parameters.0.reflexes.1.below reflexNoLimit',
+      'parameters.0.reflexes.1.source required',
+      'parameters.0.reflexes.2.test duplicateReflex',
+      'parameters.0.reflexes.2.above reflexAboveBelow',
+    ]);
+  });
+
+  it('sends the display unit chosen, and nothing for the unit of the base test [REQ-CATL-016]', () => {
+    const sent = (displayUnit: string) =>
+      versionSchema.parse(version({ ...hb({}), displayUnit })).parameters[0]?.displayUnit;
+
+    expect(sent('lakhs/cumm')).toBe('lakhs/cumm');
+    expect(sent('')).toBeUndefined();
+  });
+
   it('sends a parameter without a unit with no decimals and no ranges', () => {
     const parsed = versionSchema.parse(
       version({
@@ -182,11 +288,13 @@ describe('the form rules', () => {
         name: 'Blood group',
         baseTest: bloodGroup,
         decimals: '3',
+        displayUnit: '',
         ranges: [emptyRange()],
         entry: 'text',
         answers: [],
         delta: { on: true, maxChange: '2', maxPercent: '', withinDays: '30', source: 'Placeholder' },
         calculation: { on: true, formula: '{A} * 2', source: 'Placeholder' },
+        reflexes: [emptyReflex()],
       }),
     );
 
@@ -206,6 +314,7 @@ describe('the form rules', () => {
         ...hb(),
         name: 'Repeat',
         decimals: '5',
+        displayUnit: '',
       }),
       routineHours: '4',
       urgentHours: '6',

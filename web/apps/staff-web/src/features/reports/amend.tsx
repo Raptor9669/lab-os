@@ -1,5 +1,10 @@
 import { ApiProblem, newIdempotencyKey } from '@labos/api-client';
-import { getGetReportQueryKey, type ReportDetails, useAmendReport } from '@labos/api-client/reporting';
+import {
+  getGetReportQueryKey,
+  type ReportDetails,
+  useAmendReport,
+  useCallOffAmendment,
+} from '@labos/api-client/reporting';
 import { Alert, Button, Field, Textarea } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -11,7 +16,7 @@ const REASON_LENGTH = 500;
 
 /**
  * Reopening a signed report to amend it (ADR-073), for a signatory: why, and which tests go back to
- * the bench; none when only the visit's details were wrong. The signed version stands until the next
+ * the bench, and which leave it for good (ADR-141); none when only the visit's details were wrong. The signed version stands until the next
  * one is signed, which replaces it and goes to everyone who had it.
  */
 export function AmendReport({ report }: { report: ReportDetails }) {
@@ -54,6 +59,7 @@ function AmendForm({ report, onCancel }: { report: ReportDetails; onCancel: () =
   const [reason, setReason] = useState('');
   const [missing, setMissing] = useState(false);
   const [reopened, setReopened] = useState<string[]>([]);
+  const [withdrawn, setWithdrawn] = useState<string[]>([]);
   const amend = useAmendReport({
     mutation: {
       onSuccess: (amended) => {
@@ -69,6 +75,8 @@ function AmendForm({ report, onCancel }: { report: ReportDetails; onCancel: () =
     test.validated && test.testResultId !== undefined ? [{ id: test.testResultId, name: test.name }] : [],
   );
 
+  const nothingLeft = withdrawn.length > 0 && withdrawn.length === tests.length;
+
   useEffect(() => {
     input.current?.focus();
   }, []);
@@ -82,10 +90,14 @@ function AmendForm({ report, onCancel }: { report: ReportDetails; onCancel: () =
         event.preventDefault();
         const typed = reason.trim();
         setMissing(typed === '');
-        if (typed === '') return;
+        if (typed === '' || nothingLeft) return;
         amend.mutate({
           reportId: report.id,
-          data: { reason: typed, testResultIds: reopened },
+          data: {
+            reason: typed,
+            testResultIds: reopened,
+            ...(withdrawn.length === 0 ? {} : { withdrawnTestResultIds: withdrawn }),
+          },
           headers: { 'Idempotency-Key': newIdempotencyKey() },
         });
       }}
@@ -114,22 +126,35 @@ function AmendForm({ report, onCancel }: { report: ReportDetails; onCancel: () =
         <legend className="mb-1 font-medium">{t('amend.tests')}</legend>
         <p className="text-sm text-muted-foreground">{t('amend.testsHint')}</p>
         {tests.map((test) => (
-          <label key={test.id} className="flex w-fit cursor-pointer items-center gap-3">
-            <input
-              type="checkbox"
-              className="size-5 shrink-0 accent-primary"
-              checked={reopened.includes(test.id)}
-              onChange={(event) => {
-                const checked = event.target.checked;
-                setReopened((current) =>
-                  checked ? [...current, test.id] : current.filter((each) => each !== test.id),
-                );
-              }}
-            />
-            {test.name}
-          </label>
+          <TestChoice
+            key={test.id}
+            label={test.name}
+            checked={reopened.includes(test.id)}
+            disabled={withdrawn.includes(test.id)}
+            onChange={(checked) => {
+              setReopened((current) => chosen(current, test.id, checked));
+            }}
+          />
         ))}
       </fieldset>
+      {tests.length < 2 ? null : (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 font-medium">{t('amend.withdraw')}</legend>
+          <p className="max-w-prose text-sm text-muted-foreground">{t('amend.withdrawHint')}</p>
+          {tests.map((test) => (
+            <TestChoice
+              key={test.id}
+              label={t('amend.withdrawTest', { test: test.name })}
+              checked={withdrawn.includes(test.id)}
+              disabled={reopened.includes(test.id)}
+              onChange={(checked) => {
+                setWithdrawn((current) => chosen(current, test.id, checked));
+              }}
+            />
+          ))}
+          {nothingLeft ? <Alert tone="danger">{t('amend.withdrawEvery')}</Alert> : null}
+        </fieldset>
+      )}
       <Alert tone="warning">{t('amend.warning')}</Alert>
       {amend.error === null || placed ? null : <ProblemAlert problem={amend.error} />}
       <div className="flex gap-3">
@@ -141,5 +166,70 @@ function AmendForm({ report, onCancel }: { report: ReportDetails; onCancel: () =
         </Button>
       </div>
     </form>
+  );
+}
+
+/** [current] with [id] among it, or no longer. */
+function chosen(current: string[], id: string, checked: boolean): string[] {
+  return checked ? [...current, id] : current.filter((each) => each !== id);
+}
+
+function TestChoice({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex w-fit cursor-pointer items-center gap-3">
+      <input
+        type="checkbox"
+        className="size-5 shrink-0 accent-primary"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => {
+          onChange(event.target.checked);
+        }}
+      />
+      {label}
+    </label>
+  );
+}
+
+/**
+ * Calling off the amendment under way when nothing turned out to be wrong (ADR-141): the signed
+ * version stands again, and no one is sent another. The server refuses while a test is still at the
+ * bench, or once anything the report prints has changed.
+ */
+export function CallOffAmendment({ report }: { report: ReportDetails }) {
+  const { t } = useTranslation('reporting');
+  const queryClient = useQueryClient();
+  const callOff = useCallOffAmendment({
+    mutation: {
+      onSuccess: (signed) => {
+        queryClient.setQueryData(getGetReportQueryKey(report.id), signed);
+      },
+    },
+  });
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="max-w-prose text-sm text-muted-foreground">{t('amend.callOffHint')}</p>
+      {callOff.error === null ? null : <ProblemAlert problem={callOff.error} />}
+      <Button
+        variant="secondary"
+        className="w-fit"
+        disabled={callOff.isPending}
+        onClick={() => {
+          callOff.mutate({ reportId: report.id });
+        }}
+      >
+        {callOff.isPending ? t('amend.callingOff') : t('amend.callOff')}
+      </Button>
+    </div>
   );
 }

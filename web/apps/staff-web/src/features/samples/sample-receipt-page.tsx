@@ -26,11 +26,14 @@ import { useCan } from '../../app/session';
 import { usePatientFormat } from '../patients/format';
 import { ageOn } from '../visits/visit-format';
 import { SAMPLES_FEATURE, SamplePermissions } from './permissions';
+import { AcceptWithRemarksForm } from './accept-with-remarks';
 import { PourAliquotForm } from './pour-aliquot';
 import { RejectSampleForm } from './reject-sample';
 import { SampleNote } from './sample-note';
 import { SampleStatus } from './sample-status';
 import { readyForNextScan } from './scan-field';
+import { useStabilityLines } from './stability';
+import { useTubeName } from './tube-name';
 
 /** A sample ID as a scanner or a person types it: 10 digits; the server checks the last one. */
 const SAMPLE_ID = /^[0-9]{10}$/;
@@ -66,6 +69,16 @@ function SampleReceipt() {
   const [scanned, setScanned] = useState<Specimen[]>([]);
   const [rejecting, setRejecting] = useState<Specimen>();
   const [pouring, setPouring] = useState<Specimen>();
+  const [remarking, setRemarking] = useState<Specimen>();
+  /** Opens at most one form under the list: the one given, if any. */
+  const open = (form: { rejecting?: Specimen; pouring?: Specimen; remarking?: Specimen } = {}) => {
+    setOutcome(undefined);
+    setRejecting(form.rejecting);
+    setPouring(form.pouring);
+    setRemarking(form.remarking);
+  };
+
+  const stabilityLines = useStabilityLines();
 
   const remember = (sample: Specimen) => {
     setScanned((list) => [sample, ...list.filter((each) => each.id !== sample.id)]);
@@ -74,7 +87,8 @@ function SampleReceipt() {
     mutationFn: async (sampleId) => {
       const sample = (await listSpecimens({ sampleId })).items[0];
       if (sample === undefined) return { kind: 'notFound', sampleId };
-      if (sample.status === 'collected') return { kind: 'received', sample: await recordReceipt(sample.id) };
+      if (sample.status === 'collected' || sample.status === 'in-transit')
+        return { kind: 'received', sample: await recordReceipt(sample.id) };
       return { kind: sample.status === 'labelled' ? 'notCollected' : 'alreadyReceived', sample };
     },
     onSuccess: (receipt) => {
@@ -84,6 +98,14 @@ function SampleReceipt() {
         return;
       }
       remember(receipt.sample);
+      const past = stabilityLines(receipt.sample);
+      if (receipt.kind === 'received' && past.length > 0) {
+        setOutcome({
+          tone: 'warning',
+          text: t('receipt.receivedPast', { sampleId: receipt.sample.sampleId, warnings: past.join(' ') }),
+        });
+        return;
+      }
       const tone = receipt.kind === 'received' ? 'success' : receipt.kind === 'notCollected' ? 'warning' : 'info';
       setOutcome({ tone, text: t(`receipt.${receipt.kind}`, { sampleId: receipt.sample.sampleId }) });
     },
@@ -173,19 +195,33 @@ function SampleReceipt() {
               samples={scanned}
               accepting={accept.isPending ? accept.variables.specimenId : undefined}
               onAccept={(sample) => {
-                setOutcome(undefined);
-                setRejecting(undefined);
+                open();
                 accept.mutate({ specimenId: sample.id });
               }}
+              onAcceptWithRemarks={(sample) => {
+                open({ remarking: sample });
+              }}
               onReject={(sample) => {
-                setOutcome(undefined);
-                setPouring(undefined);
-                setRejecting(sample);
+                open({ rejecting: sample });
               }}
               onPour={(sample) => {
-                setOutcome(undefined);
-                setRejecting(undefined);
-                setPouring(sample);
+                open({ pouring: sample });
+              }}
+            />
+          )}
+          {remarking === undefined ? null : (
+            <AcceptWithRemarksForm
+              key={remarking.id}
+              sample={remarking}
+              onAccepted={(accepted) => {
+                remember(accepted);
+                setRemarking(undefined);
+                setOutcome({ tone: 'success', text: t('receipt.accepted', { sampleId: accepted.sampleId }) });
+                input.current?.focus();
+              }}
+              onCancel={() => {
+                setRemarking(undefined);
+                input.current?.focus();
               }}
             />
           )}
@@ -242,13 +278,15 @@ interface ScannedSamplesProps {
   samples: Specimen[];
   accepting: string | undefined;
   onAccept: (sample: Specimen) => void;
+  onAcceptWithRemarks: (sample: Specimen) => void;
   onReject: (sample: Specimen) => void;
   onPour: (sample: Specimen) => void;
 }
 
 /** The samples scanned here, the latest first, with the patient to check each label against. */
-function ScannedSamples({ samples, accepting, onAccept, onReject, onPour }: ScannedSamplesProps) {
+function ScannedSamples({ samples, accepting, onAccept, onAcceptWithRemarks, onReject, onPour }: ScannedSamplesProps) {
   const { t } = useTranslation('specimen');
+  const tubeName = useTubeName();
   const format = usePatientFormat();
   const canAccept = useCan(SamplePermissions.accept);
   const canPour = useCan(SamplePermissions.aliquot);
@@ -278,7 +316,7 @@ function ScannedSamples({ samples, accepting, onAccept, onReject, onPour }: Scan
               </span>{' '}
               <span className="font-mono text-sm text-muted-foreground">{sample.patient.number}</span>
             </TableCell>
-            <TableCell>{t(`tubes.${sample.tube}`)}</TableCell>
+            <TableCell>{tubeName(sample)}</TableCell>
             <TableCell>{sample.tests.map((test) => test.code).join(', ')}</TableCell>
             <TableCell>
               <SampleStatus status={sample.status} /> <SampleNote sample={sample} />
@@ -300,6 +338,17 @@ function ScannedSamples({ samples, accepting, onAccept, onReject, onPour }: Scan
                     size="sm"
                     variant="secondary"
                     disabled={accepting !== undefined}
+                    aria-label={t('remarks.actionLabel', { sampleId: sample.sampleId })}
+                    onClick={() => {
+                      onAcceptWithRemarks(sample);
+                    }}
+                  >
+                    {t('remarks.action')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={accepting !== undefined}
                     aria-label={t('reject.actionLabel', { sampleId: sample.sampleId })}
                     onClick={() => {
                       onReject(sample);
@@ -308,9 +357,10 @@ function ScannedSamples({ samples, accepting, onAccept, onReject, onPour }: Scan
                     {t('reject.action')}
                   </Button>
                 </div>
-              ) : (canPour || canAccept) && sample.status === 'accepted' ? (
+              ) : (canPour && sample.status === 'accepted') ||
+                (canAccept && (sample.status === 'accepted' || sample.status === 'stored')) ? (
                 <div className="flex justify-end gap-2">
-                  {canPour ? (
+                  {canPour && sample.status === 'accepted' ? (
                     <Button
                       size="sm"
                       variant="secondary"
@@ -322,7 +372,7 @@ function ScannedSamples({ samples, accepting, onAccept, onReject, onPour }: Scan
                       {t('aliquot.action')}
                     </Button>
                   ) : null}
-                  {/* A sample found bad at the analyzer is rejected after acceptance too (ADR-102). */}
+                  {/* A sample found bad at the analyzer is rejected after acceptance too (ADR-102), even once stored (ADR-147). */}
                   {canAccept ? (
                     <Button
                       size="sm"

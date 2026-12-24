@@ -116,14 +116,15 @@ internal class Labs(
         }
     }
 
-    /** Moves a lab to [plan], by the rules of [Subscriptions.change], and returns where it now stands. */
+    /** Moves a lab to [plan], [atOnce] if asked, by the rules of [Subscriptions.change], and returns where it now stands. */
     fun changePlan(
         id: TenantId,
         plan: String,
+        atOnce: Boolean,
     ): Lab {
         policy.require(SaasPermissions.CHANGE_PLAN, Purpose.SUPPORT)
         val tenant = tenants.find(id) ?: throw ResourceNotFound(LAB)
-        subscriptions.change(tenant.id, plan, ActorContext.current())
+        subscriptions.change(tenant.id, plan, atOnce, ActorContext.current())
         return withPlan(tenant)
     }
 

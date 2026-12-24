@@ -3,6 +3,7 @@ package com.labos.platform.internal.app
 import com.labos.platform.ActorContext
 import com.labos.platform.AuditEntry
 import com.labos.platform.AuditLog
+import com.labos.platform.BusinessDetails
 import com.labos.platform.FieldError
 import com.labos.platform.InvalidInput
 import com.labos.platform.Policy
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
+import java.util.Locale
 
 /** One of the lab's sites, with the details its documents print and the rule-pack it follows (ADR-045). */
 internal data class LabSite(
@@ -32,6 +34,7 @@ internal data class LabSite(
     val open: Boolean,
     val address: String?,
     val registrationNumber: String?,
+    val gstin: String?,
     val rules: RulePack,
     val version: Int,
 )
@@ -40,6 +43,7 @@ internal data class LabSite(
 internal data class SiteDetailsForm(
     val address: String,
     val registrationNumber: String?,
+    val gstin: String? = null,
 )
 
 /** The current lab's sites (implementation guide §22.3), and the details its documents print about each. */
@@ -70,9 +74,9 @@ internal class LabSites(
     }
 
     /**
-     * Sets what [id]'s documents print about it (REQ-PLAT-021): its address, and its registration
-     * number where its rule-pack names a registration law, and only there. A form that changes
-     * nothing changes nothing, and records nothing.
+     * Sets what [id]'s documents print about it (REQ-PLAT-022): its address, its GSTIN when it has one,
+     * and its registration number where its rule-pack names a registration law, and only there. A
+     * form that changes nothing changes nothing, and records nothing.
      */
     fun changeDetails(
         id: SiteId,
@@ -84,17 +88,16 @@ internal class LabSites(
             writing.execute {
                 val site = sites.findById(id) ?: throw ResourceNotFound("site")
                 val rules = catalogue.forState(site.stateCode)
-                val address = SiteRules.address(form.address)
+                val address = BusinessDetails.address(form.address)
                 val number = form.registrationNumber?.trim()?.takeIf { it.isNotEmpty() }
-                checkDetails(address, number, rules)
+                val gstin = form.gstin?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+                checkDetails(address, number, gstin, rules)
                 if (site.version != expectedVersion) throw StaleVersion()
                 val changed =
                     listOfNotNull(
                         "address".takeIf { address != site.address },
-                        "registrationNumber".takeIf {
-                            number !=
-                                site.registrationNumber
-                        },
+                        "registrationNumber".takeIf { number != site.registrationNumber },
+                        "gstin".takeIf { gstin != site.gstin },
                     )
                 if (changed.isEmpty()) return@execute toLabSite(site)
 
@@ -103,6 +106,7 @@ internal class LabSites(
                         id,
                         address,
                         number,
+                        gstin,
                         expectedVersion,
                         clock.nowMicros().atUtc(),
                         ActorContext.current().userId?.value,
@@ -114,7 +118,7 @@ internal class LabSites(
                         "platform.site",
                         id.value,
                         Purpose.STATUTORY,
-                        detail = mapOf("address" to ("address" in changed), "registrationNumber" to ("registrationNumber" in changed)),
+                        detail = listOf("address", "registrationNumber", "gstin").associateWith { it in changed },
                     ),
                 )
                 toLabSite(checkNotNull(sites.findById(id)))
@@ -125,11 +129,13 @@ internal class LabSites(
     private fun checkDetails(
         address: String?,
         number: String?,
+        gstin: String?,
         rules: RulePack,
     ) {
         val errors =
             buildList {
                 if (address == null) add(FieldError("address", "Size"))
+                if (gstin != null && !BusinessDetails.isGstin(gstin)) add(FieldError("gstin", "Pattern"))
                 when {
                     number == null -> Unit
                     rules.establishmentRegistration == null -> add(FieldError("registrationNumber", "NotApplicable"))
@@ -149,6 +155,7 @@ internal class LabSites(
             open = site.status == SiteRules.OPEN,
             address = site.address,
             registrationNumber = site.registrationNumber,
+            gstin = site.gstin,
             rules = catalogue.forState(site.stateCode),
             version = site.version,
         )
@@ -157,24 +164,10 @@ internal class LabSites(
 /** How a site's details are written. */
 internal object SiteRules {
     const val OPEN = "active"
-    const val MAX_ADDRESS = 300
-    const val MAX_ADDRESS_LINES = 4
     val REGISTRATION_NUMBER = Regex("^[A-Za-z0-9][A-Za-z0-9 ./-]{0,39}$")
-
-    /**
-     * [address] as documents print it: each line trimmed, blank lines dropped, at most
-     * [MAX_ADDRESS_LINES] lines and [MAX_ADDRESS] characters; null if it is empty or too long.
-     */
-    fun address(address: String): String? {
-        val lines = address.lines().map { it.trim().replace(SPACES, " ") }.filter { it.isNotEmpty() }
-        val joined = lines.joinToString("\n")
-        return joined.takeIf { lines.isNotEmpty() && lines.size <= MAX_ADDRESS_LINES && joined.length <= MAX_ADDRESS }
-    }
-
-    private val SPACES = Regex("\\s+")
 }
 
-/** The address or registration number isn't one a site's documents can print. */
+/** The address, registration number or GSTIN isn't one a site's documents can print. */
 internal class SiteDetailsInvalid(
     errors: List<FieldError>,
 ) : InvalidInput("PLATFORM_SITE_DETAILS_INVALID", "The site's details aren't valid", errors)

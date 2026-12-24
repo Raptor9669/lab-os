@@ -1,5 +1,7 @@
 package com.labos.orders.internal.app
 
+import com.labos.consent.events.ConsentGiven
+import com.labos.consent.events.ConsentWithdrawn
 import com.labos.identity.Patients
 import com.labos.identity.events.PatientCorrected
 import com.labos.orders.VisitId
@@ -53,11 +55,18 @@ internal class PatientCorrections(
     }
 }
 
-/** Hears of corrected patient records from identity. */
+/** Hears of corrected patient records from identity, and of consents given and withdrawn from consent. */
 @Component
 internal class OrdersListener(
     private val corrections: PatientCorrections,
+    private val withdrawnTesting: WithdrawnTesting,
 ) {
     @TenantEventListener
     fun on(event: PatientCorrected) = corrections.corrected(event)
+
+    @TenantEventListener
+    fun on(event: ConsentWithdrawn) = withdrawnTesting.withdrawn(event)
+
+    @TenantEventListener
+    fun on(event: ConsentGiven) = withdrawnTesting.given(event)
 }

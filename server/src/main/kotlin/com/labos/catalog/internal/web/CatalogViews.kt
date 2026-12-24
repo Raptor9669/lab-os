@@ -1,5 +1,6 @@
 package com.labos.catalog.internal.web
 
+import com.labos.catalog.DisplayUnit
 import com.labos.catalog.internal.domain.BaseTest
 import com.labos.catalog.internal.domain.TestMapping
 import com.labos.catalog.internal.web.api.model.MappingStatus
@@ -8,7 +9,15 @@ import org.springframework.stereotype.Component
 import com.labos.catalog.internal.web.api.model.BaseTest as BaseTestView
 import com.labos.catalog.internal.web.api.model.TestMapping as TestMappingView
 
-internal fun BaseTest.toView(): BaseTestView = BaseTestView(code = code, name = name, loinc = loinc, specimen = specimenName, unit = unit)
+internal fun BaseTest.toView(): BaseTestView =
+    BaseTestView(
+        code = code,
+        name = name,
+        loinc = loinc,
+        specimen = specimenName,
+        unit = unit,
+        displayUnits = DisplayUnit.of(unit).map { it.label }.takeIf { it.isNotEmpty() },
+    )
 
 internal fun TestMapping.toView(baseTest: BaseTest?): TestMappingView =
     TestMappingView(

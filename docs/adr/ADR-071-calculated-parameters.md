@@ -4,6 +4,7 @@
 - **Date:** 2026-12-20
 - **Changes:** implementation guide §22.9 (a parameter's formula, in place of `formula`) and §22.16
   (a revision of a calculated value keeps its formula and the version it is in)
+- **Changed by:** ADR-149, which adds powers, `min`, `max`, age and sex
 
 ## Context
 

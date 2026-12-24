@@ -12,6 +12,7 @@ import {
   patient,
   patientRecord,
   prescriptionsPath,
+  ORDERABLE_PANELS_PATH,
   RATE_CARDS_PATH,
   RATES_PATH,
   signedIn,
@@ -52,6 +53,7 @@ describe('a visit done on paper during an outage', () => {
       [`GET ${SITES_PATH}`]: json({ items: [mainSite] }),
       [`GET ${RATES_PATH}`]: json({ items: [cbcRate], packages: [] }),
       [`GET ${RATE_CARDS_PATH}`]: json({ items: [] }),
+      [`GET ${ORDERABLE_PANELS_PATH}`]: json({ items: [] }),
       'GET /api/v1/pricing/quote': json(cbcQuote),
       [CREATE]: [
         problem(400, 'ORDERS_VISIT_INVALID', [{ field: 'backEntry.occurredAt', code: 'Range' }]),
@@ -66,7 +68,7 @@ describe('a visit done on paper during an outage', () => {
     });
     const { user } = renderApp(`/patients/${patient.id}/visits/new`);
 
-    await user.type(await screen.findByRole('searchbox', { name: 'Find a test or package' }), 'cbc{Enter}');
+    await user.type(await screen.findByRole('searchbox', { name: 'Find a test, panel or package' }), 'cbc{Enter}');
     await user.click(screen.getByRole('checkbox', { name: /done on paper/ }));
     const occurred = screen.getByRole('textbox', { name: /When the visit happened/ });
     await user.clear(occurred);
@@ -110,7 +112,7 @@ describe('a visit done on paper during an outage', () => {
     expect(row.getByText('DT-0042')).toBeInTheDocument();
     expect(row.getByText('14-12-2026 02:30 PM by Admin Tester')).toBeInTheDocument();
     await user.type(row.getByRole('textbox', { name: `Review note for ${cbcVisit.number}` }), 'Matches the form');
-    await user.click(row.getByRole('button', { name: `Mark ${cbcVisit.number} reviewed` }));
+    await user.click(row.getByRole('button', { name: `Mark reviewed: ${cbcVisit.number}` }));
 
     expect(await screen.findByText(`${cbcVisit.number} is marked reviewed.`)).toBeInTheDocument();
     expect(await screen.findByText('No back-entered visit is waiting for review.')).toBeInTheDocument();

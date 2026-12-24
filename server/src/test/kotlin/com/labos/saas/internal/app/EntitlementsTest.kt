@@ -99,11 +99,33 @@ internal class EntitlementsTest
             subscriptions.overrideLimit(tenant.tenantId, USERS, null, reason = "Contract, no user limit")
             tenant.asAdmin {
                 entitlements.current() shouldBe
-                    TenantEntitlements(emptySet(), mapOf(USERS to null, MONTHLY_VISITS to 0L, ANALYZER_INTERFACES to 0L))
+                    TenantEntitlements(
+                        emptySet(),
+                        mapOf(USERS to null, MONTHLY_VISITS to 0L, ANALYZER_INTERFACES to 0L),
+                        readOnly = setOf(PATIENTS),
+                    )
             }
 
             val other = tenants.create(plan = "comply")
             other.asAdmin { entitlements.includes(PATIENTS) shouldBe false }
+        }
+
+        @Test
+        @Verifies("REQ-SAAS-015")
+        fun `what a lab recorded while its plan had a feature stays readable after it moves down, and nothing more is added`() {
+            val tenant = tenants.create(plan = "solo")
+            tenant.asAdmin { entitlements.current().readOnly shouldBe emptySet() }
+            val waiting = subscriptions.change(tenant.tenantId, "comply")
+
+            val before = entitlementsAt(tenant, waiting.effectiveFrom.minusSeconds(1))
+            val after = entitlementsAt(tenant, waiting.effectiveFrom)
+
+            before.readOnly shouldBe emptySet()
+            after.features shouldBe emptySet()
+            after.readOnly shouldBe before.features
+            tenants.create(plan = "comply").asAdmin {
+                shouldThrow<FeatureNotIncluded> { entitlements.requireReadable(BILLS) }
+            }
         }
 
         @Test

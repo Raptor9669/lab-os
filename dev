@@ -22,6 +22,9 @@ usage() {
 
 up() {
   "${compose[@]}" up --detach --wait
+  # Adds the roles a database made by an older version lacks; safe to repeat.
+  "${compose[@]}" exec --no-TTY postgres sh -c \
+    'psql --quiet --set=ON_ERROR_STOP=1 --username="$POSTGRES_USER" --dbname=labos --file=/docker-entrypoint-initdb.d/10-bootstrap.sql'
   ./gradlew --quiet :server:migrateLocalDatabase :server:loadDemoTenant
   cat <<'DONE'
 

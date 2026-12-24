@@ -8,6 +8,8 @@ import com.labos.consent.internal.app.InvitationPage
 import com.labos.consent.internal.domain.CodeExpired
 import com.labos.consent.internal.domain.CodeLocked
 import com.labos.consent.internal.domain.CodeUsed
+import com.labos.consent.internal.domain.Guardian
+import com.labos.consent.internal.domain.GuardianNumberNeeded
 import com.labos.consent.internal.domain.InvitationClosed
 import com.labos.consent.internal.domain.MobileNotOnRecord
 import com.labos.consent.internal.domain.NoticeVersionSuperseded
@@ -72,19 +74,19 @@ internal class InvitationPageController(
         val address = pages.clientAddress(request)
         limits.take(PAGES, address)
         val link = linkToken(token)
+        val page = answers.open(link, null)
         val mobile = form.mobileIndex
         val channel = form.channel
         if (mobile == null || channel == null) {
             val errors =
                 listOfNotNull(
-                    PageError("mobile-0", "error.mobile").takeIf { mobile == null },
+                    PageError(page.firstMobileId, "error.mobile").takeIf { mobile == null },
                     PageError("via-sms", "error.channel").takeIf { channel == null },
                 )
-            return render(Step(token, answers.open(link, null), form, request), errors = errors, status = BAD_REQUEST)
+            return render(Step(token, page, form, request), errors = errors, status = BAD_REQUEST)
         }
         limits.take(CODES, address)
         limits.take(CODES_PER_LINK, link.hash)
-        val page = answers.open(link, null)
         val language = languageFor(page, form, request)
         return try {
             val check = answers.sendCode(link, mobile, channel, language)
@@ -111,10 +113,17 @@ internal class InvitationPageController(
         val checkId = check.id
         val step = Step(token, page, form, request)
         val code = form.code.orEmpty().filterNot(Char::isWhitespace)
-        if (!OneTimeCode.FORMAT.matches(code)) return render(step, errors = listOf(PageError("code", "error.code")), status = BAD_REQUEST)
+        val guardian = form.guardianName
+        val errors =
+            listOfNotNull(
+                PageError(GUARDIAN, "error.guardian-name").takeIf { page.child && guardian == null },
+                PageError(GUARDIAN, "error.guardian-name-size").takeIf { guardian.orEmpty().length > Guardian.MAX_NAME },
+                PageError("code", "error.code").takeUnless { OneTimeCode.FORMAT.matches(code) },
+            )
+        if (errors.isNotEmpty()) return render(step, errors = errors, status = BAD_REQUEST)
         limits.take(CODE_CHECKS, address)
         val language = languageFor(step.page, form, request)
-        val choices = ConsentChoices(form.noticeVersion ?: 0, language, form.purposes, checkId, code)
+        val choices = ConsentChoices(form.noticeVersion ?: 0, language, form.purposes, checkId, code, guardian)
         return try {
             answers.checkCode(link, checkId, code)
             answers.capture(link, choices)
@@ -131,10 +140,16 @@ internal class InvitationPageController(
     ): ModelAndView =
         when (problem) {
             is TooManyCodes -> render(step, alert = PageAlert("error.too-many-codes"), status = UNPROCESSABLE)
-            is MobileNotOnRecord -> render(step, errors = listOf(PageError("mobile-0", "error.mobile-changed")), status = UNPROCESSABLE)
+            is MobileNotOnRecord -> mobileRefused(step, "error.mobile-changed")
+            is GuardianNumberNeeded -> mobileRefused(step, "error.guardian-number")
             is InvitationClosed -> redirect(InvitationPageViews(step.token).pagePath)
             else -> throw problem
         }
+
+    private fun mobileRefused(
+        step: Step,
+        message: String,
+    ): ModelAndView = render(step, errors = listOf(PageError(step.page.firstMobileId, message)), status = UNPROCESSABLE)
 
     /**
      * What the page shows when the choices weren't recorded. A code that can't confirm anything any
@@ -151,6 +166,7 @@ internal class InvitationPageController(
             is CodeLocked -> render(step.withoutCode(), alert = PageAlert("error.code-locked"), status = UNPROCESSABLE)
             is CodeExpired -> render(step.withoutCode(), alert = PageAlert("error.code-expired"), status = UNPROCESSABLE)
             is CodeUsed -> render(step.withoutCode(), alert = PageAlert("error.code-used"), status = UNPROCESSABLE)
+            is GuardianNumberNeeded -> mobileRefused(step.withoutCode(), "error.guardian-number")
             is NoticeVersionSuperseded -> render(step.copy(page = reopen()), alert = PageAlert("error.notice-updated"), status = CONFLICT)
             is InvitationClosed -> redirect(InvitationPageViews(step.token).pagePath)
             else -> throw problem
@@ -192,6 +208,7 @@ internal class InvitationPageController(
 
     private companion object {
         const val VIEW = "consent/invitation"
+        const val GUARDIAN = "guardian"
         val BAD_REQUEST = HttpStatus.BAD_REQUEST
         val UNPROCESSABLE = HttpStatus.UNPROCESSABLE_CONTENT
         val CONFLICT = HttpStatus.CONFLICT

@@ -1,9 +1,11 @@
 import { screen, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
 import {
+  childPatient,
   CONSENTS_PATH,
   deskSession,
   patient,
+  patientConsents,
   patientRecord,
   qrInvitation,
   signedIn,
@@ -75,6 +77,27 @@ describe('consent on the patient’s phone', () => {
       language: 'hi',
     });
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  });
+
+  it("sends a child's link to their guardian's number only", async () => {
+    const child = childPatient('guardian');
+    const api = fakeApi({
+      ...signedIn(),
+      ...patientRecord(child, { ...patientConsents(child), child: true }),
+      [INVITE]: json(webInvitation, 201),
+      [FOLLOW]: json(webInvitation),
+    });
+    const { user } = renderApp(PAGE);
+
+    expect(
+      await screen.findByText(/^This patient may be under 18\. Their parent or guardian opens/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Send a link' }));
+    expect(screen.queryByRole('radio', { name: "98765 43210 (Patient's own)" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Send the link' }));
+
+    expect(await screen.findByText(/^A link was sent to the number/)).toBeInTheDocument();
+    expect(api.sentTo(INVITE)[0]?.body).toMatchObject({ mobile: '9876500001' });
   });
 
   it('says when the invitation has closed, and invites again', async () => {

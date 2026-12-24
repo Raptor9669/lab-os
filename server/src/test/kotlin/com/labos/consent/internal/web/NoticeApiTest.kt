@@ -55,9 +55,7 @@ internal class NoticeApiTest
                 jsonPath("$.items[*].template") { value(contains("patient")) }
                 jsonPath("$.items[0].version") { value(2) }
                 jsonPath("$.items[0].languages") { value(contains("en", "hi")) }
-                jsonPath("$.items[0].purposes") {
-                    value(contains("testing-and-reporting", "report-by-sms", "reminders", "report-by-whatsapp", "report-by-email"))
-                }
+                jsonPath("$.items[0].purposes") { value(contains(*ConsentScenes.PURPOSES)) }
             }
             mvc.get(NOTICE) { with(desk) }.andExpect {
                 status { isOk() }
@@ -86,9 +84,7 @@ internal class NoticeApiTest
                     jsonPath("$.approval.approvedBy") { value("Nobody: test text") }
                     jsonPath("$.details.fiduciaryName") { value("Demo Diagnostics") }
                     jsonPath("$.texts[2]") { doesNotExist() }
-                    jsonPath("$.texts[0].purposes[*].code") {
-                        value(contains("testing-and-reporting", "report-by-sms", "reminders", "report-by-whatsapp", "report-by-email"))
-                    }
+                    jsonPath("$.texts[0].purposes[*].code") { value(contains(*ConsentScenes.PURPOSES)) }
                     jsonPath("$.contentHash") { value(matchesPattern("^[0-9a-f]{64}$")) }
                 }.andReturn().response.contentAsString
 

@@ -9,6 +9,7 @@ import com.labos.consent.internal.domain.PatientConsents
 import com.labos.consent.internal.domain.PurposeConsent
 import com.labos.consent.internal.domain.Withdrawal
 import com.labos.consent.internal.web.api.model.CaptureChannel
+import com.labos.consent.internal.web.api.model.ConsentGuardian
 import com.labos.consent.internal.web.api.model.ConsentStatus
 import com.labos.consent.internal.web.api.model.InvitationRequest
 import com.labos.consent.internal.web.api.model.MessageChannel
@@ -30,7 +31,8 @@ import com.labos.integration.MessageChannel as Channel
 
 internal fun MessageChannel.toChannel(): Channel = Channel.fromCode(value)
 
-internal fun ConsentChoicesView.toChoices(): ConsentChoices = ConsentChoices(noticeVersion, language, purposes, mobileCheckId, code)
+internal fun ConsentChoicesView.toChoices(): ConsentChoices =
+    ConsentChoices(noticeVersion, language, purposes, mobileCheckId, code, guardianName)
 
 /** Where a web invitation's link goes: every field the request needs for one. */
 internal data class LinkDestination(
@@ -82,6 +84,7 @@ internal fun Capture.toView(): ConsentCaptureView =
         mobileLastFour = mobileLastFour,
         capturedAt = capturedAt.atUtc(),
         choices = choices.map { PurposeChoice(it.purpose, it.given) },
+        guardian = guardian?.let { ConsentGuardian(it.name, ConsentGuardian.Relationship.forValue(it.relationship)) },
     )
 
 internal fun Withdrawal.toView(): WithdrawalView =
@@ -90,6 +93,7 @@ internal fun Withdrawal.toView(): WithdrawalView =
 internal fun PatientConsents.toView(): PatientConsentsView =
     PatientConsentsView(
         patientId.value,
+        child,
         purposes.map {
             it.toView()
         },
@@ -97,4 +101,4 @@ internal fun PatientConsents.toView(): PatientConsentsView =
     )
 
 private fun PurposeConsent.toView(): PurposeConsentView =
-    PurposeConsentView(purpose, ConsentStatus.forValue(status.code), since?.atUtc(), noticeVersion)
+    PurposeConsentView(purpose, ConsentStatus.forValue(status.code), onOtherRecord, since?.atUtc(), noticeVersion)

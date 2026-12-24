@@ -36,6 +36,7 @@ internal class SaasConfiguration {
                 SaasPermissions.VIEW_LABS,
                 SaasPermissions.SET_UP_LAB,
                 SaasPermissions.CHANGE_PLAN,
+                SaasPermissions.MANAGE_SITES,
                 SaasPermissions.REQUEST_SUPPORT,
             ).map {
                 PermissionDefinition(it, setOf(Purpose.SUPPORT), roles = emptySet(), operators = true)
@@ -55,6 +56,7 @@ internal object SaasPermissions {
     const val VIEW_LABS = "saas.lab.view"
     const val SET_UP_LAB = "saas.lab.set-up"
     const val CHANGE_PLAN = "saas.plan.change"
+    const val MANAGE_SITES = "saas.site.manage"
     const val REQUEST_SUPPORT = "saas.support-session.request"
     const val APPROVE_SUPPORT = "saas.support-session.approve"
     const val MANAGE_EXPORTS = "saas.export.manage"

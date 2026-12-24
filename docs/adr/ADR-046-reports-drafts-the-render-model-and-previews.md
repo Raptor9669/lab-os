@@ -5,6 +5,7 @@
 - **Changes:** implementation guide §22.17 (what `reporting` owns and offers before signing) and
   §22.16 (`results` offers a visit's test results). Builds on ADR-029 (the renderer and golden
   tests), ADR-039 (visits), ADR-044 (results) and ADR-045 (rule-packs and site details)
+- **Changed by:** ADR-131, which prints a comment for each test and a key to the flags
 
 ## Context
 

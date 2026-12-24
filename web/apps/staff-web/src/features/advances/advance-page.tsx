@@ -11,6 +11,7 @@ import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { useCan } from '../../app/session';
 import { BILLS_FEATURE, BillPermissions } from '../bills/permissions';
+import { SupplierHeader } from '../bills/supplier';
 import { RefundPermissions } from '../refunds/permissions';
 import { RefundPanel } from '../refunds/refund-panel';
 
@@ -81,7 +82,7 @@ function AdvanceRefunds({ advance }: { advance: Advance }) {
           subject={{ advanceId: advance.id }}
           number={advance.number}
           refunds={refunds.data.items}
-          actions={advance.leftPaise > 0 ? [{ kind: 'advance', returnablePaise: advance.leftPaise }] : []}
+          actions={advance.leftPaise > 0 ? [{ kind: 'advance', upToPaise: advance.leftPaise }] : []}
         />
       </CardContent>
     </Card>
@@ -102,8 +103,7 @@ function Receipt({ advance }: { advance: Advance }) {
   return (
     <Card className="print:border-0 print:shadow-none">
       <CardHeader className="flex flex-col gap-1">
-        <p className="text-lg font-semibold">{advance.supplier.legalName}</p>
-        <p className="text-muted-foreground">{advance.site.name}</p>
+        <SupplierHeader supplier={advance.supplier} siteName={advance.site.name} />
         <h1 ref={heading} tabIndex={-1} className="mt-2 text-xl font-semibold outline-none">
           {t('advance.title')}
         </h1>
@@ -128,6 +128,18 @@ function Receipt({ advance }: { advance: Advance }) {
               <>
                 {' '}
                 <span className="font-mono text-sm text-muted-foreground">{advance.reference}</span>
+              </>
+            )}
+            {advance.fromBill === undefined ? null : (
+              <>
+                {' '}
+                <Link
+                  to="/bills/$billId"
+                  params={{ billId: advance.fromBill.id }}
+                  className="font-mono text-sm text-primary underline-offset-4 hover:underline print:text-foreground"
+                >
+                  {advance.fromBill.number}
+                </Link>
               </>
             )}
           </Detail>

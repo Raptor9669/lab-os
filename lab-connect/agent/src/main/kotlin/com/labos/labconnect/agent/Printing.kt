@@ -34,6 +34,8 @@ internal class TcpPrinters(
         printer: PrinterAddress,
         commands: ByteArray,
     ) {
+        // Label printers take raw commands on the lab's own network and speak no TLS (guide §11.7).
+        // nosemgrep: kotlin.lang.security.unencrypted-socket.unencrypted-socket
         Socket().use { socket ->
             socket.connect(InetSocketAddress(printer.host, printer.port), connectTimeout.toMillis().toInt())
             socket.soTimeout = connectTimeout.toMillis().toInt()

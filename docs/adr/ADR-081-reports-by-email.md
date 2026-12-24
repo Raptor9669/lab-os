@@ -5,6 +5,8 @@
 - **Changes:** implementation guide §10.6 (a link can go by email, its code too), §12.4 (how email
   is sent), §22.5 (email through the `Messaging` port), §22.7 (a patient's email address) and
   §22.17 (an email delivery). Builds on ADR-050, ADR-073 and ADR-080
+- **Changed by:** ADR-140, which withdraws links sent to an address taken
+  off the record
 
 ## Context
 

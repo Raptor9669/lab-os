@@ -27,6 +27,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
+import { MoreRows } from '../../app/more-rows';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { VISITS_FEATURE, VisitPermissions } from './permissions';
@@ -71,6 +72,7 @@ function BackEntryReview() {
       <CardContent className="flex flex-col gap-4">
         {done === undefined ? null : <Alert tone="success">{done}</Alert>}
         {review.error === null || review.error.errors.length > 0 ? null : <ProblemAlert problem={review.error} />}
+        <MoreRows more={awaiting.data?.more} />
         {awaiting.isError ? (
           <ProblemAlert problem={awaiting.error} onRetry={() => void awaiting.refetch()} />
         ) : awaiting.isPending ? (

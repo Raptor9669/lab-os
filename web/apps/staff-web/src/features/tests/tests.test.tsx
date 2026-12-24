@@ -1,7 +1,7 @@
 import type { Test } from '@labos/api-client/catalog';
 import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { fakeApi, json, problem } from '../../test/fake-api';
+import { fakeApi, json, problem, type SentRequest } from '../../test/fake-api';
 import {
   adminSession,
   approvedCbc,
@@ -217,6 +217,110 @@ describe('a parameter without a unit (ADR-067)', () => {
   });
 });
 
+describe('reflex rules (ADR-112)', () => {
+  const ft4 = { ...testSummaryOf(CBC), id: '6a7b8c9d-0e1f-4a2b-8c3d-4e5f60718293', code: 'FT4', name: 'Free T4' };
+
+  it("name another of the lab's tests, never the test itself, and say when to add it [REQ-CATL-014]", async () => {
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [SEARCH]: json({ items: [haemoglobin] }),
+      [`GET ${TESTS_PATH}`]: json({ items: [testSummaryOf(CBC), ft4] }),
+      [CREATE]: json(newCbc, 201),
+    });
+    const { user } = renderApp('/tests/new');
+    await fillCbc(user);
+    await user.click(group('Parameter 1').getByRole('button', { name: 'Add a reflex test' }));
+    const rule = group('Reflex test 1');
+    await rule.findByRole('option', { name: 'FT4 · Free T4' });
+    expect(rule.queryByRole('option', { name: /^CBC/ })).not.toBeInTheDocument();
+    await user.selectOptions(rule.getByLabelText(/^Test to add/), 'FT4 · Free T4');
+    await user.selectOptions(rule.getByLabelText('When'), 'The value is under or over a limit');
+    await user.type(rule.getByLabelText(/^Under/), '9.5');
+    await user.type(rule.getByLabelText(/^Source/), 'Placeholder source');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    expect(await screen.findByText(/CBC added/)).toBeInTheDocument();
+    expect(
+      (api.sentTo(CREATE)[0]?.body as { version: { parameters: { reflexes: unknown }[] } }).version.parameters[0]
+        ?.reflexes,
+    ).toEqual([{ testId: ft4.id, whenAbnormal: false, below: 9.5, source: 'Placeholder source' }]);
+  });
+
+  it('offer the units a count can be printed in, and none for another unit [REQ-CATL-016]', async () => {
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [SEARCH]: json({ items: [{ ...haemoglobin, unit: '10*3/uL', displayUnits: ['lakhs/cumm', 'cells/cumm'] }] }),
+      [`GET ${TESTS_PATH}`]: json({ items: [testSummaryOf(CBC)] }),
+      [CREATE]: json(newCbc, 201),
+    });
+    const { user } = renderApp('/tests/new');
+    await fillCbc(user);
+    const unit = group('Parameter 1').getByLabelText('Unit on the report');
+    expect(
+      within(unit)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['10³/µL', 'lakhs/cumm', 'cells/cumm']);
+    await user.selectOptions(unit, 'lakhs/cumm');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    expect(await screen.findByText(/CBC added/)).toBeInTheDocument();
+    expect(api.sentTo(CREATE)[0]?.body).toMatchObject({ version: { parameters: [{ displayUnit: 'lakhs/cumm' }] } });
+  });
+
+  it('read with the version they were approved in [REQ-CATL-014]', async () => {
+    const reflexes = [
+      {
+        testId: ft4.id,
+        testCode: 'FT4',
+        testName: 'Free T4',
+        whenAbnormal: false,
+        below: 9.5,
+        source: 'Placeholder source',
+      },
+    ];
+    fakeApi({
+      ...signedIn(adminSession),
+      [TEST]: json(CBC),
+      [`GET ${TESTS_PATH}/${CBC.id}/versions/1`]: json({
+        ...approvedCbc,
+        parameters: approvedCbc.parameters.map((parameter) => ({ ...parameter, reflexes })),
+      }),
+    });
+    renderApp(`/tests/${CBC.id}/versions/1`);
+
+    expect(await screen.findByText(/^Reflex test: Free T4 when under 9\.5 g\/dL/)).toBeInTheDocument();
+  });
+});
+
+describe('retiring a test', () => {
+  const RETIRE = `PUT ${TESTS_PATH}/${CBC.id}/retirement`;
+
+  it('asks once, stops it being ordered, and lets the lab do it again [REQ-CATL-020]', async () => {
+    const retired: Test = { ...CBC, version: 4, retiredAt: '2026-12-14T06:00:00Z' };
+    const api = fakeApi({
+      ...signedIn(adminSession),
+      [TEST]: json(CBC),
+      [RETIRE]: ({ body }: SentRequest) =>
+        json((body as { retired: boolean }).retired ? retired : { ...CBC, version: 5 }),
+    });
+    const { user } = renderApp(`/tests/${CBC.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Stop doing this test' }));
+    expect(screen.getByText(/^CBC can't be ordered any more/)).toBeInTheDocument();
+    expect(api.sentTo(RETIRE)).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Stop doing it' }));
+
+    expect(await screen.findByText(/^The lab stopped doing this test on/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Do this test again' }));
+    expect(await screen.findByText('CBC can be ordered again.')).toBeInTheDocument();
+    expect(api.sentTo(RETIRE).map((sent) => [sent.headers.get('If-Match'), sent.body])).toEqual([
+      ['"2"', { retired: true }],
+      ['"4"', { retired: false }],
+    ]);
+  });
+});
+
 describe("the pathologist's review", () => {
   it('approves the draft against the version of the test shown, with a note', async () => {
     const approved: Test = {
@@ -244,6 +348,30 @@ describe("the pathologist's review", () => {
     expect(sent?.headers.get('If-Match')).toBe('"3"');
     expect(sent?.body).toEqual({ decision: 'approve', note: 'Checked against the kit insert' });
     expect(screen.queryByRole('region', { name: 'Draft: version 2' })).not.toBeInTheDocument();
+  });
+
+  it('asks why it is right that some patients have no range before approving [REQ-CATL-017]', async () => {
+    const adultsOnly: Test = cbcTest({
+      ...draftCbc,
+      parameters: draftCbc.parameters.map((parameter, index) =>
+        index === 0 ? { ...parameter, rangeGaps: [{ sex: 'male', ageFromDays: 0, ageToDays: 6575 }] } : parameter,
+      ),
+    });
+    const api = fakeApi({ ...signedIn(pathologistSession), [TEST]: json(adultsOnly), [REVIEW]: json(CBC) });
+
+    const { user } = renderApp(`/tests/${CBC.id}`);
+    const draft = within(await screen.findByRole('region', { name: 'Draft: version 2' }));
+    expect(draft.getByText('No range for:')).toBeInTheDocument();
+    expect(draft.getByText('Male, under 18 years')).toBeInTheDocument();
+    await user.click(draft.getByRole('button', { name: 'Approve' }));
+    await user.click(draft.getByRole('button', { name: 'Approve version 2' }));
+    expect(draft.getByText('Give a reason.')).toBeInTheDocument();
+    expect(api.sentTo(REVIEW)).toEqual([]);
+
+    await user.type(draft.getByLabelText(/^Why is it right that some patients have no range/), 'Adults only here');
+    await user.click(draft.getByRole('button', { name: 'Approve version 2' }));
+    expect(await screen.findByText('Version 2 approved. It is active from now.')).toBeInTheDocument();
+    expect(api.sentTo(REVIEW)[0]?.body).toEqual({ decision: 'approve', rangeGapsReason: 'Adults only here' });
   });
 
   it('rejects only with a reason, which stays with the draft', async () => {

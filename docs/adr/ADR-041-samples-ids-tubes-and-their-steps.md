@@ -6,6 +6,8 @@
   (`specimen` may also depend on `identity`), §22.9 (catalog's `Tube` and `Tests.tubes`) and
   §22.11 (orders' `OrderItems`, and more of a visit in `Visits`). Builds on ADR-010 (sample IDs)
   and ADR-039 (visits)
+- **Changed by:** ADR-130, which gives samples taken at different times IDs of their own; ADR-142, which lists samples
+  by the step they wait for
 
 ## Context
 

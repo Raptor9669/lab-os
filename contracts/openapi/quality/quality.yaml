@@ -21,6 +21,8 @@ tags:
     description: Control materials, targets and the rules each test uses.
   - name: qc-runs
     description: QC runs, their violations and the Levey-Jennings charts.
+  - name: qc-readings
+    description: QC values read from analyzers - each control's sample ID, and the values that wait to be recorded (ADR-123).
   - name: accreditations
     description: The sites' NABL accreditations and their scopes, which decide what reports claim.
   - name: lis-verifications
@@ -237,6 +239,54 @@ paths:
           $ref: '../common/responses.yaml#/Forbidden'
         '404':
           $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/quality/qc-requirement:
+    get:
+      tags: [qc-setup]
+      operationId: getQcRequirement
+      summary: Get what happens to results without QC
+      description: >
+        What the lab does with results measured without a QC run that passed in time (REQ-QUAL-017,
+        ADR-145): a warning over 24 hours until someone chooses otherwise.
+      x-permission: quality.qc.view
+      responses:
+        '200':
+          description: The requirement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcRequirement'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    put:
+      tags: [qc-setup]
+      operationId: setQcRequirement
+      summary: Choose what happens to results without QC
+      description: >
+        Chooses whether results measured without a QC run that passed in time are ignored, warned
+        about or held, and how recent the run must be. QUALITY_REQUIREMENT_INVALID when the hours
+        aren't from 1 to 168.
+      x-permission: quality.qc.configure
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QcRequirement'
+      responses:
+        '200':
+          description: The requirement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcRequirement'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
   /api/v1/quality/qc-runs:
     get:
       tags: [qc-runs]
@@ -310,6 +360,146 @@ paths:
           $ref: '../common/responses.yaml#/NotFound'
         '422':
           $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/quality/qc-control-ids:
+    get:
+      tags: [qc-readings]
+      operationId: listQcControlIds
+      summary: List the sample ID each analyzer sends for each control
+      description: Those in use, on the analyzers at the staff member's sites, by analyzer and sample ID.
+      x-permission: quality.qc.view
+      responses:
+        '200':
+          description: The control IDs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcControlIdList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+    put:
+      tags: [qc-readings]
+      operationId: setQcControlId
+      summary: Say which material an analyzer's sample ID is
+      description: >
+        From now on the sample ID on the analyzer is the material, such as a new lot; without
+        `materialId` it is none. QC values already waiting are recorded once they are read again.
+        QUALITY_CONTROL_ID_INVALID when `sampleId` isn't 1 to 80 characters on one line (Format);
+        QUALITY_MATERIAL_UNUSABLE; QUALITY_ANALYZER_RETIRED.
+      x-permission: quality.qc.configure
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QcControlIdChange'
+      responses:
+        '200':
+          description: The control IDs in use, as they are now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcControlIdList'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '422':
+          $ref: '../common/responses.yaml#/UnprocessableContent'
+  /api/v1/quality/qc-readings:
+    get:
+      tags: [qc-readings]
+      operationId: listQcReadings
+      summary: List the QC values that wait to be recorded
+      description: >
+        The latest 500 QC values live analyzers sent that couldn't be recorded, on the analyzers at
+        the staff member's sites, latest first, each with what it waits for.
+      x-permission: quality.qc.view
+      responses:
+        '200':
+          description: The waiting values.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcAnalyzerReadingList'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/quality/qc-readings/rereading:
+    post:
+      tags: [qc-readings]
+      operationId: rereadQcReadings
+      summary: Read an analyzer's waiting QC values again
+      description: >
+        Records those of the analyzer's waiting values, the oldest 1000, that the lab has since set up
+        what they needed for. A value is recorded once, so sending this again records nothing twice.
+      x-permission: quality.qc.record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QcRereading'
+      responses:
+        '200':
+          description: How many were recorded, and how many wait still.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcRereadingOutcome'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+  /api/v1/quality/qc-readings/{readingId}/dismissal:
+    post:
+      tags: [qc-readings]
+      operationId: dismissQcReading
+      summary: Dismiss a waiting QC value
+      description: >
+        The value is kept, and never recorded. QUALITY_DISMISSAL_INVALID when `reason` is blank or
+        longer than 500 characters (Size); QUALITY_READING_RESOLVED when it is recorded or dismissed.
+      x-permission: quality.qc.record
+      parameters:
+        - name: readingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QcReadingDismissal'
+      responses:
+        '200':
+          description: The value, dismissed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcAnalyzerReading'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
   /api/v1/quality/qc-violations:
     get:
       tags: [qc-runs]
@@ -336,15 +526,81 @@ paths:
           $ref: '../common/responses.yaml#/Unauthorized'
         '403':
           $ref: '../common/responses.yaml#/Forbidden'
+  /api/v1/quality/qc-violations/{violationId}/corrective-action:
+    post:
+      tags: [qc-runs]
+      operationId: recordQcCorrectiveAction
+      summary: Record what was done about a QC violation
+      description: >
+        Records the corrective action once, while the violation is open (REQ-QUAL-015). With
+        `countsAfresh`, the rules that look at earlier runs (2-2s, 4-1s and 10x) look only at runs from
+        then on. QUALITY_RESOLUTION_INVALID when it is blank or longer than 2000 characters (Size);
+        QUALITY_ACTION_RECORDED when one is recorded; QUALITY_VIOLATION_RESOLVED when it is resolved.
+      x-permission: quality.violation.resolve
+      parameters:
+        - $ref: '#/components/parameters/ViolationId'
+        - $ref: '../common/parameters.yaml#/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QcCorrectiveAction'
+      responses:
+        '200':
+          description: The violation, still open, with its corrective action.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcViolation'
+        '400':
+          $ref: '../common/responses.yaml#/BadRequest'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
+        '409':
+          $ref: '../common/responses.yaml#/Conflict'
+        '412':
+          $ref: '../common/responses.yaml#/PreconditionFailed'
+  /api/v1/quality/qc-violations/{violationId}/results-at-risk:
+    get:
+      tags: [qc-runs]
+      operationId: getQcResultsAtRisk
+      summary: List the results a QC failure puts in doubt
+      description: >
+        The results of the test whose failing parameters the analyzer measured after the last run that
+        passed, up to the run that resolved the violation, or up to now while it is open
+        (REQ-QUAL-016): oldest first, the latest 500. It carries no values.
+      x-permission: quality.qc.view
+      parameters:
+        - $ref: '#/components/parameters/ViolationId'
+      responses:
+        '200':
+          description: The results at risk.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcResultsAtRisk'
+        '401':
+          $ref: '../common/responses.yaml#/Unauthorized'
+        '403':
+          $ref: '../common/responses.yaml#/Forbidden'
+        '404':
+          $ref: '../common/responses.yaml#/NotFound'
   /api/v1/quality/qc-violations/{violationId}/resolution:
     post:
       tags: [qc-runs]
       operationId: resolveQcViolation
       summary: Resolve a QC violation
       description: >
-        Records the corrective action, which releases the test on the analyzer from this violation
-        (REQ-QUAL-005). QUALITY_RESOLUTION_INVALID when `correctiveAction` is blank or longer than
-        2000 characters (Size); QUALITY_VIOLATION_RESOLVED when it is resolved;
+        Releases the test on the analyzer from this violation (REQ-QUAL-005). QUALITY_RESOLUTION_INVALID
+        when no corrective action is recorded and `correctiveAction` is blank or longer than 2000
+        characters (Size), or when a result measured since the last good run was validated and
+        `resultsReview` isn't given (Required, REQ-QUAL-016); QUALITY_ACTION_RECORDED when
+        `correctiveAction` is given and one is recorded; QUALITY_VIOLATION_RESOLVED when it is resolved;
         QUALITY_PASSING_RUN_MISSING until a later run of the test on the analyzer failed no
         rejection rule and ran every parameter that failed, at the control level it failed at.
       x-permission: quality.violation.resolve
@@ -1232,6 +1488,20 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/QcTarget'
+    WhenQcMissing:
+      type: string
+      enum: [ignore, warn, hold]
+      description: Results without QC are ignored, warned about, or held until QC passes (ADR-145).
+    QcRequirement:
+      type: object
+      required: [whenMissing, withinHours]
+      properties:
+        whenMissing:
+          $ref: '#/components/schemas/WhenQcMissing'
+        withinHours:
+          type: integer
+          format: int32
+          description: How long before a result a QC run may have been made and still count for it, from 1 to 168 hours.
     ChosenQcRules:
       type: object
       required: [rules]
@@ -1324,7 +1594,7 @@ components:
             $ref: '#/components/schemas/QcRuleCode'
     QcRun:
       type: object
-      required: [id, analyzer, test, runAt, status, recordedAt, readings]
+      required: [id, analyzer, test, runAt, status, recordedAt, fromAnalyzer, readings]
       properties:
         id:
           type: string
@@ -1349,6 +1619,9 @@ components:
           type: string
           format: uuid
           description: The violation the run raised, when it was rejected.
+        fromAnalyzer:
+          type: boolean
+          description: Whether the run was read from the analyzer's message, rather than entered.
     QcRunList:
       type: object
       required: [items]
@@ -1357,14 +1630,176 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/QcRun'
-    QcResolution:
+    QcControlId:
       type: object
-      required: [correctiveAction]
+      required: [analyzer, sampleId, material]
+      properties:
+        analyzer:
+          $ref: '#/components/schemas/QcAnalyzer'
+        sampleId:
+          type: string
+          description: The sample ID the analyzer sends for the control.
+        material:
+          $ref: '#/components/schemas/QcMaterial'
+    QcControlIdList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QcControlId'
+    QcControlIdChange:
+      type: object
+      required: [analyzerId, sampleId]
+      properties:
+        analyzerId:
+          type: string
+          format: uuid
+        sampleId:
+          type: string
+          maxLength: 80
+          example: QC-L1
+        materialId:
+          type: string
+          format: uuid
+          description: The material the sample ID is now; absent when it is none.
+    QcReadingStatus:
+      type: string
+      enum: [waiting, recorded, dismissed]
+    QcWaitingFor:
+      type: string
+      description: >
+        What a value needs to be recorded: the control's sample ID set up, its code mapped and approved,
+        a material in use and not past its expiry on the day, a target, a number, or the target's unit.
+      enum: [control, mapping, material, target, number, unit]
+    QcAnalyzerReading:
+      type: object
+      required: [id, analyzer, receivedAt, sampleId, code, value, units, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        analyzer:
+          $ref: '#/components/schemas/QcAnalyzer'
+        receivedAt:
+          type: string
+          format: date-time
+        sampleId:
+          type: string
+        code:
+          type: string
+          description: The analyzer's code for what it measured.
+        value:
+          type: string
+          description: The exact text the analyzer sent.
+        units:
+          type: string
+        status:
+          $ref: '#/components/schemas/QcReadingStatus'
+        waitingFor:
+          $ref: '#/components/schemas/QcWaitingFor'
+    QcAnalyzerReadingList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QcAnalyzerReading'
+        more:
+          type: boolean
+          description: Whether there are more than are listed; absent from a list that is never cut.
+    QcRereading:
+      type: object
+      required: [analyzerId]
+      properties:
+        analyzerId:
+          type: string
+          format: uuid
+    QcRereadingOutcome:
+      type: object
+      required: [recorded, waiting]
+      properties:
+        recorded:
+          type: integer
+        waiting:
+          type: integer
+    QcReadingDismissal:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+    QcCorrectiveAction:
+      type: object
+      required: [correctiveAction, countsAfresh]
       properties:
         correctiveAction:
           type: string
           maxLength: 2000
-          description: What was found and done, such as recalibrating, before the run that passed.
+          description: What was found and done, such as recalibrating.
+        countsAfresh:
+          type: boolean
+          description: >
+            Whether it changed what the analyzer measures, as a calibration, a repair or a new reagent
+            lot does, so earlier runs say nothing about it now. Running the control again doesn't.
+    QcResolution:
+      type: object
+      properties:
+        correctiveAction:
+          type: string
+          maxLength: 2000
+          description: What was found and done, when no corrective action is recorded yet.
+        resultsReview:
+          type: string
+          maxLength: 2000
+          description: What the review of the results at risk found, and what was done about it.
+    QcResultAtRisk:
+      type: object
+      required: [testResultId, sampleId, parameterCodes, measuredAt]
+      properties:
+        testResultId:
+          type: string
+          format: uuid
+        sampleId:
+          type: string
+        parameterCodes:
+          type: array
+          description: The failing parameters whose current values the analyzer measured then.
+          items:
+            type: string
+        measuredAt:
+          type: string
+          format: date-time
+        validatedAt:
+          type: string
+          format: date-time
+          description: When it was validated; absent while the QC gate holds it.
+    QcResultsAtRisk:
+      type: object
+      required: [from, items, more]
+      properties:
+        lastGoodRunAt:
+          type: string
+          format: date-time
+          description: When the last run that passed was made; absent when none is known.
+        from:
+          type: string
+          format: date-time
+          description: The time looked from, the last good run's, or 31 days before the failure without one.
+        until:
+          type: string
+          format: date-time
+          description: The passing run that resolved the violation; absent while it is open.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QcResultAtRisk'
+        more:
+          type: boolean
+          description: Whether there are earlier results than those listed.
     QcViolation:
       type: object
       required: [id, analyzer, test, rules, raisedAt, run, version]
@@ -1391,6 +1826,15 @@ components:
           format: date-time
         correctiveAction:
           type: string
+        actionRecordedAt:
+          type: string
+          format: date-time
+        countsAfresh:
+          type: boolean
+          description: Whether the rules that look at earlier runs started afresh from the corrective action.
+        resultsReview:
+          type: string
+          description: What the review of the results at risk found.
         resolvingRunId:
           type: string
           format: uuid
@@ -1405,6 +1849,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/QcViolation'
+        more:
+          type: boolean
+          description: Whether there are more than are listed; absent from a list that is never cut.
     LeveyJenningsPoint:
       type: object
       required: [runId, runAt, value, mean, sd, z, rules]

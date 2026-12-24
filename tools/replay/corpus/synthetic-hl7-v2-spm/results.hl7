@@ -1,0 +1,8 @@
+# Synthetic: written from the HL7 v2 standard for Lab OS tests. Not captured from any analyzer, and not any model's traffic.
+# A: what the analyzer sends. H: what Lab Connect, the host, must send back.
+# A sample and a control, each specimen before its order; the analyzer asks for the application's acknowledgement only
+A <VT>MSH|^~\&|SYNTHETIC|LAB|||20261215092900||OUL^R22^OUL_R22|1|P|2.5.1|||NE|AL<CR>SPM|1|2612150001||BLD|||||||P<CR>OBR|1||A1|GLU<CR>OBX|1|NM|GLU||5.4|mmol/L|||||F|||||||SYN-1|20261215092812<CR>SPM|2|QC-L1||SER|||||||Q<CR>OBR|1||A2|GLU<CR>OBX|1|NM|GLU||5.1|mmol/L|||||F|||||||SYN-1|20261215092812<CR><FS><CR>
+H <VT>MSH|^~\&|Lab Connect||SYNTHETIC|LAB|20261215093000||ACK^R22^ACK|1797307200000-1|P|2.5.1<CR>MSA|AA|1<CR><FS><CR>
+# A sample whose specimen follows its order
+A <VT>MSH|^~\&|SYNTHETIC|LAB|||20261215092900||ORU^R01^ORU_R01|2|P|2.5.1<CR>PID|1<CR>OBR|1||A3|GLU<CR>OBX|1|NM|GLU||6.2|mmol/L|||||F|||||||SYN-1|20261215092812<CR>SPM|1|2612150002||BLD|||||||P<CR><FS><CR>
+H <VT>MSH|^~\&|Lab Connect||SYNTHETIC|LAB|20261215093000||ACK^R01^ACK|1797307200000-2|P|2.5.1<CR>MSA|AA|2<CR><FS><CR>

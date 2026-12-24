@@ -4,16 +4,24 @@
     "discounts": "Discounts to approve",
     "dues": "Dues",
     "refunds": "Refunds to approve",
+    "unmatchedPayments": "Payments to give back",
     "dayClose": "Close my day",
     "dayCloses": "Day-end closes",
-    "paymentGateway": "Payment gateway"
+    "paymentGateway": "Payment gateway",
+    "payerReceipts": "Payers' money",
+    "clientAccounts": "Client accounts",
+    "registers": "Accounts registers",
+    "unbilled": "Not billed yet"
   },
   "visitBill": {
     "title": "Bill",
     "none": "Not billed yet.",
     "make": "Make bill",
     "making": "Making…",
-    "open": "Bill {{number}}"
+    "open": "Bill {{number}}",
+    "unbilled_one": "{{count}} test added since the bill isn't billed yet.",
+    "unbilled_other": "{{count}} tests added since the bill aren't billed yet.",
+    "makeSupplementary": "Bill the added tests"
   },
   "status": {
     "paid": "Paid in full",
@@ -50,6 +58,7 @@
     },
     "rateCard": "Rate card",
     "onCard": "{{name}} ({{kind}})",
+    "client": "Billed to",
     "reference": "Reference",
     "package": "Package",
     "inPackage": "In package",
@@ -57,41 +66,78 @@
     "discount": "Discount: {{reason}}",
     "cancelled": "Cancelled",
     "refunded": "Refunded",
-    "receiptFor": "Receipt for {{amount}} received {{time}}"
+    "receiptFor": "Receipt for {{amount}} received {{time}}",
+    "supplementary": "Supplementary",
+    "supplementaryFor": "Supplementary bill, for tests added to visit {{visit}} after its first bill.",
+    "noAddress": "{{site}} has no address, so its bills print none. The lab admin adds it under Sites.",
+    "chequeWaiting": "A cheque for this bill is at the bank. The bill stays due, and takes nothing else, until the cheque clears or comes back.",
+    "payerReceipt": "Record a cheque, or tax deducted",
+    "send": "Send the amounts to the patient",
+    "sendAgain": "Send the amounts again",
+    "sendHint": "By WhatsApp or SMS, if the patient agreed to it: the bill's number, total, paid and due. It names no test, and isn't the bill.",
+    "sent": {
+      "sms": "Sent to the patient by SMS on {{at}}.",
+      "whatsapp": "Sent to the patient by WhatsApp on {{at}}."
+    },
+    "sharedPayment": "One payment for several bills",
+    "credited": "Credited",
+    "reversed": "Taken off",
+    "replaces": "In place of bill {{number}}, which was cancelled.",
+    "toBillAgain": "This bill was cancelled so its tests can be billed again. They are on no bill until then.",
+    "toBillAgainAt": "Bill visit {{visit}} again"
   },
   "method": {
     "cash": "Cash",
     "upi": "UPI",
     "advance": "Advance",
-    "upi-gateway": "UPI (gateway)"
+    "upi-gateway": "UPI (gateway)",
+    "card": "Card",
+    "bank-transfer": "Bank transfer",
+    "cheque": "Cheque",
+    "tax-deducted": "Tax deducted by the payer",
+    "moved": "Moved from a cancelled bill"
   },
   "payment": {
     "title": "Take payment",
     "method": "Paid by",
     "amount": "Amount (₹)",
     "amountHint": "{{due}} is due.",
-    "reference": "UPI reference",
-    "referenceHint": "The 12-digit number the patient's UPI app shows.",
     "submit": "Record payment",
     "submitting": "Recording…",
     "received": {
       "cash": "{{amount}} received in cash.",
       "upi": "{{amount}} received by UPI.",
-      "advance": "{{amount}} paid from an advance."
+      "advance": "{{amount}} paid from an advance.",
+      "card": "{{amount}} received by card.",
+      "bank-transfer": "{{amount}} received by bank transfer."
     },
     "validation": {
       "amountRequired": "Enter the amount.",
       "amountInvalid": "Enter an amount in rupees, such as 450 or 150.50.",
       "amountZero": "Enter an amount more than nothing.",
       "amountMoreThanDue": "That is more than is due.",
-      "referenceRequired": "Enter the UPI reference.",
-      "referenceFormat": "Enter 6 to 35 letters or digits, as the UPI app shows them.",
-      "referenceUsed": "A payment with this UPI reference is already recorded.",
+      "referenceRequired": "Enter the reference.",
+      "referenceFormat": "That doesn't look like this reference. Copy it as it is shown.",
+      "referenceUsed": "A payment with this reference is already recorded.",
       "amountMoreThanLeft": "That is more than is left of the advance.",
       "advanceRequired": "Choose one of the patient's advances."
     },
     "advance": "Advance",
-    "advanceChoice": "{{number}}: {{left}} left"
+    "advanceChoice": "{{number}}: {{left}} left",
+    "references": {
+      "upi": {
+        "label": "UPI reference",
+        "hint": "The 12-digit number the patient's UPI app shows."
+      },
+      "card": {
+        "label": "RRN on the charge slip",
+        "hint": "The 12-digit RRN the card machine prints. Never the card's own number."
+      },
+      "bank-transfer": {
+        "label": "UTR",
+        "hint": "The NEFT, RTGS or IMPS reference on the bank's message, 12 to 22 letters or digits."
+      }
+    }
   },
   "prefixes": {
     "title": "Bill numbering",
@@ -212,9 +258,9 @@
       "amountInvalid": "Enter an amount in rupees, such as 500 or 150.50.",
       "amountZero": "Enter an amount more than nothing.",
       "amountTooMuch": "One advance can be at most ₹10,00,000.",
-      "referenceRequired": "Enter the UPI reference.",
-      "referenceFormat": "Enter 6 to 35 letters or digits, as the UPI app shows them.",
-      "referenceUsed": "A payment with this UPI reference is already recorded."
+      "referenceRequired": "Enter the reference.",
+      "referenceFormat": "That doesn't look like this reference. Copy it as it is shown.",
+      "referenceUsed": "A payment with this reference is already recorded."
     }
   },
   "advance": {
@@ -259,12 +305,13 @@
   "refunds": {
     "title": "Refunds",
     "ask": {
-      "cancel": "Cancel bill",
-      "bill": "Give money back",
-      "advance": "Give back what is left"
+      "advance": "Give back what is left",
+      "rebill": "Cancel and bill again",
+      "cancellation": "Cancel bill and tests",
+      "credit": "Lower what is due",
+      "refund": "Give money back",
+      "reversal": "Take off {{amount}} ({{method}})"
     },
-    "cancellation": "Cancellation",
-    "refund": "Refund",
     "refusedBecause": "Refused: {{note}}",
     "withdraw": "Withdraw",
     "withdrawn": "Refund withdrawn.",
@@ -280,8 +327,6 @@
       "amount": "Amount"
     },
     "form": {
-      "cancel": "Cancel bill {{number}}",
-      "bill": "Give money back on bill {{number}}",
       "advance": "Give back what is left of advance {{number}}",
       "nothingPaid": "Nothing was paid on it, so nothing is given back.",
       "allPaid": "Everything paid on it, {{amount}}, is given back.",
@@ -290,12 +335,27 @@
       "reason": "Reason",
       "reasonHint": "Up to 200 characters. The approver and the receipt show it.",
       "submit": {
-        "cancel": "Ask to cancel",
-        "bill": "Ask for refund",
-        "advance": "Ask for refund"
+        "advance": "Ask for refund",
+        "rebill": "Ask to cancel and bill again",
+        "cancellation": "Ask to cancel",
+        "credit": "Ask for credit",
+        "refund": "Ask for refund",
+        "reversal": "Ask to take it off"
       },
       "sending": "Sending…",
-      "dismiss": "Cancel"
+      "dismiss": "Cancel",
+      "rebill": "Cancel bill {{number}} and bill again",
+      "cancellation": "Cancel bill {{number}} and its tests",
+      "credit": "Lower what is due on bill {{number}}",
+      "refund": "Give money back on bill {{number}}",
+      "reversal": "Take {{amount}} off bill {{number}}",
+      "effect": {
+        "rebill": "Use this for a wrong rate card, discount or price. The tests stay ordered. Any discount is withdrawn. What was paid becomes an advance to pay the new bill with.",
+        "credit": "No money changes hands. The bill is due that much less.",
+        "reversal": "Use this when the payment was typed wrong or put on the wrong bill. The bill is due that much again. No money is given back.",
+        "cancellation_one": "This also cancels the test, and any sample of it: {{tests}}. To keep it, cancel and bill again instead.",
+        "cancellation_other": "This also cancels all {{count}} tests, and any samples of them: {{tests}}. To keep them, cancel and bill again instead."
+      }
     },
     "validation": {
       "amountRequired": "Enter the amount.",
@@ -303,12 +363,25 @@
       "amountZero": "Enter an amount more than nothing.",
       "amountMoreThanRefundable": "That is more than can be given back.",
       "reasonRequired": "Enter the reason.",
-      "reasonTooLong": "Keep the reason to 200 characters."
-    }
+      "reasonTooLong": "Keep the reason to 200 characters.",
+      "amountMoreThanDue": "That is more than is due.",
+      "paymentRefunded": "Some of this payment was already given back, so it can't be taken off."
+    },
+    "kinds": {
+      "refund": "Refund",
+      "cancellation": "Cancellation",
+      "rebill": "Cancellation, to bill again",
+      "reversal": "Payment taken off",
+      "credit": "Credit"
+    },
+    "reversed": "Payment of {{amount}} taken off the bill.",
+    "credited": "Credit {{number}} of {{amount}} issued.",
+    "toBillAgain": "Bill cancelled. Its tests stay ordered; bill them again from the visit.",
+    "toBillAgainWith": "Bill cancelled. What was paid is now advance {{advance}}. The tests stay ordered; bill them again from the visit."
   },
   "refundApprovals": {
     "title": "Refunds to approve",
-    "intro": "Refunds and cancellations the desk asked for at your sites, oldest first. Issuing one numbers its receipt; a cancellation also cancels the bill.",
+    "intro": "Refunds, credits, cancellations and payments to take off that the desk asked for at your sites, oldest first. A cancellation also cancels the bill's tests, unless it is to bill them again.",
     "none": "No refunds are waiting.",
     "columns": {
       "for": "For",
@@ -333,6 +406,43 @@
       "submit": "Refuse refund",
       "refusing": "Refusing…",
       "cancel": "Cancel"
+    },
+    "callsOff": "Cancels: {{tests}}",
+    "handedBackByMe": "I hand the money back"
+  },
+  "unmatchedPayments": {
+    "title": "Payments to give back",
+    "intro": "Money the payment gateway took that its bill could no longer take, at your sites, oldest first. Refund each one in the gateway's own dashboard, then record the gateway's refund reference here.",
+    "none": "No payments are waiting to be given back.",
+    "columns": {
+      "bill": "Bill",
+      "patient": "Patient",
+      "paid": "Paid",
+      "amount": "Amount",
+      "reason": "Why",
+      "actions": "Actions"
+    },
+    "reasons": {
+      "bill-cancelled": "The bill was cancelled",
+      "cancellation-waiting": "The bill's cancellation was waiting",
+      "more-than-due": "Less was due by then",
+      "reference-used": "The desk had recorded this UPI reference already",
+      "cheque-waiting": "A cheque for the bill was at the bank"
+    },
+    "record": "Record refund",
+    "recordFor": "Record refund of the payment for {{number}}",
+    "recorded": "Refund of the payment for {{number}} recorded.",
+    "form": {
+      "title": "Refund of the payment for {{number}}",
+      "reference": "Gateway's refund reference",
+      "referenceHint": "The gateway shows it once you have refunded UTR {{utr}}.",
+      "problems": {
+        "Required": "Enter the gateway's refund reference.",
+        "Used": "This reference is already recorded for another payment."
+      },
+      "submit": "Record refund",
+      "saving": "Recording…",
+      "cancel": "Cancel"
     }
   },
   "refund": {
@@ -347,7 +457,9 @@
     "billCancelled": "(cancelled)",
     "amount": "Amount given back",
     "reason": "Reason",
-    "signature": "Received by the patient: ______________________"
+    "signature": "Received by the patient: ______________________",
+    "creditTitle": "Credit note",
+    "credited": "Taken off what is due"
   },
   "paymentReceipt": {
     "title": "Payment receipt",
@@ -358,7 +470,8 @@
     "paidOf": "{{paid}} of {{total}}",
     "paidInFull": "(paid in full)",
     "due": "({{amount}} still due)",
-    "note": "Acknowledges a payment against the bill above. The bill is the tax document."
+    "note": "Acknowledges a payment against the bill above. The bill is the tax document.",
+    "taxNote": "Acknowledges the tax the payer deducted from the bill above and pays to the government. The bill is the tax document."
   },
   "dayClose": {
     "title": "Close my day",
@@ -374,7 +487,9 @@
       "discounts": "Discounts on them",
       "dues": "Still due on them",
       "fromAdvances": "Paid from advances",
-      "refunds": "Refunds given back"
+      "refunds": "Refunds given back",
+      "expectedCard": "Card expected",
+      "bankTransfers": "Bank transfers"
     },
     "difference": {
       "none": "Matches",
@@ -383,13 +498,23 @@
     },
     "form": {
       "title": "What you counted",
-      "hint": "Count the cash in your drawer, and the UPI your UPI app shows you received this day.",
+      "hint": "Count the cash in your drawer, the UPI your UPI app shows you received this day, and the card machine's total. Bank transfers are checked against the bank statement, not here.",
       "cash": "Cash counted (₹)",
       "upi": "UPI received (₹)",
       "reason": "Why it differs",
       "reasonHint": "At most 200 characters.",
       "submit": "Close the day",
-      "closing": "Closing…"
+      "closing": "Closing…",
+      "card": "Card machine total (₹)",
+      "titleFor": "Close the day of {{name}}",
+      "float": "Float at the start (₹)",
+      "floatHint": "Change already in the till.",
+      "reasonFor": "Why you are closing it",
+      "cashTitle": "Where the cash went",
+      "banked": "Banked (₹)",
+      "handedOver": "Handed over (₹)",
+      "handedOverTo": "Handed over to",
+      "left": "{{amount}} stays in the till."
     },
     "validation": {
       "cashRequired": "Enter the cash you counted.",
@@ -397,10 +522,27 @@
       "upiRequired": "Enter the UPI you received, or 0.",
       "upiInvalid": "Enter rupees, such as 1250 or 1250.50.",
       "reasonRequired": "Say why the count differs.",
-      "reasonTooLong": "Keep the reason to 200 characters."
+      "reasonTooLong": "Keep the reason to 200 characters.",
+      "cardRequired": "Enter the card machine's total, or 0.",
+      "cardInvalid": "Enter rupees, such as 1250 or 1250.50.",
+      "floatInvalid": "Enter rupees, such as 500, or leave it empty.",
+      "bankedInvalid": "Enter rupees, such as 5000, or leave it empty.",
+      "handedOverInvalid": "Enter rupees, such as 5000, or leave it empty.",
+      "bankedMoreThanCounted": "More is banked and handed over than was counted.",
+      "handedOverToRequired": "Enter who took it."
     },
     "closed": "Day closed at {{time}}. It takes no more money from you at this site.",
-    "print": "Print the close"
+    "print": "Print the close",
+    "closedForThemBy": "Closed by",
+    "till": {
+      "float": "Float at the start",
+      "banked": "Banked",
+      "handedOver": "Handed to {{name}}",
+      "left": "Left in the till"
+    },
+    "unbilled_one": "{{count}} visit of this day isn't billed yet.",
+    "unbilled_other": "{{count}} visits of this day aren't billed yet.",
+    "seeUnbilled": "See them"
   },
   "dayCloses": {
     "title": "Day-end closes",
@@ -415,8 +557,14 @@
       "cash": "Cash",
       "upi": "UPI",
       "reason": "Reason",
-      "closedAt": "Closed"
-    }
+      "closedAt": "Closed",
+      "card": "Card",
+      "till": "Till",
+      "actions": "Actions"
+    },
+    "close": "Close for them",
+    "closeFor": "Close for them: {{name}}",
+    "closedForThemBy": "by {{name}}, for them"
   },
   "upiQr": {
     "title": "UPI QR",
@@ -484,6 +632,306 @@
       "confirm": "The desk will make no more UPI QRs. Payments for QRs already made are still confirmed.",
       "submit": "Disconnect the gateway",
       "done": "The payment gateway is disconnected."
+    }
+  },
+  "supplier": {
+    "gstin": "GSTIN",
+    "sacCode": "SAC code"
+  },
+  "wording": {
+    "title": "What bills say of the lab",
+    "intro": "Each site's address and GSTIN are set on its page under Sites. The accounting code and the closing words are the lab's to choose with its accountant. Bills already issued keep what they said.",
+    "columns": {
+      "site": "Site",
+      "details": "Address and GSTIN",
+      "sacCode": "SAC code",
+      "statement": "Closing words"
+    },
+    "noAddress": "No address yet",
+    "change": "Change what {{site}}'s bills say",
+    "saved": "{{site}}'s bills issued from now on say this.",
+    "form": {
+      "title": "What {{site}}'s bills say",
+      "sacCodeHint": "The Services Accounting Code, 4 to 6 digits starting 99. Leave it empty to print none.",
+      "sacCodeProblem": "Enter 4 to 6 digits starting 99.",
+      "statementHint": "Printed at the end of the bill, above room for a signature: at most 4 lines and 300 characters.",
+      "statementProblem": "Use at most 4 lines and 300 characters.",
+      "submit": "Save"
+    }
+  },
+  "payerReceipts": {
+    "title": "Payers' money",
+    "intro": "Cheques and transfers from companies, schemes and clients, each for one bill or many, with the tax they deducted.",
+    "record": "Record a payer's money",
+    "money": "Money",
+    "tax": "Tax deducted",
+    "status": "Status",
+    "payers": {
+      "title": "Due from payers",
+      "none": "No bill on a rate card is due.",
+      "payer": "Payer",
+      "bills": "Bills",
+      "record": "Record money",
+      "recordFor": "Record money from {{name}}"
+    },
+    "list": {
+      "title": "Recorded",
+      "view": "Show",
+      "views": {
+        "all": "All",
+        "cheques-waiting": "Cheques at the bank",
+        "certificates-waiting": "Tax certificates to come"
+      },
+      "none": "Nothing here.",
+      "recordedAt": "Recorded"
+    },
+    "statuses": {
+      "waiting": "Cheque at the bank",
+      "recorded": "Received",
+      "returned": "Cheque returned",
+      "certificateDue": "Certificate to come",
+      "reversed": "Taken off its bills"
+    },
+    "made": {
+      "bank-transfer": "Recorded. Each bill has its payment.",
+      "cheque": "Cheque recorded. Its bills stay due until the bank clears it.",
+      "upi": "Recorded. Each bill has its payment.",
+      "card": "Recorded. Each bill has its payment.",
+      "tax-deducted": "Recorded. Each bill is due that much less."
+    },
+    "clearedAt": "Cleared",
+    "returnedAt": "Returned",
+    "settle": "What the bank did with the cheque",
+    "clear": {
+      "intro": "Once the money is in the lab's account, mark the cheque cleared. Each bill then gets its payment.",
+      "submit": "Cheque cleared",
+      "done": "Cheque cleared. Each bill has its payment."
+    },
+    "return": {
+      "reason": "Why the bank returned it",
+      "reasonHint": "As on the bank's memo, such as funds insufficient.",
+      "reasonRequired": "Enter why the bank returned it.",
+      "submit": "Cheque returned",
+      "done": "Cheque returned. Its bills are due as before."
+    },
+    "certificate": {
+      "title": "The payer's tax certificate",
+      "number": "Certificate number",
+      "hint": "From the certificate of tax deducted that the payer gives the lab.",
+      "required": "Enter the certificate number.",
+      "submit": "Save certificate number",
+      "done": "Certificate number saved."
+    },
+    "new": {
+      "title": "Record a payer's money",
+      "intro": "One payment, for one bill or many, or tax deducted that you learned of after the money. Cash is taken on the bill itself.",
+      "payer": "Whose bills",
+      "choosePayer": "Choose a rate card",
+      "payerDue_one": "{{name}}: {{count}} bill, {{amount}} due",
+      "payerDue_other": "{{name}}: {{count}} bills, {{amount}} due",
+      "bills": "Bills it pays",
+      "chooseAll": "Choose all",
+      "amount": "Money (₹)",
+      "tax": "Tax deducted (₹)",
+      "amountFor": "Money for {{number}} (₹)",
+      "taxFor": "Tax deducted from {{number}} (₹)",
+      "taxHint": "Enter the tax as on the payer's advice. The two together are at most what the bill is due.",
+      "totals_one": "{{count}} bill: {{money}} received, {{tax}} tax deducted.",
+      "totals_other": "{{count}} bills: {{money}} received, {{tax}} tax deducted.",
+      "payerName": "Who paid",
+      "payerNameHint": "The name on the cheque or the transfer.",
+      "chequeNumber": "Cheque number",
+      "chequeNumberHint": "The 6 digits at the foot of the cheque, first from the left.",
+      "bank": "Bank",
+      "bankHint": "The bank the cheque is drawn on.",
+      "chequeDate": "Cheque date",
+      "transferDate": "Transfer date",
+      "dateHint": "DD-MM-YYYY, not after today.",
+      "chequeNote": "The bills stay due until you mark the cheque cleared.",
+      "submit": "Record",
+      "taxAlone": "Tax deducted alone",
+      "paymentDate": "Payment date",
+      "deductedDate": "Date deducted"
+    },
+    "problems": {
+      "payerRequired": "Enter who paid.",
+      "payerTooLong": "Use at most 100 characters.",
+      "referenceRequired": "Enter the number.",
+      "transferFormat": "Enter the UTR as the bank gives it: 12 to 22 letters or digits.",
+      "chequeFormat": "Enter the 6 digits of the cheque number.",
+      "referenceUsed": "Money with this number is already recorded.",
+      "bankRequired": "Enter the cheque's bank.",
+      "bankTooLong": "Use at most 60 characters.",
+      "dateInvalid": "Enter a real date as DD-MM-YYYY.",
+      "dateFuture": "The date can't be after today.",
+      "linesRequired": "Choose at least one bill.",
+      "tooManyLines": "One receipt covers at most 1,000 bills.",
+      "noMoney": "Enter the money received, or choose tax deducted alone.",
+      "referenceFormat": "That doesn't look like this reference. Copy it as it is shown.",
+      "taxOnly": "Tax deducted alone takes no money."
+    },
+    "lineProblems": {
+      "amountInvalid": "Enter an amount in rupees above zero.",
+      "taxInvalid": "Enter the tax in rupees.",
+      "moreThanDue": "The money and the tax are more than the bill is due.",
+      "unknown": "This bill can't be used here. Reload to see the bills due.",
+      "cancelled": "This bill is cancelled.",
+      "refundWaiting": "Cancelling this bill waits for approval.",
+      "upiWaiting": "A UPI QR for this bill is waiting to be paid.",
+      "chequeWaiting": "Another cheque for this bill is at the bank."
+    },
+    "reversal": {
+      "open": "Take this money off its bills",
+      "intro": "For money put on the wrong bills, or that the bank took back. Every bill here is due again, and the reference can be recorded again.",
+      "reason": "Why it is taken off",
+      "reasonRequired": "Enter why.",
+      "submit": "Take it off",
+      "cancel": "Cancel",
+      "done": "Taken off. Its bills are due again.",
+      "at": "Taken off"
+    }
+  },
+  "clientAccounts": {
+    "title": "Client accounts",
+    "intro": "What each client on credit owes now, at the sites you see. Open one for its statement.",
+    "none": "No client is on credit, and none owes anything.",
+    "columns": {
+      "client": "Client",
+      "bills": "Bills due",
+      "oldest": "Oldest bill",
+      "due": "Due",
+      "limit": "Credit limit"
+    },
+    "overLimit": "Over the limit"
+  },
+  "clientStatement": {
+    "title": "Statement of account",
+    "period": "{{from}} to {{until}}",
+    "back": "All client accounts",
+    "print": "Print the statement",
+    "opening": "Balance brought forward",
+    "closing": "Balance due",
+    "note": "This statement lists bills and payments. It isn't a bill, and it names no tests.",
+    "columns": {
+      "date": "Date",
+      "bill": "Bill",
+      "visit": "Visit",
+      "patient": "Patient",
+      "detail": "Details",
+      "amount": "Amount",
+      "balance": "Balance"
+    },
+    "kinds": {
+      "bill": "Bill",
+      "payment": "Payment",
+      "reversal": "Payment taken off",
+      "credit": "Credit",
+      "cancellation": "Bill cancelled"
+    }
+  },
+  "registers": {
+    "title": "Accounts registers",
+    "intro": "What the lab's accountant works from: a site's bills, discounts and refunds over up to 31 days, and what is still due by age. Opening one is recorded, because it names patients.",
+    "register": "Register",
+    "names": {
+      "bills": "Bills",
+      "discounts": "Discounts",
+      "refunds": "Refunds",
+      "ageing": "Dues by age",
+      "money": "Money in and out"
+    },
+    "none": {
+      "bills": "No bills were issued in these days.",
+      "discounts": "No discounts were approved in these days.",
+      "refunds": "Nothing was refunded in these days.",
+      "ageing": "Nothing is due at this site.",
+      "money": "No money moved in these days."
+    },
+    "summaries": {
+      "bills_one": "{{count}} bill, {{amount}} in all. Cancelled: {{cancelled}}.",
+      "bills_other": "{{count}} bills, {{amount}} in all. Cancelled: {{cancelled}}.",
+      "discounts_one": "{{count}} discount, {{amount}} in all.",
+      "discounts_other": "{{count}} discounts, {{amount}} in all.",
+      "refunds_one": "{{count}} refund, {{amount}} in all.",
+      "refunds_other": "{{count}} refunds, {{amount}} in all.",
+      "ageing_one": "{{count}} bill due, {{amount}} in all.",
+      "ageing_other": "{{count}} bills due, {{amount}} in all.",
+      "money": "{{method}}: {{amount}}"
+    },
+    "billStatuses": {
+      "issued": "Issued",
+      "cancelled": "Cancelled"
+    },
+    "patientPays": "Patient pays",
+    "notBilled": "Not billed",
+    "download": "Download CSV",
+    "downloadExcel": "Download for Excel",
+    "columns": {
+      "number": "Bill",
+      "date": "Date",
+      "patientNumber": "Patient number",
+      "patient": "Patient",
+      "payer": "Payer",
+      "clientGstin": "Payer's GSTIN",
+      "subtotal": "Before discount",
+      "discount": "Discount",
+      "total": "Total",
+      "due": "Still due",
+      "status": "Status",
+      "visit": "Visit",
+      "approvedAt": "Approved",
+      "percent": "Percent",
+      "reason": "Reason",
+      "requestedBy": "Asked by",
+      "approvedBy": "Approved by",
+      "receipt": "Receipt",
+      "of": "Refund of",
+      "method": "Given back by",
+      "refund": "Refunded",
+      "bills": "Bills",
+      "upTo30": "Up to 30 days",
+      "upTo60": "31 to 60 days",
+      "upTo90": "61 to 90 days",
+      "over90": "Over 90 days",
+      "kind": "What",
+      "for": "For",
+      "paidBy": "Method",
+      "reference": "Reference",
+      "amount": "Amount",
+      "by": "By",
+      "cancelledAt": "Cancelled on"
+    },
+    "moneyKinds": {
+      "payment": "Payment",
+      "advance": "Advance",
+      "refund": "Refund",
+      "reversal": "Payment taken off"
+    }
+  },
+  "unbilled": {
+    "title": "Visits not billed yet",
+    "intro": "Visits with tests that are on no bill, those on credit included. Bill them before you close the day.",
+    "none": "Every test of these days is billed.",
+    "columns": {
+      "visit": "Visit",
+      "patient": "Patient",
+      "payer": "Payer",
+      "tests": "Tests not billed",
+      "amount": "Amount"
+    }
+  },
+  "sharedPayment": {
+    "title": "One payment for several bills",
+    "intro": "One UPI or card payment that a couple or a family makes for all their bills. Each bill gets its part, under the same reference.",
+    "start": "Open one of the bills first.",
+    "addBill": "Add a bill by its number",
+    "add": "Add",
+    "noSuchBill": "No other bill with this number is due.",
+    "remove": "Remove",
+    "removeFor": "Remove bill {{number}}",
+    "total": "{{amount}} in all",
+    "problems": {
+      "tooFewBills": "Add at least one more bill."
     }
   }
 }

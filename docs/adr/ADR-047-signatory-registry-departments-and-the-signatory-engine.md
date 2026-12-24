@@ -47,8 +47,7 @@ Only the lab admin (`platform.staff.manage`) records the profile. It is versione
 so a change is made against the version loaded. The change is audited with codes only: the
 qualifications, whether a registration is held, and its validity date, never the name or the
 number. `platform.StaffRegistry.profile(user)` gives other modules the profile.
-- NCAHP numbers for technologists, and warnings before a registration expires, come with their
-  features.
+- NCAHP numbers for technologists, and warnings before a registration expires, came with ADR-117.
 - DCP, Laboratory Medicine and PhD-with-MBBS qualifications wait for the same decision as the
   contested departments.
 

@@ -7,6 +7,7 @@ import org.springframework.test.web.servlet.MockHttpServletRequestDsl
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
@@ -65,6 +66,31 @@ class TestQuality(
             )
         }
 
+    /** [signatory] says [sampleId] on [analyzer] is [material], or none. */
+    fun control(
+        signatory: RequestPostProcessor,
+        analyzer: UUID,
+        sampleId: String,
+        material: UUID?,
+    ): ResultActionsDsl =
+        mvc.put(CONTROL_IDS) {
+            sendJson(
+                signatory,
+                buildMap {
+                    put("analyzerId", analyzer)
+                    put("sampleId", sampleId)
+                    material?.let { put("materialId", it) }
+                },
+            )
+        }
+
+    /** [signatory] chooses what happens to results measured without a QC run that passed in [withinHours] (ADR-145). */
+    fun require(
+        signatory: RequestPostProcessor,
+        whenMissing: String,
+        withinHours: Int = 24,
+    ): ResultActionsDsl = mvc.put(REQUIREMENT) { sendJson(signatory, mapOf("whenMissing" to whenMissing, "withinHours" to withinHours)) }
+
     /** [bench]'s QC run of [test] on [analyzer] at [runAt], with [readings]. */
     fun run(
         bench: RequestPostProcessor,
@@ -97,13 +123,30 @@ class TestQuality(
         staff: RequestPostProcessor,
         violation: UUID,
         version: Int = 1,
+        correctiveAction: String? = CORRECTIVE_ACTION,
+        resultsReview: String? = null,
     ): ResultActionsDsl =
         mvc.post("$VIOLATIONS/$violation/resolution") {
             with(staff)
             with(csrfToken())
             header("If-Match", "\"$version\"")
             contentType = MediaType.APPLICATION_JSON
-            content = json.writeValueAsString(mapOf("correctiveAction" to CORRECTIVE_ACTION))
+            content = json.writeValueAsString(mapOf("correctiveAction" to correctiveAction, "resultsReview" to resultsReview))
+        }
+
+    /** [staff] records what was done about [violation], and whether the rules start afresh from it (ADR-126). */
+    fun recordAction(
+        staff: RequestPostProcessor,
+        violation: UUID,
+        countsAfresh: Boolean,
+        version: Int = 1,
+    ): ResultActionsDsl =
+        mvc.post("$VIOLATIONS/$violation/corrective-action") {
+            with(staff)
+            with(csrfToken())
+            header("If-Match", "\"$version\"")
+            contentType = MediaType.APPLICATION_JSON
+            content = json.writeValueAsString(mapOf("correctiveAction" to CORRECTIVE_ACTION, "countsAfresh" to countsAfresh))
         }
 
     private fun MockHttpServletRequestDsl.sendJson(
@@ -124,8 +167,11 @@ class TestQuality(
         const val MATERIALS = "$QUALITY/qc-materials"
         const val TARGETS = "$QUALITY/qc-targets"
         const val RUNS = "$QUALITY/qc-runs"
+        const val CONTROL_IDS = "$QUALITY/qc-control-ids"
+        const val READINGS = "$QUALITY/qc-readings"
         const val VIOLATIONS = "$QUALITY/qc-violations"
         const val RULE_SETS = "$QUALITY/qc-rule-sets"
+        const val REQUIREMENT = "$QUALITY/qc-requirement"
         const val LEVEY_JENNINGS = "$QUALITY/levey-jennings"
         const val CORRECTIVE_ACTION = "Recalibrated haemoglobin, then ran both levels again"
     }

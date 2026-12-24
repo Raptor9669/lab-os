@@ -80,3 +80,8 @@ export function inventedUpiReference(): string {
     .padStart(3, '0');
   return `E2E${String(Date.now())}${random}`;
 }
+
+/** The 12 digits a card machine or a bank gives a payment, invented and new for each payment. */
+export function inventedRrn(): string {
+  return String(Date.now()).slice(-10) + String(Math.floor(Math.random() * 100)).padStart(2, '0');
+}

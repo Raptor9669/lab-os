@@ -16,6 +16,12 @@ interface Entitlements {
     /** Throws [FeatureNotIncluded] unless the current lab's plan includes [feature]. */
     fun require(feature: String)
 
+    /**
+     * Throws [FeatureNotIncluded] unless the current lab's plan includes [feature], or once did: what a lab
+     * recorded while it paid for a feature stays readable (plan §5.2, ADR-152). For a use case that only reads.
+     */
+    fun requireReadable(feature: String)
+
     /** The current lab's [limit], or null when its plan sets none. */
     fun limitOf(limit: String): Long?
 
@@ -37,6 +43,8 @@ data class TenantEntitlements(
     val features: Set<String>,
     /** Every declared limit, null where the plan sets none. */
     val limits: Map<String, Long?>,
+    /** The features the plan leaves out now but the lab once had, whose records it still reads (ADR-152). */
+    val readOnly: Set<String> = emptySet(),
 )
 
 /** A feature some plans include and others leave out (plan §5.3). */
@@ -44,9 +52,16 @@ data class FeatureDefinition(
     /** `<module>.<feature>`, for example `identity.patients`. */
     val key: String,
     val description: String,
+    /**
+     * For a compliance feature, the feature every lab that has it also has this one, whatever version of
+     * its plan the lab is on (REQ-SAAS-005, ADR-146): what a lab needs to stay legal is in every plan that
+     * lets it do the work. Named by its key, as it may belong to a module above.
+     */
+    val comesWith: String? = null,
 ) {
     init {
         requireEntitlementKey(key)
+        comesWith?.let(::requireEntitlementKey)
     }
 }
 

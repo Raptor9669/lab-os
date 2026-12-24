@@ -65,7 +65,7 @@ internal class FindDiscounts(
     }
 
     private fun allowed(permission: String) {
-        entitlements.require(BillingFeatures.BILLS)
+        entitlements.requireReadable(BillingFeatures.BILLS)
         policy.require(permission, Purpose.BILLING)
     }
 }

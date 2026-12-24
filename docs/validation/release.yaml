@@ -14,6 +14,18 @@
 #     requirements: [REQ-RSLT-005]
 #     review: What the quality manager checks before switching it on
 
-defects: []
+defects:
+  - id: DEF-010
+    title: An erasure request is answered in Lab OS, but nothing is erased by it
+    risk: high
+    requirements: [REQ-CONS-006]
+    workaround: >
+      The lab answers that records are kept under the law it names, and asks our team before promising an erasure.
+  - id: DEF-015
+    title: The retention run deletes nothing until counsel confirms the periods, and never deletes patients, visits, samples or consent records
+    risk: medium
+    requirements: [REQ-PLAT-026]
+    workaround: >
+      The lab tells a patient who asks that its records are kept, and asks our team before promising a date.
 
 switchedOff: []

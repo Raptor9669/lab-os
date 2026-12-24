@@ -97,12 +97,34 @@ internal class SitesApiTest
             change(admin, delhi, 1, ADDRESS, null).andExpect { status { isOk() } }
         }
 
+        @Test
+        @Verifies("REQ-PLAT-022")
+        fun `a site has a GSTIN once the lab admin gives one with its true check character`() {
+            val tenant = labs.tenants.create()
+            val admin = labs.staff(tenant, StandardRole.LAB_ADMIN)
+            val site = tenant.siteId.value
+
+            change(admin, site, 1, ADDRESS, null, "06AAAAA0000A1Z7").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("PLATFORM_SITE_DETAILS_INVALID") }
+                jsonPath("$.errors[0].field") { value("gstin") }
+                jsonPath("$.errors[0].code") { value("Pattern") }
+            }
+            change(admin, site, 1, ADDRESS, null, " 06aaaaa0000a1z6 ").andExpect {
+                status { isOk() }
+                jsonPath("$.gstin") { value("06AAAAA0000A1Z6") }
+            }
+            mvc.get("$SITES/$site") { with(admin) }.andExpect { jsonPath("$.gstin") { value("06AAAAA0000A1Z6") } }
+            change(admin, site, 2, ADDRESS, null).andExpect { jsonPath("$.gstin") { doesNotExist() } }
+        }
+
         private fun change(
             staff: RequestPostProcessor,
             site: UUID,
             version: Int,
             address: String,
             registrationNumber: String?,
+            gstin: String? = null,
         ): ResultActionsDsl =
             mvc.put("$SITES/$site/details") {
                 with(staff)
@@ -114,6 +136,7 @@ internal class SitesApiTest
                         buildMap {
                             put("address", address)
                             registrationNumber?.let { put("registrationNumber", it) }
+                            gstin?.let { put("gstin", it) }
                         },
                     )
             }

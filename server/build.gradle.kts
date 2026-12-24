@@ -178,6 +178,8 @@ configurations.named("devRuntimeOnly") { extendsFrom(configurations.runtimeOnly.
 dependencies { "devImplementation"(project(":libs:testkit")) }
 // The same lint rules as the server's own code, in the detekt run that `check` makes.
 detekt { source.from("src/dev/kotlin") }
+// Nothing else in `check` compiles it, so a change to the server could break `./dev up` unseen.
+tasks.named("check") { dependsOn(dev.classesTaskName) }
 
 /** The local database from `./dev up`, with the roles tools/dev/postgres/bootstrap.sql creates. */
 val localDatabasePort = providers.environmentVariable("LABOS_DB_PORT").orElse("15432")
@@ -214,6 +216,8 @@ tasks.register<JavaExec>("loadDemoTenant") {
     mainClass.set("com.labos.dev.DemoTenantKt")
     // application-dev.yaml's paths, and the Keycloak realm the demo staff come from, start here.
     workingDir = rootDir
+    // `./dev up` asks for both at once, and Gradle would run them side by side on an empty database.
+    mustRunAfter("migrateLocalDatabase")
 }
 
 tasks.named<BootRun>("bootRun") {

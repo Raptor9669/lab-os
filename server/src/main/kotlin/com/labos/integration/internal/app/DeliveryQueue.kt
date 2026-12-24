@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
+import java.time.Instant
 import java.util.UUID
 import javax.sql.DataSource
 
@@ -41,10 +42,14 @@ internal class DeliveryQueue(
             .tableName(table)
             .build()
 
-    /** Schedules the delivery of [message], of the current tenant, in the transaction that queued it. */
-    fun deliver(message: MessageId) {
+    /** Schedules the delivery of [message], of the current tenant, in the transaction that queued it: for [notBefore], or for now. */
+    fun deliver(
+        message: MessageId,
+        notBefore: Instant? = null,
+    ) {
         check(TransactionSynchronizationManager.isActualTransactionActive()) { "A message is queued inside a transaction" }
-        val scheduled = client.scheduleIfNotExists(task.instance(instanceId(TenantContext.current(), message)), clock.instant())
+        val at = maxOf(clock.instant(), notBefore ?: Instant.EPOCH)
+        val scheduled = client.scheduleIfNotExists(task.instance(instanceId(TenantContext.current(), message)), at)
         check(scheduled) { "Message $message was scheduled twice" }
         TransactionSynchronizationManager.registerSynchronization(
             object : TransactionSynchronization {

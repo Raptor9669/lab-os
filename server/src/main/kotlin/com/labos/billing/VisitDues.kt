@@ -11,6 +11,13 @@ sealed interface BillStanding {
     /** The visit's bill was cancelled and its money given back (ADR-055), so the visit isn't paid for. */
     data object Cancelled : BillStanding
 
+    /**
+     * The visit is billed on a rate card whose payer settles later, such as a company each month, so
+     * nothing waits for its money (ADR-136). One not billed yet is [NotBilled] like any other, or its
+     * payer would never be asked for it (ADR-139).
+     */
+    data object OnCredit : BillStanding
+
     /** The visit is billed, with [due] still to pay: zero once it is paid. */
     data class Billed(
         val due: Paise,

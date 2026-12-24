@@ -82,7 +82,7 @@ internal class ImportHistory(
     /** The latest imports, as the lab admin reviews them. */
     @Transactional(readOnly = true)
     fun latest(): HistoryImports {
-        entitlements.require(ResultsFeatures.RESULTS)
+        entitlements.requireReadable(ResultsFeatures.RESULTS)
         policy.require(ResultsPermissions.IMPORT_HISTORY, Purpose.CARE)
         val items = history.latestImports(LISTED)
         return HistoryImports(items, names.of(items.mapTo(HashSet()) { it.importedBy }))
@@ -96,7 +96,7 @@ internal class ImportHistory(
             ): Map<String, PatientId> = this@ImportHistory.patients.withLabReferences(references)
 
             override fun tests(codes: Set<String>): Map<String, TestVersionDetails> {
-                val active = tests.orderable().filter { it.code.uppercase(Locale.ROOT) in codes }
+                val active = tests.approved().filter { it.code.uppercase(Locale.ROOT) in codes }
                 val versions = tests.versions(active.map { it.versionId })
                 return active.mapNotNull { test -> versions[test.versionId]?.let { test.code.uppercase(Locale.ROOT) to it } }.toMap()
             }

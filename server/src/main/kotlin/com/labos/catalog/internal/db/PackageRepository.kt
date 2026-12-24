@@ -3,7 +3,7 @@ package com.labos.catalog.internal.db
 import com.labos.catalog.internal.db.jooq.Tables.PACKAGE
 import com.labos.catalog.internal.db.jooq.tables.records.PackageRecord
 import com.labos.catalog.internal.domain.LabPackage
-import com.labos.catalog.internal.domain.PackageStatus
+import com.labos.catalog.internal.domain.TestSetStatus
 import com.labos.platform.TenantContext
 import com.labos.platform.atUtc
 import org.jooq.DSLContext
@@ -17,7 +17,7 @@ internal class PackageRepository(
     private val dsl: DSLContext,
 ) {
     /** Every package of the lab, or those with [status], by code. */
-    fun findAll(status: PackageStatus? = null): List<LabPackage> =
+    fun findAll(status: TestSetStatus? = null): List<LabPackage> =
         dsl
             .selectFrom(PACKAGE)
             .where(if (status == null) org.jooq.impl.DSL.noCondition() else PACKAGE.STATUS.eq(status.code))
@@ -28,7 +28,7 @@ internal class PackageRepository(
     fun findActive(ids: Collection<UUID>): List<LabPackage> =
         dsl
             .selectFrom(PACKAGE)
-            .where(PACKAGE.ID.`in`(ids), PACKAGE.STATUS.eq(PackageStatus.ACTIVE.code))
+            .where(PACKAGE.ID.`in`(ids), PACKAGE.STATUS.eq(TestSetStatus.ACTIVE.code))
             .fetch(::toPackage)
 
     fun find(id: UUID): LabPackage? = dsl.selectFrom(PACKAGE).where(PACKAGE.ID.eq(id)).fetchOne(::toPackage)
@@ -78,7 +78,7 @@ internal class PackageRepository(
             code = record.code,
             name = record.name,
             tests = record.testIds.map { checkNotNull(it) { "A package lists tests" } },
-            status = PackageStatus.fromCode(record.status),
+            status = TestSetStatus.fromCode(record.status),
             version = record.version,
             createdAt = record.createdAt.toInstant(),
             updatedAt = record.updatedAt.toInstant(),

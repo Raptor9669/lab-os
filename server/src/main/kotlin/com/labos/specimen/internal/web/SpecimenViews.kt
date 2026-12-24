@@ -1,5 +1,6 @@
 package com.labos.specimen.internal.web
 
+import com.labos.catalog.CollectionTiming
 import com.labos.platform.UserId
 import com.labos.platform.atUtc
 import com.labos.specimen.internal.app.LabelsPrinted
@@ -9,6 +10,7 @@ import com.labos.specimen.internal.app.SpecimenDetails
 import com.labos.specimen.internal.domain.Rejection
 import com.labos.specimen.internal.domain.RejectionSummary
 import com.labos.specimen.internal.domain.SampleRef
+import com.labos.specimen.internal.domain.Sending
 import com.labos.specimen.internal.domain.Step
 import com.labos.specimen.internal.web.api.model.LabelPrint
 import com.labos.specimen.internal.web.api.model.LabelPrinter
@@ -16,17 +18,22 @@ import com.labos.specimen.internal.web.api.model.RackReference
 import com.labos.specimen.internal.web.api.model.Recollection
 import com.labos.specimen.internal.web.api.model.RejectionCount
 import com.labos.specimen.internal.web.api.model.SampleReference
+import com.labos.specimen.internal.web.api.model.SampleTemperature
 import com.labos.specimen.internal.web.api.model.Sex
 import com.labos.specimen.internal.web.api.model.SpecimenDisposal
 import com.labos.specimen.internal.web.api.model.SpecimenPatient
 import com.labos.specimen.internal.web.api.model.SpecimenRejection
+import com.labos.specimen.internal.web.api.model.SpecimenSending
 import com.labos.specimen.internal.web.api.model.SpecimenStatus
 import com.labos.specimen.internal.web.api.model.SpecimenStep
 import com.labos.specimen.internal.web.api.model.SpecimenStorage
 import com.labos.specimen.internal.web.api.model.SpecimenTest
 import com.labos.specimen.internal.web.api.model.SpecimenVisit
+import com.labos.specimen.internal.web.api.model.StabilityWarning
 import com.labos.specimen.internal.web.api.model.Tube
+import com.labos.specimen.internal.web.api.model.CollectionTiming as CollectionTimingView
 import com.labos.specimen.internal.web.api.model.EntryMode as EntryModeView
+import com.labos.specimen.internal.web.api.model.KeepReason as KeepReasonView
 import com.labos.specimen.internal.web.api.model.Placement as PlacementView
 import com.labos.specimen.internal.web.api.model.Rack as RackView
 import com.labos.specimen.internal.web.api.model.RackContents as RackContentsView
@@ -35,14 +42,19 @@ import com.labos.specimen.internal.web.api.model.RecollectionMessage as Recollec
 import com.labos.specimen.internal.web.api.model.RecollectionStatus as RecollectionStatusView
 import com.labos.specimen.internal.web.api.model.RejectionReason as RejectionReasonView
 import com.labos.specimen.internal.web.api.model.RejectionSummary as RejectionSummaryView
+import com.labos.specimen.internal.web.api.model.SampleRemark as SampleRemarkView
 import com.labos.specimen.internal.web.api.model.Specimen as SpecimenView
 import com.labos.specimen.internal.web.api.model.WasteCategory as WasteCategoryView
+
+internal fun CollectionTiming.toView(): CollectionTimingView =
+    CollectionTimingView(CollectionTimingView.Moment.forValue(moment.code), minutesAfter)
 
 internal fun SpecimenDetails.toView(): SpecimenView =
     SpecimenView(
         id = specimen.id.value,
         sampleId = specimen.sampleId.value,
         tube = Tube.forValue(specimen.tube.code),
+        timing = specimen.timing?.toView(),
         status = SpecimenStatus.forValue(specimen.status.code),
         siteId = specimen.siteId.value,
         visit = SpecimenVisit(id = visit.id.value, number = visit.number),
@@ -58,12 +70,16 @@ internal fun SpecimenDetails.toView(): SpecimenView =
         tests = tests.map { SpecimenTest(orderItemId = it.id.value, code = it.testCode, name = it.testName) },
         labelled = specimen.labelled.toView(staffNames),
         collected = specimen.collected?.toView(staffNames),
+        sent = specimen.sending?.toView(staffNames),
         received = specimen.received?.toView(staffNames),
         accepted = specimen.accepted?.toView(staffNames),
+        remarks = specimen.remarks.map { SampleRemarkView.forValue(it.code) }.takeIf { it.isNotEmpty() },
         rejection = specimen.rejection?.toView(staffNames),
         recollectionOf = specimen.recollectionOf?.toView(),
+        keptFor = keptFor?.let { KeepReasonView.forValue(it.code) },
         aliquotOf = specimen.aliquotOf?.toView(),
         aliquots = specimen.aliquots.map { it.toView() },
+        stabilityWarnings = stabilityWarnings().takeIf { it.isNotEmpty() },
         entryMode = EntryModeView.forValue(specimen.entryMode.code),
         recordedAt = specimen.recordedAt?.atUtc(),
         storage =
@@ -84,6 +100,19 @@ internal fun SpecimenDetails.toView(): SpecimenView =
                 )
             },
     )
+
+/** Each test whose sample took longer to arrive than it keeps (ADR-111). */
+private fun SpecimenDetails.stabilityWarnings(): List<StabilityWarning> =
+    tests.mapNotNull { test ->
+        breaches[test.id]?.let {
+            StabilityWarning(
+                testCode = test.testCode,
+                elapsedMinutes = it.elapsed.toMinutes().toInt(),
+                temperature = it.temperature?.let { kept -> SampleTemperature.forValue(kept.code) },
+                limitHours = it.limitHours,
+            )
+        }
+    }
 
 internal fun RackSummary.toView(): RackView =
     RackView(
@@ -147,6 +176,13 @@ internal fun RejectionSummary.toView(): RejectionSummaryView =
         received = received,
         rejected = rejected,
         reasons = reasons.map { (reason, count) -> RejectionCount(RejectionReasonView.forValue(reason.code), count) },
+    )
+
+private fun Sending.toView(staffNames: Map<UserId, String>): SpecimenSending =
+    SpecimenSending(
+        temperature = SampleTemperature.forValue(temperature.code),
+        at = sent.at.atUtc(),
+        by = sent.by?.let(staffNames::get),
     )
 
 private fun Step.toView(staffNames: Map<UserId, String>): SpecimenStep = SpecimenStep(at = at.atUtc(), by = by?.let(staffNames::get))

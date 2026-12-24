@@ -21,13 +21,38 @@
       "none": "No open violations.",
       "heading": "{{test}} on {{analyzer}}",
       "raised": "Raised {{at}}, failing {{rules}}.",
-      "holds": "Results of this test from this analyzer aren't validated until the violation is resolved. Fix the fault and run QC again; once a run passes, record what was done.",
+      "holds": "Results of this test from this analyzer aren't validated until the violation is resolved. Fix the fault, record what was done and run QC again; once a run passes, resolve it.",
       "action": "Corrective action",
-      "actionHint": "What was found and done before the run that passed.",
+      "actionHint": "What was found and done.",
       "actionRequired": "Describe the corrective action.",
       "resolve": "Resolve",
       "resolving": "Resolving…",
-      "resolved": "Violation resolved: results of {{test}} from {{analyzer}} can be validated again."
+      "resolved": "Violation resolved: results of {{test}} from {{analyzer}} can be validated again.",
+      "countsAfresh": "This changed what the analyzer measures (a calibration, a repair or a new reagent), so the QC rules count only runs from now on. Leave it clear if the control was only run again.",
+      "record": "Record the action",
+      "recording": "Recording…",
+      "done": "Done, {{at}}: {{action}}",
+      "doneAfresh": "Done, {{at}}: {{action}} The QC rules count runs from then on.",
+      "resolveTitle": "Resolve the violation",
+      "review": "Review of the results at risk",
+      "reviewHint": "What you checked, what you found, and which reports you amended.",
+      "reviewRequired": "Say what the review of the validated results found."
+    },
+    "atRisk": {
+      "title": "Results at risk",
+      "since": "Measured since the last run that passed, {{at}}.",
+      "noGoodRun": "No earlier run of what failed passed, so these are from {{from}}.",
+      "none": "The analyzer measured no results of what failed in that time.",
+      "todo": "Review each validated result and amend the reports that are wrong. Run the held samples again before validating them.",
+      "more_one": "There are earlier results too: this is the latest {{count}}.",
+      "more_other": "There are earlier results too: these are the latest {{count}}.",
+      "columns": {
+        "sample": "Sample",
+        "measuredAt": "Measured at",
+        "status": "Status"
+      },
+      "held": "Held by QC",
+      "validated": "Validated {{at}}"
     },
     "run": {
       "title": "Record a run",
@@ -65,6 +90,30 @@
       "axis": "SD from the target's mean",
       "caption": "{{parameter}} of {{test}} on {{analyzer}}, {{material}}, from {{from}} to {{to}}",
       "values": "The values plotted"
+    },
+    "waiting": {
+      "title": "Control values not recorded",
+      "intro": "Analyzers sent these control values, but they can't be recorded yet, so the Westgard rules haven't checked them. Set up what each needs, then record them, or dismiss them with a reason.",
+      "record": "Record now",
+      "recordLabel": "Record now: waiting values of {{analyzer}}",
+      "readAgain": "{{analyzer}}: values recorded {{recorded}}, still waiting {{waiting}}.",
+      "receivedAt": "Received",
+      "sampleId": "Sample ID",
+      "code": "Code",
+      "needs": "What it needs",
+      "for": {
+        "control": "Say which material this sample ID is, in QC set-up.",
+        "mapping": "Map this code to a test, and have it approved.",
+        "material": "The material was retired or past its expiry.",
+        "target": "Set a target for this test and material.",
+        "number": "This isn't a number QC can record.",
+        "unit": "The analyzer's unit isn't the target's."
+      },
+      "dismiss": "Dismiss",
+      "dismissLabel": "Dismiss {{code}} of {{sampleId}}",
+      "dismissed": "{{code}} of {{sampleId}} dismissed.",
+      "reason": "Reason",
+      "reasonRequired": "Say why it is not recorded."
     }
   },
   "setup": {
@@ -143,6 +192,39 @@
         "4-1s": "4-1s: four values in a row more than 1 SD on the same side",
         "10x": "10x: ten values in a row on the same side of the mean"
       }
+    },
+    "controls": {
+      "title": "Sample IDs of controls",
+      "intro": "Which material each analyzer means by the sample ID it sends for a control. Values are then recorded as they arrive. When you open a new lot, move its sample ID to the new material.",
+      "empty": "No sample IDs yet: control values from analyzers wait to be recorded.",
+      "analyzer": "Analyzer",
+      "sampleId": "Sample ID",
+      "sampleIdHint": "Exactly as the analyzer sends it.",
+      "material": "Material",
+      "set": "Set sample ID",
+      "saved": "{{sampleId}} saved.",
+      "stop": "Stop using",
+      "stopLabel": "Stop using {{sampleId}} on {{analyzer}}",
+      "stopped": "{{sampleId}} is no longer a control.",
+      "problems": {
+        "sampleId": "Enter the sample ID."
+      }
+    },
+    "requirement": {
+      "title": "Results without QC",
+      "intro": "What happens when an analyzer measures a test and no QC run of it passed in time before.",
+      "whenMissing": "Without QC",
+      "choices": {
+        "ignore": "Do nothing",
+        "warn": "Warn the bench",
+        "hold": "Hold the results"
+      },
+      "withinHours": "QC counts for this many hours",
+      "withinHoursHint": "A whole number from 1 to 168.",
+      "withinHoursRange": "Give a whole number from 1 to 168.",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved."
     }
   },
   "accreditation": {

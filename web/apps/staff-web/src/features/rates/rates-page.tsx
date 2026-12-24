@@ -14,7 +14,7 @@ export function RatesPage() {
   const { t } = useTranslation('pricing');
   useDocumentTitle(t('rates.title'));
   return (
-    <ScreenAccess feature={RATES_FEATURE} permission={RatePermissions.view}>
+    <ScreenAccess feature={RATES_FEATURE} readable permission={RatePermissions.view}>
       <WalkInRates />
       <RateCards />
     </ScreenAccess>
@@ -123,7 +123,10 @@ function CardRow({ card }: { card: RateCardSummary }) {
         </Link>
       </TableCell>
       <TableCell>{t(`cards.kinds.${card.kind}`)}</TableCell>
-      <TableCell>{t(`cards.unlisted.${card.unlistedTests}`)}</TableCell>
+      <TableCell>
+        {t(`cards.unlisted.${card.unlistedTests}`)}
+        {card.onCredit ? <span className="block text-sm text-muted-foreground">{t('cards.onCredit')}</span> : null}
+      </TableCell>
       <TableCell>
         <Badge tone={card.status === 'active' ? 'success' : 'neutral'}>{t(`cards.statuses.${card.status}`)}</Badge>
       </TableCell>

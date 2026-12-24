@@ -125,3 +125,15 @@
   source: [guide §11, guide §22.6, ADR-035]
   risk: low
   verify: automated
+
+- id: REQ-CONN-012
+  title: The lab is told when a site's Lab Connect PC stays offline while the site is open
+  statement: >
+    The lab admin sets, for each site, an email address, the days it opens and its hours in IST. An
+    agent there that has been offline for 10 minutes while the site is open sends that address one
+    email each time it goes quiet, and the Lab Connect page shows when the lab was told. A site
+    without an address alerts no one, and a revoked device isn't watched. Setting and alerting are
+    audited.
+  source: [guide §11.2, guide §22.6, ADR-121]
+  risk: medium
+  verify: automated

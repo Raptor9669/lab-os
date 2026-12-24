@@ -2,9 +2,13 @@ package com.labos.instruments.internal.web
 
 import com.jayway.jsonpath.JsonPath
 import com.labos.connect.protocol.Ack
+import com.labos.connect.protocol.AnalyzerLink
 import com.labos.connect.protocol.AnalyzerSetup
 import com.labos.connect.protocol.Analyzers
+import com.labos.connect.protocol.FlowControl
 import com.labos.connect.protocol.LinkMode
+import com.labos.connect.protocol.Parity
+import com.labos.connect.protocol.SerialSettings
 import com.labos.platform.StandardRole
 import com.labos.test.IntegrationTest
 import com.labos.test.TestChannel
@@ -65,7 +69,7 @@ internal class AnalyzerApiTest
                     setup.name shouldBe "Haematology 1"
                     setup.link.mode shouldBe LinkMode.CONNECT
                     setup.link.host shouldBe "192.168.1.60"
-                    setup.dialect.code shouldBe "lis02-a2"
+                    setup.dialect?.code shouldBe "lis02-a2"
                 }
 
                 add(admin, instruments.settings(agent.deviceId, name = "Chemistry", mode = "listen", port = LISTEN_PORT))
@@ -136,6 +140,98 @@ internal class AnalyzerApiTest
         }
 
         @Test
+        @Verifies("REQ-INST-014", "REQ-INST-015")
+        fun `an analyzer on a serial port speaking HL7 reaches the device, and the port is its alone`() {
+            val tenant = labs.tenants.create()
+            val admin = labs.staff(tenant, StandardRole.LAB_ADMIN)
+            val agent = devices.agent(tenant, admin)
+            val line =
+                mapOf(
+                    "port" to "com3",
+                    "baudRate" to 9600,
+                    "dataBits" to 8,
+                    "parity" to "even",
+                    "stopBits" to 1,
+                    "flowControl" to "xon-xoff",
+                )
+
+            fun serial(
+                name: String,
+                change: Map<String, Any> = emptyMap(),
+            ) = instruments.settings(agent.deviceId, name = name) +
+                mapOf("link" to mapOf("mode" to "serial", "serial" to line + change), "dialect" to "hl7-v2-obr")
+
+            agent.connect().use { channel ->
+                channel.hello()
+                val added =
+                    add(admin, serial("Chemistry")).andExpect {
+                        status { isCreated() }
+                        jsonPath("$.link.serial.port") { value("COM3") }
+                        jsonPath("$.link.serial.parity") { value("even") }
+                        jsonPath("$.link.host") { doesNotExist() }
+                        jsonPath("$.dialect") { value("hl7-v2-obr") }
+                    }.id()
+                channel.analyzers().single().let { setup ->
+                    setup.link shouldBe
+                        AnalyzerLink(LinkMode.SERIAL, serial = SerialSettings("COM3", 9600, 8, Parity.EVEN, 1, FlowControl.XON_XOFF))
+                    setup.hl7?.code shouldBe "hl7-v2-obr"
+                    setup.dialect shouldBe null
+                }
+
+                add(admin, serial("Other")).andExpect { refused("INSTRUMENTS_SERIAL_PORT_TAKEN") }
+                add(admin, serial("Other", mapOf("port" to "/dev/sda", "baudRate" to 9601))).andExpect {
+                    status { isBadRequest() }
+                    jsonPath("$.errors[*].field") { value(contains("serialPort", "baudRate")) }
+                }
+                add(admin, serial("Other") + ("link" to mapOf("mode" to "serial"))).andExpect {
+                    jsonPath("$.errors[0].field") { value("serialPort") }
+                }
+                add(admin, serial("Other") + ("link" to mapOf("mode" to "connect"))).andExpect {
+                    jsonPath("$.errors[*].field") { value(contains("host", "port")) }
+                }
+
+                // Moved to a network converter, it leaves the port to another.
+                change(admin, added, "\"1\"", instruments.settings(agent.deviceId, name = "Chemistry")).andExpect {
+                    status { isOk() }
+                    jsonPath("$.link.serial") { doesNotExist() }
+                }
+                add(admin, serial("Other")).andExpect { status { isCreated() } }
+            }
+        }
+
+        @Test
+        @Verifies("REQ-INST-017")
+        fun `an analyzer that asks for its tests connects to the device, and has a port to be told them on`() {
+            val tenant = labs.tenants.create()
+            val admin = labs.staff(tenant, StandardRole.LAB_ADMIN)
+            val agent = devices.agent(tenant, admin)
+
+            fun asking(
+                link: Map<String, Any>,
+                dialect: String = "ihe-law",
+            ) = instruments.settings(agent.deviceId, name = "Chemistry") + mapOf("link" to link, "dialect" to dialect)
+            val network = mapOf("mode" to "listen", "host" to "192.168.1.60", "port" to LISTEN_PORT)
+
+            add(admin, asking(network + ("mode" to "connect"))).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[*].field") { value(contains("mode", "ordersPort")) }
+            }
+            add(admin, asking(network + ("ordersPort" to 6000), dialect = "hl7-v2-spm")).andExpect {
+                jsonPath("$.errors[*].field") { value(contains("ordersPort")) }
+            }
+            agent.connect().use { channel ->
+                channel.hello()
+                add(admin, asking(network + ("ordersPort" to 6000))).andExpect {
+                    status { isCreated() }
+                    jsonPath("$.link.ordersPort") { value(6000) }
+                    jsonPath("$.dialect") { value("ihe-law") }
+                }
+                channel.analyzers().single().link shouldBe
+                    AnalyzerLink(LinkMode.LISTEN, "192.168.1.60", LISTEN_PORT, ordersPort = 6000)
+            }
+        }
+
+        @Test
         @Verifies("REQ-INST-005")
         fun `the plan sets how many analyzers a lab has in use, and Comply has none`() {
             val solo = labs.tenants.create(plan = "solo")
@@ -155,7 +251,7 @@ internal class AnalyzerApiTest
         }
 
         @Test
-        @Verifies("REQ-INST-006")
+        @Verifies("REQ-INST-006", "REQ-INST-016")
         fun `the lab admin maps a code to a parameter of an orderable test, and only a signatory approves it`() {
             val (tenant, admin, analyzer) = analyzerLab()
             val signatory = labs.staff(tenant, StandardRole.SIGNATORY)
@@ -163,15 +259,17 @@ internal class AnalyzerApiTest
             val draft = labs.catalog.draft(tenant, "ESR")
 
             val mapping =
-                draftMapping(admin, analyzer, "HGB", cbc).andExpect {
+                draftMapping(admin, analyzer, "HGB", cbc, unitWhenNone = "g/dL").andExpect {
                     status { isCreated() }
                     header { string("ETag", "\"1\"") }
                     jsonPath("$.status") { value("draft") }
                     jsonPath("$.parameterCode") { value("HB") }
+                    jsonPath("$.unitWhenNone") { value("g/dL") }
                 }.id()
             draftMapping(admin, analyzer, "HGB", cbc).andExpect { refused("INSTRUMENTS_MAPPING_CODE_TAKEN") }
             draftMapping(admin, analyzer, "WBC", cbc, parameter = "WBC").andExpect { invalidMapping("parameterCode") }
             draftMapping(admin, analyzer, "WBC", draft).andExpect { invalidMapping("testId") }
+            draftMapping(admin, analyzer, "WBC", cbc, unitWhenNone = "g/L").andExpect { invalidMapping("unitWhenNone") }
             draftMapping(admin, analyzer, "W|BC", cbc).andExpect { invalidMapping("code") }
             draftMapping(admin, UUID.randomUUID(), "WBC", cbc).andExpect { status { isNotFound() } }
 
@@ -285,9 +383,11 @@ internal class AnalyzerApiTest
             code: String,
             test: UUID,
             parameter: String = "HB",
+            unitWhenNone: String? = null,
         ): ResultActionsDsl =
             mvc.post("$ANALYZERS/$analyzer/test-mappings") {
-                send(staff, mapOf("code" to code, "testId" to test, "parameterCode" to parameter), idempotent = true)
+                val mapping = mapOf("code" to code, "testId" to test, "parameterCode" to parameter)
+                send(staff, mapping + listOfNotNull(unitWhenNone?.let { "unitWhenNone" to it }), idempotent = true)
             }
 
         private fun mappingAction(

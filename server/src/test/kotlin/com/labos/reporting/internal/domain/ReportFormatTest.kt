@@ -1,12 +1,14 @@
 package com.labos.reporting.internal.domain
 
+import com.labos.catalog.CollectionMoment
+import com.labos.catalog.CollectionTiming
 import com.labos.catalog.Tube
 import com.labos.identity.Sex
 import com.labos.results.ValueFlag
 import com.labos.testkit.Verifies
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 
@@ -47,12 +49,11 @@ class ReportFormatTest {
     }
 
     @Test
-    fun `a range shows its limits to the parameter's decimals, either of which may be open`() {
-        ReportFormat.range(BigDecimal("12"), BigDecimal("15.5"), 1) shouldBe "12.0–15.5"
-        ReportFormat.range(null, BigDecimal("200"), 0) shouldBe "≤ 200"
-        ReportFormat.range(BigDecimal("40"), null, 2) shouldBe "≥ 40.00"
-        ReportFormat.range(BigDecimal("0.5"), BigDecimal("1"), null) shouldBe "0.5–1"
-        ReportFormat.range(null, null, 1) shouldBe ""
+    fun `a range shows its limits, either of which may be open`() {
+        ReportFormat.range("12.0", "15.5") shouldBe "12.0–15.5"
+        ReportFormat.range(null, "200") shouldBe "≤ 200"
+        ReportFormat.range("40.00", null) shouldBe "≥ 40.00"
+        ReportFormat.range(null, null) shouldBe ""
     }
 
     @Test
@@ -64,6 +65,30 @@ class ReportFormatTest {
         ReportFormat.flag(ValueFlag.CRITICAL_HIGH) shouldBe "HH"
         ValueFlag.entries.filterNot { it.marked }.forEach { ReportFormat.flag(it) shouldBe "" }
         ReportFormat.flag(null) shouldBe ""
+    }
+
+    @Test
+    @Verifies("REQ-REPT-037")
+    fun `a sample is named by its specimen, its tube when the name doesn't say it, and when it was taken`() {
+        ReportFormat.sample(listOf("Blood specimen"), Tube.EDTA, null) shouldBe "Blood specimen (EDTA)"
+        ReportFormat.sample(listOf("Plasma specimen"), Tube.FLUORIDE, CollectionTiming(CollectionMoment.FASTING)) shouldBe
+            "Plasma specimen (fluoride), fasting"
+        ReportFormat.sample(listOf("Serum specimen"), Tube.SERUM, null) shouldBe "Serum specimen"
+        ReportFormat.sample(listOf("Serum specimen", "Urine specimen"), Tube.OTHER, null) shouldBe "Serum specimen and Urine specimen"
+        ReportFormat.sample(emptyList(), Tube.EDTA, null) shouldBe "EDTA"
+
+        ReportFormat.timing(CollectionTiming(CollectionMoment.BEFORE_DOSE)) shouldBe "before the dose"
+        ReportFormat.timing(CollectionTiming(CollectionMoment.AFTER_MEAL, 120)) shouldBe "2 h after a meal"
+        ReportFormat.timing(CollectionTiming(CollectionMoment.AFTER_DOSE, 90)) shouldBe "1 h 30 min after the dose"
+    }
+
+    @Test
+    @Verifies("REQ-REPT-037")
+    fun `the key says what each mark used means, once and in one order`() {
+        ReportFormat.flagKey(listOf(ValueFlag.CRITICAL_HIGH, ValueFlag.LOW, ValueFlag.NORMAL, ValueFlag.LOW, ValueFlag.NO_RANGE)) shouldBe
+            listOf("L below the reference interval", "HH above the critical limit")
+        ReportFormat.flagKey(ValueFlag.entries.filterNot { it.marked }).shouldBeEmpty()
+        ReportFormat.flagKey(ValueFlag.entries).size shouldBe ValueFlag.entries.count { it.marked }
     }
 
     @Test

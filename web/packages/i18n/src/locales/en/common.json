@@ -29,6 +29,16 @@
     "redirectingToSignIn": "Taking you to sign in…",
     "signingOut": "Signing out…"
   },
+  "timing": {
+    "fasting": "Fasting",
+    "before-dose": "Before the dose",
+    "after-meal": "{{after}} after a meal",
+    "after-dose": "{{after}} after the dose",
+    "hours_one": "{{count}} h",
+    "hours_other": "{{count}} h",
+    "minutes_one": "{{count}} min",
+    "minutes_other": "{{count}} min"
+  },
   "session": {
     "signedInAs": "Signed in as {{name}}",
     "signInFailed": {
@@ -72,7 +82,8 @@
   },
   "screenAccess": {
     "notIncluded": "Not in your plan",
-    "noPermission": "No permission"
+    "noPermission": "No permission",
+    "readOnly": "Your lab's plan no longer includes this. You can read and print these records, but not change them."
   },
   "form": {
     "required": "Required",
@@ -128,5 +139,10 @@
     "tooLong": "Choose a period of a year or less.",
     "tooManyDays": "Choose a period of {{days}} days or fewer.",
     "show": "Show"
+  },
+  "list": {
+    "more": "There are more than are listed here.",
+    "moreComes": "The next ones show as these are done.",
+    "latest": "These are only the latest."
   }
 }

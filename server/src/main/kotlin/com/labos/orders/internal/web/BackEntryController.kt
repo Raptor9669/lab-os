@@ -22,7 +22,9 @@ internal class BackEntryController(
 ) : BackEntriesApi {
     @Requires(OrdersPermissions.REVIEW_BACK_ENTRIES, Purpose.QUALITY)
     override fun listBackEntriesToReview(): ResponseEntity<VisitList> =
-        ResponseEntity.ok(VisitList(findVisits.details(reviews.awaiting()).map { it.toView() }))
+        reviews.awaiting().map(findVisits::details).let { listed ->
+            ResponseEntity.ok(VisitList(listed.items.map { it.toView() }, listed.more))
+        }
 
     @Requires(OrdersPermissions.REVIEW_BACK_ENTRIES, Purpose.QUALITY)
     override fun reviewBackEntry(

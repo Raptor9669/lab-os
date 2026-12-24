@@ -7,7 +7,9 @@ import org.springframework.modulith.PackageInfo
  * Samples, from their labels to their disposal (implementation guide §22.13). So far: making a
  * visit's labels draws a sample for each tube, with a 10-digit sample ID from its site's block, and
  * staff record each sample's collection, receipt and acceptance, which moves its tests to in process
- * (ADR-041).
+ * (ADR-041). A collected sample may be sent to the lab, at a temperature, and is in transit until it
+ * is received; at receipt it is checked against its tests' stability limits, and the bench is warned
+ * of those it is past (ADR-111).
  *
  * A visit's labels print on a label printer at its site, through Lab Connect (ADR-042). The bench
  * rejects a received sample for a coded reason instead of accepting it, which opens a task to
@@ -21,14 +23,13 @@ import org.springframework.modulith.PackageInfo
  * after an outage are entered with those IDs and their real times, as received (ADR-092). The
  * modules that test samples read them through [Specimens].
  *
- * Still to come, in Phase 1: in transit, the stability checks at receipt, and each lab's own label
- * templates.
+ * Still to come: each lab's own label templates, and batch manifests (Phase 2).
  *
  * This package is the module's public API; everything under `internal` is hidden.
  */
 @PackageInfo
 @ApplicationModule(
     displayName = "Specimen",
-    allowedDependencies = ["platform", "integration", "identity", "consent", "catalog", "orders", "connect"],
+    allowedDependencies = ["platform", "integration", "identity", "consent", "catalog", "orders", "orders :: events", "connect"],
 )
 class ModuleMetadata

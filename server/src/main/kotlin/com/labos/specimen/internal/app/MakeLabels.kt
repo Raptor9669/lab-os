@@ -1,6 +1,5 @@
 package com.labos.specimen.internal.app
 
-import com.labos.catalog.Tests
 import com.labos.orders.VisitId
 import com.labos.orders.Visits
 import com.labos.platform.ActorContext
@@ -16,7 +15,6 @@ import com.labos.specimen.SpecimenId
 import com.labos.specimen.internal.SpecimenFeatures
 import com.labos.specimen.internal.SpecimenPermissions
 import com.labos.specimen.internal.db.SpecimenRepository
-import com.labos.specimen.internal.domain.OrderOfDraw
 import com.labos.specimen.internal.domain.Specimen
 import com.labos.specimen.internal.domain.SpecimenStatus
 import com.labos.specimen.internal.domain.Step
@@ -26,15 +24,15 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 /**
- * Makes a visit's labels (REQ-SPEC-002, ADR-041): a sample for each tube its tests need, in the
- * order of draw, each with the next sample ID of the visit's site.
+ * Makes a visit's labels (REQ-SPEC-002, ADR-041): a sample for each tube its tests need, at each
+ * time one is taken (REQ-SPEC-020), in the order of draw, each with the next sample ID of the visit's site.
  */
 @Service
 internal class MakeLabels(
     private val entitlements: Entitlements,
     private val policy: Policy,
     private val visits: Visits,
-    private val tests: Tests,
+    private val tubes: PlanTubes,
     private val specimens: SpecimenRepository,
     private val sampleIds: SampleIdIssuer,
     private val auditLog: AuditLog,
@@ -51,8 +49,7 @@ internal class MakeLabels(
         specimens.lockVisit(visit.id)
         // Checked under the visit's lock, so two requests for one visit can't both pass.
         if (specimens.isLabelled(visit.id)) throw VisitAlreadyLabelled()
-        val tubes = tests.tubes(visit.items.map { it.testVersionId })
-        val planned = OrderOfDraw.plan(visit.items.map { it.id to tubes.getValue(it.testVersionId) })
+        val planned = tubes.of(visit)
         val now = clock.nowMicros()
         val labelled = Step(now, ActorContext.current().userId)
         val made =
@@ -64,6 +61,7 @@ internal class MakeLabels(
                     visitId = visit.id,
                     position = index + 1,
                     tube = tube.tube,
+                    timing = tube.timing,
                     items = tube.items,
                     status = SpecimenStatus.LABELLED,
                     labelled = labelled,

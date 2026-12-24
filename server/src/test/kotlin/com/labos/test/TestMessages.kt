@@ -7,9 +7,11 @@ import com.labos.integration.internal.adapters.fake.FakeMessageSender
 import com.labos.integration.internal.app.DeliverMessage
 import com.labos.integration.internal.app.DeliveryQueue
 import com.labos.platform.TenantId
+import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
+import java.time.OffsetDateTime
 
 /**
  * The text messages tests send. The scheduler is off in tests, so this delivers what is queued,
@@ -22,17 +24,20 @@ internal class TestMessages(
     private val fake: FakeMessageSender,
     private val fakeEmail: FakeEmailSender,
 ) {
-    /** Delivers every queued message. */
-    fun deliverQueued() = eachQueued(deliver::deliver)
+    /** Delivers every queued message that is due; one put off, as for quiet hours, waits. */
+    fun deliverQueued() = eachQueued(DUE.le(OffsetDateTime.now()), deliver::deliver)
 
     /** Gives up on every queued message, as the scheduler does once a message's retries run out. */
-    fun failQueued() = eachQueued(deliver::giveUp)
+    fun failQueued() = eachQueued(DSL.noCondition(), deliver::giveUp)
 
-    private fun eachQueued(settle: (TenantId, MessageId) -> Unit) {
+    private fun eachQueued(
+        which: Condition,
+        settle: (TenantId, MessageId) -> Unit,
+    ) {
         dsl
             .select(INSTANCE)
             .from(SCHEDULED_TASKS)
-            .where(TASK.eq(DeliveryQueue.TASK_NAME))
+            .where(TASK.eq(DeliveryQueue.TASK_NAME), which)
             .fetch(INSTANCE)
             .forEach { instance ->
                 val (tenant, message) = DeliveryQueue.parse(instance)
@@ -68,6 +73,7 @@ internal class TestMessages(
     private companion object {
         val SCHEDULED_TASKS = DSL.table("framework.scheduled_tasks")
         val TASK = DSL.field("task_name", String::class.java)
+        val DUE = DSL.field("execution_time", OffsetDateTime::class.java)
         val INSTANCE = DSL.field("task_instance", String::class.java)
     }
 }

@@ -23,7 +23,7 @@
     "frames": {
       "type": "string",
       "contentEncoding": "base64",
-      "description": "The LIS01-A2 frames the agent accepted, STX to LF, as received"
+      "description": "The LIS01-A2 frames the agent accepted, STX to LF, or the HL7 v2 message, VT to FS, as received"
     },
     "results": {
       "type": "array",
@@ -50,7 +50,7 @@
           },
           "sampleId": {
             "type": "string",
-            "description": "Empty when no order record came before the result"
+            "description": "Empty when the message names no sample for the result"
           },
           "test": {
             "type": "string",
@@ -80,7 +80,7 @@
           },
           "qc": {
             "type": "boolean",
-            "description": "Whether the order record marks the sample as quality control"
+            "description": "Whether the message marks the sample as quality control"
           }
         },
         "additionalProperties": false

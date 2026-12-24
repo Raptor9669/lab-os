@@ -4,6 +4,7 @@
 - **Date:** 2026-12-22
 - **Changes:** implementation guide §8.5 (the configuration scope comes later), §22.4 (what `saas`
   owns and offers). Builds on ADR-006 and ADR-035
+- **Changed by:** ADR-138, which audits what is looked at in a session
 
 ## Context
 

@@ -3,12 +3,14 @@
     "reports": "Reports",
     "delivery": "Report delivery",
     "settings": "Report settings",
-    "unsent": "Reports to send again"
+    "handovers": "Reports to give",
+    "outdated": "Signed reports to check"
   },
   "status": {
     "draft": "Draft",
     "ready": "Ready",
-    "authorised": "Authorised"
+    "authorised": "Authorised",
+    "cancelled": "Cancelled"
   },
   "queue": {
     "title": "Reports",
@@ -67,6 +69,7 @@
       "readyAt": "Ready",
       "authorisedAt": "Authorised"
     },
+    "cancelled": "Every test of this visit was cancelled, so there is nothing to report.",
     "preview": "Preview the PDF",
     "previewHint": "Opens in a new tab. Every page is marked as a preview, not a signed report: never give it to anyone.",
     "missing": {
@@ -102,7 +105,8 @@
     "validated": "Validated",
     "pending": "Not yet validated",
     "pendingBody": "Its values show here once the bench validates it.",
-    "sample": "Sample {{sampleId}} · collected {{collected}} · received {{received}}",
+    "sample": "{{sample}} · sample {{sampleId}} · collected {{collected}} · received {{received}}",
+    "comment": "Comment: {{comment}}",
     "method": "Method: {{method}}",
     "columns": {
       "parameter": "Parameter",
@@ -116,14 +120,19 @@
       "signed": "Version {{number}}, signed by {{signatory}} on {{at}}",
       "status": {
         "authorised": "Current",
-        "superseded": "Superseded"
+        "superseded": "Superseded",
+        "voided": "Voided"
       },
       "download": "Open the signed PDF",
       "verify": "Open its verification page",
       "hash": "SHA-256 of the signed PDF:",
       "amended": "Amended: {{reason}}",
       "interim": "Interim report: some tests were still to come.",
-      "letterhead": "Open the copy for letterhead"
+      "letterhead": "Open the copy for letterhead",
+      "evidence": "Evidence data",
+      "voided": "Voided on {{at}}: {{reason}}",
+      "marked": "Copy marked as not in force",
+      "original": "Signed original"
     }
   },
   "authorise": {
@@ -153,7 +162,8 @@
       "certificate_not_found": "The token in that PC isn't the one registered for you.",
       "pin_refused": "The token refused the PIN, or it is locked.",
       "token_failed": "The token failed while signing.",
-      "expired": "The time to sign ran out."
+      "expired": "The time to sign ran out.",
+      "not_a_report": "The signing helper was sent something that isn't a report, so it signed nothing. Tell your lab admin."
     },
     "interim": "Sign as an interim report",
     "awaitingCoSignature_one": "You signed the report. It now waits for a co-signature.",
@@ -171,7 +181,27 @@
     "warning": "Nothing can be sent to the patient until the amended report is signed.",
     "submit": "Reopen to amend",
     "submitting": "Reopening…",
-    "underway": "Being amended: it will replace version {{number}}. Reason: {{reason}}. Reopened on {{at}}."
+    "underway": "Being amended: it will replace version {{number}}. Reason: {{reason}}. Reopened on {{at}}.",
+    "withdraw": "Tests to withdraw",
+    "withdrawHint": "Choose a test that should never have been reported, such as one done on another patient's sample. It leaves the report for good, and the amended report says it was withdrawn and why.",
+    "withdrawTest": "Withdraw {{test}}",
+    "withdrawEvery": "At least one test must stay. If none should, void the report instead.",
+    "callOff": "Call off the amendment",
+    "callingOff": "Calling off…",
+    "callOffHint": "If the values turned out to be right, call the amendment off. The signed report stands again, and nobody is sent a new one."
+  },
+  "comment": {
+    "title": "Signatory's comment",
+    "intro": "Your own words for this patient, printed on the report. Whoever signs the report signs them too.",
+    "writtenAt": "Saved on {{at}}",
+    "outdated": "A test was validated after this was written. Read it again, then save it or remove it. The report can't be signed until you do.",
+    "add": "Add a comment",
+    "change": "Change the comment",
+    "text": "Comment",
+    "textHint": "Printed as you write it. Up to 1,000 characters.",
+    "textRequired": "Write the comment, or cancel.",
+    "save": "Save the comment",
+    "remove": "Remove the comment"
   },
   "returnTests": {
     "title": "Send tests back to the bench",
@@ -247,7 +277,6 @@
     "withdraw": "Withdraw link",
     "withdrawConfirm": "Withdraw: the link stops opening",
     "withdrawn": "Withdrawn {{at}}: the link no longer opens",
-    "versionUnsent": "This report was amended, or its final version signed, after it was sent, and the new version has gone to no one. Send it below, or withdraw the earlier links.",
     "openReport": "Open the report"
   },
   "deliverySettings": {
@@ -265,7 +294,18 @@
     "linkDaysInvalid": "Enter a number of days from 1 to 90.",
     "save": "Save",
     "saving": "Saving…",
-    "saved": "The delivery settings are saved."
+    "saved": "The delivery settings are saved.",
+    "results": "What a link shows",
+    "resultsOff": "The PDF only",
+    "resultsOn": "The PDF, and the results on the page",
+    "resultsHint": "The patient sees each signed result against the lab's range, and earlier ones when the report prints them. It never says what a result means. A sensitive test's results stay in the PDF. Ask your pathologist before you turn it on.",
+    "quiet": "Quiet hours",
+    "quietOff": "Send at any hour",
+    "quietOn": "Wait until morning",
+    "quietHint": "In these hours a routine report doesn't go out on its own until they end. An urgent visit's report, and one the desk sends, never waits.",
+    "quietFrom": "From",
+    "quietUntil": "Until",
+    "quietInvalid": "Give two different times."
   },
   "reportSettings": {
     "title": "Report settings",
@@ -290,7 +330,35 @@
     "layoutTogether": "All together, in the visit's order",
     "layoutHeaded": "By department, under each department's heading",
     "layoutOwnPage": "By department, each on a page of its own",
-    "layoutHint": "Departments come in a fixed order: haematology, clinical pathology, biochemistry, then the others. Tests keep the visit's order within each."
+    "layoutHint": "Departments come in a fixed order: haematology, clinical pathology, biochemistry, then the others. Tests keep the visit's order within each.",
+    "typeface": "Typeface",
+    "typefaceSans": "Plain (Noto Sans)",
+    "typefaceSerif": "With serifs (Noto Serif)",
+    "signatureSide": "Side the signature prints on",
+    "symbolSide": "Side the NABL symbol prints on",
+    "left": "Left",
+    "right": "Right",
+    "footer": "Line at the foot of every page",
+    "footerHint": "One line, such as the lab's telephone and website. Leave it empty for none. Copies for letterhead leave it out.",
+    "sample": "See a sample report",
+    "sampleHint": "A made-up report with the settings as they are saved. Save your changes first to see them.",
+    "logo": {
+      "title": "The lab's logo",
+      "none": "Reports print no logo yet.",
+      "printed": "Reports print the lab's logo beside its name.",
+      "file": "Logo",
+      "replace": "New logo",
+      "hint": "A PNG of at most 256 KB and 2,000 pixels a side. It prints up to 18 mm high and 45 mm wide.",
+      "upload": "Upload",
+      "remove": "Remove the logo",
+      "uploaded": "The logo is uploaded. Reports made from now on print it.",
+      "removed": "The logo is removed. Signed reports keep it.",
+      "problems": {
+        "missing": "Choose the logo's file.",
+        "type": "The logo must be a PNG.",
+        "size": "The logo must be 256 KB or smaller."
+      }
+    }
   },
   "interim": {
     "intro": "You can sign the tests validated so far as an interim report, such as a culture's preliminary findings. It says some tests are still to come and lists them; the report you sign once they are validated replaces it.",
@@ -332,15 +400,81 @@
     "failed": "{{printer}} didn't print it: {{reason}}",
     "expired": "The print expired before the site's PC took it. Check that the PC is on and connected, then print again."
   },
-  "unsent": {
-    "title": "Reports to send again",
-    "intro": "A report amended, or made final, after it was sent goes on its own to everyone who had it. These didn't: the bill is due, a test is sensitive, or no one who had the earlier version can be sent it now. Open the visit to send the report, or to withdraw the earlier links.",
-    "empty": "No amended or final report is waiting to be sent.",
+  "handover": {
+    "title": "Reports to give",
+    "intro": "Signed reports that haven't reached someone, the longest waiting first. Open the visit to send or print one. If you gave it on paper or told them by phone, record it here.",
+    "empty": "Every signed report has reached whoever it is for.",
+    "columns": {
+      "person": "Patient",
+      "visit": "Visit",
+      "signed": "Signed",
+      "why": "Why it hasn't gone",
+      "actions": "Actions"
+    },
+    "forDoctor": "For the doctor, {{name}}",
+    "causes": {
+      "final": "Final after an interim",
+      "amended": "Amended",
+      "voided": "Voided"
+    },
+    "waitingFor": {
+      "sending": "The message is still on its way.",
+      "failed": "The message failed.",
+      "withdrawn": "Its link was withdrawn.",
+      "held-for-dues": "Held until the visit is billed and paid.",
+      "sensitive": "A test is sensitive, so it doesn't go on its own.",
+      "no-consent": "The patient hasn't agreed to reports by message.",
+      "no-mobile": "There is no mobile number to send it to.",
+      "no-email": "The record has no email address.",
+      "not-automatic": "The lab doesn't send reports on their own.",
+      "voided": "Tell them not to use this report, and take back any copy."
+    },
+    "record": {
+      "open": "Record as given",
+      "openVoided": "Record as told",
+      "how": "How do they have it?",
+      "handed-over": "Given on paper",
+      "told": "Told, such as by phone",
+      "note": "Note (optional)",
+      "toldNote": "Whom did you tell, and how?",
+      "noteMissing": "Say whom you told, and how.",
+      "save": "Save"
+    },
+    "visit": {
+      "patient": "{{name}} still has to get version {{number}}.",
+      "doctor": "{{name}}, the doctor, still has to get version {{number}}."
+    }
+  },
+  "outdated": {
+    "title": "Signed reports to check",
+    "intro": "These signed reports no longer say what the lab's records say. Open a report to amend it, or keep it as it was signed and say why.",
+    "empty": "Every signed report agrees with the records.",
     "columns": {
       "patient": "Patient",
       "visit": "Visit",
-      "version": "Version",
-      "signed": "Signed"
+      "version": "Signed version",
+      "reasons": "What changed",
+      "actions": "Actions"
+    },
+    "signed": "Version {{number}}, {{date}}",
+    "reasons": {
+      "patient_details": "The patient's name, sex or date of birth was corrected",
+      "earlier_results": "It shows earlier results from a record that is no longer this patient's",
+      "reference_ranges": "A reference range its results were read against was corrected"
+    },
+    "open": "Open report",
+    "openFor": "Open report of visit {{number}}",
+    "keep": "Keep as signed",
+    "keepFor": "Keep as signed: the report of visit {{number}}",
+    "kept": "The report of visit {{number}} stands as signed.",
+    "form": {
+      "title": "Keep the report of visit {{number}} as signed",
+      "reason": "Why it needs no amendment",
+      "reasonHint": "Kept with the report. Up to 500 characters.",
+      "required": "Say why the report stands as signed.",
+      "submit": "Keep as signed",
+      "saving": "Saving…",
+      "cancel": "Cancel"
     }
   },
   "coSigning": {
@@ -362,5 +496,65 @@
       "submit": "Cancel the co-signing",
       "submitting": "Cancelling…"
     }
+  },
+  "evidence": {
+    "title": "Evidence data for a signed report",
+    "intro": "What Lab OS can show of this file for a certificate under section 63 of the Bharatiya Sakshya Adhiniyam, 2023. This is data for the certificate, not the certificate: the Act gives its form in two parts, one for the lab and one for an expert. Ask the lab's lawyer to prepare it.",
+    "print": "Print",
+    "unchanged": "The file in storage now is the file that was signed: its hash is the same.",
+    "changed": "The file in storage isn't the file that was signed: its hash differs. Tell Lab OS support before using it.",
+    "file": {
+      "title": "The file",
+      "lab": "Lab",
+      "visit": "Visit",
+      "version": "Report version",
+      "name": "File name",
+      "size": "Size",
+      "bytes": "{{count}} bytes",
+      "template": "Report template",
+      "algorithm": "Hash algorithm",
+      "hashAtSigning": "Hash at signing",
+      "hashNow": "Hash now",
+      "drawn": "Drawn",
+      "drawnBy": "{{at}}, by {{name}}"
+    },
+    "signature": {
+      "title": "The signature",
+      "signatory": "Signed by",
+      "signedAt": "Signed at",
+      "subject": "Certificate holder",
+      "issuer": "Issued by",
+      "serial": "Serial number",
+      "validity": "Valid",
+      "period": "{{from}} to {{until}}",
+      "fingerprint": "SHA-256 of the certificate"
+    },
+    "events": {
+      "title": "What was done with the report",
+      "intro": "Every event recorded of the report, in the lab's audit chain. Each event's hash covers the event and the hash before it.",
+      "at": "Time",
+      "action": "Event",
+      "actor": "By",
+      "system": "System",
+      "seq": "Number",
+      "hash": "Hash",
+      "unsealed": "Not in the chain yet",
+      "altered": "Doesn't match its hash"
+    },
+    "anchor": {
+      "covered": "The chain up to event {{seq}} was copied to write-once storage on {{at}}, with this hash:",
+      "none": "The newest events aren't in write-once storage yet. They are copied every night: draw this again tomorrow to show it."
+    }
+  },
+  "void": {
+    "title": "Void the report",
+    "intro": "For a report that should never have been signed, such as one for the wrong patient. To correct a value, amend it instead.",
+    "start": "Void the report",
+    "warning": "Every version of the report is voided and its links stop opening at once. Tell everyone who had it. The report can be signed again once it is put right.",
+    "reason": "Why it is voided",
+    "reasonHint": "Only staff see this. Up to 500 characters.",
+    "reasonRequired": "Enter why the report is voided.",
+    "submit": "Void the report",
+    "submitting": "Voiding…"
   }
 }

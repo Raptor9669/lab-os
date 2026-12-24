@@ -37,8 +37,9 @@ test.describe('Refunds', () => {
     await desk.getByRole('link', { name: 'Back to the bill' }).click();
 
     const refunds = desk.getByRole('region', { name: 'Refunds' });
-    await refunds.getByRole('button', { name: 'Cancel bill' }).click();
-    const form = refunds.getByRole('form', { name: `Cancel bill ${billNumber}` });
+    await refunds.getByRole('button', { name: 'Cancel bill and tests' }).click();
+    const form = refunds.getByRole('form', { name: `Cancel bill ${billNumber} and its tests` });
+    await expect(form.getByText(/^This also cancels the test, and any sample of it: /)).toBeVisible();
     await expect(form.getByText('Everything paid on it, ₹500, is given back.')).toBeVisible();
     await form.getByRole('textbox', { name: 'Reason' }).fill('Visit called off');
     await expectAccessible(desk);

@@ -10,11 +10,12 @@ import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { BILLS_FEATURE, BillPermissions } from '../bills/permissions';
+import { SupplierHeader } from '../bills/supplier';
 
 export function RefundPage() {
   const { refundId } = useParams({ from: '/refunds/$refundId' });
   return (
-    <ScreenAccess feature={BILLS_FEATURE} permission={BillPermissions.view}>
+    <ScreenAccess feature={BILLS_FEATURE} readable permission={BillPermissions.view}>
       <RefundRecord refundId={refundId} />
     </ScreenAccess>
   );
@@ -68,6 +69,8 @@ function Receipt({ refund }: { refund: Refund }) {
   const { t } = useTranslation('billing');
   const clock = useLabClock();
   const heading = useRef<HTMLHeadingElement>(null);
+  // A credit lowers what is due and hands nothing over, so no one signs for it (ADR-139).
+  const credit = refund.kind === 'credit';
   const issuedAt = refund.decidedAt === undefined ? undefined : formatDateTime(refund.decidedAt, clock);
 
   useEffect(() => {
@@ -77,10 +80,9 @@ function Receipt({ refund }: { refund: Refund }) {
   return (
     <Card className="print:border-0 print:shadow-none">
       <CardHeader className="flex flex-col gap-1">
-        <p className="text-lg font-semibold">{refund.supplier.legalName}</p>
-        <p className="text-muted-foreground">{refund.site.name}</p>
+        <SupplierHeader supplier={refund.supplier} siteName={refund.site.name} />
         <h1 ref={heading} tabIndex={-1} className="mt-2 text-xl font-semibold outline-none">
-          {t('refund.title')}
+          {t(credit ? 'refund.creditTitle' : 'refund.title')}
         </h1>
         {refund.status === 'issued' ? null : (
           <p>
@@ -108,14 +110,14 @@ function Receipt({ refund }: { refund: Refund }) {
           </Detail>
           <Detail term={t(refund.bill === undefined ? 'refund.forAdvance' : 'refund.forBill')}>
             <span className="font-mono">{refund.bill?.number ?? refund.advance?.number}</span>
-            {refund.cancelsBill ? (
+            {refund.kind === 'cancellation' || refund.kind === 'rebill' ? (
               <>
                 {' '}
                 <span className="text-sm text-muted-foreground">{t('refund.billCancelled')}</span>
               </>
             ) : null}
           </Detail>
-          <Detail term={t('refund.amount')}>
+          <Detail term={t(credit ? 'refund.credited' : 'refund.amount')}>
             <span className="text-lg font-semibold tabular-nums">{formatRupees(refund.amountPaise)}</span>
             {refund.method === undefined ? null : (
               <>
@@ -126,7 +128,7 @@ function Receipt({ refund }: { refund: Refund }) {
           </Detail>
           <Detail term={t('refund.reason')}>{refund.reason}</Detail>
         </dl>
-        <p className="text-sm text-muted-foreground">{t('refund.signature')}</p>
+        {credit ? null : <p className="text-sm text-muted-foreground">{t('refund.signature')}</p>}
       </CardContent>
     </Card>
   );

@@ -3,16 +3,19 @@ LABORATORY REPORT
 Patient Fixture Patient Patient ID P-000001
 Age, sex 33 years, Female Visit MAIN-2612-0001
 Complete blood count
-Sample: EDTA · Sample ID 2612160001 · Collected 16-12-2026 09:12 · Received 16-12-2026 09:42
+Sample: Blood specimen (EDTA) · Sample ID 2612160001 · Collected 16-12-2026 09:12 · Received 16-12-2026 09:42
 Method: Fixture method
 Parameter Result Flag Unit Reference interval
 Haemoglobin 9.8 L g/dL 12.0–15.5
 Total leucocyte count 7.50 10³/µL 4.0–11.0
 Platelet count 468 H 10³/µL 150–410
+Comment: Placeholder comment on the test, as the lab's pathologist approved it.
+It keeps its line breaks.
 ABO blood group
-Sample: EDTA · Sample ID 2612160001 · Collected 16-12-2026 09:12 · Received 16-12-2026 09:42
+Sample: Blood specimen (EDTA) · Sample ID 2612160001 · Collected 16-12-2026 09:12 · Received 16-12-2026 09:42
 Parameter Result Flag Unit Reference interval
 Blood group B
+Flags: L below the reference interval; H above the reference interval.
 Tests not yet reported
 Erythrocyte sedimentation rate
 The signatory's name, qualification and council registration number, with their electronic signature, appear here once the
@@ -23,4 +26,4 @@ NOT SIGNED
 Fixture Diagnostics
 Fixture Diagnostics Private Limited
 Sector 14 · 12 Fixture Road, Sector 14 · Gurugram 122001 CE Registration No. FIX/0001
-Preview: not a signed report Page 1 of 1
+Fixture Patient · P-000001 · MAIN-2612-0001 Preview: not a signed report Page 1 of 1

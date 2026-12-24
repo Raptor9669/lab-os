@@ -5,6 +5,7 @@
 - **Changes:** implementation guide §7.4 (what the FHIR mapping covers in Phase 1), §15.3 (the
   exports store), §22.4 (`tenant_export` and the export's contents). Builds on ADR-004 (FHIR at the
   boundary), ADR-048 (write-once files) and ADR-090
+- **Changed by:** ADR-141, which exports a voided report as `entered-in-error`
 
 ## Context
 

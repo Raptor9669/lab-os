@@ -139,7 +139,7 @@ internal class TestCancellationApiTest
                     "$.id",
                 )
 
-            mvc.post(REFUNDS) { send(admin, mapOf("billId" to bill, "cancelBill" to true, "reason" to "The visit was called off")) }
+            mvc.post(REFUNDS) { send(admin, mapOf("billId" to bill, "kind" to "cancellation", "reason" to "The visit was called off")) }
                 .andExpect {
                     status { isCreated() }
                     jsonPath("$.status") { value("issued") }

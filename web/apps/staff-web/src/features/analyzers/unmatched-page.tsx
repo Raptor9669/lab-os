@@ -14,6 +14,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
+import { MoreRows } from '../../app/more-rows';
 import { ProblemAlert } from '../../app/problem-alert';
 import { ScreenAccess } from '../../app/screen-access';
 import { ANALYZERS_FEATURE, AnalyzerPermissions } from './permissions';
@@ -57,6 +58,7 @@ function UnmatchedQueue() {
         <p className="text-muted-foreground">{t('unmatched.intro')}</p>
       </header>
       {done === undefined ? null : <Alert tone="success">{done}</Alert>}
+      <MoreRows more={queue.data?.more} />
       {queue.isError ? (
         <ProblemAlert problem={queue.error} onRetry={() => void queue.refetch()} />
       ) : queue.isPending ? (
@@ -107,6 +109,9 @@ function UnmatchedCard({ entry, onResolved }: { entry: UnmatchedResult; onResolv
           <Detail term={t('results.columns.value')} value={`${result.value} ${result.units}`.trim()} />
           <Detail term={t('results.columns.flags')} value={result.flags === '' ? '—' : result.flags} mono />
         </dl>
+        {result.takenBackAt === undefined ? null : (
+          <Alert tone="warning">{t('unmatched.takenBack', { at: formatDateTime(result.takenBackAt, clock) })}</Alert>
+        )}
         {action === 'assign' ? (
           <AssignForm
             entry={entry}

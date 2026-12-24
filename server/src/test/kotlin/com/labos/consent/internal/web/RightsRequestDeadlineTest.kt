@@ -21,6 +21,7 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import org.hamcrest.Matchers.contains
+import org.hamcrest.Matchers.empty
 import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.not
 import org.jooq.DSLContext
@@ -91,6 +92,21 @@ internal class RightsRequestDeadlineTest
                 jsonPath("$.items[*].id") { value(contains(onTime.toString())) }
                 jsonPath("$.items[0].status") { value("closed") }
             }
+        }
+
+        @Test
+        @Verifies("REQ-PLAT-032")
+        fun `the admin is told on every screen of the requests near their limit or past it, and of no others`() {
+            val scene = scenes.scene()
+            open(scene, "access")
+            val near = "$.items[?(@.kind == 'rights-request-due')].count"
+            mvc.get(ATTENTION) { with(scene.admin) }.andExpect { jsonPath(near) { value(empty<Int>()) } }
+
+            receivedEarlier(open(scene, "erasure"), days = 25)
+            receivedEarlier(open(scene, "grievance"), days = 31)
+
+            mvc.get(ATTENTION) { with(scene.admin) }.andExpect { jsonPath(near) { value(contains(2)) } }
+            mvc.get(ATTENTION) { with(scene.desk) }.andExpect { jsonPath(near) { value(empty<Int>()) } }
         }
 
         @Test
@@ -225,6 +241,7 @@ internal class RightsRequestDeadlineTest
 
         private companion object {
             const val REQUESTS = "/api/v1/consent/rights-requests"
+            const val ATTENTION = "/api/v1/platform/attention"
             const val DAYS = 30L
             const val LEAD_DAYS = 7L
             val SCHEDULED_TASKS = DSL.table("framework.scheduled_tasks")

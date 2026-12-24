@@ -76,4 +76,25 @@ test.describe('Lab Connect', () => {
       await printer.close();
     }
   });
+
+  test('[REQ-CONN-012] the lab admin says who hears when a PC of the other site goes offline, then tells no one', async ({
+    page,
+  }) => {
+    await signIn(page, 'admin', '/lab-connect');
+    const alerts = page.getByRole('region', { name: 'Offline alerts' });
+    // The second site has no PC in any journey, so nobody is emailed while this runs.
+    const change = alerts.getByRole('button', { name: /^Change who hears for / }).last();
+    const site = ((await change.getAttribute('aria-label')) ?? '').replace('Change who hears for ', '');
+    await change.click();
+    const form = page.getByRole('form', { name: `Offline alerts for ${site}` });
+    await form.getByRole('textbox', { name: 'Email address' }).fill('offline@lab.example');
+    await expectAccessible(page);
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText(`Alerts for ${site} are saved.`)).toBeVisible();
+    await expect(alerts.getByText(/^offline@lab\.example, on /)).toBeVisible();
+    await change.click();
+    await form.getByRole('textbox', { name: 'Email address' }).clear();
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(alerts.getByText(/^offline@lab\.example, on /)).toHaveCount(0);
+  });
 });
