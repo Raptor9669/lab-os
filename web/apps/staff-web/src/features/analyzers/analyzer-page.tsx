@@ -1,4 +1,3 @@
-import type { ApiProblem } from '@labos/api-client';
 import { useListTests } from '@labos/api-client/catalog';
 import {
   type Analyzer,
@@ -11,6 +10,7 @@ import {
   useRetireAnalyzer,
   useRetireTestMapping,
 } from '@labos/api-client/instruments';
+import { latestProblem, useOutcome } from '@labos/api-client/outcomes';
 import { formatDateTime, formatUnit } from '@labos/i18n';
 import {
   Alert,
@@ -105,7 +105,7 @@ function AnalyzerCard({ details }: { details: AnalyzerDetails }) {
   const canApprove = useCan(AnalyzerPermissions.approveInterfaces);
   const [changing, setChanging] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const changed = (next: Analyzer, message: string) => {
     show((before) => ({ ...before, analyzer: next }));
     setDone(message);
@@ -122,7 +122,7 @@ function AnalyzerCard({ details }: { details: AnalyzerDetails }) {
 
   return (
     <Card aria-labelledby={titleId} className="max-w-5xl">
-      <CardHeader className="flex flex-wrap items-center gap-3">
+      <CardHeader className="flex flex-row flex-wrap items-center gap-3">
         <h1 id={titleId} className="text-xl font-semibold">
           {analyzer.name}
         </h1>
@@ -131,7 +131,7 @@ function AnalyzerCard({ details }: { details: AnalyzerDetails }) {
       <CardContent className="flex flex-col gap-4">
         {done === undefined ? null : <Alert tone="success">{done}</Alert>}
         {analyzer.status === 'validating' ? <Alert tone="warning">{t('analyzer.validatingNote')}</Alert> : null}
-        {retire.error === null ? null : <ProblemAlert problem={retire.error} />}
+        {retire.error === null || done !== undefined ? null : <ProblemAlert problem={retire.error} />}
         <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
           <Detail term={t('analyzer.details.model')}>{`${analyzer.make} ${analyzer.model}`}</Detail>
           <Detail term={t('analyzer.details.link')}>
@@ -290,7 +290,7 @@ function MappingsCard({ details }: { details: AnalyzerDetails }) {
   const canManage = useCan(AnalyzerPermissions.manage);
   const canApprove = useCan(AnalyzerPermissions.approveMappings);
   const [drafting, setDrafting] = useState(false);
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const replace = (mapping: TestMapping, message: string) => {
     show((before) => ({
       ...before,
@@ -315,7 +315,7 @@ function MappingsCard({ details }: { details: AnalyzerDetails }) {
   const testOf = (testId: string) => tests.data?.items.find((each) => each.id === testId);
   const active = analyzer.status !== 'retired';
   const pending = approve.isPending || retire.isPending;
-  const problem: ApiProblem | null = approve.error ?? retire.error;
+  const problem = latestProblem(approve, retire);
 
   return (
     <Card aria-labelledby={titleId} className="max-w-5xl">

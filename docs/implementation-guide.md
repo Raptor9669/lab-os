@@ -370,7 +370,7 @@ create table platform.audit_event (
 ### 7.2 Requests and responses
 
 - **Paths and format:** `/api/v1/<module>/<resources>`, JSON with camelCase fields, timestamps in ISO 8601 with an offset, and money as integer paise (`amountPaise`).
-- **Errors:** RFC 9457 problem details (`application/problem+json`) with a stable `code` such as `BILLING_CASH_LIMIT`, an English `title`, and an `i18nKey` that the UI translates. Never stack traces or SQL.
+- **Errors:** RFC 9457 problem details (`application/problem+json`) with a stable `code` such as `BILLING_CASH_LIMIT`, an English `title`, and an `i18nKey` that the UI translates. Never stack traces or SQL. A browser tab gets the problem as a page instead (ADR-161).
 - **Status codes:**
   - 400: invalid input
   - 401: not signed in; 403: not permitted
@@ -493,6 +493,13 @@ create table platform.audit_event (
 ### 9.4 Entitlements in the UI
 
 The UI reads the tenant's entitlements once per session and hides or marks features outside the plan. The server enforces them anyway, and no code checks a plan's name (plan §7.3).
+
+### 9.5 Rules every screen follows
+
+- **One outcome at a time.** What was done is said with `useOutcome` (`@labos/api-client/outcomes`), which clears it when anything else is sent. Where several actions share a problem's place, `latestProblem` shows the last one's.
+- **Another record starts afresh.** The router remounts a screen when the record in its address changes, so nothing typed for one patient, test or report carries over to the next.
+- **A change makes what was read before it stale.** The query client marks it so; the next screen reads it again.
+- **A problem names the item it concerns** by its place in the request, as `items[0]`; the server keeps the order a list was sent in, and the screen names the item.
 
 ## 10. Reports: templates, rendering, signing and verification
 
@@ -1156,6 +1163,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - for each tenant: `test` and `test_version` (effective-dated: name, department (ADR-047), method, units, decimals, the answer list or narrative of a parameter without a unit (ADR-067), TAT by priority, stability limits (hours from collection to receipt, at room temperature, 2–8 °C and frozen, with their source; ADR-111), tube type, when the sample is taken if it matters (ADR-130), patient preparation, the comment its reports print with its source (ADR-131), and why it was approved with ranges that leave someone out (ADR-129)), `panel` (a code, the heading its tests are reported under and 2 to 30 tests, without a price, kept by the lab admin by a package's rules; ADR-113), `package` (a code, a name and 2 to 30 tests in order, kept by the lab admin without pathologist approval, retired never deleted; ADR-052), `reference_range` (by sex, age band in days and, for women, pregnancy trimester (ADR-110); part of the version; each with an optional critical low and critical high, approved with the version, ADR-068), each calculated parameter's formula (arithmetic on the codes, in braces, of the version's other measured parameters, with its source; approved with the version, ADR-071), each parameter's delta rule (a largest change in its unit, as a percent or both, within 1 to 365 days, with its source; approved with the version, ADR-070), each parameter's reflex rules (up to five other tests its value calls for, when abnormal or past limits, each with its source; approved with the version, ADR-112)
   - the test flags (plan §4.8): `pcpndt`, `hiv`, `notifiable` with its disease code, `nablScope` for each site with validity dates, `consentForm` and `releasePolicy`. The first, `sensitive`, is on the test version: its reports never go out by WhatsApp or SMS on their own (ADR-050)
   - each parameter's display unit, such as lakhs/cumm, approved with the version; the conversions are a fixed list (plan §3.8, ADR-114)
+  - each parameter's lowest and highest possible value, with their source, beyond every range and critical limit (ADR-160)
 - **Must always hold:**
   - a change never alters a past result, because each result points to the versions it used (plan §3.4); a corrected range is a new version, and `results` lists the earlier results it changes (ADR-145)
   - a retired test can't be ordered or priced, nor can a package it is in, and it can be brought back (ADR-148)
@@ -1311,6 +1319,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - when a visit's sex, birth date or pregnancy is corrected, a test not yet validated is read again at once, each value that reads differently as a new revision of the same value; a validated test is never changed, says so, and is read again when a person reopens it (ADR-103)
   - a parameter that can't be measured says why, from a list, and nothing is calculated from it; values that were another sample's are withdrawn with a reason and stay in the history (ADR-144)
   - no value is overwritten; each change is a new revision with a reason (plan §3.4)
+  - a value beyond what is possible for its parameter is refused at entry; an analyzer's is kept, flagged and never validated (ADR-160)
   - a value typed for a parameter with a unit is a number, or one behind `<`, `>`, `<=` or `>=`; an analyzer's value is kept whatever it is (ADR-099)
   - calculations use versioned formulas, and record the version; one that uses age or sex is worked out again when the patient is corrected (ADR-149)
   - a critical value creates a call task at once, and escalates if the call isn't logged within the lab's time limit (plan §3.5): the alert opens in the transaction that records the value, and shows as overdue on the board past its time, when the lab's escalation contact, if it has one, gets one SMS, and the second contact one if that fails (ADR-068, ADR-088, ADR-146)
@@ -1339,7 +1348,7 @@ In Phase 1 each brief moves to `docs/modules/<module>.md`, and grows with the mo
   - `outdated_version`: a signed version that no longer says what the lab's records say, why and since when, and a signatory's reason for keeping it as signed (ADR-103)
 - **Version status:** Draft → Ready → Authorised (signed) → Released → Delivered. An amendment reopens the report as a draft or ready, and its next signing creates a new version and marks the old one Superseded (ADR-073). Voiding marks every version Voided (ADR-141). A draft with a validated test may be signed as an interim; it stays a draft until its next version, which supersedes the interim (ADR-076).
 - **Must always hold:**
-  - a report isn't signed while it carries a test validated against a sex or birth date since corrected (ADR-103), or a comment saved before one of its tests was validated (ADR-157)
+  - a report isn't signed while it carries a test validated against a sex or birth date since corrected (ADR-103), or a comment saved before one of its tests was validated (ADR-157); the report names each as a reason
   - only an eligible signatory signs: their qualification matches the department, their council registration is valid, the presence rule is met, and they use their own DSC or eSign (plan §4.3, plan §11). The signatory engine (ADR-047) checks the qualification, the registration and the report's completeness; the presence rule and the certificate are checked at signing
   - normal reports can be authorised in batches, but a report with flagged results needs individual review (plan §3.5); a value compared with no range, being not numeric or of a patient no range applies to, counts as flagged (ADR-104)
   - a report with tests outside a signatory's subjects is co-signed (ADR-106): the first signatory names up to two colleagues, each signs the departments within their own subjects on the one PDF, and the report is authorised by the last signature. A `co_signing` holds the PDF as signed so far and stands only while the report's row version is the one it names; its `co_signature` rows say who signs which departments and how each signed

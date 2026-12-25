@@ -83,6 +83,8 @@ internal data class TestParameter(
     val reflexes: List<ReflexRule> = emptyList(),
     /** The unit reports print the value in, in place of the base test's (ADR-114). */
     val displayUnit: DisplayUnit? = null,
+    /** What a value can't be beyond, whoever the patient is (ADR-160); null for no check. */
+    val possible: PossibleValues? = null,
 )
 
 /**
@@ -94,6 +96,16 @@ internal data class ReflexRule(
     val abnormal: Boolean,
     val below: BigDecimal?,
     val above: BigDecimal?,
+    val source: String,
+)
+
+/**
+ * The lowest and highest value a parameter can have in anyone, in its unit, either of which may be
+ * open, and where they come from: a value beyond them is a mistake, not a result (ADR-160).
+ */
+internal data class PossibleValues(
+    val low: BigDecimal?,
+    val high: BigDecimal?,
     val source: String,
 )
 

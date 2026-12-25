@@ -8,7 +8,7 @@ import {
   useRecordStaffTraining,
   useStrikeOutStaffTraining,
 } from '@labos/api-client/platform';
-import { formatDate, formatDateTime } from '@labos/i18n';
+import { formatDate, formatDateTime, todayInIst } from '@labos/i18n';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Field, Input, Textarea } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { type SyntheticEvent, useId, useState } from 'react';
@@ -179,21 +179,29 @@ function TrainingForm({ userId }: { userId: string }) {
     mutation: {
       onSuccess: () => {
         setForm(EMPTY);
+        setChecked(false);
         setIdempotencyKey(newIdempotencyKey());
         reload();
       },
     },
   });
+  const [checked, setChecked] = useState(false);
   const spent = Number(form.hours);
-  const complete =
-    form.title.trim() !== '' &&
-    form.provider.trim() !== '' &&
-    form.completedOn !== '' &&
-    spent >= MIN_HOURS &&
-    spent <= MAX_HOURS;
+  const problems: Partial<Record<keyof typeof EMPTY, 'required' | 'future' | 'hours'>> = {
+    ...(form.title.trim() === '' ? { title: 'required' } : {}),
+    ...(form.provider.trim() === '' ? { provider: 'required' } : {}),
+    ...(form.completedOn === ''
+      ? { completedOn: 'required' }
+      : form.completedOn > todayInIst()
+        ? { completedOn: 'future' }
+        : {}),
+    ...(spent >= MIN_HOURS && spent <= MAX_HOURS ? {} : { hours: 'hours' }),
+  };
 
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
+    setChecked(true);
+    if (Object.keys(problems).length > 0) return;
     record.mutate({
       userId,
       data: {
@@ -210,6 +218,7 @@ function TrainingForm({ userId }: { userId: string }) {
       id={`${id}-${name}`}
       label={t(`training.form.${name}`)}
       {...(name === 'hours' ? { hint: t('training.form.hoursHint') } : {})}
+      error={checked && problems[name] !== undefined ? t(`training.form.problems.${problems[name]}`) : undefined}
       required
     >
       {(control) => (
@@ -227,7 +236,7 @@ function TrainingForm({ userId }: { userId: string }) {
   );
 
   return (
-    <form aria-label={t('training.form.name')} className="flex flex-col gap-4" onSubmit={submit}>
+    <form noValidate aria-label={t('training.form.name')} className="flex flex-col gap-4" onSubmit={submit}>
       <div className="grid gap-4 sm:grid-cols-2">
         {field('title', { maxLength: MAX_NAME })}
         {field('provider', { maxLength: MAX_NAME })}
@@ -235,7 +244,7 @@ function TrainingForm({ userId }: { userId: string }) {
         {field('hours', { inputMode: 'decimal' })}
       </div>
       {record.error === null ? null : <ProblemAlert problem={record.error} />}
-      <Button type="submit" className="w-fit" disabled={!complete || record.isPending}>
+      <Button type="submit" className="w-fit" disabled={record.isPending}>
         {t('training.form.submit')}
       </Button>
     </form>

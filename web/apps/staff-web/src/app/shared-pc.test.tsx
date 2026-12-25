@@ -1,5 +1,5 @@
 import type { ThisDevice } from '@labos/api-client/platform';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { fakeApi, json, problem } from '../test/fake-api';
 import {
   deskSession,
@@ -138,6 +138,11 @@ describe('a shared PC (ADR-060)', () => {
     await user.click(screen.getByRole('button', { name: 'Set PIN' }));
 
     expect(await screen.findByText(/^PIN set\./)).toBeInTheDocument();
+    act(() => {
+      window.history.pushState(null, '', '/patients/new');
+    });
+    expect(await screen.findByRole('heading', { name: 'Register a patient' })).toBeInTheDocument();
+    expect(screen.queryByText(/^PIN set\./)).not.toBeInTheDocument();
     expect(api.sentTo(`PUT ${THIS_DEVICE_PATH}/shift`)[1]?.body).toEqual({ pin: '480317' });
     expect(await screen.findByRole('button', { name: 'Switch user' })).toBeInTheDocument();
   });

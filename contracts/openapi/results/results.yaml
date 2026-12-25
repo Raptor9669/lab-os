@@ -110,7 +110,8 @@ paths:
         anything but a number, or a number behind `<`, `>`, `<=` or `>=` (ADR-099), `repeat` with
         NothingToRepeat for a rerun of no value, and
         `dilutionFactor` with Required, Range or NotAllowed (ADR-069), and `value` with Calculated for
-        a calculated parameter (ADR-071); RESULTS_TEST_VALIDATED when
+        a calculated parameter (ADR-071), or Impossible when the reported value would be beyond what the
+        parameter can be in anyone (ADR-160); RESULTS_TEST_VALIDATED when
         the test is validated. A narrative keeps its line breaks, up to 2,000 characters; any other
         value is one line of up to 60. A parameter that can't be measured is given why, in
         `notMeasurable`, instead of a value (ADR-144); `notMeasurable` is named with NotAlone when a
@@ -207,7 +208,8 @@ paths:
         RESULTS_VALUES_MISSING when a parameter has no value; RESULTS_UNIT_MISMATCH when an analyzer
         sent a value in another unit, and RESULTS_UNIT_MISSING one with no unit the lab vouched for
         (ADR-127); RESULTS_NOT_IN_LIST when an analyzer sent a value outside the
-        parameter's answers (ADR-067); RESULTS_QC_GATE_CLOSED while the QC gate holds the test
+        parameter's answers (ADR-067); RESULTS_IMPOSSIBLE_VALUE when an analyzer sent a value beyond
+        what the parameter can be in anyone (ADR-160); RESULTS_QC_GATE_CLOSED while the QC gate holds the test
         (ADR-083), and RESULTS_QC_MISSING while no QC run passed in time and the lab holds results
         without one (ADR-145).
       x-permission: results.result.validate
@@ -833,6 +835,7 @@ components:
           abnormal,
           not-in-list,
           not-measurable,
+          impossible,
         ]
       description: >
         How a value with a unit compares with the range used: low, high or normal, limits included;
@@ -843,7 +846,8 @@ components:
         the approved mapping doesn't say which it is in: neither is ever compared. A value of
         an answer list is normal, or abnormal for an answer the pathologist marked so, or
         not-in-list when an analyzer sent another value (ADR-067). Not-measurable when staff said the
-        parameter couldn't be measured on the sample (ADR-144).
+        parameter couldn't be measured on the sample (ADR-144). Impossible when an analyzer sent a value
+        beyond what the parameter can be in anyone (ADR-160).
     NotMeasurable:
       type: string
       description: Why a parameter couldn't be measured on the sample (ADR-144); the report prints it in words.
@@ -1089,6 +1093,8 @@ components:
             The limits the version has for the patient's sex and age, which a value entered now would
             be flagged against; absent when none applies, or the parameter has no unit. A value keeps
             the range it was flagged against.
+        possible:
+          $ref: '#/components/schemas/PossibleValues'
         value:
           $ref: '#/components/schemas/Revision'
         printed:
@@ -1146,6 +1152,16 @@ components:
           example: Positive
         abnormal:
           type: boolean
+    PossibleValues:
+      type: object
+      description: >
+        The lowest and highest value the parameter can have in anyone, to its decimals; either may be
+        open. No value beyond them is entered by hand (ADR-160).
+      properties:
+        low:
+          type: string
+        high:
+          type: string
     RangeUsed:
       type: object
       description: The limits a value was flagged against, to the parameter's decimals; any may be open.

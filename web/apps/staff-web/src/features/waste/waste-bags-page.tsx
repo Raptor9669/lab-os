@@ -1,3 +1,4 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import { getListWaitingWasteBagsQueryKey, useListWaitingWasteBags, type WasteBag } from '@labos/api-client/statutory';
 import { formatDateTime } from '@labos/i18n';
 import {
@@ -56,7 +57,7 @@ function SiteBags({ siteId }: { siteId: string }) {
   const { t } = useTranslation(['statutory', 'common']);
   const queryClient = useQueryClient();
   const waiting = useListWaitingWasteBags({ siteId });
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useOutcome();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: getListWaitingWasteBagsQueryKey({ siteId }) });
   const done = (text: string) => {
     setMessage(text);

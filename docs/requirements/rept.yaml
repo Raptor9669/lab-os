@@ -67,8 +67,9 @@
     For a signatory at the report's site, the report shows whether they may sign it. They may not
     while the report isn't ready, the site lacks details its reports must print, they have no
     council registration or it lapsed before today's date in IST, they have no postgraduate
-    qualification, the site's rule-pack has no signatory rules, or a test has no department or
-    one outside the subjects of their qualifications. Each reason is named, with the test it
+    qualification, the site's rule-pack has no signatory rules, a test has no department or
+    one outside the subjects of their qualifications, a test was validated against patient details or
+    a range since corrected, or the comment is older than a test's validation. Each reason is named, with the test it
     concerns. The check is deterministic and reads only the registry, the report and the site's
     rule-pack. Others who see the report are not told.
   source: [plan §4.3, plan §11, guide §10.4, guide §22.17, ADR-047]
@@ -115,7 +116,8 @@
     the patient's name or results. A
     PDF chosen on the page is hashed in the browser and compared with the version's SHA-256; it is
     never uploaded. The page reads only the lab its reference names, is rate-limited by address,
-    sets no cookie, and comes in English and Hindi.
+    sets no cookie, and comes in English and Hindi. A reference that is no report's, whatever its length,
+    gets the same page saying so.
   source: [guide §10.6, ADR-048]
   risk: high
   verify: automated

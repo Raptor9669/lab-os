@@ -1,6 +1,7 @@
 import { newIdempotencyKey } from '@labos/api-client';
 import { type TestSummary, useListTests } from '@labos/api-client/catalog';
 import { useGetAnalyzer, useListAnalyzers } from '@labos/api-client/instruments';
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getGetQcRuleSetQueryKey,
   getListQcMaterialsQueryKey,
@@ -83,7 +84,7 @@ function Materials() {
   const names = useQcNames();
   const queryClient = useQueryClient();
   const [includeRetired, setIncludeRetired] = useState(false);
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const list = useListQcMaterials({ includeRetired });
   const retire = useRetireQcMaterial({
     mutation: {
@@ -112,7 +113,7 @@ function Materials() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {done === undefined ? null : <Alert tone="success">{done}</Alert>}
-        {retire.error === null ? null : <ProblemAlert problem={retire.error} />}
+        {retire.error === null || done !== undefined ? null : <ProblemAlert problem={retire.error} />}
         {list.isError ? (
           <ProblemAlert problem={list.error} onRetry={() => void list.refetch()} />
         ) : list.isPending ? (
@@ -304,7 +305,7 @@ function Targets() {
   const clock = useLabClock();
   const names = useQcNames();
   const list = useListQcTargets();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const targets = [...(list.data?.items ?? [])].sort(
     (a, b) => a.analyzer.name.localeCompare(b.analyzer.name) || byParameterAndLevel(a, b),
   );
@@ -624,7 +625,7 @@ function RuleForm({ testId, testName }: { testId: string; testName: string }) {
   const current = useGetQcRuleSet(testId);
   const [picked, setPicked] = useState<Set<QcRuleCode>>();
   const [problem, setProblem] = useState<string>();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const save = useSetQcRuleSet({
     mutation: {
       onSuccess: (saved) => {

@@ -1,4 +1,5 @@
 import { newIdempotencyKey } from '@labos/api-client';
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getListSpecimensQueryKey,
   type Specimen,
@@ -56,7 +57,7 @@ export function VisitSamples({
   const canBackEnter = useCan(SamplePermissions.backEnter);
   const canPrint = useCanPrintLabels();
   const [idempotencyKey] = useState(newIdempotencyKey);
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const listKey = getListSpecimensQueryKey({ visitId });
   const samples = useListSpecimens({ visitId });
   const make = useCreateSpecimens({

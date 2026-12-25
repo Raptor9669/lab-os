@@ -7,6 +7,7 @@ import com.labos.catalog.Trimester
 import com.labos.catalog.internal.domain.Answer
 import com.labos.catalog.internal.domain.CalculationRule
 import com.labos.catalog.internal.domain.DeltaRule
+import com.labos.catalog.internal.domain.PossibleValues
 import com.labos.catalog.internal.domain.ReferenceRange
 import com.labos.catalog.internal.domain.ReflexRule
 import com.labos.catalog.internal.domain.TestParameter
@@ -49,6 +50,7 @@ internal object TestJson {
             calculation?.let { StoredCalculation(it.formula.text, it.source) },
             reflexes.map { StoredReflex(it.testId, it.abnormal, it.below?.toPlainString(), it.above?.toPlainString(), it.source) },
             displayUnit?.label,
+            possible?.let { StoredPossible(it.low?.toPlainString(), it.high?.toPlainString(), it.source) },
         )
 
     private fun ReferenceRange.stored() =
@@ -81,6 +83,8 @@ internal object TestJson {
         val reflexes: List<StoredReflex> = emptyList(),
         /** Absent in a version saved before display units (ADR-114): the base test's unit. */
         val displayUnit: String? = null,
+        /** Absent in a version saved before possible values (ADR-160): no check. */
+        val possible: StoredPossible? = null,
     ) {
         fun parameter() =
             TestParameter(
@@ -97,8 +101,15 @@ internal object TestJson {
                 calculation?.let { CalculationRule(Formula.parse(it.formula), it.source) },
                 reflexes.map { ReflexRule(it.testId, it.abnormal, it.below?.let(::BigDecimal), it.above?.let(::BigDecimal), it.source) },
                 displayUnit?.let { checkNotNull(DisplayUnit.fromLabel(it)) { "A display unit in use is never removed" } },
+                possible?.let { PossibleValues(it.low?.let(::BigDecimal), it.high?.let(::BigDecimal), it.source) },
             )
     }
+
+    internal data class StoredPossible(
+        val low: String?,
+        val high: String?,
+        val source: String,
+    )
 
     internal data class StoredReflex(
         val testId: UUID,

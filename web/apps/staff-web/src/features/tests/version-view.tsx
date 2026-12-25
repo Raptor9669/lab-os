@@ -1,6 +1,7 @@
 import type {
   DeltaRule,
   Parameter,
+  PossibleValues,
   RangeGap,
   ReferenceRange,
   ReflexRule,
@@ -120,6 +121,7 @@ function ParameterRow({ parameter }: { parameter: Parameter }) {
   const rangeText = useRangeText();
   const whomText = useWhomText();
   const criticalText = useCriticalText();
+  const possibleText = usePossibleText();
   const deltaText = useDeltaText();
   const reflexText = useReflexText();
   const unit = parameter.baseTest.unit;
@@ -188,6 +190,14 @@ function ParameterRow({ parameter }: { parameter: Parameter }) {
             </span>
             <span className="block text-xs text-muted-foreground">
               {t('tests.version.source', { source: parameter.calculation.source })}
+            </span>
+          </p>
+        )}
+        {parameter.possible === undefined ? null : (
+          <p className="mt-2 text-sm">
+            {possibleText(parameter.possible, parameter.decimals ?? 0, unit ?? '')}
+            <span className="block text-xs text-muted-foreground">
+              {t('tests.version.source', { source: parameter.possible.source })}
             </span>
           </p>
         )}
@@ -289,6 +299,18 @@ function useRangeText(): (range: ReferenceRange, decimals: number, unit: string)
   };
   return (range, decimals, unit) =>
     t('tests.version.range', { whom: whomText(range), limits: limits(range, decimals, unit) });
+}
+
+/** What a value can't be beyond in anyone (ADR-160), to the parameter's decimals: from 2.0 to 25.0, or one of them. */
+function usePossibleText(): (possible: PossibleValues, decimals: number, unit: string) => string {
+  const { t } = useTranslation('catalog');
+  return (possible, decimals, unit) => {
+    const low = possible.low?.toFixed(decimals);
+    const high = possible.high?.toFixed(decimals);
+    if (low !== undefined && high !== undefined) return t('tests.version.possibleBoth', { low, high, unit });
+    if (low !== undefined) return t('tests.version.possibleFrom', { low, unit });
+    return t('tests.version.possibleTo', { high: high ?? '', unit });
+  };
 }
 
 /** A delta rule (ADR-070): the largest change in the unit, as a percent, or either, within some days. */

@@ -47,8 +47,9 @@
     Before registering, the desk sees the lab's patients who may be the same person, each with a
     score, likely or possible, and the reasons, scored with versioned weights and thresholds. The
     same person registered in another script is a likely match; family members who share a mobile
-    number are not. Registering always creates a new patient; nothing is merged without a person
-    deciding.
+    number are not. When someone the desk hasn't been shown yet matches the details as they are sent,
+    nothing is registered until the desk has seen them and registers again. Registering always creates
+    a new patient; nothing is merged without a person deciding.
   source: [guide §22.7, plan §6.1 principle 10]
   risk: high
   verify: automated

@@ -35,7 +35,8 @@ const undeliveredRoute = createRoute({
 const routeTree = rootRoute.addChildren([indexRoute, labsRoute, setUpLabRoute, labRoute, undeliveredRoute]);
 
 export function createAppRouter() {
-  return createRouter({ routeTree });
+  // Another lab's screen starts afresh, with nothing typed or announced for the first.
+  return createRouter({ routeTree, defaultRemountDeps: ({ params }) => params });
 }
 
 declare module '@tanstack/react-router' {

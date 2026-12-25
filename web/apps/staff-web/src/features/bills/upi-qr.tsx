@@ -9,6 +9,7 @@ import {
   useCreateUpiRequest,
   useGetUpiRequest,
 } from '@labos/api-client/billing';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { formatDateTime, formatRupees, parseRupees } from '@labos/i18n';
 import { Alert, Button, Card, CardContent, CardHeader, Field, Input } from '@labos/ui';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
@@ -35,7 +36,7 @@ interface UpiQrPanelProps {
  * A lab with no gateway connected is offered none; a QR made before it disconnected still shows.
  */
 export function UpiQrPanel({ bill, onPaid, onPrint }: UpiQrPanelProps) {
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useOutcome();
   const waiting = bill.upiWaiting;
   if (waiting !== undefined) {
     return (

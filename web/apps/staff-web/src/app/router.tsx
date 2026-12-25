@@ -892,8 +892,16 @@ const routeTree = rootRoute.addChildren([
   dataExportRoute,
 ]);
 
+/**
+ * Another record's screen starts afresh: going from one patient, test or report straight to another
+ * would otherwise keep what was typed, opened or announced for the first.
+ */
 export function createAppRouter(history?: RouterHistory) {
-  return createRouter({ routeTree, ...(history === undefined ? {} : { history }) });
+  return createRouter({
+    routeTree,
+    defaultRemountDeps: ({ params }) => params,
+    ...(history === undefined ? {} : { history }),
+  });
 }
 
 declare module '@tanstack/react-router' {

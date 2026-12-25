@@ -1,4 +1,5 @@
 import type { ApiProblem } from '@labos/api-client';
+import { latestProblem } from '@labos/api-client/outcomes';
 import {
   getGetReportSettingsQueryKey,
   getGetSampleReportUrl,
@@ -122,7 +123,7 @@ export function LogoAndSample({ settings, onStale }: { settings: ReportSettings;
   const remove = useRemoveReportLogo({ mutation });
   const headers = { 'If-Match': `"${String(settings.version)}"` };
   const pending = upload.isPending || remove.isPending;
-  const error = upload.error ?? remove.error;
+  const error = latestProblem(upload, remove);
 
   return (
     <Card aria-labelledby={`${id}-title`} className="max-w-3xl">

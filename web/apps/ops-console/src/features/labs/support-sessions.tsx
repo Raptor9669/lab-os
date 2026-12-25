@@ -1,4 +1,5 @@
 import { newIdempotencyKey } from '@labos/api-client';
+import { latestProblem, useOutcome } from '@labos/api-client/outcomes';
 import {
   getListLabSupportSessionsQueryKey,
   type Lab,
@@ -54,7 +55,7 @@ export function SupportSessions({ lab }: { lab: Lab }) {
   const queryClient = useQueryClient();
   const canRequest = useCan(SupportPermissions.request);
   const sessions = useListLabSupportSessions(lab.id);
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useOutcome();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: getListLabSupportSessionsQueryKey(lab.id) });
   const withdraw = useWithdrawSupportSession({
     mutation: {
@@ -76,7 +77,7 @@ export function SupportSessions({ lab }: { lab: Lab }) {
   });
   const enter = useEnterLab({ mutation: { onError: refresh } });
   const busy = withdraw.isPending || end.isPending || enter.isPending;
-  const failure = withdraw.error ?? end.error ?? enter.error;
+  const failure = latestProblem(withdraw, end, enter);
 
   const open = (session: SupportSession) => {
     setMessage(undefined);

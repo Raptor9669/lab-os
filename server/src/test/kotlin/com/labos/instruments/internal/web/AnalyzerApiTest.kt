@@ -122,10 +122,12 @@ internal class AnalyzerApiTest
             add(admin, instruments.settings(device, name = "Other", mode = "listen", port = LISTEN_PORT)).andExpect {
                 refused("INSTRUMENTS_LISTEN_PORT_TAKEN")
             }
-            add(admin, instruments.settings(device, name = "Other", host = "not a host")).andExpect {
-                status { isBadRequest() }
-                jsonPath("$.code") { value("INSTRUMENTS_ANALYZER_INVALID") }
-                jsonPath("$.errors[0].field") { value("host") }
+            listOf("not a host", "999.1.1.1", "192.168.1", "192.168.1.60.5").forEach { host ->
+                add(admin, instruments.settings(device, name = "Other", host = host)).andExpect {
+                    status { isBadRequest() }
+                    jsonPath("$.code") { value("INSTRUMENTS_ANALYZER_INVALID") }
+                    jsonPath("$.errors[0].field") { value("host") }
+                }
             }
             add(admin, instruments.settings(UUID.randomUUID(), name = "Other")).andExpect { refused("INSTRUMENTS_DEVICE_UNAVAILABLE") }
             val elsewhere = labs.addSite(tenant, "SITE2")

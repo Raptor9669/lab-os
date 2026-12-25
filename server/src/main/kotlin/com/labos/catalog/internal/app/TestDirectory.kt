@@ -103,6 +103,7 @@ internal class TestDirectory(
                                         TestVersionDetails.Reflex(TestId(it.testId), it.abnormal, it.below, it.above, it.source)
                                     },
                                 displayUnit = parameter.displayUnit,
+                                possible = parameter.possible?.let { TestVersionDetails.Possible(it.low, it.high, it.source) },
                             )
                         },
                 )

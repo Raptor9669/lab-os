@@ -107,7 +107,7 @@ function NextDuty({ breach }: { breach: Breach }) {
       <span>{t(`breaches.obligations.${duty.type}`)}</span>
       <Badge tone={obligationTones[duty.status]}>
         {duty.dueAt === undefined
-          ? t(`breaches.status.${duty.status}`)
+          ? t('breaches.dueBy.withoutDelay')
           : t(`breaches.dueBy.${duty.status === 'overdue' ? 'overdue' : 'due'}`, {
               date: formatDateTime(duty.dueAt, clock),
             })}

@@ -64,6 +64,7 @@ object ResultRules {
         val decimals = checkNotNull(parameter.decimals) { "A parameter with a unit has decimals" }
         val reading = reading(text, decimals) ?: return Evaluation(text, unit, Flag.NOT_NUMERIC, limits)
         val reported = if (reading.exact) reading.number.toPlainString() else text
+        if (impossible(reading, parameter.possible)) return Evaluation(reported, unit, Flag.IMPOSSIBLE, limits)
         return Evaluation(reported, unit, flag(reading, limits, oneRange = range != null), limits)
     }
 
@@ -177,6 +178,14 @@ object ResultRules {
             }
         if (errors.isNotEmpty()) throw InvalidValue(errors)
         return Evaluation(why.words, parameter.unit, Flag.NOT_MEASURABLE, null) to (if (replaces) kept else null)
+    }
+
+    /**
+     * Refuses [evaluation] of a value staff typed when the parameter can't be that in anyone (ADR-160):
+     * a slipped decimal point or another parameter's value. An analyzer's is kept and flagged instead.
+     */
+    fun checkPossible(evaluation: Evaluation) {
+        if (evaluation.flag == Flag.IMPOSSIBLE) throw InvalidValue(listOf(FieldError("value", "Impossible")))
     }
 
     /** [raw] trimmed, or the reason it can't say why values are withdrawn (ADR-144). */
@@ -327,6 +336,15 @@ object ResultRules {
         val high = candidates.mapNotNull { it.criticalHigh }.minOrNull()
         return if (low == null && high == null) null else RangeUsed(null, null, low, high)
     }
+
+    /**
+     * Whether [reading]'s number is beyond [possible] (ADR-160). One behind a limit sign goes by its
+     * number too, so `>30` can be entered where 30 is the highest possible.
+     */
+    private fun impossible(
+        reading: Reading,
+        possible: TestVersionDetails.Possible?,
+    ): Boolean = possible?.low?.let { reading.number < it } == true || possible?.high?.let { reading.number > it } == true
 
     /**
      * How [reading] compares with [limits]: the range used when [oneRange] applies to the patient,

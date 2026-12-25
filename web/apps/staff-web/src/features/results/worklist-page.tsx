@@ -1,3 +1,4 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   Department,
   getListTestResultsQueryKey,
@@ -71,7 +72,7 @@ function Worklist() {
   const canValidate = useCan(ResultPermissions.validate);
   const [view, setView] = useState<View>('open');
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const [sampleId, setSampleId] = useState<string>();
   const [department, setDepartment] = useState<Department>();
   const status: TestResultStatus | undefined = view === 'open' ? undefined : view;

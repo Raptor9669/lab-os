@@ -24,7 +24,8 @@
     "not-in-list": "Not in the list",
     "critical-low": "Critical low",
     "critical-high": "Critical high",
-    "not-measurable": "Not measurable"
+    "not-measurable": "Not measurable",
+    "impossible": "Impossible value"
   },
   "worklist": {
     "title": "Results",
@@ -152,7 +153,8 @@
     "qcMissing": "No QC run of this test passed on the analyzer in time before it was measured. Check QC before validating.",
     "qcMissingHeld": "No QC run of this test passed on the analyzer in time before it was measured, so it can't be validated until one does.",
     "sampleRemarks": "The sample was accepted with remarks: {{remarks}}. The report prints them.",
-    "rangesCorrected": "A reference range was corrected after this test was validated. Its flags and ranges are the earlier ones. Send the test back to the bench from its report to read its values again."
+    "rangesCorrected": "A reference range was corrected after this test was validated. Its flags and ranges are the earlier ones. Send the test back to the bench from its report to read its values again.",
+    "restricted": "This is a sensitive test. Its results are shown only to staff allowed to see sensitive results."
   },
   "entry": {
     "enterTitle": "Enter {{parameter}}",
@@ -170,7 +172,11 @@
       "measurement": "Enter a number, such as 13.5, or a limit, such as <0.1.",
       "readingNumber": "Enter the reading as a number.",
       "factorRange": "Give a whole number from 2 to 10,000.",
-      "whyRequired": "Choose why it can't be measured."
+      "whyRequired": "Choose why it can't be measured.",
+      "impossible": "This can't be right. Check the number and its decimal point.",
+      "impossibleBoth": "This can't be right: a value here is from {{low}} to {{high}} {{unit}}. Check the number and its decimal point.",
+      "impossibleFrom": "This can't be right: a value here is {{low}} {{unit}} or more. Check the number and its decimal point.",
+      "impossibleTo": "This can't be right: a value here is up to {{high}} {{unit}}. Check the number and its decimal point."
     },
     "save": "Save the value",
     "saving": "Saving…",

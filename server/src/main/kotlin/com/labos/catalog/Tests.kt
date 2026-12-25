@@ -126,6 +126,15 @@ data class TestVersionDetails(
         val reflexes: List<Reflex> = emptyList(),
         /** The unit reports print the value in, in place of [unit] (ADR-114); null to print [unit]. */
         val displayUnit: DisplayUnit? = null,
+        /** What a value can't be beyond, whoever the patient is (ADR-160); null for no check. */
+        val possible: Possible? = null,
+    )
+
+    /** The lowest and highest value a parameter can have in anyone, either of which may be open, with their [source] (ADR-160). */
+    data class Possible(
+        val low: BigDecimal?,
+        val high: BigDecimal?,
+        val source: String,
     )
 
     /**

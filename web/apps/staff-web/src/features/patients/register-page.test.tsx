@@ -54,6 +54,53 @@ describe('registering a patient', () => {
     expect(api.unexpected).toEqual([]);
   });
 
+  it('shows a match found only as the details are sent, and registers on the next press [REQ-IDEN-005]', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const api = fakeApi({
+      ...signedIn(),
+      // The search is still running when the desk presses the button.
+      [MATCHES]: () => json({ items: [] }),
+      [REGISTER]: json(patient, 201),
+      ...patientRecord(),
+    });
+    const { user } = renderApp('/patients/new');
+    await fillIn(user);
+    const slow = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    const later = fakeApi({
+      ...signedIn(),
+      [MATCHES]: () => slow,
+      [REGISTER]: json(patient, 201),
+      ...patientRecord(),
+    });
+    await user.type(screen.getByRole('textbox', { name: 'Full name' }), 'Rao');
+    await user.click(screen.getByRole('button', { name: 'Register patient' }));
+    expect(await screen.findByRole('button', { name: 'Checking…' })).toBeDisabled();
+    answer(json({ items: [likelyMatch] }));
+
+    expect(
+      await screen.findByText(/^Someone already registered may be this patient, so nothing was saved/),
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open P00000042' })).toBeInTheDocument();
+    expect([...api.sentTo(REGISTER), ...later.sentTo(REGISTER)]).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Register patient' }));
+    expect(await screen.findByText('Patient P00000043 registered.')).toBeInTheDocument();
+    expect(later.sentTo(REGISTER)).toHaveLength(1);
+  });
+
+  it('registers no one while it cannot check who is registered already [REQ-IDEN-005]', async () => {
+    const api = fakeApi({ ...signedIn(), [MATCHES]: problem(500, 'INTERNAL_ERROR'), [REGISTER]: json(patient, 201) });
+    const { user } = renderApp('/patients/new');
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: 'Register patient' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reference test-request-1');
+    expect(screen.getByRole('button', { name: 'Register patient' })).toBeEnabled();
+    expect(api.sentTo(REGISTER)).toHaveLength(0);
+  });
+
   it('drops the warning once the details no longer describe the patient', async () => {
     fakeApi({ ...signedIn(), [MATCHES]: json({ items: [likelyMatch] }) });
 

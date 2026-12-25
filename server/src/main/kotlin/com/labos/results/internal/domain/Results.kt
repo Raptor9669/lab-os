@@ -103,17 +103,23 @@ enum class Flag(
 
     /** An analyzer's value that isn't one of the parameter's answers, so the test isn't validated until one is entered. */
     NOT_IN_LIST("not-in-list"),
+
+    /**
+     * An analyzer's value beyond what the parameter can be in anyone (ADR-160), so it is a mistake and
+     * says nothing of the patient: the test isn't validated until a possible one replaces it.
+     */
+    IMPOSSIBLE("impossible"),
     ;
 
     /** Whether the value is beyond a critical limit, so it opens a critical alert (ADR-068). */
     val critical: Boolean get() = this == CRITICAL_LOW || this == CRITICAL_HIGH
 
-    /** Whether the value is no number in the parameter's unit, so nothing is worked out from it or compared with it. */
+    /** Whether the value is no number the parameter can be in its unit, so nothing is worked out from it or compared with it. */
     val unread: Boolean get() = this in UNREAD
 
     companion object {
-        /** The flags of values that are no number in their parameter's unit. */
-        val UNREAD = setOf(NOT_NUMERIC, UNIT_MISMATCH, UNIT_MISSING, NOT_MEASURABLE)
+        /** The flags of values that are no number their parameter can be in its unit. */
+        val UNREAD = setOf(NOT_NUMERIC, UNIT_MISMATCH, UNIT_MISSING, NOT_MEASURABLE, IMPOSSIBLE)
 
         fun fromCode(code: String): Flag = entries.first { it.code == code }
     }
@@ -465,13 +471,18 @@ data class TestResult(
 
     /**
      * Checks the test can be validated now (REQ-RSLT-005, REQ-RSLT-008): every parameter has a value,
-     * none is in another unit, and none is outside its answer list.
+     * none is in another unit, none is outside its answer list, and none is impossible.
      */
     fun checkValidatable() {
         if (parameters.any { it.current == null }) throw ValuesMissing()
-        if (parameters.any { it.current?.evaluation?.flag == Flag.UNIT_MISMATCH }) throw UnitMismatch()
-        if (parameters.any { it.current?.evaluation?.flag == Flag.UNIT_MISSING }) throw UnitMissing()
-        if (parameters.any { it.current?.evaluation?.flag == Flag.NOT_IN_LIST }) throw NotInList()
+        val flags = parameters.mapNotNull { it.current?.evaluation?.flag }.toSet()
+        when {
+            Flag.UNIT_MISMATCH in flags -> UnitMismatch()
+            Flag.UNIT_MISSING in flags -> UnitMissing()
+            Flag.NOT_IN_LIST in flags -> NotInList()
+            Flag.IMPOSSIBLE in flags -> ImpossibleValue()
+            else -> null
+        }?.let { throw it }
     }
 
     override fun toString(): String = "TestResult($id)"

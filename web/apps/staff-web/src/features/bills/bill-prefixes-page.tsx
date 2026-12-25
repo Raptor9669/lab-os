@@ -6,6 +6,7 @@ import {
   useListBillPrefixes,
   useSetBillPrefix,
 } from '@labos/api-client/billing';
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   Alert,
   Badge,
@@ -54,7 +55,7 @@ function BillPrefixes() {
   const { t } = useTranslation(['billing', 'common']);
   const prefixes = useListBillPrefixes();
   const [editing, setEditing] = useState<string>();
-  const [saved, setSaved] = useState<string>();
+  const [saved, setSaved] = useOutcome();
 
   return (
     <Card className="max-w-4xl">

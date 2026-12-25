@@ -288,6 +288,36 @@ describe('a report', () => {
     expect(screen.queryByText(/^This report is being co-signed/)).toBeNull();
   });
 
+  it('holds a co-signature back while something on the report is older than a correction [REQ-REPT-032]', async () => {
+    fakeApi({
+      ...signedIn(pathologistSession),
+      [`GET ${READY}`]: json({
+        ...readyReport,
+        coSigning,
+        signing: {
+          ...readyToSign,
+          eligible: false,
+          coSignatureFor: ['haematology'],
+          blocks: [
+            { reason: 'outside_subject', testCode: 'CBC', department: 'haematology' },
+            { reason: 'ranges_corrected', testCode: 'CBC' },
+            { reason: 'comment_outdated' },
+          ],
+        },
+      }),
+    });
+    renderApp(`/reports/${readyReport.id}`);
+
+    const region = within(await screen.findByRole('region', { name: 'Signing' }));
+    expect(region.getAllByRole('listitem')).toHaveLength(2);
+    expect(
+      region.getByText(/^Complete blood count was validated before its reference range was corrected/),
+    ).toBeVisible();
+    expect(region.getByText(/^A test was validated after the comment was written/)).toBeVisible();
+    expect(region.queryByRole('button', { name: 'Authorise' })).not.toBeInTheDocument();
+    expect(region.getByRole('button', { name: 'Cancel the co-signing' })).toBeEnabled();
+  });
+
   it('lets a signatory authorise through their signing helper, showing the checksum the helper shows', async () => {
     const api = fakeApi({
       ...signedIn(pathologistSession),

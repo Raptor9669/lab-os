@@ -96,6 +96,7 @@
     "emailHint": "The patient's own. Optional: for reports by email, if they agree.",
     "submit": "Register patient",
     "submitting": "Registering…",
+    "checking": "Checking…",
     "registered": "Patient {{number}} registered.",
     "validation": {
       "fullName": "Enter the patient's name, in letters.",
@@ -126,6 +127,7 @@
     "title": "This patient may already be registered",
     "body": "Check these before registering. If one is the same person, open their record instead.",
     "checking": "Checking for patients already registered…",
+    "hold": "Someone already registered may be this patient, so nothing was saved. Check the list of matches. If this is someone new, register again.",
     "strength": {
       "likely": "Likely the same person",
       "possible": "Possibly the same person"

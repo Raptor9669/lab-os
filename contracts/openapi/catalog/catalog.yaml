@@ -871,6 +871,8 @@ components:
           type: string
           description: The unit reports print the value in, in place of the base test's (ADR-114); absent to print that one.
           example: lakhs/cumm
+        possible:
+          $ref: '#/components/schemas/PossibleValues'
         rangeGaps:
           type: array
           description: >
@@ -975,6 +977,31 @@ components:
           maxLength: 200
           description: Where the formula comes from (Required, Size).
           example: Friedewald 1972, placeholder
+    PossibleValues:
+      type: object
+      description: >
+        The lowest and highest value the parameter can have in anyone, in its unit, either of which may
+        be open (ADR-160): a value beyond them is a mistake, such as a slipped decimal point. Staff can't
+        enter one, and a test with one from an analyzer isn't validated until another replaces it.
+        Clinical content, approved with the version. Errors name the rule itself with NotAllowed for a
+        parameter without a unit or a calculated one, and NoLimit for neither limit.
+      required: [source]
+      properties:
+        low:
+          type: number
+          description: >
+            At or below every limit of the parameter's ranges (InsideRange), with no more decimals than it
+            is reported to (Range, Decimals).
+        high:
+          type: number
+          description: >
+            Above `low` when both are given (BelowLow), and at or above every limit of the parameter's
+            ranges (InsideRange), with no more decimals than it is reported to (Range, Decimals).
+        source:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Where the limits come from (Required, Size).
     DeltaRule:
       type: object
       description: >
@@ -1067,6 +1094,8 @@ components:
           description: >
             Only for a base test without a unit and without answers (NotAllowed otherwise): the value
             is a narrative of several lines.
+        possible:
+          $ref: '#/components/schemas/PossibleValues'
         delta:
           $ref: '#/components/schemas/DeltaRule'
         calculation:

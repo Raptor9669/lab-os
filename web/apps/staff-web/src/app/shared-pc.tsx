@@ -12,6 +12,7 @@ import {
 import { formatDateTime } from '@labos/i18n';
 import { Alert, Button, Card, CardContent, CardHeader, Field, Input } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
+import { useRouterState } from '@tanstack/react-router';
 import { type SyntheticEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { browser } from './browser';
@@ -166,21 +167,25 @@ export function ShiftPrompt() {
   const clock = useLabClock();
   const device = useThisDevice();
   const [dismissed, setDismissed] = useState(false);
-  const [setUntil, setSetUntil] = useState<string>();
+  // Said on the screen it was set on, and not on the next.
+  const entry = useRouterState({ select: (state) => state.location.state.__TSR_key });
+  const [set, setSet] = useState<{ until: string; entry: string | undefined }>();
 
-  if (setUntil !== undefined) {
+  if (set !== undefined && set.entry === entry) {
     return (
       <Alert tone="success" className="mb-4">
-        {t('sharedPcs.pin.set', { time: formatDateTime(setUntil, clock) })}
+        {t('sharedPcs.pin.set', { time: formatDateTime(set.until, clock) })}
       </Alert>
     );
   }
-  if (!device.isSuccess || device.data.pinSession !== false || dismissed) return null;
+  if (!device.isSuccess || device.data.pinSession !== false || dismissed || set !== undefined) return null;
   if (device.data.yourShift?.fromThisSignIn === true) return null;
   return (
     <SetPin
       deviceName={device.data.name}
-      onSet={setSetUntil}
+      onSet={(until) => {
+        setSet({ until, entry });
+      }}
       onDismiss={() => {
         setDismissed(true);
       }}

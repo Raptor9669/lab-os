@@ -304,6 +304,7 @@
   "RESULTS_CRITICAL_CALL_INVALID": "Some details of the call need correcting.",
   "RESULTS_CRITICAL_POLICY_INVALID": "Check the call time, from 5 to 240 minutes, and each contact: a name with a 10-digit mobile number, and another number for the second.",
   "RESULTS_HISTORY_IMPORT_INVALID": "Some rows of the earlier results can't be imported, so nothing was.",
+  "RESULTS_IMPOSSIBLE_VALUE": "The analyzer sent a value that is beyond what is possible. Run the sample again, or enter the right value, before validating.",
   "RESULTS_NOTHING_TO_WITHDRAW": "The test has no values to withdraw.",
   "RESULTS_NOT_IN_LIST": "A value isn't one of the test's answers. Enter one of them before validating.",
   "RESULTS_NO_RANGES_IN_FORCE": "The test has no active version, so there are no ranges to compare with.",

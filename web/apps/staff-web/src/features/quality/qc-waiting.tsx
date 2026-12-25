@@ -1,3 +1,4 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getGetLeveyJenningsQueryKey,
   getListQcReadingsQueryKey,
@@ -41,7 +42,7 @@ const MAX_REASON = 500;
 export function WaitingReadings() {
   const { t } = useTranslation('quality');
   const list = useListQcReadings();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   if (list.isError) return <ProblemAlert problem={list.error} onRetry={() => void list.refetch()} />;
   const waiting = list.data?.items ?? [];
   if (waiting.length === 0) return done === undefined ? null : <Alert tone="success">{done}</Alert>;

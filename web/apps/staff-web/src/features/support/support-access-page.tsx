@@ -1,3 +1,4 @@
+import { latestProblem, useOutcome } from '@labos/api-client/outcomes';
 import {
   getListSupportSessionsQueryKey,
   type SupportSession,
@@ -23,7 +24,6 @@ import {
   TableRow,
 } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLabClock } from '../../app/clock';
 import { useDocumentTitle } from '../../app/hooks';
@@ -59,7 +59,7 @@ function SupportSessions() {
   const clock = useLabClock();
   const queryClient = useQueryClient();
   const sessions = useListSupportSessions();
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useOutcome();
   const done = (key: 'approved' | 'refused' | 'ended') => ({
     mutation: {
       onSuccess: (session: SupportSession) => {
@@ -72,7 +72,7 @@ function SupportSessions() {
   const refuse = useRefuseSupportSession(done('refused'));
   const end = useEndSupportSession(done('ended'));
   const busy = approve.isPending || refuse.isPending || end.isPending;
-  const failure = approve.error ?? refuse.error ?? end.error;
+  const failure = latestProblem(approve, refuse, end);
 
   return (
     <Card className="max-w-5xl">

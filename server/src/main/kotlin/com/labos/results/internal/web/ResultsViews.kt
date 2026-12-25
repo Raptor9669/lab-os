@@ -19,6 +19,7 @@ import com.labos.results.internal.web.api.model.Department
 import com.labos.results.internal.web.api.model.Flag
 import com.labos.results.internal.web.api.model.PatientPregnancy
 import com.labos.results.internal.web.api.model.PatientSex
+import com.labos.results.internal.web.api.model.PossibleValues
 import com.labos.results.internal.web.api.model.PrintedValue
 import com.labos.results.internal.web.api.model.Reopening
 import com.labos.results.internal.web.api.model.SampleRemark
@@ -128,6 +129,7 @@ private fun ParameterResult.toResult(
                 ?.takeIf { it.unit != null && it.answers.isEmpty() }
                 ?.let { ResultRules.rangeUsed(it, patient) }
                 ?.toView(definition.decimals),
+        possible = definition?.possible?.let { PossibleValues(it.low?.shown(definition.decimals), it.high?.shown(definition.decimals)) },
         value = current?.toView(definition),
         printed = current?.evaluation?.printed(definition),
         revisions = revisions.map { it.toView(definition) },

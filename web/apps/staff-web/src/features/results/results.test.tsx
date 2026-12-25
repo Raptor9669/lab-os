@@ -1,5 +1,5 @@
 import type { ParameterResult, TestResultDetails } from '@labos/api-client/results';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { fakeApi, json, problem } from '../../test/fake-api';
 import {
   cbcResult,
@@ -536,6 +536,36 @@ describe('a test result', () => {
     const entry = within(card.getByRole('form', { name: 'Enter Haemoglobin' }));
     expect(entry.queryByRole('radio', { name: 'Rerun' })).not.toBeInTheDocument();
     expect(entry.getByRole('radio', { name: 'Diluted' })).toBeInTheDocument();
+  });
+
+  it("says what a value can be when the server refuses one as impossible, and starts another test's page afresh [REQ-RSLT-038]", async () => {
+    const possible = { low: 2, high: 25, source: 'Placeholder source' };
+    fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${CBC}`]: json({ ...cbcResult, results: [{ ...haemoglobinResult, possible }, leucocyteResult] }),
+      [`GET ${TEST_RESULTS_PATH}/${low.id}`]: json(low),
+      [`PUT ${CBC}/parameters/HB`]: problem(400, 'RESULTS_VALUE_INVALID', [{ field: 'value', code: 'Impossible' }]),
+    });
+    const { user } = renderApp(`/results/${cbcResult.id}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Enter Haemoglobin' }));
+    await user.type(screen.getByRole('textbox', { name: 'Value in g/dL' }), '130');
+    await user.click(screen.getByRole('button', { name: 'Save the value' }));
+    expect(await screen.findByText(/^This can't be right: a value here is from 2 to 25 g\/dL\./)).toBeInTheDocument();
+
+    act(() => {
+      window.history.pushState(null, '', `/results/${low.id}`);
+    });
+    expect(await screen.findByText(low.sampleId, { exact: false })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Value in g/dL' })).not.toBeInTheDocument();
+  });
+
+  it("says a sensitive test's results are for those allowed to see them, and lets them be opened in an emergency", async () => {
+    fakeApi({ ...signedIn(technologistSession), [`GET ${CBC}`]: problem(403, 'PLATFORM_PERMISSION_DENIED') });
+    renderApp(`/results/${cbcResult.id}`);
+
+    expect(await screen.findByText(/^This is a sensitive test\./)).toBeInTheDocument();
+    expect(screen.queryByText(/lab admin/)).not.toBeInTheDocument();
   });
 
   it('validates the test at the version seen, and then takes no more values', async () => {

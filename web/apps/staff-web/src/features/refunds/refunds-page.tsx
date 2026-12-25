@@ -6,6 +6,7 @@ import {
   useListPendingRefunds,
   useRefuseRefund,
 } from '@labos/api-client/billing';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { formatDateTime, formatRupees } from '@labos/i18n';
 import {
   Alert,
@@ -64,7 +65,7 @@ function PendingRefunds() {
   // The refunds whose money the approver hands back, so it counts in their day, not the desk's (ADR-139).
   const [handingBack, setHandingBack] = useState<ReadonlySet<string>>(new Set());
   const [refusing, setRefusing] = useState<string>();
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useOutcome();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: getListPendingRefundsQueryKey() });
   const approve = useApproveRefund({
     mutation: {

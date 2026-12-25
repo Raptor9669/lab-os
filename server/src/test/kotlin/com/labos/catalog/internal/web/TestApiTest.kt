@@ -134,6 +134,35 @@ internal class TestApiTest
         }
 
         @Test
+        @Verifies("REQ-CATL-022")
+        fun `possible values are saved with the draft and approved with the version`() {
+            val lab = tenants.create()
+            val admin = staff(lab, StandardRole.LAB_ADMIN)
+            val bounded = hb(range("any", 0, null, 12.0, 17.0)) + ("possible" to mapOf("high" to 30, "source" to "Placeholder"))
+
+            val test =
+                create(admin, "hb", cbc(parameters = listOf(bounded))).andExpect {
+                    status { isCreated() }
+                    jsonPath("$.draft.parameters[0].possible.high") { value(30) }
+                    jsonPath("$.draft.parameters[0].possible.low") { doesNotExist() }
+                    jsonPath("$.draft.parameters[0].possible.source") { value("Placeholder") }
+                }.id()
+            review(staff(lab, StandardRole.SIGNATORY), test, 1, "approve").andExpect {
+                status { isOk() }
+                jsonPath("$.active.parameters[0].possible.high") { value(30) }
+            }
+            create(
+                admin,
+                "hb2",
+                cbc(parameters = listOf(bounded + ("possible" to mapOf("high" to 16, "source" to "Placeholder")))),
+            ).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.errors[0].field") { value("parameters[0].possible.high") }
+                jsonPath("$.errors[0].code") { value("InsideRange") }
+            }
+        }
+
+        @Test
         @Verifies("REQ-CATL-004")
         fun `a change is a new draft, and the active version stays until the pathologist approves it`() {
             val lab = tenants.create()

@@ -4,9 +4,10 @@ import {
   type MappingCounts,
   MappingStatus,
 } from '@labos/api-client/catalog';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { Alert, Badge, Button, Table, TableBody, TableHead, TableHeader } from '@labos/ui';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
@@ -43,7 +44,7 @@ function TestCatalogue() {
     'catalogue.status',
     canApprove ? MappingStatus.proposed : MappingStatus.unmapped,
   );
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useOutcome();
   const noticeRef = useRef<HTMLDivElement>(null);
 
   const mappings = useInfiniteQuery({

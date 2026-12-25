@@ -42,6 +42,9 @@ enum class ValueFlag(
 
     /** An analyzer's value outside the answer list; such a test is never validated. */
     NOT_IN_LIST("not-in-list"),
+
+    /** An analyzer's value beyond what the parameter can be in anyone; such a test is never validated (ADR-160). */
+    IMPOSSIBLE("impossible"),
     ;
 
     /** Whether the report marks the value: outside its range, or an answer the pathologist marked abnormal (ADR-067). */

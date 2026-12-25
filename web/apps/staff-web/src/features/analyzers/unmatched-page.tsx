@@ -7,6 +7,7 @@ import {
   useDismissUnmatchedResult,
   useListUnmatchedResults,
 } from '@labos/api-client/instruments';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { formatDateTime } from '@labos/i18n';
 import { Alert, Button, Card, CardContent, CardHeader, Field, Input, Textarea } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -43,7 +44,7 @@ function UnmatchedQueue() {
   const { t } = useTranslation(['instruments', 'common']);
   const queryClient = useQueryClient();
   const queue = useListUnmatchedResults({ query: { refetchInterval: REFRESH_MS } });
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const resolved = (entry: UnmatchedResult, message: string) => {
     queryClient.setQueryData<UnmatchedResultList>(getListUnmatchedResultsQueryKey(), (list) =>
       list === undefined ? list : { items: list.items.filter((each) => each.result.id !== entry.result.id) },

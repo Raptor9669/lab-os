@@ -6,6 +6,7 @@ import {
   useListReferenceLabs,
   useRetireReferenceLab,
 } from '@labos/api-client/orders';
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   Alert,
   Button,
@@ -48,7 +49,7 @@ function ReferenceLabs() {
   const { t } = useTranslation(['orders', 'common']);
   const queryClient = useQueryClient();
   const labs = useListReferenceLabs();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const retire = useRetireReferenceLab({
     mutation: {
       onSuccess: (retired) => {
@@ -146,7 +147,7 @@ function AddReferenceLab() {
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
   const [accreditation, setAccreditation] = useState('');
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const create = useCreateReferenceLab({
     mutation: {
       onSuccess: (lab) => {

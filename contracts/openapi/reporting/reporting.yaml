@@ -1733,8 +1733,25 @@ components:
       enum: [edta, serum, fluoride, citrate, heparin, urine, stool, other]
     Flag:
       type: string
-      enum: [normal, low, high, no-range, not-numeric, unit-mismatch, unit-missing]
-      description: How a value compares with the range used, as results flagged it.
+      enum:
+        [
+          normal,
+          low,
+          high,
+          critical-low,
+          critical-high,
+          no-range,
+          not-numeric,
+          unit-mismatch,
+          unit-missing,
+          abnormal,
+          not-in-list,
+          not-measurable,
+          impossible,
+        ]
+      description: >
+        How a value compares with the range used, as results flagged it: the same flags as the results
+        contract's.
     MissingDetail:
       type: string
       enum: [site_address, registration_number]
@@ -2369,6 +2386,9 @@ components:
         - no_signatory_rules
         - department_not_set
         - outside_subject
+        - patient_corrected
+        - ranges_corrected
+        - comment_outdated
       description: >
         `report_not_ready`: a test waits for validation. `site_details_missing`: the site lacks a
         detail its reports print. `no_qualification` and `no_council_registration`: the staff
@@ -2376,6 +2396,9 @@ components:
         date has passed. `no_signatory_rules`: the site's rule-pack doesn't say who signs which
         reports. `department_not_set`: the test's version names no department.
         `outside_subject`: the test's department is outside the subjects of your qualifications.
+        `patient_corrected` and `ranges_corrected`: the test was validated against patient details or
+        a reference range the lab has since corrected, so the bench reads it again first.
+        `comment_outdated`: a test was validated after the report's comment was written.
     Department:
       type: string
       enum: [haematology, clinical_pathology, biochemistry, microbiology, histopathology, cytopathology]

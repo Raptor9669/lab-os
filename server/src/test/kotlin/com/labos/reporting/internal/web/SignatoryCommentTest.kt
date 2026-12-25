@@ -31,6 +31,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor
 import tools.jackson.databind.json.JsonMapper
 import java.time.Duration
 import java.util.UUID
+import io.kotest.matchers.collections.shouldContain as shouldInclude
 
 /** A signatory's comment on one patient's report (ADR-157). Invented patients, values and words: not medical advice. */
 @IntegrationTest
@@ -103,6 +104,7 @@ internal class SignatoryCommentTest
 
             validateAgain(lab, signatory, report)
             JsonPath.read<Boolean>(details(signatory, report.id), "$.comment.outdated") shouldBe true
+            JsonPath.read<List<String>>(details(signatory, report.id), "$.signing.blocks[*].reason") shouldInclude "comment_outdated"
             shouldThrow<CommentOutdated> { reports.prepare(lab, listOf(report.id), interim = false) }
 
             // Saved again as it was, it has been read against the values as they are now.

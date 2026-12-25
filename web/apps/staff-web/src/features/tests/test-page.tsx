@@ -9,6 +9,7 @@ import {
   useReviewTestDraft,
   useSetTestRetirement,
 } from '@labos/api-client/catalog';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { formatDateTime } from '@labos/i18n';
 import { Alert, Button, Card, CardContent, CardHeader, CardTitle, Field, Textarea } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -49,7 +50,7 @@ function TestDetails() {
   const canEdit = useCan(TestPermissions.edit);
   const canCorrectRanges = useCan(ResultPermissions.correctRanges);
   const clock = useLabClock();
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useOutcome();
   const current = test.data;
   useDocumentTitle(current?.code ?? t('tests.title'));
 

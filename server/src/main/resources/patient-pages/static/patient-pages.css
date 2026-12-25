@@ -103,6 +103,11 @@ ol {
   font-size: 0.9375rem;
 }
 
+/* A fingerprint is one long word: it breaks where the page ends. */
+code {
+  overflow-wrap: anywhere;
+}
+
 .stack {
   display: flex;
   flex-direction: column;

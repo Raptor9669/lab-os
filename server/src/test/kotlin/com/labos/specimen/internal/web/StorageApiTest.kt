@@ -142,11 +142,7 @@ internal class StorageApiTest
             val bench = labs.staff(lab.tenant, StandardRole.TECHNOLOGIST)
             val rack = addRack(admin, lab.tenant.siteId.value).id()
             val stored = accepted(lab)
-            val storedSampleId =
-                JsonPath.read<String>(
-                    store(bench, stored, rack).andExpect { status { isOk() } }.andReturn().response.contentAsString,
-                    "$.sampleId",
-                )
+            val storedSampleId = stored(bench, stored, rack)
 
             refusesWrongRetention(admin, bench)
             retention(admin, listOf(mapOf("tube" to "edta", "days" to 2), mapOf("tube" to "serum", "days" to null))).andExpect {
@@ -160,19 +156,23 @@ internal class StorageApiTest
             )
             due(bench).andExpect { jsonPath("$.items[*].id") { value(contains(stored.toString())) } }
 
-            val sample = labelled(lab)
-            dispose(bench, listOf(stored, sample), "red").andExpect { refused("SPECIMEN_NOT_DISPOSABLE") }
-            dispose(bench, listOf(stored, UUID.randomUUID()), "red").andExpect { status { isNotFound() } }
+            refusesUndisposable(lab, bench, stored)
             val rejected = rejected(lab)
             // A sample with a test still to validate is kept; a rejected one has none.
             val count = results.await(bench, storedSampleId, count = 1).getValue("CBC")
-            dispose(bench, listOf(stored, rejected), "yellow").andExpect { refused("SPECIMEN_TESTS_PENDING") }
+            dispose(bench, listOf(rejected, stored), "yellow").andExpect {
+                refused("SPECIMEN_TESTS_PENDING")
+                named("specimenIds[1]", "test-unfinished")
+            }
             results.enter(bench, count, "HB", version = 1, value = "13.0").andExpect { status { isOk() } }
             results.enter(bench, count, "TLC", version = 2, value = "7.50").andExpect { status { isOk() } }
             results.validate(bench, count, version = 3).andExpect { status { isOk() } }
             // Its values are in, but a signatory may still ask for a repeat until the report is signed.
             val report = reports.awaitReady(signing)
-            dispose(bench, listOf(stored, rejected), "yellow").andExpect { refused("SPECIMEN_REPORT_UNSIGNED") }
+            dispose(bench, listOf(stored, rejected), "yellow").andExpect {
+                refused("SPECIMEN_REPORT_UNSIGNED")
+                named("specimenIds[0]", "report-unsigned")
+            }
             due(bench).andExpect { jsonPath("$.items[0].keptFor") { value("report-unsigned") } }
             reports.sign(signing, report.id)
             due(bench).andExpect {
@@ -318,6 +318,27 @@ internal class StorageApiTest
 
         private fun due(staff: RequestPostProcessor): ResultActionsDsl = mvc.get("/api/v1/specimen/disposals-due") { with(staff) }
 
+        /** Stores [sample] in [rack], and gives its sample ID. */
+        private fun stored(
+            bench: RequestPostProcessor,
+            sample: UUID,
+            rack: UUID,
+        ): String =
+            JsonPath.read(store(bench, sample, rack).andExpect { status { isOk() } }.andReturn().response.contentAsString, "$.sampleId")
+
+        /** Neither a sample still at the desk nor another lab's can go with [stored], which stays. */
+        private fun refusesUndisposable(
+            lab: PricedLab,
+            bench: RequestPostProcessor,
+            stored: UUID,
+        ) {
+            dispose(bench, listOf(stored, labelled(lab)), "red").andExpect {
+                refused("SPECIMEN_NOT_DISPOSABLE")
+                named("specimenIds[1]", "not-disposable")
+            }
+            dispose(bench, listOf(stored, UUID.randomUUID()), "red").andExpect { status { isNotFound() } }
+        }
+
         private fun dispose(
             bench: RequestPostProcessor,
             samples: List<UUID>,
@@ -347,6 +368,15 @@ internal class StorageApiTest
         private fun MockMvcResultMatchersDsl.refused(code: String) {
             status { isUnprocessableContent() }
             jsonPath("$.code") { value(code) }
+        }
+
+        /** The one item of the request the problem is about, and why. */
+        private fun MockMvcResultMatchersDsl.named(
+            item: String,
+            reason: String,
+        ) {
+            jsonPath("$.errors[*].field") { value(contains(item)) }
+            jsonPath("$.errors[*].code") { value(contains(reason)) }
         }
 
         private fun MockMvcResultMatchersDsl.storageRefused(

@@ -51,6 +51,7 @@ import com.labos.reporting.internal.domain.SignBatchItem
 import com.labos.reporting.internal.domain.SignBatchStatus
 import com.labos.reporting.internal.domain.SignatoryEngine
 import com.labos.reporting.internal.domain.SignatoryNotRegistered
+import com.labos.reporting.internal.domain.SigningBlockReason
 import com.labos.reporting.internal.domain.SigningBlocked
 import com.labos.reporting.internal.domain.SigningCertificate
 import com.labos.reporting.internal.domain.SigningHelperNotConnected
@@ -287,9 +288,10 @@ internal class PrepareSignBatch(
      * corrected, or validated since its comment was written (ADR-157).
      */
     private fun checkReadAsCorrected(content: ReportContent) {
-        if (content.tests.any { it.result?.patientCorrected == true }) throw PatientCorrectedSinceValidation()
-        if (content.tests.any { it.result?.rangesCorrected == true }) throw RangesCorrectedSinceValidation()
-        if (content.commentOutdated) throw CommentOutdated()
+        val outdated = SignatoryEngine.outdated(content).map { it.reason }
+        if (SigningBlockReason.PATIENT_CORRECTED in outdated) throw PatientCorrectedSinceValidation()
+        if (SigningBlockReason.RANGES_CORRECTED in outdated) throw RangesCorrectedSinceValidation()
+        if (SigningBlockReason.COMMENT_OUTDATED in outdated) throw CommentOutdated()
     }
 
     /**

@@ -5,6 +5,7 @@ import {
   useProposeTestMapping,
   useReviewTestMapping,
 } from '@labos/api-client/catalog';
+import { latestProblem } from '@labos/api-client/outcomes';
 import { Badge, Button, Field, TableCell, TableRow, Textarea } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -70,7 +71,7 @@ export function MappingRow({ mapping, onDone }: MappingRowProps) {
     },
   });
   const busy = propose.isPending || review.isPending;
-  const problem = propose.error ?? review.error;
+  const problem = latestProblem(propose, review);
 
   const startEditing = (next: Editing) => {
     propose.reset();

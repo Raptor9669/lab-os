@@ -140,7 +140,7 @@ data class AnalyzerSettings(
     private fun wrong(link: Link): List<String> =
         when (link) {
             is Link.Network -> {
-                listOfNotNull("host".takeUnless { HOST.matches(link.host) }, "port".takeUnless { link.port in 1..MAX_PORT })
+                listOfNotNull("host".takeUnless { isHost(link.host) }, "port".takeUnless { link.port in 1..MAX_PORT })
             }
 
             is Link.Serial -> {
@@ -163,6 +163,9 @@ data class AnalyzerSettings(
         )
     }
 
+    /** Numbers and dots alone are an address, never a name, so they must be one an analyzer can have. */
+    private fun isHost(text: String): Boolean = HOST.matches(text) && (!NUMERIC.matches(text) || IPV4.matches(text))
+
     companion object {
         /** The refusal of settings whose [fields] are wrong. */
         fun invalid(fields: List<String>): InvalidInput =
@@ -177,6 +180,9 @@ data class AnalyzerSettings(
         /** A host name or an IPv4 address on the lab's network. */
         private val HOST =
             Regex("^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
+
+        private val NUMERIC = Regex("^[0-9.]+$")
+        private val IPV4 = Regex("^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$")
 
         /** A serial port as Windows names it, or a terminal device of Linux or macOS and nothing else under /dev. */
         private val SERIAL_PORT =

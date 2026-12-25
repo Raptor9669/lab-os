@@ -1,4 +1,5 @@
 import { newIdempotencyKey } from '@labos/api-client';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { useListSites } from '@labos/api-client/platform';
 import {
   getGetRetentionQueryKey,
@@ -66,7 +67,7 @@ function Racks({ canManage }: { canManage: boolean }) {
   const queryClient = useQueryClient();
   const racks = useListRacks();
   const [open, setOpen] = useState<string>();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const retire = useRetireRack({
     mutation: {
       onSuccess: (retired) => {
@@ -202,7 +203,7 @@ function AddRack() {
   const [rows, setRows] = useState('10');
   const [columns, setColumns] = useState('10');
   const [temperature, setTemperature] = useState<RackTemperature>('fridge');
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const siteId = site === '' ? (open[0]?.id ?? '') : site;
   const create = useCreateRack({
     mutation: {

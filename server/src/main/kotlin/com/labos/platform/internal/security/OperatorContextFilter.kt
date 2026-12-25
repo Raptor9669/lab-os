@@ -39,6 +39,7 @@ internal class OperatorContextFilter(
                 request.getSession(false)?.invalidate()
                 SecurityContextHolder.clearContext()
                 problems.write(
+                    request,
                     response,
                     ProblemDetails.of(HttpStatus.UNAUTHORIZED, "PLATFORM_SESSION_EXPIRED", "The session has ended; sign in again"),
                 )

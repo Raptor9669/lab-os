@@ -141,6 +141,12 @@ internal class InvitationPageTest
             }
             phone.get("${phone.path}?lang=hi").andExpect {
                 content { string(containsString("आपकी पसंद दर्ज हो गई है")) }
+                content { string(not(containsString("Testing and reporting"))) }
+            }
+            // Read again in English, the purposes are in English too, not the language they were ticked in.
+            phone.get("${phone.path}?lang=en").andExpect {
+                content { string(containsString("Your choices are recorded")) }
+                content { string(containsString("Testing and reporting")) }
             }
             capture(phone) shouldBe CaptureRow("web", capturedBy = null, invitation = invitation)
         }

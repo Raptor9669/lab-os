@@ -1,3 +1,4 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   type AffectedResult,
   type AffectedResultList,
@@ -61,7 +62,7 @@ function AffectedResults() {
   const id = useId();
   const queryClient = useQueryClient();
   const [days, setDays] = useState<number>(90);
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const list = useListAffectedResults({ testId, days });
   return (
     <Card aria-labelledby={id} className="max-w-6xl">

@@ -189,11 +189,10 @@ internal class InvitationPageViews(
             alert = alert,
             recorded =
                 page.capture?.let { capture ->
-                    val titles = notice.texts.firstOrNull { it.language == capture.language } ?: text
                     InvitationPageView.Recorded(
                         date = DATE.format(capture.capturedAt.atZone(IST)),
                         lastFour = capture.mobileLastFour,
-                        given = titles.purposes.filter { it.code in capture.given }.map { it.title },
+                        given = text.purposes.filter { it.code in capture.given }.map { it.title },
                         phone = notice.details.contactPhone,
                     )
                 },

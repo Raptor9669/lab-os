@@ -14,6 +14,7 @@
     "./instruments": "./src/generated/instruments/instruments.ts",
     "./integration": "./src/generated/integration/integration.ts",
     "./orders": "./src/generated/orders/orders.ts",
+    "./outcomes": "./src/outcomes.ts",
     "./platform": "./src/generated/platform/platform.ts",
     "./pricing": "./src/generated/pricing/pricing.ts",
     "./reporting": "./src/generated/reporting/reporting.ts",

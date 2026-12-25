@@ -35,6 +35,28 @@ describe('Field', () => {
   });
 });
 
+describe('Button', () => {
+  it('keeps the focus in the field while it sends the form, so a message there cannot move it from under the press', async () => {
+    const user = userEvent.setup();
+    const left = vi.fn();
+    const sent = vi.fn((event: { preventDefault: () => void }) => {
+      event.preventDefault();
+    });
+    render(
+      <form onSubmit={sent}>
+        <input aria-label="Name" onBlur={left} />
+        <Button type="submit">Save</Button>
+      </form>,
+    );
+
+    await user.click(screen.getByRole('textbox', { name: 'Name' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(sent).toHaveBeenCalledOnce();
+    expect(left).not.toHaveBeenCalled();
+  });
+});
+
 describe('ChoiceGroup', () => {
   function Sex() {
     const [value, setValue] = useState<'female' | 'male' | 'other' | undefined>(undefined);

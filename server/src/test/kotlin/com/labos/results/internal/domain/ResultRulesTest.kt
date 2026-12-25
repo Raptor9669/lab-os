@@ -7,6 +7,7 @@ import com.labos.catalog.TestVersionDetails
 import com.labos.identity.Sex
 import com.labos.instruments.AnalyzerId
 import com.labos.instruments.InstrumentResultId
+import com.labos.platform.FieldError
 import com.labos.platform.UserId
 import com.labos.testkit.Verifies
 import io.kotest.assertions.throwables.shouldThrow
@@ -439,6 +440,29 @@ internal class ResultRulesTest {
         sex: Sex = Sex.FEMALE,
         analyzerUnits: String? = null,
     ): Evaluation = ResultRules.evaluate(value, HAEMOGLOBIN, PatientBasis(sex, ADULT), analyzerUnits)
+
+    @Test
+    @Verifies("REQ-RSLT-038")
+    fun `a value beyond what is possible is refused from staff, and an analyzer's is compared with nothing`() {
+        val parameter =
+            WITH_CRITICAL_LIMITS.copy(possible = TestVersionDetails.Possible(BigDecimal("1"), BigDecimal("30"), "Placeholder"))
+
+        fun read(value: String) = ResultRules.evaluate(value, parameter, PatientBasis(Sex.FEMALE, ADULT))
+        read("131").let {
+            it.flag shouldBe Flag.IMPOSSIBLE
+            it.reported shouldBe "131.0"
+            it.flag?.critical shouldBe false
+            it.flag?.unread shouldBe true
+        }
+        shouldThrow<InvalidValue> { ResultRules.checkPossible(read("131")) }.fieldErrors shouldContainExactly
+            listOf(FieldError("value", "Impossible"))
+        // The limits themselves are possible, once the value is rounded as it is reported.
+        listOf("1", "30", "30.04", ">30").map { read(it).flag }.toSet() shouldBe setOf(Flag.CRITICAL_LOW, Flag.CRITICAL_HIGH)
+        listOf("0.9", "30.1", "<0.5", ">31").map { read(it).flag }.toSet() shouldBe setOf(Flag.IMPOSSIBLE)
+        ResultRules.checkPossible(read("30"))
+        // A version without them checks nothing.
+        ResultRules.evaluate("131", WITH_CRITICAL_LIMITS, PatientBasis(Sex.FEMALE, ADULT)).flag shouldBe Flag.CRITICAL_HIGH
+    }
 
     private fun revision(flag: Flag?): Revision =
         Revision(

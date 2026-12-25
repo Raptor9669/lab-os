@@ -1,3 +1,4 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getListReflexOrdersQueryKey,
   type ReflexOrder,
@@ -42,7 +43,7 @@ function WaitingReflexes() {
   const { t } = useTranslation(['results', 'common']);
   const queryClient = useQueryClient();
   const list = useListReflexOrders({}, { query: { refetchInterval: REFRESH_MS } });
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const decided = (message: string) => {
     setDone(message);
     void queryClient.invalidateQueries({ queryKey: getListReflexOrdersQueryKey() });

@@ -145,7 +145,7 @@ private fun entryPoint(
     val signIn = LoginUrlAuthenticationEntryPoint(signInPath)
     return AuthenticationEntryPoint { request, response, exception ->
         if (api.matches(request)) {
-            problems.write(response, ProblemDetails.of(HttpStatus.UNAUTHORIZED, "PLATFORM_NOT_SIGNED_IN", "Sign in first"))
+            problems.write(request, response, ProblemDetails.of(HttpStatus.UNAUTHORIZED, "PLATFORM_NOT_SIGNED_IN", "Sign in first"))
         } else {
             signIn.commence(request, response, exception)
         }
@@ -153,14 +153,14 @@ private fun entryPoint(
 }
 
 private fun accessDeniedHandler(problems: ProblemResponseWriter): AccessDeniedHandler =
-    AccessDeniedHandler { _, response, exception ->
+    AccessDeniedHandler { request, response, exception ->
         val problem =
             if (exception is CsrfException) {
                 ProblemDetails.of(HttpStatus.FORBIDDEN, "PLATFORM_CSRF_TOKEN_INVALID", "The CSRF token is missing or invalid")
             } else {
                 ProblemDetails.of(HttpStatus.FORBIDDEN, "PLATFORM_PERMISSION_DENIED", "Not permitted")
             }
-        problems.write(response, problem)
+        problems.write(request, response, problem)
     }
 
 /** No inline scripts or styles, no framing, and forms post only here or to sign-out at Keycloak (guide §8.7). */

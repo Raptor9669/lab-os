@@ -31,6 +31,15 @@ enum class SigningBlockReason(
 
     /** A test's department is outside the subjects of the signatory's qualifications. */
     OUTSIDE_SUBJECT("outside_subject"),
+
+    /** A test was validated against a sex or age the lab has since corrected (ADR-103). */
+    PATIENT_CORRECTED("patient_corrected"),
+
+    /** A test was validated against a reference range the lab has since corrected (ADR-145). */
+    RANGES_CORRECTED("ranges_corrected"),
+
+    /** A test was validated after the signatory's comment was written (ADR-157). */
+    COMMENT_OUTDATED("comment_outdated"),
 }
 
 /** One block, with the test and department it concerns when it concerns one. */
@@ -56,7 +65,7 @@ data class SigningEligibility(
  * The signatory engine (plan §4.3, §11; guide §10.4; ADR-047): may this signatory sign this report
  * today? The report must be complete and its site's details given; the signatory's council
  * registration recorded and valid today in India; and every test's department within the subjects
- * of their qualifications, by the site's rule-pack. It is deterministic: the same report, profile and
+ * of their qualifications, by the site's rule-pack; and nothing on it is [outdated]. It is deterministic: the same report, profile and
  * day always give the same answer. The presence rule joins it with signing, which records the evidence.
  * Asked of an [interim][check] report (ADR-076), it needs a draft with a validated test instead of a
  * ready one; the signatory must still cover every test's department, those to come included.
@@ -92,8 +101,21 @@ object SignatoryEngine {
                 blocks += SigningBlock(SigningBlockReason.OUTSIDE_SUBJECT, code, department)
             }
         }
+        blocks += outdated(content)
         return SigningEligibility(blocks, coSignatureFor(content, blocks, covered))
     }
+
+    /** What was validated or written before a change [content] must be read again for; whoever signs, it blocks them all. */
+    fun outdated(content: ReportContent): List<SigningBlock> =
+        buildList {
+            content.tests.filter { it.result?.patientCorrected == true }.forEach {
+                add(SigningBlock(SigningBlockReason.PATIENT_CORRECTED, it.item.testCode))
+            }
+            content.tests.filter { it.result?.rangesCorrected == true }.forEach {
+                add(SigningBlock(SigningBlockReason.RANGES_CORRECTED, it.item.testCode))
+            }
+            if (content.commentOutdated) add(SigningBlock(SigningBlockReason.COMMENT_OUTDATED))
+        }
 
     /** The departments [blocks] leave to a co-signatory: every block is one, and the signatory covers a test themselves. */
     private fun coSignatureFor(

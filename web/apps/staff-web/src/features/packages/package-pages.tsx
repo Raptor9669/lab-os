@@ -7,6 +7,7 @@ import {
   useCreatePackage,
   useGetPackage,
 } from '@labos/api-client/catalog';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -78,7 +79,7 @@ function PackageDetail() {
   const pkg = useGetPackage(packageId);
   const [changing, setChanging] = useState(false);
   const made = useRouterState({ select: (state) => state.location.state.packageMade === true });
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useOutcome();
   useDocumentTitle(pkg.data?.name ?? t('packages.title'));
 
   if (pkg.isError) return <ProblemAlert problem={pkg.error} onRetry={() => void pkg.refetch()} />;

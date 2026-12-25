@@ -1,5 +1,6 @@
 import { newIdempotencyKey } from '@labos/api-client';
 import { type PrintJob, PrinterKind, useGetPrintJob, useListPrinters } from '@labos/api-client/connect';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { type Site, useListSites } from '@labos/api-client/platform';
 import {
   type DowntimeBlock,
@@ -301,7 +302,7 @@ function ReserveBlock() {
   const [site, setSite] = useState('');
   const [size, setSize] = useState('200');
   const [sizeProblem, setSizeProblem] = useState(false);
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const siteId = site === '' ? (open[0]?.id ?? '') : site;
   const reserve = useReserveDowntimeBlock({
     mutation: {

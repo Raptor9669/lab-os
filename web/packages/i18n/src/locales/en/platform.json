@@ -409,6 +409,11 @@
       "completedOn": "Completed on",
       "hours": "Hours",
       "hoursHint": "Such as 1.5. From 0.25 to 100.",
+      "problems": {
+        "required": "Fill this in.",
+        "future": "Give the day it was completed, today or earlier.",
+        "hours": "Enter the hours, from 0.25 to 100."
+      },
       "submit": "Record the training"
     }
   },

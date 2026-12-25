@@ -1,3 +1,4 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getListWaitingSpecimensQueryKey,
   type Specimen,
@@ -81,7 +82,7 @@ function Waiting({ siteId, step }: { siteId: string; step: WaitingStep }) {
   // A sample that never reaches the lab is recorded as lost or broken from here (ADR-145).
   const canRecordLost = useCan(SamplePermissions.accept) && step === WaitingStep.receipt;
   const [lost, setLost] = useState<Specimen>();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const samples = useListWaitingSpecimens({ siteId, step }, { query: { refetchInterval: REFRESH_MS } });
   if (samples.isError) return <ProblemAlert problem={samples.error} onRetry={() => void samples.refetch()} />;
   if (samples.isPending) return <p className="text-muted-foreground">{t('common:status.loading')}</p>;

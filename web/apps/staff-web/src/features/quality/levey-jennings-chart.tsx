@@ -66,7 +66,15 @@ export function LeveyJenningsChart({ chart }: { chart: LeveyJennings }) {
             domain={[-reach, reach]}
             ticks={Array.from({ length: reach * 2 + 1 }, (_, step) => step - reach)}
             tickFormatter={(z: number) => formatSds(z).replace('.00', '')}
-            label={{ value: t('qc.chart.axis'), angle: -90, position: 'insideLeft', fontSize: 12 }}
+            label={{
+              value: t('qc.chart.axis'),
+              angle: -90,
+              position: 'insideLeft',
+              offset: 12,
+              fontSize: 12,
+              // Centred on the axis; it would start there otherwise, and run off the chart.
+              style: { textAnchor: 'middle' },
+            }}
             stroke="var(--color-muted-foreground)"
             tick={{ fontSize: 12 }}
             width={64}

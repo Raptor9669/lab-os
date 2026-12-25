@@ -383,6 +383,35 @@ internal class TestContentRulesTest {
         shouldThrow<InvalidTest> { LabTest.code("A".repeat(LabTest.MAX_CODE + 1)) }
     }
 
+    @Test
+    @Verifies("REQ-CATL-022")
+    fun `possible values are for a measured number, with a source, and lie at or beyond every limit of its ranges`() {
+        val critical = range("any", 0, null, "12", "17").copy(criticalLow = BigDecimal("7"), criticalHigh = BigDecimal("20"))
+        val hb = parameter("HB", "HB", 1, critical)
+
+        fun limits(
+            low: String?,
+            high: String?,
+            source: String = "Placeholder",
+        ) = hb.copy(possible = PossibleValuesForm(low?.let(::BigDecimal), high?.let(::BigDecimal), source))
+
+        fun checked(parameter: ParameterForm) = TestContentRules.check(form(parameter), units).parameters.single().possible
+        checked(limits("7.0", "30", " Placeholder ")) shouldBe PossibleValues(BigDecimal("7"), BigDecimal("3E+1"), "Placeholder")
+        checked(limits(null, "20")) shouldBe PossibleValues(null, BigDecimal("2E+1"), "Placeholder")
+        checked(hb) shouldBe null
+
+        errors(form(limits(null, null, " "))) shouldContainExactly
+            listOf("parameters[0].possible" to "NoLimit", "parameters[0].possible.source" to "Required")
+        errors(form(limits("7.1", "19.9"))) shouldContainExactly
+            listOf("parameters[0].possible.low" to "InsideRange", "parameters[0].possible.high" to "InsideRange")
+        errors(form(limits("1.25", null))) shouldContainExactly listOf("parameters[0].possible.low" to "Decimals")
+        errors(form(limits("5", "5").copy(ranges = emptyList()))) shouldContainExactly listOf("parameters[0].possible.high" to "BelowLow")
+        errors(
+            form(parameter("ABO", "ABO", null).copy(possible = PossibleValuesForm(null, BigDecimal.TEN, "Placeholder"))),
+        ) shouldContainExactly
+            listOf("parameters[0].possible" to "NotAllowed")
+    }
+
     private fun errors(form: TestContentForm): List<Pair<String, String>> =
         shouldThrow<InvalidTest> { TestContentRules.check(form, units) }.fieldErrors.map { it.field to it.code }
 

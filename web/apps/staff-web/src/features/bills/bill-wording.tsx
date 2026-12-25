@@ -6,6 +6,7 @@ import {
   useListBillWordings,
   useSetBillWording,
 } from '@labos/api-client/billing';
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   Alert,
   Badge,
@@ -43,7 +44,7 @@ export function BillWordingCard() {
   const id = useId();
   const wordings = useListBillWordings();
   const [editing, setEditing] = useState<string>();
-  const [saved, setSaved] = useState<string>();
+  const [saved, setSaved] = useOutcome();
 
   return (
     <Card aria-labelledby={`${id}-title`} className="max-w-4xl">

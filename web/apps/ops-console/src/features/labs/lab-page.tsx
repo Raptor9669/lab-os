@@ -8,6 +8,7 @@ import {
   useListPlans,
   useRenewLab,
 } from '@labos/api-client/saas';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { formatDate, formatDateTime, parseDate, todayInIst } from '@labos/i18n';
 import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, Field, Input, Select } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -104,7 +105,7 @@ function Plan({ lab }: { lab: Lab }) {
   const plans = useListPlans({ query: { enabled: canChange } });
   const [choice, setChoice] = useState<string>();
   const [atOnce, setAtOnce] = useState(false);
-  const [changed, setChanged] = useState(false);
+  const [changed, setChanged] = useOutcome();
   const change = useChangeLabPlan({
     mutation: {
       onSuccess: (updated) => {
@@ -113,7 +114,7 @@ function Plan({ lab }: { lab: Lab }) {
         // Another plan includes other features and limits.
         void queryClient.invalidateQueries({ queryKey: getGetLabEntitlementsQueryKey(updated.id) });
         setAtOnce(false);
-        setChanged(true);
+        setChanged(t('lab.plan.changed'));
       },
     },
   });
@@ -160,7 +161,7 @@ function Plan({ lab }: { lab: Lab }) {
             className="flex flex-col gap-3"
             onSubmit={(event) => {
               event.preventDefault();
-              setChanged(false);
+              setChanged(undefined);
               change.mutate({ labId: lab.id, data: { plan: chosen, ...(atOnce ? { atOnce } : {}) } });
             }}
           >
@@ -172,7 +173,7 @@ function Plan({ lab }: { lab: Lab }) {
                   disabled={plans.isPending}
                   onChange={(event) => {
                     setChoice(event.target.value);
-                    setChanged(false);
+                    setChanged(undefined);
                   }}
                 >
                   {plans.data?.items.map((offer) => (
@@ -199,7 +200,7 @@ function Plan({ lab }: { lab: Lab }) {
             </label>
             {plans.isError ? <ProblemAlert problem={plans.error} onRetry={() => void plans.refetch()} /> : null}
             {change.error === null ? null : <ProblemAlert problem={change.error} />}
-            {changed ? <Alert tone="success">{t('lab.plan.changed')}</Alert> : null}
+            {changed === undefined ? null : <Alert tone="success">{changed}</Alert>}
             <Button type="submit" variant="secondary" className="w-fit" disabled={change.isPending || plans.isPending}>
               {change.isPending ? t('lab.plan.submitting') : t('lab.plan.submit')}
             </Button>
@@ -217,14 +218,14 @@ function Renewal({ lab, renewsOn }: { lab: Lab; renewsOn: string }) {
   const queryClient = useQueryClient();
   const [typed, setTyped] = useState('');
   const [invalid, setInvalid] = useState(false);
-  const [renewed, setRenewed] = useState(false);
+  const [renewed, setRenewed] = useOutcome();
   const renew = useRenewLab({
     mutation: {
       onSuccess: (updated) => {
         queryClient.setQueryData(getGetLabQueryKey(updated.id), updated);
         void queryClient.invalidateQueries({ queryKey: getListLabsQueryKey() });
         setTyped('');
-        setRenewed(true);
+        setRenewed(t('lab.plan.renewed'));
       },
     },
   });
@@ -234,7 +235,7 @@ function Renewal({ lab, renewsOn }: { lab: Lab; renewsOn: string }) {
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        setRenewed(false);
+        setRenewed(undefined);
         const date = parseDate(typed);
         if (date === undefined || date <= todayInIst() || date <= renewsOn) {
           setInvalid(true);
@@ -266,7 +267,7 @@ function Renewal({ lab, renewsOn }: { lab: Lab; renewsOn: string }) {
         )}
       </Field>
       {renew.error === null ? null : <ProblemAlert problem={renew.error} />}
-      {renewed ? <Alert tone="success">{t('lab.plan.renewed')}</Alert> : null}
+      {renewed === undefined ? null : <Alert tone="success">{renewed}</Alert>}
       <Button type="submit" variant="secondary" className="w-fit" disabled={renew.isPending}>
         {renew.isPending ? t('lab.plan.renewSubmitting') : t('lab.plan.renewSubmit')}
       </Button>

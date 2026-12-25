@@ -1,4 +1,5 @@
 import { ApiProblem } from '@labos/api-client';
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getListOutdatedReportsQueryKey,
   type OutdatedReport,
@@ -55,7 +56,7 @@ function OutdatedReports() {
   const queryClient = useQueryClient();
   const list = useListOutdatedReports();
   const [keeping, setKeeping] = useState<string>();
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useOutcome();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: getListOutdatedReportsQueryKey() });
 
   return (

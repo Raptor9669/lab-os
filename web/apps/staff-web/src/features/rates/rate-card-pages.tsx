@@ -1,3 +1,4 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import { getGetRateCardQueryKey, getListRateCardsQueryKey, useGetRateCard } from '@labos/api-client/pricing';
 import { Alert, Badge, Button } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -51,7 +52,7 @@ function RateCardDetail() {
   const queryClient = useQueryClient();
   const card = useGetRateCard(rateCardId);
   const [changing, setChanging] = useState(false);
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useOutcome();
   useDocumentTitle(card.data?.name ?? t('cards.title'));
 
   if (card.isError) return <ProblemAlert problem={card.error} onRetry={() => void card.refetch()} />;

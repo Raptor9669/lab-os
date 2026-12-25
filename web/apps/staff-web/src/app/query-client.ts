@@ -12,24 +12,31 @@ function shouldRetry(failureCount: number, error: unknown): boolean {
 /**
  * The app's query client. Any request that finds the session gone calls [onSignInNeeded], except
  * queries marked `handlesSignIn`, which are what decides how to sign in. Changes are never
- * retried on their own: the user retries, with the same idempotency key.
+ * retried on their own: the user retries, with the same idempotency key. After one, whatever was
+ * read before it is read again by the next screen that shows it, since a change in one place shows
+ * in others: a validated test on its report, a new package in the rates.
  */
 export function createQueryClient(onSignInNeeded: () => void): QueryClient {
   const handle = (error: unknown) => {
     if (error instanceof ApiProblem && error.needsSignIn) onSignInNeeded();
   };
-  return new QueryClient({
+  const queryClient: QueryClient = new QueryClient({
     queryCache: new QueryCache({
       onError: (error, query) => {
         if (query.meta?.handlesSignIn !== true) handle(error);
       },
     }),
-    mutationCache: new MutationCache({ onError: handle }),
+    mutationCache: new MutationCache({
+      onError: handle,
+      // Before the change's own onSuccess, so what that puts in the cache stays fresh.
+      onSuccess: () => void queryClient.invalidateQueries({ refetchType: 'none' }),
+    }),
     defaultOptions: {
       queries: { retry: shouldRetry, staleTime: 30_000, refetchOnWindowFocus: false },
       mutations: { retry: false },
     },
   });
+  return queryClient;
 }
 
 declare module '@tanstack/react-query' {

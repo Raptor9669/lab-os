@@ -1,4 +1,5 @@
 import { useListAnalyzers } from '@labos/api-client/instruments';
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getListQcControlIdsQueryKey,
   type QcControlId,
@@ -38,7 +39,7 @@ export function ControlIds() {
   const names = useQcNames();
   const queryClient = useQueryClient();
   const list = useListQcControlIds();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const kept = (controls: QcControlIdList) => {
     queryClient.setQueryData(getListQcControlIdsQueryKey(), controls);
   };
@@ -58,7 +59,7 @@ export function ControlIds() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {done === undefined ? null : <Alert tone="success">{done}</Alert>}
-        {stop.error === null ? null : <ProblemAlert problem={stop.error} />}
+        {stop.error === null || done !== undefined ? null : <ProblemAlert problem={stop.error} />}
         {list.isError ? (
           <ProblemAlert problem={list.error} onRetry={() => void list.refetch()} />
         ) : list.isPending ? (

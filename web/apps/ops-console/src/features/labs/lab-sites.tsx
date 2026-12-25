@@ -1,3 +1,4 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getListLabSitesQueryKey,
   type LabSite,
@@ -38,7 +39,7 @@ export function LabSites({ labId }: { labId: string }) {
   const canManage = useCan(LabPermissions.manageSites);
   const sites = useListLabSites(labId);
   const [form, setForm] = useState<LabSite | 'new'>();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const open = (which: LabSite | 'new') => {
     setDone(undefined);
     setForm(which);

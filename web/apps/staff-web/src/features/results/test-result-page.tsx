@@ -1,3 +1,4 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getGetTestResultQueryKey,
   type ParameterResult,
@@ -61,13 +62,15 @@ function TestResultScreen() {
   });
   if (test.isError)
     return (
-      <div className="flex flex-col gap-3">
-        <ProblemAlert problem={test.error} onRetry={() => void test.refetch()} />
-        {/* The screen's own permission was checked, so a refusal means a sensitive test's values (ADR-079). */}
-        {test.error.status === 403 ? (
+      // The screen's own permission was checked, so a refusal means a sensitive test's values (ADR-079).
+      test.error.status === 403 ? (
+        <div className="flex flex-col gap-3">
+          <Alert tone="warning">{t('test.restricted')}</Alert>
           <OpenInEmergency recordKind="test-result" recordId={testResultId} onOpened={() => void test.refetch()} />
-        ) : null}
-      </div>
+        </div>
+      ) : (
+        <ProblemAlert problem={test.error} onRetry={() => void test.refetch()} />
+      )
     );
   if (test.isPending)
     return (
@@ -95,7 +98,7 @@ function TestResultCard({ test }: { test: TestResultDetails }) {
   const canViewVisit = useCan(VisitPermissions.view);
   const [entering, setEntering] = useState<string>();
   const [withdrawing, setWithdrawing] = useState(false);
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const show = (changed: TestResultDetails) => {
     queryClient.setQueryData(getGetTestResultQueryKey(test.id), changed);
   };

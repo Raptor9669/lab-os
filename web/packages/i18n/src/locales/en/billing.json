@@ -852,8 +852,8 @@
       "bills_other": "{{count}} bills, {{amount}} in all. Cancelled: {{cancelled}}.",
       "discounts_one": "{{count}} discount, {{amount}} in all.",
       "discounts_other": "{{count}} discounts, {{amount}} in all.",
-      "refunds_one": "{{count}} refund, {{amount}} in all.",
-      "refunds_other": "{{count}} refunds, {{amount}} in all.",
+      "refunds_one": "{{count}} entry, {{amount}} given back.",
+      "refunds_other": "{{count}} entries, {{amount}} given back.",
       "ageing_one": "{{count}} bill due, {{amount}} in all.",
       "ageing_other": "{{count}} bills due, {{amount}} in all.",
       "money": "{{method}}: {{amount}}"

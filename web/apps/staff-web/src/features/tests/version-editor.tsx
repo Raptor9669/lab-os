@@ -22,6 +22,7 @@ import {
   limits,
   noCalculation,
   noDelta,
+  noPossible,
   type VersionValues,
 } from './version-form';
 
@@ -326,6 +327,7 @@ function ParameterFields<Output>({ form, index, message, disabled, onRemove }: P
                   if (picked.unit === undefined) {
                     form.setValue(`parameters.${index}.decimals`, '');
                     form.setValue(`parameters.${index}.delta`, noDelta());
+                    form.setValue(`parameters.${index}.possible`, noPossible());
                     form.setValue(`parameters.${index}.calculation`, noCalculation());
                     ranges.replace([]);
                   } else {
@@ -436,6 +438,7 @@ function ParameterFields<Output>({ form, index, message, disabled, onRemove }: P
             ) : null}
           </fieldset>
           <CalculationFields form={form} index={index} message={message} />
+          <PossibleFields form={form} index={index} unit={baseTest.unit ?? ''} message={message} />
           <DeltaFields form={form} index={index} unit={baseTest.unit ?? ''} message={message} />
           <ReflexFields form={form} index={index} unit={baseTest.unit} message={message} disabled={disabled} />
         </>
@@ -600,6 +603,82 @@ function DeltaFields<Output>({ form, index, unit, message }: DeltaFieldsProps<Ou
           >
             {(control) => (
               <Input {...control} {...register(`parameters.${index}.delta.source`)} maxLength={limits.source} />
+            )}
+          </Field>
+        </fieldset>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * What a parameter's value can't be beyond in anyone (ADR-160), so a slipped decimal point is caught as
+ * it is typed. A calculated parameter has none: its value follows from others that do.
+ */
+function PossibleFields<Output>({ form, index, unit, message }: DeltaFieldsProps<Output>) {
+  const { t } = useTranslation('catalog');
+  const id = useId();
+  const { register } = form;
+  const on = useWatch({ control: form.control, name: `parameters.${index}.possible.on` });
+  const calculated = useWatch({ control: form.control, name: `parameters.${index}.calculation.on` });
+  const errors = form.formState.errors.parameters?.[index]?.possible;
+  const at = `parameters[${String(index)}].possible`;
+  if (calculated) return null;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <label className="flex w-fit cursor-pointer items-center gap-3 text-sm font-medium">
+          <input
+            type="checkbox"
+            className="size-5 shrink-0 accent-primary"
+            {...register(`parameters.${index}.possible.on`)}
+          />
+          {t('tests.editor.possible')}
+        </label>
+        <p className="text-xs text-muted-foreground">{t('tests.editor.possibleHint')}</p>
+      </div>
+      {on ? (
+        <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
+          <legend className="px-1 text-sm font-medium">{t('tests.editor.possibleRule')}</legend>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field
+              id={`${id}-low`}
+              label={t('tests.editor.possibleLow', { unit })}
+              error={message(errors?.low, `${at}.low`) ?? message(undefined, at)}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  {...register(`parameters.${index}.possible.low`)}
+                  inputMode="decimal"
+                  maxLength={15}
+                />
+              )}
+            </Field>
+            <Field
+              id={`${id}-high`}
+              label={t('tests.editor.possibleHigh', { unit })}
+              error={message(errors?.high, `${at}.high`)}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  {...register(`parameters.${index}.possible.high`)}
+                  inputMode="decimal"
+                  maxLength={15}
+                />
+              )}
+            </Field>
+          </div>
+          <Field
+            id={`${id}-source`}
+            label={t('tests.editor.source')}
+            hint={t('tests.editor.possibleSourceHint')}
+            error={message(errors?.source, `${at}.source`)}
+            required
+          >
+            {(control) => (
+              <Input {...control} {...register(`parameters.${index}.possible.source`)} maxLength={limits.source} />
             )}
           </Field>
         </fieldset>

@@ -6,6 +6,7 @@ import {
   fromDays,
   noCalculation,
   noDelta,
+  noPossible,
   type ParameterValues,
   type RangeValues,
   type ReflexValues,
@@ -40,6 +41,7 @@ function hb(...ranges: Partial<RangeValues>[]): ParameterValues {
     delta: noDelta(),
     calculation: noCalculation(),
     reflexes: [],
+    possible: noPossible(),
   };
 }
 
@@ -57,6 +59,7 @@ function card(entry: ParameterValues['entry'], ...answers: { label: string; abno
     delta: noDelta(),
     calculation: noCalculation(),
     reflexes: [],
+    possible: noPossible(),
   };
 }
 
@@ -245,6 +248,7 @@ describe('the form rules', () => {
     const answered = {
       ...card('answers', { label: 'Positive', abnormal: true }, { label: 'Negative' }),
       reflexes: [limited],
+      possible: noPossible(),
     };
     const parsed = versionSchema.parse(version({ ...hb({}), reflexes: [limited] }, answered));
 
@@ -273,6 +277,33 @@ describe('the form rules', () => {
     ]);
   });
 
+  it('takes possible values with a source, at or beyond every limit in use, and none for a calculated parameter [REQ-CATL-022]', () => {
+    const possible = (values: Partial<ReturnType<typeof noPossible>>) => ({ ...noPossible(), on: true, ...values });
+    const range = { low: '12', high: '15', criticalLow: '7' };
+    const sent = (parameter: ParameterValues) => versionSchema.parse(version(parameter)).parameters[0]?.possible;
+
+    const source = ' Placeholder source ';
+    expect(sent({ ...hb(range), possible: possible({ low: '2', high: '25', source }) })).toEqual({
+      low: 2,
+      high: 25,
+      source: 'Placeholder source',
+    });
+    expect(sent({ ...hb(range), possible: noPossible() })).toBeUndefined();
+    expect(problems(version({ ...hb(range), possible: possible({}) }))).toEqual([
+      'parameters.0.possible.low noLimit',
+      'parameters.0.possible.source required',
+    ]);
+    expect(problems(version({ ...hb(range), possible: possible({ low: '8', high: '14', source }) }))).toEqual([
+      'parameters.0.possible.low possibleInsideRange',
+      'parameters.0.possible.high possibleInsideRange',
+    ]);
+    expect(problems(version({ ...hb(range), possible: possible({ low: '5', high: '5', source }) }))).toEqual([
+      'parameters.0.possible.high possibleBelowLow',
+    ]);
+    const calculation = { on: true, formula: '{A} * 2', source: 'Placeholder' };
+    expect(sent({ ...hb(range), calculation, possible: possible({ low: '2', source }) })).toBeUndefined();
+  });
+
   it('sends the display unit chosen, and nothing for the unit of the base test [REQ-CATL-016]', () => {
     const sent = (displayUnit: string) =>
       versionSchema.parse(version({ ...hb({}), displayUnit })).parameters[0]?.displayUnit;
@@ -295,6 +326,7 @@ describe('the form rules', () => {
         delta: { on: true, maxChange: '2', maxPercent: '', withinDays: '30', source: 'Placeholder' },
         calculation: { on: true, formula: '{A} * 2', source: 'Placeholder' },
         reflexes: [emptyReflex()],
+        possible: noPossible(),
       }),
     );
 

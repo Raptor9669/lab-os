@@ -1,7 +1,7 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import { type RateCardSummary, useGetWalkInRates, useListRateCards } from '@labos/api-client/pricing';
 import { Alert, Badge, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@labos/ui';
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
@@ -29,7 +29,7 @@ function WalkInRates() {
   const { t } = useTranslation(['pricing', 'common']);
   const canManage = useCan(RatePermissions.manage);
   const rates = useGetWalkInRates();
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useOutcome();
 
   return (
     <div className="flex flex-col gap-6">

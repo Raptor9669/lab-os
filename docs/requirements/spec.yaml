@@ -108,8 +108,8 @@
     The lab admin sets how many days each tube type is kept. The bench sees the stored samples past
     them, oldest first, and disposes of samples by their biomedical waste category, which frees
     their positions. A sample with a test still to validate, an open critical alert or an unsigned
-    report isn't disposed of, and the screen says which: the bench finishes the work, or rejects the sample. A disposal is
-    final and audited.
+    report isn't disposed of, and the screen names each such sample and why: the bench finishes the
+    work, or rejects the sample. A disposal is final and audited.
   source: [plan §3.6, plan §4.4, guide §22.13, ADR-064, ADR-147]
   risk: medium
   verify: automated

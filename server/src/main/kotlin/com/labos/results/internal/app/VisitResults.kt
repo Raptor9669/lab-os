@@ -101,5 +101,6 @@ internal class VisitResults(
             Flag.UNIT_MISSING -> ValueFlag.UNIT_MISSING
             Flag.ABNORMAL -> ValueFlag.ABNORMAL
             Flag.NOT_IN_LIST -> ValueFlag.NOT_IN_LIST
+            Flag.IMPOSSIBLE -> ValueFlag.IMPOSSIBLE
         }
 }

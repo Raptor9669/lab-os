@@ -5,6 +5,7 @@ import {
   useReviewBackEntry,
   type Visit,
 } from '@labos/api-client/orders';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { formatDateTime } from '@labos/i18n';
 import {
   Alert,
@@ -53,7 +54,7 @@ function BackEntryReview() {
   const { t } = useTranslation(['orders', 'common']);
   const queryClient = useQueryClient();
   const awaiting = useListBackEntriesToReview();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const review = useReviewBackEntry({
     mutation: {
       onSuccess: (visit) => {

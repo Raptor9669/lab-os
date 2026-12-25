@@ -59,10 +59,12 @@ describe('finding a patient', () => {
       'a{Enter}',
     );
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    // Said at the field: nothing failed, so there is no reference to give support.
+    await screen.findByText(
       'Search by patient ID, a 10-digit mobile number, an ABHA number or address, or at least two letters of a name.',
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('Reference test-request-1');
+    expect(screen.getByRole('textbox', { name: 'Patient ID, mobile number, ABHA or name' })).toBeInvalid();
+    expect(screen.queryByText(/Reference test-request-1/)).not.toBeInTheDocument();
   });
 
   it('remembers the search while the desk looks at a patient', async () => {

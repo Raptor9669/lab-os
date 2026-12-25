@@ -7,6 +7,7 @@ import {
   useDisconnectPaymentGateway,
   useGetPaymentGateway,
 } from '@labos/api-client/integration';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { formatDateTime } from '@labos/i18n';
 import { Alert, Button, Card, CardContent, CardHeader, ChoiceGroup, Field, Input } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -45,7 +46,7 @@ export function PaymentGatewayPage() {
 function PaymentGateway() {
   const { t } = useTranslation(['billing', 'common']);
   const settings = useGetPaymentGateway();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">

@@ -1,4 +1,5 @@
 import { newIdempotencyKey } from '@labos/api-client';
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   type CallRelation,
   type CriticalAlert,
@@ -71,7 +72,7 @@ export function CriticalCallsPage() {
 function OpenAlerts() {
   const { t } = useTranslation(['results', 'common']);
   const list = useListCriticalAlerts({ status: 'open' }, { query: { refetchInterval: REFRESH_MS } });
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   // Overdue first, then the soonest due: the server lists them soonest due first.
   const alerts = [...(list.data?.items ?? [])].sort(
     (a, b) => Number(b.status === 'overdue') - Number(a.status === 'overdue'),

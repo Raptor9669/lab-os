@@ -107,6 +107,14 @@ export interface DeltaValues {
   source: string;
 }
 
+/** What a parameter's value can't be beyond in anyone (ADR-160): checked when [on], with a limit or two and their source. */
+export interface PossibleFormValues {
+  on: boolean;
+  low: string;
+  high: string;
+  source: string;
+}
+
 /** A calculated parameter's formula on others of its version, and its source (ADR-071); calculated when [on]. */
 export interface CalculationValues {
   on: boolean;
@@ -171,6 +179,8 @@ export interface ParameterValues {
   answers: AnswerValues[];
   /** For a parameter with a unit: how much a value may change from the patient's last. */
   delta: DeltaValues;
+  /** For a parameter with a unit that isn't calculated: what its value can't be beyond. */
+  possible: PossibleFormValues;
   /** For a parameter with a unit: how it is worked out from others, when it is. */
   calculation: CalculationValues;
   /** For a parameter with a unit or an answer list: the tests its value may call for. */
@@ -220,6 +230,8 @@ export const emptyAnswer = (): AnswerValues => ({ label: '', abnormal: false });
 
 export const noDelta = (): DeltaValues => ({ on: false, maxChange: '', maxPercent: '', withinDays: '', source: '' });
 
+export const noPossible = (): PossibleFormValues => ({ on: false, low: '', high: '', source: '' });
+
 export const noCalculation = (): CalculationValues => ({ on: false, formula: '', source: '' });
 
 export const emptyReflex = (): ReflexValues => ({ test: null, when: 'abnormal', below: '', above: '', source: '' });
@@ -234,6 +246,7 @@ export const emptyParameter = (): ParameterValues => ({
   entry: 'text',
   answers: [],
   delta: noDelta(),
+  possible: noPossible(),
   calculation: noCalculation(),
   reflexes: [],
 });
@@ -307,6 +320,15 @@ export function valuesOf(code: string, version: TestVersion): VersionValues {
               maxPercent: parameter.delta.maxPercent === undefined ? '' : String(parameter.delta.maxPercent),
               withinDays: String(parameter.delta.withinDays),
               source: parameter.delta.source,
+            },
+      possible:
+        parameter.possible === undefined
+          ? noPossible()
+          : {
+              on: true,
+              low: parameter.possible.low === undefined ? '' : String(parameter.possible.low),
+              high: parameter.possible.high === undefined ? '' : String(parameter.possible.high),
+              source: parameter.possible.source,
             },
       calculation:
         parameter.calculation === undefined
@@ -439,6 +461,7 @@ const parameterShape = z
     entry: z.enum(['text', 'answers', 'narrative']),
     answers: z.array(z.object({ label: z.string(), abnormal: z.boolean() })),
     delta: z.custom<DeltaValues>(),
+    possible: z.custom<PossibleFormValues>(),
     calculation: z.custom<CalculationValues>(),
     // Checked below, and only for a parameter whose value a rule can read.
     reflexes: z.array(z.custom<ReflexValues>()).max(limits.reflexes, 'tooManyReflexes'),
@@ -466,6 +489,7 @@ const parameterShape = z
       }
     });
     if (parameter.delta.on) checkDelta(parameter.delta, context);
+    if (checksPossible(parameter)) checkPossible(parameter.possible, parameter.ranges, context);
     if (parameter.calculation.on) checkCalculation(parameter.calculation, context);
     checkReflexes(parameter.reflexes, context);
   });
@@ -541,6 +565,32 @@ function checkDelta(delta: DeltaValues, context: z.RefinementCtx) {
   if (source === '' || source.length > limits.source) {
     context.addIssue({ code: 'custom', path: ['delta', 'source'], message: source === '' ? 'required' : 'tooLong' });
   }
+}
+
+/** Whether [parameter]'s values are held to what is possible: a calculated one follows from values that are. */
+export const checksPossible = (parameter: Pick<ParameterValues, 'possible' | 'calculation'>): boolean =>
+  parameter.possible.on && !parameter.calculation.on;
+
+/** Possible values (ADR-160): a limit or two, at or beyond every limit of the parameter's ranges, and a source. */
+function checkPossible(possible: PossibleFormValues, ranges: RangeValues[], context: z.RefinementCtx) {
+  const issue = (field: 'low' | 'high' | 'source', message: ValidationKey) => {
+    context.addIssue({ code: 'custom', path: ['possible', field], message });
+  };
+  const low = limitOf(possible.low.trim());
+  const high = limitOf(possible.high.trim());
+  const inUse = ranges
+    .flatMap((range) => [range.low, range.high, range.criticalLow, range.criticalHigh])
+    .map((typed) => limitOf(typed.trim()))
+    .filter((limit) => typeof limit === 'number');
+  if (low === null) issue('low', 'limit');
+  else if (low === undefined && high === undefined) issue('low', 'noLimit');
+  else if (low !== undefined && inUse.some((limit) => limit < low)) issue('low', 'possibleInsideRange');
+  if (high === null) issue('high', 'limit');
+  else if (typeof low === 'number' && high !== undefined && high <= low) issue('high', 'possibleBelowLow');
+  else if (high !== undefined && inUse.some((limit) => limit > high)) issue('high', 'possibleInsideRange');
+  const source = possible.source.trim();
+  if (source === '') issue('source', 'required');
+  else if (source.length > limits.source) issue('source', 'tooLong');
 }
 
 /** An answer list (ADR-067): 2 to 20 answers, each labelled once whatever its case. */
@@ -716,6 +766,7 @@ function toParameterForm(parameter: ParsedVersion['parameters'][number]): Parame
       : {}),
     ...(!measured && parameter.entry === 'narrative' ? { narrative: true } : {}),
     ...(measured && parameter.delta.on ? { delta: deltaForm(parameter.delta) } : {}),
+    ...(measured && checksPossible(parameter) ? { possible: possibleForm(parameter.possible) } : {}),
     ...(measured && parameter.calculation.on
       ? { calculation: { formula: parameter.calculation.formula.trim(), source: parameter.calculation.source.trim() } }
       : {}),
@@ -766,6 +817,17 @@ function deltaForm(delta: DeltaValues): NonNullable<ParameterForm['delta']> {
   };
 }
 
+/** Checked possible values as the server takes them. */
+function possibleForm(possible: PossibleFormValues): NonNullable<ParameterForm['possible']> {
+  const low = possible.low.trim();
+  const high = possible.high.trim();
+  return {
+    ...(low === '' ? {} : { low: Number(low) }),
+    ...(high === '' ? {} : { high: Number(high) }),
+    source: possible.source.trim(),
+  };
+}
+
 export const versionSchema = z
   .object({ code: z.string(), ...versionShape })
   .superRefine(checkVersion)
@@ -807,6 +869,8 @@ const validationKeys = new Set<string>([
   'deltaPercent',
   'deltaNoLimit',
   'deltaDays',
+  'possibleInsideRange',
+  'possibleBelowLow',
   'formula',
   'tooManyReflexes',
   'reflexTestRequired',
@@ -840,6 +904,7 @@ const serverErrorCodes = new Set<string>([
   'Decimals',
   'Overlap',
   'Inputs',
+  'InsideRange',
 ] satisfies ServerErrorCode[]);
 
 export function isServerErrorCode(value: string): value is ServerErrorCode {

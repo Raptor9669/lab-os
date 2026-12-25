@@ -47,6 +47,13 @@ class UnitMissing :
 class NotInList :
     BusinessRuleViolation("RESULTS_NOT_IN_LIST", "A value isn't one of its answers: enter one of them before validating")
 
+/** An analyzer sent a value beyond what the parameter can be in anyone, so the test can't be validated until one replaces it (ADR-160). */
+class ImpossibleValue :
+    BusinessRuleViolation(
+        "RESULTS_IMPOSSIBLE_VALUE",
+        "A value is beyond what is possible: run the sample again or enter it before validating",
+    )
+
 /** A value came from an analyzer whose QC of the test failed, and the violation is open (REQ-RSLT-015, ADR-083). */
 class QcGateClosed :
     BusinessRuleViolation(

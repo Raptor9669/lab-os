@@ -338,6 +338,7 @@
     },
     "dueBy": {
       "due": "{{date}} तक",
+      "withoutDelay": "बिना देरी के",
       "overdue": "{{date}} से समय बीत गया"
     },
     "incident": {

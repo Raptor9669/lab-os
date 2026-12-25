@@ -5,6 +5,7 @@ import {
   useListSigningHelpers,
   useRevokeSigningHelper,
 } from '@labos/api-client/connect';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { formatDateTime } from '@labos/i18n';
 import { Alert, Badge, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -30,7 +31,7 @@ export function SigningHelpersSection() {
   const queryClient = useQueryClient();
   const canRevoke = useCan(ConnectPermissions.revoke);
   const [confirming, setConfirming] = useState<SigningHelper>();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const helpers = useListSigningHelpers({ query: { refetchInterval: REFRESH_MS } });
   const revoke = useRevokeSigningHelper({
     mutation: {

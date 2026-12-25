@@ -338,6 +338,7 @@
     },
     "dueBy": {
       "due": "Due by {{date}}",
+      "withoutDelay": "Due without delay",
       "overdue": "Overdue since {{date}}"
     },
     "incident": {

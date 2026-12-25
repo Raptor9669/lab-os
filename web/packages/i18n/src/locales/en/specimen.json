@@ -303,12 +303,14 @@
     "submit_one": "Dispose of {{count}} sample",
     "submit_other": "Dispose of {{count}} samples",
     "submitting": "Disposing…",
+    "refused": "Samples that can't be disposed of",
     "done_one": "{{count}} sample disposed of: {{category}}.",
     "done_other": "{{count}} samples disposed of: {{category}}.",
     "keep": {
       "test-unfinished": "Keep: a test on it isn't validated yet.",
       "critical-alert-open": "Keep: nobody was told of its critical value.",
-      "report-unsigned": "Keep: its report isn't signed yet."
+      "report-unsigned": "Keep: its report isn't signed yet.",
+      "not-disposable": "It isn't accepted, stored or rejected."
     }
   },
   "aliquot": {

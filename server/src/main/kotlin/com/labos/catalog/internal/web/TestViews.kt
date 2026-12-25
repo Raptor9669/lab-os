@@ -8,6 +8,7 @@ import com.labos.catalog.internal.domain.AnswerForm
 import com.labos.catalog.internal.domain.CalculationForm
 import com.labos.catalog.internal.domain.DeltaForm
 import com.labos.catalog.internal.domain.ParameterForm
+import com.labos.catalog.internal.domain.PossibleValuesForm
 import com.labos.catalog.internal.domain.RangeForm
 import com.labos.catalog.internal.domain.RangeGap
 import com.labos.catalog.internal.domain.RangeGaps
@@ -37,6 +38,7 @@ import com.labos.catalog.internal.web.api.model.CollectionTiming as CollectionTi
 import com.labos.catalog.internal.web.api.model.DeltaRule as DeltaRuleView
 import com.labos.catalog.internal.web.api.model.Department as DepartmentView
 import com.labos.catalog.internal.web.api.model.ParameterForm as ParameterFormView
+import com.labos.catalog.internal.web.api.model.PossibleValues as PossibleValuesView
 import com.labos.catalog.internal.web.api.model.RangeGap as RangeGapView
 import com.labos.catalog.internal.web.api.model.ReferenceRange as ReferenceRangeView
 import com.labos.catalog.internal.web.api.model.ReflexRule as ReflexRuleView
@@ -76,6 +78,7 @@ private fun ParameterFormView.toForm(): ParameterForm =
         calculation?.let { CalculationForm(it.formula, it.source) },
         reflexes.orEmpty().map { ReflexForm(it.testId, it.whenAbnormal, it.below, it.above, it.source) },
         displayUnit,
+        possible?.let { PossibleValuesForm(it.low, it.high, it.source) },
     )
 
 private fun ReferenceRangeView.toForm(): RangeForm =
@@ -151,6 +154,7 @@ private fun TestParameter.toView(references: TestReferences): Parameter =
         calculation = calculation?.let { CalculationView(it.formula.text, it.source) },
         reflexes = reflexes.takeIf { it.isNotEmpty() }?.map { it.toView(references) },
         displayUnit = displayUnit?.label,
+        possible = possible?.let { PossibleValuesView(it.source, it.low, it.high) },
         rangeGaps = RangeGaps.of(this).takeIf { it.isNotEmpty() }?.map { it.toView() },
     )
 

@@ -852,8 +852,8 @@
       "bills_other": "{{count}} बिल, कुल {{amount}}। रद्द: {{cancelled}}।",
       "discounts_one": "{{count}} छूट, कुल {{amount}}।",
       "discounts_other": "{{count}} छूट, कुल {{amount}}।",
-      "refunds_one": "{{count}} रिफ़ंड, कुल {{amount}}।",
-      "refunds_other": "{{count}} रिफ़ंड, कुल {{amount}}।",
+      "refunds_one": "{{count}} प्रविष्टि, {{amount}} वापस दिए गए।",
+      "refunds_other": "{{count}} प्रविष्टियाँ, {{amount}} वापस दिए गए।",
       "ageing_one": "{{count}} बिल बकाया, कुल {{amount}}।",
       "ageing_other": "{{count}} बिल बकाया, कुल {{amount}}।",
       "money": "{{method}}: {{amount}}"

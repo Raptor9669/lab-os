@@ -7,6 +7,7 @@ import {
   useCreatePanel,
   useGetPanel,
 } from '@labos/api-client/catalog';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -78,7 +79,7 @@ function PanelDetail() {
   const panel = useGetPanel(panelId);
   const [changing, setChanging] = useState(false);
   const made = useRouterState({ select: (state) => state.location.state.panelMade === true });
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useOutcome();
   useDocumentTitle(panel.data?.name ?? t('panels.title'));
 
   if (panel.isError) return <ProblemAlert problem={panel.error} onRetry={() => void panel.refetch()} />;

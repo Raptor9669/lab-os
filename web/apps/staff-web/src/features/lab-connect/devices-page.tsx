@@ -7,6 +7,7 @@ import {
   useRemovePrinter,
   useRevokeDevice,
 } from '@labos/api-client/connect';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { formatDateTime } from '@labos/i18n';
 import {
   Alert,
@@ -116,7 +117,7 @@ function DeviceCard({ device }: { device: Device }) {
   const canManage = useCan(ConnectPermissions.managePrinters);
   const [adding, setAdding] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const update = (change: (each: Device) => Device) => {
     queryClient.setQueryData<DeviceList>(getListDevicesQueryKey(), (list) =>
       list === undefined ? list : { items: list.items.map((each) => (each.id === device.id ? change(each) : each)) },
@@ -145,7 +146,7 @@ function DeviceCard({ device }: { device: Device }) {
 
   return (
     <Card aria-labelledby={titleId} className="max-w-4xl">
-      <CardHeader className="flex flex-wrap items-center gap-3">
+      <CardHeader className="flex flex-row flex-wrap items-center gap-3">
         <h2 id={titleId} className="text-lg font-semibold">
           {device.name}
         </h2>

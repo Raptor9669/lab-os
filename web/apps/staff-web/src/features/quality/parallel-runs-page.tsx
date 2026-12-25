@@ -1,4 +1,5 @@
 import { type ApiProblem, type FieldProblem, newIdempotencyKey } from '@labos/api-client';
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getGetParallelRunQueryKey,
   getListParallelRunsQueryKey,
@@ -256,7 +257,7 @@ export function ParallelRunPage() {
 function Differences({ runId, differences }: { runId: string; differences: ParallelRunDifference[] }) {
   const { t } = useTranslation('quality');
   const queryClient = useQueryClient();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const explain = useExplainDifference({
     mutation: {
       onSuccess: () => {

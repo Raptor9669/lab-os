@@ -1,3 +1,4 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getGetQcResultsAtRiskQueryKey,
   getListQcViolationsQueryKey,
@@ -44,7 +45,7 @@ const MAX_TEXT = 2000;
 export function OpenViolations() {
   const { t } = useTranslation(['quality', 'common']);
   const list = useListQcViolations({ status: 'open' });
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   return (
     <Card>
       <CardHeader>

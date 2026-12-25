@@ -5,6 +5,7 @@ import com.labos.platform.StandardRole
 import com.labos.reporting.internal.domain.ReportNotReady
 import com.labos.test.IntegrationTest
 import com.labos.test.ResultsLab
+import com.labos.test.TestCatalog
 import com.labos.test.TestInstruments
 import com.labos.test.TestLabs
 import com.labos.test.TestReports
@@ -64,6 +65,32 @@ internal class ReportsApiTest
             shouldThrow<ReportNotReady> { reports.prepare(lab, listOf(dead.id), interim = false) }
             reports.sign(lab, good.id)
             labs.audited(lab.tenant, "reporting.report").count { it == "reporting.report.cancelled" } shouldBe 1
+        }
+
+        @Test
+        @Verifies("REQ-REPT-002", "REQ-RSLT-004")
+        fun `a report with a critical value, or one that couldn't be measured, opens and shows its flag`() {
+            val lab = reports.lab()
+            val signatory = labs.staff(lab.tenant, StandardRole.SIGNATORY)
+            val test = labs.pricedTest(lab.tenant, "CRIT", PRICE_PAISE, parameters = TestCatalog.CRITICAL_HAEMOGLOBIN)
+            val patient = labs.patient(labs.staff(lab.tenant, StandardRole.FRONT_DESK))
+            val critical = reports.ready(lab, patient, test, "CRIT", listOf("HB" to "6.0"))
+            mvc.get("$REPORTS/${critical.id}") { with(signatory) }.andExpect {
+                status { isOk() }
+                jsonPath("$.tests[0].values[0].flag") { value("critical-low") }
+            }
+
+            val other = reports.lab()
+            val tube = instruments.acceptedSample(other.tenant, other.cbc)
+            val cbc = results.await(other.bench, tube.sampleId, count = 1).getValue("CBC")
+            results.notMeasurable(other.bench, cbc, "HB", version = 1, why = "clotted").andExpect { status { isOk() } }
+            results.enter(other.bench, cbc, "TLC", version = 2, value = "7.50").andExpect { status { isOk() } }
+            results.validate(other.bench, cbc, version = 3).andExpect { status { isOk() } }
+            val unread = reports.awaitReady(other)
+            mvc.get("$REPORTS/${unread.id}") { with(labs.staff(other.tenant, StandardRole.SIGNATORY)) }.andExpect {
+                status { isOk() }
+                jsonPath("$.tests[0].values[0].flag") { value("not-measurable") }
+            }
         }
 
         @Test

@@ -91,7 +91,10 @@
         "council_registration_expired": "Your council registration has passed its renewal date. Ask the lab admin to record the renewed one.",
         "no_signatory_rules": "The site's rule-pack doesn't say who signs which reports, so no one can sign them yet.",
         "department_not_set": "{{test}} has no department. Choose one in a new version of the test, for the pathologist to approve.",
-        "outside_subject": "{{test}} is a {{department}} test, outside the subjects of your qualifications."
+        "outside_subject": "{{test}} is a {{department}} test, outside the subjects of your qualifications.",
+        "patient_corrected": "{{test}} was validated before the patient's details were corrected. Send it back to the bench to be read again.",
+        "ranges_corrected": "{{test}} was validated before its reference range was corrected. Send it back to the bench to be read again.",
+        "comment_outdated": "A test was validated after the comment was written. Read the comment again and save it, or remove it."
       },
       "helper": {
         "notConnected": "None of your signing helpers is connected. Start it on the PC your token is plugged into, or pair one.",

@@ -1,6 +1,8 @@
 import { ApiProblem, newIdempotencyKey } from '@labos/api-client';
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getListDisposalsDueQueryKey,
+  KeepReason,
   listSpecimens,
   type Specimen,
   useDisposeSpecimens,
@@ -62,7 +64,7 @@ function Disposal() {
   const [left, setLeft] = useState<Set<string>>(new Set());
   const [category, setCategory] = useState<WasteCategory>();
   const [problem, setProblem] = useState<'categoryRequired' | 'noneChosen'>();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const [key, setKey] = useState(newIdempotencyKey);
   const categoryInput = useRef<HTMLInputElement>(null);
   const listed = [
@@ -78,6 +80,8 @@ function Disposal() {
         setKey(newIdempotencyKey());
         setDone(t('disposal.done', { count: disposed.items.length, category: t(`categories.${data.category}`) }));
       },
+      // The list may say by now which samples are kept.
+      onError: () => void queryClient.invalidateQueries({ queryKey: getListDisposalsDueQueryKey() }),
     },
   });
 
@@ -143,7 +147,12 @@ function Disposal() {
                 });
               }}
             />
-            {dispose.error === null ? null : <ProblemAlert problem={dispose.error} />}
+            {dispose.error === null ? null : (
+              <div className="flex flex-col gap-2">
+                <ProblemAlert problem={dispose.error} />
+                <RefusedSamples problem={dispose.error} sent={dispose.variables.data.specimenIds} samples={listed} />
+              </div>
+            )}
             {problem === 'noneChosen' ? <Alert tone="warning">{t('disposal.noneChosen')}</Alert> : null}
             <ChoiceGroup<WasteCategory>
               name={`${id}-category`}
@@ -165,6 +174,41 @@ function Disposal() {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** Why a sample can't go, as the server names it (contract: disposeSpecimens). */
+const REFUSALS = [...Object.values(KeepReason), 'not-disposable'] as const;
+type Refusal = (typeof REFUSALS)[number];
+
+function isRefusal(code: string): code is Refusal {
+  return (REFUSALS as readonly string[]).includes(code);
+}
+
+interface RefusedSamplesProps {
+  problem: ApiProblem;
+  /** The samples as they were sent, which the problem names by their place. */
+  sent: string[];
+  samples: Specimen[];
+}
+
+/** Each sample a disposal was refused for, and why, so the others can go without it (REQ-SPEC-011). */
+function RefusedSamples({ problem, sent, samples }: RefusedSamplesProps) {
+  const { t } = useTranslation('specimen');
+  const refused = sent.flatMap((specimenId, index) => {
+    const reason = problem.errorFor(`specimenIds[${String(index)}]`);
+    const sample = samples.find((each) => each.id === specimenId);
+    return reason === undefined || sample === undefined || !isRefusal(reason) ? [] : [{ sample, reason }];
+  });
+  if (refused.length === 0) return null;
+  return (
+    <ul aria-label={t('disposal.refused')} className="flex flex-col gap-1 text-sm">
+      {refused.map(({ sample, reason }) => (
+        <li key={sample.id}>
+          <span className="font-mono tabular-nums">{sample.sampleId}</span> {t(`disposal.keep.${reason}`)}
+        </li>
+      ))}
+    </ul>
   );
 }
 

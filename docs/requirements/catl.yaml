@@ -225,3 +225,13 @@
   source: [plan §3.4, guide §22.9, ADR-149]
   risk: high
   verify: automated
+
+- id: REQ-CATL-022
+  title: A parameter may have a lowest and a highest possible value, with their source
+  statement: >
+    A measured parameter with a unit may have a lowest and a highest value anyone can have, or one of them, with where
+    they come from. They lie at or beyond each of its reference and critical limits. The pathologist approves them with
+    the version, and Lab OS ships none.
+  source: [plan §3.4, guide §22.9, ADR-160]
+  risk: high
+  verify: automated

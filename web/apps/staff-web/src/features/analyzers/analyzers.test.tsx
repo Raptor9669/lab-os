@@ -62,8 +62,17 @@ describe('analyzers', () => {
       form.getByRole('combobox', { name: 'Lab Connect PC' }),
       'Front desk PC, Demo Diagnostics, Main Road',
     );
-    await user.type(form.getByRole('textbox', { name: "The analyzer's address" }), '192.168.1.60');
+    const address = form.getByRole('textbox', { name: "The analyzer's address" });
     await user.type(form.getByRole('textbox', { name: 'Port' }), '5000');
+    for (const impossible of ['999.1.1.1', '192.168.1', '192.168.1.60.']) {
+      await user.clear(address);
+      await user.type(address, impossible);
+      await user.click(form.getByRole('button', { name: 'Add the analyzer' }));
+      expect(address).toBeInvalid();
+    }
+    expect(api.sentTo(`POST ${ANALYZERS_PATH}`)).toHaveLength(0);
+    await user.clear(address);
+    await user.type(address, '192.168.1.60');
     await user.click(form.getByRole('button', { name: 'Add the analyzer' }));
 
     expect(await screen.findByRole('heading', { name: 'Haematology 1', level: 1 })).toBeInTheDocument();

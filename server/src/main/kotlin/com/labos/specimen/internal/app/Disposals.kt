@@ -115,8 +115,7 @@ internal class Disposals(
                     ?: throw ResourceNotFound("sample")
             }
         val toDispose = held.filter { it.status != SpecimenStatus.DISPOSED }
-        if (toDispose.any { it.status !in DISPOSABLE }) throw NotDisposable()
-        keptFor(toDispose).values.minOrNull()?.let { throw SampleStillNeeded(it) }
+        checkDisposable(toDispose, ids)
         if (toDispose.isNotEmpty()) {
             storage.dispose(toDispose.map { it.id }, category, Step(clock.nowMicros(), ActorContext.current().userId))
             toDispose.forEach { specimen ->
@@ -133,6 +132,20 @@ internal class Disposals(
             }
         }
         return ids.map { checkNotNull(specimens.find(it)) }
+    }
+
+    /** Refuses [samples] unless all can go, naming each that can't by its place in [ids], as the request sent them. */
+    private fun checkDisposable(
+        samples: List<Specimen>,
+        ids: List<SpecimenId>,
+    ) {
+        fun errors(reasons: Map<SpecimenId, String>) =
+            ids.withIndex().mapNotNull { (index, id) -> reasons[id]?.let { FieldError("specimenIds[$index]", it) } }
+
+        val others = samples.filter { it.status !in DISPOSABLE }
+        if (others.isNotEmpty()) throw NotDisposable(errors(others.associate { it.id to NOT_DISPOSABLE }))
+        val kept = keptFor(samples)
+        kept.values.minOrNull()?.let { first -> throw SampleStillNeeded(first, errors(kept.mapValues { it.value.code })) }
     }
 
     /** Those of [samples] still needed, and the first reason why. A rejected sample's work was set aside with it (ADR-102). */
@@ -152,6 +165,7 @@ internal class Disposals(
 
     private companion object {
         const val MAX_LISTED = 200
+        const val NOT_DISPOSABLE = "not-disposable"
         val USABLE = setOf(SpecimenStatus.ACCEPTED, SpecimenStatus.STORED)
         val DISPOSABLE = USABLE + SpecimenStatus.REJECTED
     }

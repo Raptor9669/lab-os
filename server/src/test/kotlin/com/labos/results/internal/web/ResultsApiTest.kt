@@ -135,6 +135,35 @@ internal class ResultsApiTest
         }
 
         @Test
+        @Verifies("REQ-RSLT-038", "REQ-CATL-022")
+        fun `a value no one can have isn't entered, and the form knows what is possible`() {
+            val lab = results.lab()
+            val test = labs.pricedTest(lab.tenant, "BOUND", CARD_PAISE, parameters = TestCatalog.BOUNDED_HAEMOGLOBIN)
+            val tube = instruments.acceptedSample(lab.tenant, test)
+            val bound = results.await(lab.bench, tube.sampleId, count = 1).getValue("BOUND")
+
+            mvc.get("$TEST_RESULTS/$bound") { with(lab.bench) }.andExpect {
+                jsonPath("$.results[0].possible.low") { value("1.0") }
+                jsonPath("$.results[0].possible.high") { value("30.0") }
+            }
+            results.enter(lab.bench, bound, "HB", version = 1, value = "131").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("RESULTS_VALUE_INVALID") }
+                jsonPath("$.errors[0].field") { value("value") }
+                jsonPath("$.errors[0].code") { value("Impossible") }
+            }
+            // Nothing was kept, so the version is still the first.
+            results.enter(lab.bench, bound, "HB", version = 1, value = "13.1").andExpect { status { isOk() } }
+            // A diluted value is judged as it is reported, after its factor.
+            results
+                .enter(lab.bench, bound, "HB", version = 2, value = "7", reason = "Diluted", repeat = "dilution", dilutionFactor = 5)
+                .andExpect {
+                    status { isBadRequest() }
+                    jsonPath("$.errors[0].code") { value("Impossible") }
+                }
+        }
+
+        @Test
         @Verifies("REQ-RSLT-014")
         fun `the worklist finds a sample's tests by its sample ID`() {
             val lab = results.lab()

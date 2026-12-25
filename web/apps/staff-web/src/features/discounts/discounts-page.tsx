@@ -6,6 +6,7 @@ import {
   useListPendingDiscounts,
   useRefuseDiscount,
 } from '@labos/api-client/billing';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { formatDateTime, formatRupees } from '@labos/i18n';
 import {
   Alert,
@@ -53,7 +54,7 @@ function PendingDiscounts() {
   const queryClient = useQueryClient();
   const pending = useListPendingDiscounts();
   const [refusing, setRefusing] = useState<string>();
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useOutcome();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: getListPendingDiscountsQueryKey() });
   const approve = useApproveDiscount({
     mutation: {

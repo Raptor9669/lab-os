@@ -21,7 +21,7 @@
         <p class="lab" th:if="${page.found}" th:text="${page.labName}">Demo Diagnostics</p>
         <h1 th:text="#{reporting.verification.title}">Check a lab report</h1>
         <ul class="languages">
-          <li><a th:href="@{|/r/${page.reference}|(lang=${page.otherLanguage})}" th:lang="${page.otherLanguage}"
+          <li><a th:href="@{/r/{reference}(reference=${page.reference},lang=${page.otherLanguage})}" th:lang="${page.otherLanguage}"
                  th:text="#{|reporting.verification.language.${page.otherLanguage}|}">हिन्दी</a></li>
         </ul>
       </header>

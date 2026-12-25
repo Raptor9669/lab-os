@@ -17,13 +17,13 @@ export function outstanding(obligation: BreachObligation): boolean {
   return obligation.status === 'due' || obligation.status === 'overdue';
 }
 
-/** The duty to act on next: an overdue one first, then the one due soonest, then any other still due. */
+/** The duty to act on next: an overdue one first, then one due without delay, which has no time of its own, then the one due soonest. */
 export function nextDuty(breach: Breach): BreachObligation | undefined {
   const due = breach.obligations.filter(outstanding);
   return (
     due.find((obligation) => obligation.status === 'overdue') ??
-    due.filter((obligation) => obligation.dueAt !== undefined).sort(byDueAt)[0] ??
-    due[0]
+    due.find((obligation) => obligation.dueAt === undefined) ??
+    due.sort(byDueAt)[0]
   );
 }
 

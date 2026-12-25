@@ -39,22 +39,41 @@ interface ValueFormProps {
 const MEASUREMENT = /^([<>]=?\s?)?[+-]?(\d+(\.\d*)?|\.\d+)$/;
 
 interface Problems {
-  value?: 'valueRequired' | 'answer' | 'readingNumber' | 'measurement';
+  value?: 'valueRequired' | 'answer' | 'readingNumber' | 'measurement' | 'impossible';
   reason?: 'reasonRequired';
   dilutionFactor?: 'factorRange';
   notMeasurable?: 'whyRequired';
 }
 
+/** The server's codes for a value (ResultRules), each as the form's own key; any other asks for a value. */
+const VALUE_PROBLEMS: Partial<Record<string, Problems['value']>> = {
+  Answer: 'answer',
+  NotNumeric: 'measurement',
+  Impossible: 'impossible',
+};
+
 /** The server's reason for a field, as the form's own key. */
 function problemsOf(error: ApiProblem): Problems {
   const fields = new Set(error.errors.map((each) => each.field));
-  const code = error.errorFor('value');
-  const value = code === 'Answer' ? 'answer' : code === 'NotNumeric' ? 'measurement' : 'valueRequired';
+  const value = VALUE_PROBLEMS[error.errorFor('value') ?? ''] ?? 'valueRequired';
   return {
     ...(fields.has('value') ? { value } : {}),
     ...(fields.has('reason') ? { reason: 'reasonRequired' } : {}),
     ...(fields.has('dilutionFactor') ? { dilutionFactor: 'factorRange' } : {}),
     ...(fields.has('notMeasurable') ? { notMeasurable: 'whyRequired' } : {}),
+  };
+}
+
+/** Why a value is refused as impossible (ADR-160), with what [parameter]'s can be: from one limit to another, or one of them. */
+function useImpossibleText(): (parameter: ParameterResult) => string {
+  const { t } = useTranslation('results');
+  return ({ possible, unit: code }) => {
+    const unit = formatUnit(code ?? '');
+    const { low, high } = possible ?? {};
+    if (low !== undefined && high !== undefined) return t('entry.problems.impossibleBoth', { low, high, unit });
+    if (low !== undefined) return t('entry.problems.impossibleFrom', { low, unit });
+    if (high !== undefined) return t('entry.problems.impossibleTo', { high, unit });
+    return t('entry.problems.impossible');
   };
 }
 
@@ -85,6 +104,7 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
     ...(measured ? (['dilution'] as const) : []),
     ...(measured || answers.length > 0 ? (['not-measurable'] as const) : []),
   ];
+  const impossibleText = useImpossibleText();
   const [kind, setKind] = useState<Kind>('entry');
   const [value, setValue] = useState('');
   const [factor, setFactor] = useState('');
@@ -239,7 +259,13 @@ export function ValueForm({ test, parameter, onEntered, onCancel }: ValueFormPro
                   ? t('entry.readingHint')
                   : t('entry.valueHint')
           }
-          error={problems.value === undefined ? undefined : t(`entry.problems.${problems.value}`)}
+          error={
+            problems.value === undefined
+              ? undefined
+              : problems.value === 'impossible'
+                ? impossibleText(parameter)
+                : t(`entry.problems.${problems.value}`)
+          }
           required
         >
           {(control) =>

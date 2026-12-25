@@ -1,4 +1,5 @@
 import { ApiProblem } from '@labos/api-client';
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getGetStaffMemberQueryKey,
   getListStaffQueryKey,
@@ -217,7 +218,7 @@ function Access({ member, onReload }: { member: StaffMember; onReload: () => voi
   const queryClient = useQueryClient();
   const session = useSession();
   const [confirming, setConfirming] = useState(false);
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const change = useChangeStaffStatus({
     mutation: {
       onSuccess: (updated) => {

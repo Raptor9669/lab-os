@@ -59,6 +59,7 @@ internal class AnalyzerValuesTest
     constructor(
         private val mvc: MockMvc,
         private val labs: TestLabs,
+        private val catalog: TestCatalog,
         private val devices: TestDevices,
         private val instruments: TestInstruments,
         private val results: TestResults,
@@ -121,6 +122,31 @@ internal class AnalyzerValuesTest
             JsonPath.read<Map<String, Any>>(body, "$.results[1]").containsKey("lateValues") shouldBe false
             labs.audited(lab.tenant, "results").filter { it == "results.result.recorded" } shouldHaveSize 3
             labs.audited(lab.tenant, "results").filter { it == "results.result.late-value-kept" } shouldHaveSize 1
+        }
+
+        @Test
+        @Verifies("REQ-RSLT-038")
+        fun `an analyzer's value no one can have is kept and flagged, opens no critical alert, and is never validated`() {
+            val lab = setUp()
+            val bounded = TestCatalog.BOUNDED_HAEMOGLOBIN + TestCatalog.parameter("TLC", "TLC", 2, TestCatalog.range("any", 4, 11))
+            catalog.approveNewVersion(lab.tenant, lab.cbc, testVersion = 2, "Test CBC", bounded)
+            val tube = instruments.acceptedSample(lab.tenant, lab.cbc)
+            val cbc = results.await(lab.bench, tube.sampleId, count = 1).getValue("CBC")
+            instruments.awaitAccepted(tube)
+
+            receive(lab, result(1, tube.sampleId, "HGB", "131", "g/dL", "H"), result(2, tube.sampleId, "WBC", "7.5", "", "N"))
+            val body = results.awaitDetails(lab.bench, cbc) { JsonPath.read<Int>(it, "$.values") == 2 }
+            JsonPath.read<String>(body, "$.results[0].value.value") shouldBe "131"
+            JsonPath.read<String>(body, "$.results[0].value.flag") shouldBe "impossible"
+            JsonPath.read<Boolean>(body, "$.reviewNeeded") shouldBe true
+            results.validate(lab.bench, cbc, version = 3).andExpect {
+                status { isUnprocessableContent() }
+                jsonPath("$.code") { value("RESULTS_IMPOSSIBLE_VALUE") }
+            }
+            labs.audited(lab.tenant, "results").none { it.startsWith("results.critical-alert") } shouldBe true
+
+            results.enter(lab.bench, cbc, "HB", version = 3, value = "13.1", reason = "Read again").andExpect { status { isOk() } }
+            results.validate(lab.bench, cbc, version = 4).andExpect { jsonPath("$.status") { value("validated") } }
         }
 
         @Test

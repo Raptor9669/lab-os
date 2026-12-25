@@ -59,6 +59,8 @@ function PatientSearch() {
     getNextPageParam: (page) => page.nextCursor,
     enabled: query !== '',
   });
+  // Nothing went wrong: what was typed is no name, number or ID, so it is said at the field.
+  const unsearchable = results.error?.code === 'IDENTITY_SEARCH_QUERY_INVALID';
   const patients = results.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
@@ -83,7 +85,11 @@ function PatientSearch() {
             setQuery(draft.trim());
           }}
         >
-          <Field id={SEARCH_INPUT_ID} label={t('search.label')}>
+          <Field
+            id={SEARCH_INPUT_ID}
+            label={t('search.label')}
+            error={unsearchable ? t('common:errors.IDENTITY_SEARCH_QUERY_INVALID') : undefined}
+          >
             {(control) => (
               <div className="flex gap-2">
                 <Input
@@ -112,7 +118,7 @@ function PatientSearch() {
           <p className="text-muted-foreground">{t('search.start')}</p>
         ) : results.isPending ? (
           <p className="text-muted-foreground">{t('common:status.loading')}</p>
-        ) : results.isError ? (
+        ) : unsearchable ? null : results.isError ? (
           <ProblemAlert problem={results.error} onRetry={() => void results.refetch()} />
         ) : patients.length === 0 ? (
           <div className="flex flex-col gap-1">

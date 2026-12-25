@@ -5,6 +5,7 @@ import {
   useSetQcRequirement,
   WhenQcMissing,
 } from '@labos/api-client/quality';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { Alert, Button, Card, CardContent, CardHeader, ChoiceGroup, Field, Input } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
@@ -48,10 +49,12 @@ function RequirementForm({ requirement }: { requirement: QcRequirement }) {
   const [whenMissing, setWhenMissing] = useState(requirement.whenMissing);
   const [hours, setHours] = useState(String(requirement.withinHours));
   const [invalid, setInvalid] = useState(false);
+  const [done, setDone] = useOutcome();
   const set = useSetQcRequirement({
     mutation: {
       onSuccess: (saved) => {
         queryClient.setQueryData(getGetQcRequirementQueryKey(), saved);
+        setDone(t('setup.requirement.saved'));
       },
     },
   });
@@ -68,7 +71,7 @@ function RequirementForm({ requirement }: { requirement: QcRequirement }) {
         if (valid) set.mutate({ data: { whenMissing, withinHours } });
       }}
     >
-      {set.isSuccess ? <Alert tone="success">{t('setup.requirement.saved')}</Alert> : null}
+      {done === undefined ? null : <Alert tone="success">{done}</Alert>}
       {set.error === null ? null : <ProblemAlert problem={set.error} />}
       <ChoiceGroup<WhenQcMissing>
         name={`${id}-when-missing`}
@@ -77,7 +80,7 @@ function RequirementForm({ requirement }: { requirement: QcRequirement }) {
         value={whenMissing}
         onChange={(chosen) => {
           setWhenMissing(chosen);
-          set.reset();
+          setDone(undefined);
         }}
       />
       <Field
@@ -96,7 +99,7 @@ function RequirementForm({ requirement }: { requirement: QcRequirement }) {
             className="max-w-32 tabular-nums"
             onChange={(event) => {
               setHours(event.target.value);
-              set.reset();
+              setDone(undefined);
             }}
           />
         )}

@@ -55,7 +55,7 @@ describe('the breach register', () => {
       /^Reports sent to the wrong doctorDrill13-12-2026 10:00 AMCERT-InOverdue since 13-12-2026 04:00 PM$/,
     );
     expect(laptop).toHaveTextContent(
-      /^A laptop was left on a train14-12-2026 10:00 AMCERT-InDue by 14-12-2026 04:00 PM$/,
+      /^A laptop was left on a train14-12-2026 10:00 AMBoard: intimationDue without delay$/,
     );
     expect(visitor).toHaveTextContent(/Ready to close$/);
 

@@ -12,6 +12,7 @@ import {
   useReturnCheque,
   useReversePayerReceipt,
 } from '@labos/api-client/billing';
+import { latestProblem, useOutcome } from '@labos/api-client/outcomes';
 import { formatDate, formatDateTime, formatRupees } from '@labos/i18n';
 import {
   Alert,
@@ -59,7 +60,7 @@ function ReceiptScreen({ id }: { id: string }) {
   const { t } = useTranslation(['billing', 'common']);
   const receipt = useGetPayerReceipt(id);
   const made = useRouterState({ select: (state) => state.location.state.payerReceiptMade });
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   // Taking the money off its bills is approved like a refund, in one step (ADR-139).
   const canReverse = useCan(RefundPermissions.approve);
   useDocumentTitle(receipt.data?.payerName ?? t('common:status.loading'));
@@ -112,7 +113,7 @@ function ReceiptCard({ receipt }: { receipt: PayerReceipt }) {
       : t('bill.issuedBy', { time: formatDateTime(instant, clock), name });
   return (
     <Card>
-      <CardHeader className="flex flex-col gap-2">
+      <CardHeader className="flex flex-row flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">{receipt.payerName}</h1>
         <ReceiptStatusBadge receipt={receipt} />
       </CardHeader>
@@ -260,7 +261,7 @@ function SettleCheque({ receipt, onSettled }: SettleChequeProps) {
   });
   const headers = { 'If-Match': `"${String(receipt.version)}"` };
   const busy = clear.isPending || giveBack.isPending;
-  const error = clear.error ?? giveBack.error;
+  const error = latestProblem(clear, giveBack);
   return (
     <Card aria-labelledby={`${id}-title`}>
       <CardHeader>

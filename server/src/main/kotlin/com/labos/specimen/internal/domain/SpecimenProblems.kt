@@ -98,11 +98,17 @@ internal class InvalidRetention(
 ) : InvalidInput("SPECIMEN_RETENTION_INVALID", "Check the days", errors)
 
 /** Only accepted, stored or rejected samples are disposed of. */
-internal class NotDisposable : BusinessRuleViolation("SPECIMEN_NOT_DISPOSABLE", "The sample isn't one to dispose of")
+internal class NotDisposable(
+    errors: List<FieldError>,
+) : BusinessRuleViolation("SPECIMEN_NOT_DISPOSABLE", "The sample isn't one to dispose of", errors)
 
-/** A sample with a test still to validate is kept: the test may need it again. A sample that can't be tested is rejected. */
+/**
+ * A sample with a test still to validate is kept: the test may need it again. A sample that can't be tested is
+ * rejected. [reason] is the first of those the [errors] give, one for each sample still needed.
+ */
 internal class SampleStillNeeded(
     reason: KeepReason,
+    errors: List<FieldError>,
 ) : BusinessRuleViolation(
         when (reason) {
             KeepReason.TEST_UNFINISHED -> "SPECIMEN_TESTS_PENDING"
@@ -110,6 +116,7 @@ internal class SampleStillNeeded(
             KeepReason.REPORT_UNSIGNED -> "SPECIMEN_REPORT_UNSIGNED"
         },
         "A sample is still needed: ${reason.code}",
+        errors,
     )
 
 /** A downtime block of a size out of range, or for a site the lab doesn't have. */

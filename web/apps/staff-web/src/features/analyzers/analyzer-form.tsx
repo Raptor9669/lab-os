@@ -19,6 +19,9 @@ import { ProblemAlert } from '../../app/problem-alert';
 /** A host name or an IPv4 address, as the server takes it (server: AnalyzerSettings). */
 const HOST =
   /^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;
+/** Numbers and dots alone are an address, never a name, so each of its four parts is at most 255. */
+const NUMERIC = /^[\d.]+$/;
+const IPV4 = /^((25[0-5]|2[0-4]\d|1?\d?\d)(\.(?!$)|$)){4}$/;
 /** The longest name, make and model the server takes (server: AnalyzerSettings). */
 const TEXT_LENGTH = 80;
 const LAST_PORT = 65535;
@@ -38,6 +41,10 @@ const USUAL_LINE: SerialSettings = {
 
 type Text = 'name' | 'make' | 'model';
 type Problems = Partial<Record<Text | 'deviceId' | 'mode' | 'host' | 'port' | 'ordersPort' | 'serialPort', true>>;
+
+function isHost(text: string): boolean {
+  return HOST.test(text) && (!NUMERIC.test(text) || IPV4.test(text));
+}
 
 function isPort(text: string): boolean {
   const port = Number(text);
@@ -142,7 +149,7 @@ export function AnalyzerForm({ analyzer, onSaved, onCancel }: AnalyzerFormProps)
               ? {}
               : { serialPort: true }
             : {
-                ...(HOST.test(host.trim()) ? {} : { host: true }),
+                ...(isHost(host.trim()) ? {} : { host: true }),
                 ...(isPort(port) ? {} : { port: true }),
                 ...(takesOrders && !isPort(ordersPort) ? { ordersPort: true } : {}),
               }),

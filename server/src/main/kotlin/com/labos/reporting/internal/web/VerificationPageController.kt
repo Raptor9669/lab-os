@@ -54,7 +54,8 @@ internal class VerificationPageController(
     private val limits: RateLimits,
     private val properties: SigningProperties,
 ) {
-    @GetMapping("/{reference:[A-Za-z0-9_-]{43}}")
+    /** Any [reference] is answered with a page: one mistyped or cut short matches no report, like one never given. */
+    @GetMapping("/{reference}")
     fun show(
         @PathVariable reference: String,
         @RequestParam(required = false) lang: String?,

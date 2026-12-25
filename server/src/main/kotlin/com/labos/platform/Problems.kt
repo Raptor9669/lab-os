@@ -13,7 +13,7 @@ abstract class ApplicationProblem(
     val code: String,
     message: String,
     val httpStatus: Int,
-    /** For invalid input, each field that failed and why, never the value (the contract's `errors`). */
+    /** Each field that failed and why, never the value (the contract's `errors`). */
     val fieldErrors: List<FieldError> = emptyList(),
 ) : RuntimeException(message) {
     init {
@@ -40,7 +40,9 @@ private const val TOO_MANY_REQUESTS = 429
 open class BusinessRuleViolation(
     code: String,
     message: String,
-) : ApplicationProblem(code, message, UNPROCESSABLE_CONTENT)
+    /** Which of the request's items broke the rule and why, when it was sent several. */
+    errors: List<FieldError> = emptyList(),
+) : ApplicationProblem(code, message, UNPROCESSABLE_CONTENT, errors)
 
 /** The request conflicts with the resource's current state: 409. */
 open class StateConflict(

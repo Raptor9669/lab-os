@@ -120,36 +120,39 @@ export function Shell() {
         </div>
       )}
       <div className="flex flex-1 flex-col lg:flex-row">
-        <nav
-          id={`${id}-navigation`}
-          aria-label={t('app.mainNavigation')}
-          className={cn(
-            'shrink-0 flex-col gap-4 border-border bg-surface px-2 py-4 print:hidden',
-            'max-lg:border-b lg:sticky lg:top-0 lg:flex lg:max-h-screen lg:w-60 lg:self-start lg:overflow-y-auto lg:border-r',
-            menuOpen ? 'flex' : 'hidden',
-          )}
-        >
-          {groups.map((group) => (
-            <div key={group.id} className="flex flex-col gap-1">
-              <p id={`${id}-${group.id}`} className="px-3 text-xs font-semibold text-muted-foreground uppercase">
-                {t(`navigation.${group.id}`)}
-              </p>
-              <ul aria-labelledby={`${id}-${group.id}`} className="flex flex-col">
-                {group.items.map((entry) => (
-                  <NavItem
-                    key={entry.to}
-                    entry={entry}
-                    onNavigate={() => {
-                      setMenuOpen(false);
-                    }}
-                  >
-                    {t(entry.label)}
-                  </NavItem>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </nav>
+        {/* As tall as the page, so its background reaches the bottom under a short menu. */}
+        <div className="shrink-0 border-border bg-surface print:hidden lg:border-r">
+          <nav
+            id={`${id}-navigation`}
+            aria-label={t('app.mainNavigation')}
+            className={cn(
+              'flex-col gap-4 border-border px-2 py-4 max-lg:border-b',
+              'lg:sticky lg:top-0 lg:flex lg:max-h-screen lg:w-60 lg:overflow-y-auto',
+              menuOpen ? 'flex' : 'hidden',
+            )}
+          >
+            {groups.map((group) => (
+              <div key={group.id} className="flex flex-col gap-1">
+                <p id={`${id}-${group.id}`} className="px-3 text-xs font-semibold text-muted-foreground uppercase">
+                  {t(`navigation.${group.id}`)}
+                </p>
+                <ul aria-labelledby={`${id}-${group.id}`} className="flex flex-col">
+                  {group.items.map((entry) => (
+                    <NavItem
+                      key={entry.to}
+                      entry={entry}
+                      onNavigate={() => {
+                        setMenuOpen(false);
+                      }}
+                    >
+                      {t(entry.label)}
+                    </NavItem>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
+        </div>
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 outline-none">
           <div className="mx-auto max-w-6xl">
             {session.support === undefined ? <ShiftPrompt /> : null}

@@ -173,6 +173,10 @@ class TestCatalog(
         val CRITICAL_HAEMOGLOBIN: List<Map<String, Any>> =
             listOf(parameter("HB", "HB", 1, range("any", 12, 15.5, criticalLow = 7, criticalHigh = 20)))
 
+        /** The same, with placeholder values no one can have, below 1 and above 30 (ADR-160): test data, not clinical content. */
+        val BOUNDED_HAEMOGLOBIN: List<Map<String, Any>> =
+            CRITICAL_HAEMOGLOBIN.map { it + mapOf("possible" to mapOf("low" to 1, "high" to 30, "source" to "Placeholder")) }
+
         /**
          * Haemoglobin with a placeholder range for anyone, and others for women in their first and
          * second trimesters (ADR-110). Test data, not clinical content.

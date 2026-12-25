@@ -13,6 +13,7 @@ import {
   useCreateRefund,
   useWithdrawRefund,
 } from '@labos/api-client/billing';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { formatDateTime, formatRupees } from '@labos/i18n';
 import {
   Alert,
@@ -78,7 +79,7 @@ export function RefundPanel({ subject, number, refunds, actions, tests = [] }: R
   const canRequest = useCan(RefundPermissions.request);
   const invalidate = useRefundInvalidation(subject);
   const [asking, setAsking] = useState<RefundAction>();
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useOutcome();
   const waiting = refunds.find((refund) => refund.status === 'pending');
   const withdraw = useWithdrawRefund({
     mutation: {

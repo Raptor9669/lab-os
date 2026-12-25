@@ -1,5 +1,6 @@
 package com.labos.platform.internal.web
 
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.MediaType
@@ -30,16 +31,24 @@ internal object ProblemDetails {
         }
 }
 
-/** Writes problems from servlet filters, which run before Spring MVC and its exception handlers. */
+/** Writes problems from servlet filters, which run before Spring MVC and its exception handlers, as a page in a browser tab. */
 @Component
 internal class ProblemResponseWriter(
     private val mapper: JsonMapper,
+    private val pages: ProblemPages,
 ) {
     fun write(
+        request: HttpServletRequest,
         response: HttpServletResponse,
         problem: ProblemDetail,
     ) {
         response.status = problem.status
+        if (pages.wantedBy(request)) {
+            response.contentType = MediaType.TEXT_HTML_VALUE
+            response.characterEncoding = Charsets.UTF_8.name()
+            response.outputStream.write(pages.render(problem, request, response).toByteArray())
+            return
+        }
         response.contentType = MediaType.APPLICATION_PROBLEM_JSON_VALUE
         mapper.writeValue(response.outputStream, problem)
     }

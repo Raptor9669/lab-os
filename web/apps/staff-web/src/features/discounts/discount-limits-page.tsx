@@ -1,3 +1,4 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   type DiscountRule,
   type DiscountRuleList,
@@ -50,7 +51,7 @@ function DiscountLimits() {
   const canManage = useCan(RatePermissions.manage);
   const rules = useListDiscountRules();
   const [editing, setEditing] = useState<string>();
-  const [saved, setSaved] = useState<string>();
+  const [saved, setSaved] = useOutcome();
 
   return (
     <Card className="max-w-4xl">

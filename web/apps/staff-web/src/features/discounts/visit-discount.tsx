@@ -5,6 +5,7 @@ import {
   useCreateDiscount,
   useWithdrawDiscount,
 } from '@labos/api-client/billing';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { formatRupees } from '@labos/i18n';
 import { Alert, Badge, Button, ChoiceGroup, Field, Input } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -53,7 +54,7 @@ export function VisitDiscount({ visitId, subtotalPaise, discounts }: VisitDiscou
   const { t } = useTranslation('billing');
   const canRequest = useCan(DiscountPermissions.request);
   const [asking, setAsking] = useState(false);
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useOutcome();
   const live = liveDiscount(discounts);
   const last = discounts[0];
 

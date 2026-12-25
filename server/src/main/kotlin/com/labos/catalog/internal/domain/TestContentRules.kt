@@ -61,6 +61,13 @@ internal data class ParameterForm(
     val calculation: CalculationForm? = null,
     val reflexes: List<ReflexForm> = emptyList(),
     val displayUnit: String? = null,
+    val possible: PossibleValuesForm? = null,
+)
+
+internal data class PossibleValuesForm(
+    val low: BigDecimal?,
+    val high: BigDecimal?,
+    val source: String,
 )
 
 internal data class ReflexForm(
@@ -275,6 +282,7 @@ internal object TestContentRules {
         val reflexes = reflexes(form, at, unit, reflexTests, errors)
         val displayUnit = form.displayUnit?.let(DisplayUnit::fromLabel)
         if (form.displayUnit != null && displayUnit !in DisplayUnit.of(unit)) errors += FieldError("$at.displayUnit", "NotAllowed")
+        val possible = form.possible?.let { possible(it, form, "$at.possible", unit, errors) }
         if (errors.size > before) return null
         return TestParameter(
             code,
@@ -288,7 +296,37 @@ internal object TestContentRules {
             calculation,
             reflexes,
             displayUnit,
+            possible,
         )
+    }
+
+    /**
+     * [form]'s possible values (ADR-160): only for a parameter in a [unit] that is measured or entered,
+     * with a limit or two and a source. They lie at or beyond every limit of [parameter]'s ranges, so no
+     * low, high or critical value is ever taken for a mistake.
+     */
+    private fun possible(
+        form: PossibleValuesForm,
+        parameter: ParameterForm,
+        at: String,
+        unit: String?,
+        errors: MutableList<FieldError>,
+    ): PossibleValues? {
+        if (unit == null || parameter.calculation != null) {
+            errors += FieldError(at, "NotAllowed")
+            return null
+        }
+        val before = errors.size
+        if (form.low == null && form.high == null) errors += FieldError(at, "NoLimit")
+        limit(form.low, "$at.low", parameter.decimals, errors)
+        limit(form.high, "$at.high", parameter.decimals, errors)
+        if (form.low != null && form.high != null && form.high <= form.low) errors += FieldError("$at.high", "BelowLow")
+        val limits = parameter.ranges.flatMap { listOfNotNull(it.low, it.high, it.criticalLow, it.criticalHigh) }
+        if (form.low != null && limits.any { it < form.low }) errors += FieldError("$at.low", "InsideRange")
+        if (form.high != null && limits.any { it > form.high }) errors += FieldError("$at.high", "InsideRange")
+        val source = text(form.source, "$at.source", MAX_SOURCE, errors)
+        if (errors.size > before) return null
+        return PossibleValues(form.low?.stripTrailingZeros(), form.high?.stripTrailingZeros(), checkNotNull(source))
     }
 
     /**

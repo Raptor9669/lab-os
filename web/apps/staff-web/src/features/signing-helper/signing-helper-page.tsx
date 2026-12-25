@@ -249,7 +249,7 @@ function HelperCard({ helper }: { helper: SigningHelper }) {
   const active = helper.status !== 'revoked';
   return (
     <Card aria-labelledby={titleId} className="max-w-3xl">
-      <CardHeader className="flex flex-wrap items-center gap-3">
+      <CardHeader className="flex flex-row flex-wrap items-center gap-3">
         <h3 id={titleId} className="font-semibold">
           {helper.name}
         </h3>

@@ -5,6 +5,7 @@ import {
   useListUnmatchedPayments,
   useRecordGatewayRefund,
 } from '@labos/api-client/billing';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { formatDateTime, formatRupees } from '@labos/i18n';
 import {
   Alert,
@@ -52,7 +53,7 @@ function WaitingPayments() {
   const queryClient = useQueryClient();
   const waiting = useListUnmatchedPayments();
   const [recording, setRecording] = useState<string>();
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useOutcome();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: getListUnmatchedPaymentsQueryKey() });
 
   return (

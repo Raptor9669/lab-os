@@ -1,3 +1,4 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getGetLabEntitlementsQueryKey,
   type LabEntitlements as Entitlements,
@@ -27,7 +28,7 @@ export function LabEntitlements({ labId }: { labId: string }) {
   const queryClient = useQueryClient();
   const canChange = useCan(LabPermissions.changePlan);
   const entitlements = useGetLabEntitlements(labId);
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const settled = (now: Entitlements, message: string) => {
     queryClient.setQueryData(getGetLabEntitlementsQueryKey(labId), now);
     setDone(message);
@@ -98,7 +99,7 @@ export function LabEntitlements({ labId }: { labId: string }) {
                 ))}
               </ul>
             )}
-            {end.error === null ? null : <ProblemAlert problem={end.error} />}
+            {end.error === null || done !== undefined ? null : <ProblemAlert problem={end.error} />}
             {canChange ? (
               <GrantForm
                 labId={labId}

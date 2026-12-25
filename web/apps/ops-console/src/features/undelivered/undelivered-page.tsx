@@ -1,3 +1,4 @@
+import { useOutcome } from '@labos/api-client/outcomes';
 import {
   getListUndeliveredEventsQueryKey,
   type UndeliveredEvent,
@@ -8,7 +9,6 @@ import { formatDateTime } from '@labos/i18n';
 import { Alert, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '../../app/hooks';
 import { ProblemAlert } from '../../app/problem-alert';
@@ -28,7 +28,7 @@ function Undelivered() {
   const { t } = useTranslation(['ops', 'common']);
   const queryClient = useQueryClient();
   const events = useListUndeliveredEvents();
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useOutcome();
   const retry = useRetryUndeliveredEvent({
     mutation: {
       onSuccess: () => {

@@ -12,6 +12,7 @@ import {
   useReturnSendOut,
   useSendOut,
 } from '@labos/api-client/orders';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { listSpecimens, type Specimen } from '@labos/api-client/specimen';
 import { formatDateTime } from '@labos/i18n';
 import {
@@ -78,7 +79,7 @@ function SendTestsOut() {
   const [invalid, setInvalid] = useState(false);
   const [notFound, setNotFound] = useState<string>();
   const [found, setFound] = useState<Found>();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
 
   const find = useMutation<Found | undefined, ApiProblem, string>({
     mutationFn: async (sampleId) => {
@@ -348,7 +349,7 @@ function OutstandingSendOuts() {
   const clock = useLabClock();
   const list = useListSendOuts({ status: 'sent' });
   const [open, setOpen] = useState<{ id: string; form: 'report' | 'return' }>();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useOutcome();
   const close = (message?: string) => {
     setOpen(undefined);
     setDone(message);

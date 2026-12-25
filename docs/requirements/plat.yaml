@@ -389,3 +389,13 @@
   source: [guide §22.3, ADR-151]
   risk: low
   verify: automated
+
+- id: REQ-PLAT-035
+  title: A file or page that can't be opened in a browser tab says what to do next
+  statement: >
+    When a browser opens a file or a page of Lab OS and the server refuses or fails, the tab shows a page in English or
+    Hindi that says what happened, what to do next and the request ID, with the problem's own status. The apps and other
+    clients get problem details.
+  source: [guide §7.2, guide §9.1, ADR-161]
+  risk: low
+  verify: automated

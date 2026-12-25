@@ -245,6 +245,30 @@ describe('disposal', () => {
     expect(api.sentTo(`POST ${DISPOSALS_PATH}`)).toHaveLength(0);
   });
 
+  it('names each sample a disposal was refused for, and why [REQ-SPEC-011]', async () => {
+    fakeApi({
+      ...signedIn(technologistSession),
+      [`GET ${DISPOSALS_DUE_PATH}`]: json({ items: [stored] }),
+      [`GET ${SPECIMENS_PATH}`]: json({ items: [rejected] }),
+      [`POST ${DISPOSALS_PATH}`]: problem(422, 'SPECIMEN_TESTS_PENDING', [
+        { field: 'specimenIds[1]', code: 'test-unfinished' },
+      ]),
+    });
+    const { user } = renderApp('/disposals');
+
+    await screen.findByRole('row', { name: /0000000013/ });
+    await user.type(screen.getByRole('textbox', { name: 'Add a sample' }), '0000000039');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await screen.findByRole('row', { name: /0000000039/ });
+    await user.click(screen.getByRole('radio', { name: 'Yellow' }));
+    await user.click(screen.getByRole('button', { name: 'Dispose of 2 samples' }));
+
+    const refused = within(await screen.findByRole('list', { name: "Samples that can't be disposed of" }));
+    expect(refused.getAllByRole('listitem')).toHaveLength(1);
+    // The second as sent, after the one added.
+    expect(refused.getByRole('listitem')).toHaveTextContent(/^0000000013 Keep: /);
+  });
+
   it('leaves out the samples unticked', async () => {
     const api = fakeApi({
       ...signedIn(technologistSession),

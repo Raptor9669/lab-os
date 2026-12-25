@@ -393,30 +393,43 @@ function SigningCheck({
   const headingId = useId();
   const [coSignatories, setCoSignatories] = useState<string[]>([]);
   if (signing === undefined) return null;
-  if (report.coSigning !== undefined) {
-    return (
-      <section aria-labelledby={headingId} className="flex flex-col gap-2">
-        <h2 id={headingId} className="font-medium">
-          {t('report.signing.title')}
-        </h2>
-        {report.coSigning.mine ? (
-          <>
-            <Alert tone="info">{t('coSigning.mine')}</Alert>
-            <HelperCheck signing={signing} />
-            <Authorise reports={[report.id]} disabled={!readyToSign(signing)} onClosed={onSigned} />
-          </>
-        ) : null}
-        <CancelCoSigning report={report} />
-      </section>
-    );
-  }
-  const coSignable = !signing.eligible && signing.coSignatureFor.length > 0;
   const names = new Map(report.tests.map((test) => [test.testCode, test.name]));
   const describe = (block: SigningBlock) => {
     const test = block.testCode === undefined ? '' : (names.get(block.testCode) ?? block.testCode);
     const department = block.department === undefined ? '' : t(`catalog:tests.departments.${block.department}`);
     return t(`report.signing.blocks.${block.reason}`, { test, department });
   };
+  const blocked = (blocks: SigningBlock[]) => (
+    <Alert tone="warning" className="flex flex-col gap-2">
+      <p className="font-medium">{t('report.signing.blocked')}</p>
+      <ul className="list-disc pl-5">
+        {blocks.map((block) => (
+          <li key={`${block.reason}-${block.testCode ?? ''}`}>{describe(block)}</li>
+        ))}
+      </ul>
+    </Alert>
+  );
+  if (report.coSigning !== undefined) {
+    const outdated = signing.blocks.filter((block) => OUTDATED.has(block.reason));
+    return (
+      <section aria-labelledby={headingId} className="flex flex-col gap-2">
+        <h2 id={headingId} className="font-medium">
+          {t('report.signing.title')}
+        </h2>
+        {!report.coSigning.mine ? null : outdated.length > 0 ? (
+          blocked(outdated)
+        ) : (
+          <>
+            <Alert tone="info">{t('coSigning.mine')}</Alert>
+            <HelperCheck signing={signing} />
+            <Authorise reports={[report.id]} disabled={!readyToSign(signing)} onClosed={onSigned} />
+          </>
+        )}
+        <CancelCoSigning report={report} />
+      </section>
+    );
+  }
+  const coSignable = !signing.eligible && signing.coSignatureFor.length > 0;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h2 id={headingId} className="font-medium">
@@ -447,14 +460,7 @@ function SigningCheck({
           />
         </>
       ) : (
-        <Alert tone="warning" className="flex flex-col gap-2">
-          <p className="font-medium">{t('report.signing.blocked')}</p>
-          <ul className="list-disc pl-5">
-            {signing.blocks.map((block) => (
-              <li key={`${block.reason}-${block.testCode ?? ''}`}>{describe(block)}</li>
-            ))}
-          </ul>
-        </Alert>
+        blocked(signing.blocks)
       )}
       {!signing.eligible && signing.interimEligible ? (
         <div className="flex flex-col gap-2">
@@ -472,6 +478,9 @@ function SigningCheck({
     </section>
   );
 }
+
+/** What holds a report back whoever signs it, a co-signatory too: something on it is older than a correction. */
+const OUTDATED = new Set<SigningBlock['reason']>(['patient_corrected', 'ranges_corrected', 'comment_outdated']);
 
 /** Whether the signatory's helper can sign now: a certificate registered, a helper connected, and present where the site needs it. */
 function readyToSign(signing: ReportSigning): boolean {

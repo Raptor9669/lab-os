@@ -94,6 +94,28 @@ class SignatoryEngineTest {
     }
 
     @Test
+    fun `a test validated against details or a range since corrected, or after the comment was written, holds the report for everyone`() {
+        val test = content.tests.single()
+        val result = checkNotNull(test.result)
+        val corrected = content.copy(tests = listOf(test.copy(result = result.copy(patientCorrected = true, rangesCorrected = true))))
+        val commented =
+            content.copy(
+                report = content.report.copy(comment = SignatoryComment("Fixture comment", Instant.EPOCH, UserId(UUID.randomUUID()))),
+            )
+
+        SignatoryEngine.check(corrected, pathologist(), TODAY).blocks shouldContainExactly
+            listOf(SigningBlock(SigningBlockReason.PATIENT_CORRECTED, "CBC"), SigningBlock(SigningBlockReason.RANGES_CORRECTED, "CBC"))
+        reasons(SignatoryEngine.check(commented, pathologist(), TODAY)) shouldContainExactly listOf(SigningBlockReason.COMMENT_OUTDATED)
+        SignatoryEngine.outdated(content).shouldBeEmpty()
+        // No colleague's signature lifts it.
+        val mixed =
+            mixed().let {
+                it.copy(report = it.report.copy(comment = SignatoryComment("Fixture comment", Instant.EPOCH, UserId(UUID.randomUUID()))))
+            }
+        SignatoryEngine.check(mixed, pathologist(), TODAY).coSignatureFor shouldBe emptySet()
+    }
+
+    @Test
     fun `under a rule-pack that doesn't say who signs which reports, no one may sign`() {
         val silent = content.copy(rules = content.rules.copy(signatories = null))
 

@@ -3,14 +3,28 @@ import { ApiProblem, newIdempotencyKey } from '@labos/api-client';
 import {
   AgeInputUnit,
   ContactRelationship,
+  getFindPatientMatchesQueryOptions,
+  type PatientMatch,
   type PatientRegistration,
   Sex,
   useFindPatientMatches,
   useRegisterPatient,
 } from '@labos/api-client/identity';
 import { todayInIst } from '@labos/i18n';
-import { Button, Card, CardContent, CardHeader, ChoiceGroup, cn, Field, Input, Select, Textarea } from '@labos/ui';
-import { keepPreviousData } from '@tanstack/react-query';
+import {
+  Alert,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  ChoiceGroup,
+  cn,
+  Field,
+  Input,
+  Select,
+  Textarea,
+} from '@labos/ui';
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -44,6 +58,9 @@ import {
 /** How long typing must pause before the likely-duplicate check runs. */
 const MATCH_DELAY_MS = 500;
 
+/** How long the matches found for the same details hold. */
+const MATCHES_STALE_MS = 60_000;
+
 /** Another patient has the lab reference: shown at the field, with a way to open them. */
 const LAB_REFERENCE_TAKEN = 'IDENTITY_LAB_REFERENCE_TAKEN';
 
@@ -62,7 +79,8 @@ export function RegisterPatientPage() {
 
 /**
  * Registers a patient. With the patient index, it warns of likely duplicates as the details come
- * in; without it, the patient's ID in the lab's own LIS keeps them apart. One idempotency key
+ * in, and checks again as they are sent: whoever the desk hasn't been shown yet is shown first, and
+ * a second press registers. Without it, the patient's ID in the lab's own LIS keeps them apart. One idempotency key
  * covers the whole form, so a retry after a lost response can never register the patient twice.
  */
 function RegistrationForm({ labReferenceMode }: { labReferenceMode: LabReferenceMode }) {
@@ -107,8 +125,20 @@ function RegistrationForm({ labReferenceMode }: { labReferenceMode: LabReference
   const candidate = useDebouncedValue(typed, MATCH_DELAY_MS);
   const matches = useFindPatientMatches(candidate ?? emptyCandidate, {
     // Keeps showing the last matches while newer details are checked.
-    query: { enabled: matching && candidate !== undefined, placeholderData: keepPreviousData, staleTime: 60_000 },
+    query: {
+      enabled: matching && candidate !== undefined,
+      placeholderData: keepPreviousData,
+      staleTime: MATCHES_STALE_MS,
+    },
   });
+
+  const queryClient = useQueryClient();
+  // What the panel shows: the matches of the details as last sent, or else as last typed. Those for
+  // details since made invalid would mislead, so they go at once.
+  const [held, setHeld] = useState<{ details: string; matches: PatientMatch[] }>();
+  const holding = typed !== undefined && held?.details === JSON.stringify(typed);
+  const shown = typed === undefined ? [] : holding ? held.matches : (matches.data?.items ?? []);
+  const [checkProblem, setCheckProblem] = useState<ApiProblem>();
 
   const opening = matching || handedOver !== undefined ? 'fullName' : 'labReference';
   const register = (name: 'fullName' | 'labReference') =>
@@ -117,9 +147,32 @@ function RegistrationForm({ labReferenceMode }: { labReferenceMode: LabReference
     form.setFocus(opening);
   }, [form, opening]);
 
-  const submit = form.handleSubmit((data) => {
+  /** Whether the desk has seen everyone who may be this patient; if not, shows them (REQ-IDEN-005). */
+  const seenAll = async (): Promise<boolean> => {
+    const details = matchCandidate(form.getValues(), today);
+    if (!matching || details === undefined) return true;
+    const found = await queryClient.query({
+      ...getFindPatientMatchesQueryOptions(details),
+      staleTime: MATCHES_STALE_MS,
+    });
+    const seen = new Set(shown.map((match) => match.patient.id));
+    if (found.items.every((match) => seen.has(match.patient.id))) return true;
+    setHeld({ details: JSON.stringify(details), matches: found.items });
+    return false;
+  };
+
+  const submit = form.handleSubmit(async (data) => {
+    setCheckProblem(undefined);
+    try {
+      if (!(await seenAll())) return;
+    } catch (error) {
+      if (!(error instanceof ApiProblem)) throw error;
+      setCheckProblem(error);
+      return;
+    }
     registration.mutate({ data, headers: { 'Idempotency-Key': idempotencyKey } });
   });
+  const checking = form.formState.isSubmitting;
 
   return (
     <div className={cn('grid items-start gap-6', matching && 'lg:grid-cols-[minmax(0,1fr)_24rem]')}>
@@ -130,6 +183,7 @@ function RegistrationForm({ labReferenceMode }: { labReferenceMode: LabReference
         <CardContent>
           <form noValidate className="flex flex-col gap-6" onSubmit={(event) => void submit(event)}>
             {problem === null ? null : <ProblemAlert problem={problem} />}
+            {checkProblem === undefined ? null : <ProblemAlert problem={checkProblem} />}
 
             {matching ? null : (
               <div className="flex flex-col gap-2">
@@ -262,9 +316,14 @@ function RegistrationForm({ labReferenceMode }: { labReferenceMode: LabReference
               </Field>
             </div>
 
+            {holding ? <Alert tone="warning">{t('matches.hold')}</Alert> : null}
             <div className="flex items-center gap-3">
-              <Button type="submit" size="lg" disabled={registration.isPending}>
-                {registration.isPending ? t('register.submitting') : t('register.submit')}
+              <Button type="submit" size="lg" disabled={checking || registration.isPending}>
+                {registration.isPending
+                  ? t('register.submitting')
+                  : checking
+                    ? t('register.checking')
+                    : t('register.submit')}
               </Button>
               <Button asChild variant="ghost">
                 <Link to="/patients">{t('common:actions.cancel')}</Link>
@@ -275,11 +334,7 @@ function RegistrationForm({ labReferenceMode }: { labReferenceMode: LabReference
       </Card>
       {matching ? (
         <aside aria-label={t('matches.title')} aria-live="polite">
-          {/* Matches for details since made invalid would mislead, so they go at once. */}
-          <MatchesPanel
-            matches={typed === undefined ? [] : (matches.data?.items ?? [])}
-            checking={typed !== undefined && matches.isFetching}
-          />
+          <MatchesPanel matches={shown} checking={typed !== undefined && matches.isFetching} />
         </aside>
       ) : null}
     </div>

@@ -17,6 +17,7 @@ import {
   Card,
   CardContent,
   CardHeader,
+  cn,
   ChoiceGroup,
   Table,
   TableBody,
@@ -97,6 +98,8 @@ interface Column<T> {
   text: (entry: T) => string;
   /** An amount, which the file has as a plain number. */
   paise?: (entry: T) => number;
+  /** A date and time, kept wide enough that the date stays on one line. */
+  instant?: true;
 }
 
 function BillRegister({ siteId, period }: RegisterProps) {
@@ -105,7 +108,7 @@ function BillRegister({ siteId, period }: RegisterProps) {
   const register = useGetBillRegister({ siteId, ...period });
   const columns: Column<BillRegisterEntry>[] = [
     { heading: t('registers.columns.number'), text: (bill) => bill.number },
-    { heading: t('registers.columns.date'), text: (bill) => at(bill.issuedAt) },
+    { heading: t('registers.columns.date'), text: (bill) => at(bill.issuedAt), instant: true },
     { heading: t('registers.columns.patientNumber'), text: (bill) => bill.patient.number },
     { heading: t('registers.columns.patient'), text: (bill) => bill.patient.fullName },
     { heading: t('registers.columns.payer'), text: (bill) => bill.rateCard ?? t('registers.patientPays') },
@@ -118,6 +121,7 @@ function BillRegister({ siteId, period }: RegisterProps) {
     {
       heading: t('registers.columns.cancelledAt'),
       text: (bill) => (bill.cancelledAt === undefined ? '' : at(bill.cancelledAt)),
+      instant: true,
     },
   ];
   const entries = register.data?.items;
@@ -146,7 +150,7 @@ function MoneyRegister({ siteId, period }: RegisterProps) {
   const at = useDateTime();
   const register = useGetMoneyRegister({ siteId, ...period });
   const columns: Column<MoneyRegisterEntry>[] = [
-    { heading: t('registers.columns.date'), text: (entry) => at(entry.at) },
+    { heading: t('registers.columns.date'), text: (entry) => at(entry.at), instant: true },
     { heading: t('registers.columns.kind'), text: (entry) => t(`registers.moneyKinds.${entry.kind}`) },
     { heading: t('registers.columns.for'), text: (entry) => entry.of },
     { heading: t('registers.columns.patientNumber'), text: (entry) => entry.patient.number },
@@ -189,7 +193,7 @@ function DiscountRegister({ siteId, period }: RegisterProps) {
   const columns: Column<DiscountRegisterEntry>[] = [
     { heading: t('registers.columns.visit'), text: (discount) => discount.visitNumber },
     { heading: t('registers.columns.number'), text: (discount) => discount.billNumber ?? t('registers.notBilled') },
-    { heading: t('registers.columns.approvedAt'), text: (discount) => at(discount.approvedAt) },
+    { heading: t('registers.columns.approvedAt'), text: (discount) => at(discount.approvedAt), instant: true },
     amount(t('registers.columns.subtotal'), (discount) => discount.subtotalPaise),
     {
       heading: t('registers.columns.percent'),
@@ -224,7 +228,7 @@ function RefundRegister({ siteId, period }: RegisterProps) {
   const register = useGetRefundRegister({ siteId, ...period });
   const columns: Column<RefundRegisterEntry>[] = [
     { heading: t('registers.columns.receipt'), text: (refund) => refund.number ?? '' },
-    { heading: t('registers.columns.date'), text: (refund) => at(refund.issuedAt) },
+    { heading: t('registers.columns.date'), text: (refund) => at(refund.issuedAt), instant: true },
     { heading: t('registers.columns.of'), text: (refund) => refund.of },
     { heading: t('registers.columns.patientNumber'), text: (refund) => refund.patient.number },
     { heading: t('registers.columns.patient'), text: (refund) => refund.patient.fullName },
@@ -323,7 +327,7 @@ function RegisterCard<T>(props: RegisterCardProps<T>) {
   });
   return (
     <Card aria-labelledby={id}>
-      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <h2 id={id} className="text-lg font-semibold">
           {t(`registers.names.${name}`)}
         </h2>
@@ -350,7 +354,10 @@ function RegisterCard<T>(props: RegisterCardProps<T>) {
                 {columns.map((column) => (
                   <TableCell
                     key={column.heading}
-                    className={column.paise === undefined ? undefined : 'text-right tabular-nums'}
+                    className={cn(
+                      column.paise !== undefined && 'text-right tabular-nums',
+                      column.instant === true && 'min-w-28 tabular-nums',
+                    )}
                   >
                     {column.text(entry)}
                   </TableCell>

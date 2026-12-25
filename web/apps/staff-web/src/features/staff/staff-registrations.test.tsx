@@ -123,8 +123,15 @@ describe('technologist registrations and training', () => {
     const submit = within(form).getByRole('button', { name: 'Record the training' });
     await user.type(within(form).getByLabelText(/^Training/), course.title);
     await user.type(within(form).getByLabelText(/^Given by/), course.provider);
+    await user.type(within(form).getByLabelText(/^Completed on/), '2999-01-01');
+    await user.type(within(form).getByLabelText(/^Hours/), '0.1');
+    await user.click(submit);
+    expect(within(form).getByText('Give the day it was completed, today or earlier.')).toBeInTheDocument();
+    expect(within(form).getByText('Enter the hours, from 0.25 to 100.')).toBeInTheDocument();
+    expect(api.sentTo(`POST ${MEMBER_PATH}/training`)).toHaveLength(0);
+    await user.clear(within(form).getByLabelText(/^Completed on/));
     await user.type(within(form).getByLabelText(/^Completed on/), course.completedOn);
-    expect(submit).toBeDisabled();
+    await user.clear(within(form).getByLabelText(/^Hours/));
     await user.type(within(form).getByLabelText(/^Hours/), '1.5');
     await user.click(submit);
 

@@ -406,6 +406,13 @@ internal class SignReportsTest
             val elsewhere = TenantReference.of(labs.tenants.create().tenantId, UUID.fromString(versionId))
             mvc.get("/r/$elsewhere").andExpect { status { isNotFound() } }
             mvc.get("/r/${"A".repeat(TenantReference.LENGTH)}").andExpect { status { isNotFound() } }
+            // One mistyped or cut short is told so on the same page.
+            listOf("A", "A".repeat(TenantReference.LENGTH + 1), "not a reference").forEach { mistyped ->
+                mvc.get("/r/{reference}", mistyped).andExpect {
+                    status { isNotFound() }
+                    content { string(containsString("No report matches this code")) }
+                }
+            }
         }
 
         /** A Class 3 certificate the local PKI issues in [name] for the test's key. */

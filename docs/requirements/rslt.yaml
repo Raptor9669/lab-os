@@ -410,3 +410,13 @@
   source: [plan §3.4, guide §22.16, ADR-147]
   risk: medium
   verify: automated
+
+- id: REQ-RSLT-038
+  title: A value no one can have isn't entered, and an analyzer's isn't validated
+  statement: >
+    A value beyond its parameter's possible values, after any dilution, is refused as staff enter it, and the form says
+    what is possible. One an analyzer sent is kept and flagged as impossible, compared with nothing, and opens no
+    critical alert; its test isn't validated until a possible value replaces it.
+  source: [plan §3.4, guide §22.16, ADR-160]
+  risk: high
+  verify: automated

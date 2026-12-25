@@ -104,6 +104,7 @@ internal class StaffContextFilter(
         SecurityContextHolder.clearContext()
         if (!request.requestURI.startsWith(request.contextPath + API_PREFIX)) return chain.doFilter(request, response)
         problems.write(
+            request,
             response,
             ProblemDetails.of(HttpStatus.UNAUTHORIZED, "PLATFORM_SESSION_EXPIRED", "The session has ended; sign in again"),
         )

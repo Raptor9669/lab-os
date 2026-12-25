@@ -66,13 +66,18 @@ object RangeCorrections {
         one.unit == other.unit && one.decimals == other.decimals && one.answers == other.answers &&
             one.calculation?.formula?.text == other.calculation?.formula?.text
 
-    /** [measured] with each parameter's ranges as [corrected] has them. */
+    /** [measured] with each parameter's ranges, and the possible values around them (ADR-160), as [corrected] has them. */
     fun withRangesOf(
         measured: TestVersionDetails,
         corrected: TestVersionDetails,
     ): TestVersionDetails {
-        val ranges = corrected.parameters.associate { it.code to it.ranges }
-        return measured.copy(parameters = measured.parameters.map { it.copy(ranges = ranges[it.code] ?: it.ranges) })
+        val limits = corrected.parameters.associateBy { it.code }
+        return measured.copy(
+            parameters =
+                measured.parameters.map { one ->
+                    limits[one.code]?.let { one.copy(ranges = it.ranges, possible = it.possible) } ?: one
+                },
+        )
     }
 
     /**

@@ -173,3 +173,5 @@ Number new records from the next free number.
 | [ADR-157](ADR-157-a-signatorys-comment-on-one-report.md) | A signatory's comment on one patient's report | Proposed |
 | [ADR-158](ADR-158-results-on-the-patients-page.md) | Results on the page a patient's link opens | Proposed |
 | [ADR-159](ADR-159-telling-a-patient-what-their-bill-came-to.md) | Telling a patient by message what their bill came to | Proposed |
+| [ADR-160](ADR-160-values-no-one-can-have.md) | Values no one can have | Proposed |
+| [ADR-161](ADR-161-problems-shown-in-a-browser-tab.md) | Problems shown in a browser tab | Proposed |

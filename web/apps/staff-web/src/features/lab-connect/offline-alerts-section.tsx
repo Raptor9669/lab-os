@@ -7,6 +7,7 @@ import {
   useSetOfflineAlerts,
   Weekday,
 } from '@labos/api-client/connect';
+import { useOutcome } from '@labos/api-client/outcomes';
 import { Alert, Button, Card, CardContent, CardHeader, Field, Input } from '@labos/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
@@ -33,7 +34,7 @@ export function OfflineAlertsSection() {
   const canManage = useCan(ConnectPermissions.manageOfflineAlerts);
   const list = useListOfflineAlerts();
   const [editing, setEditing] = useState<string>();
-  const [saved, setSaved] = useState<string>();
+  const [saved, setSaved] = useOutcome();
   return (
     <Card aria-labelledby={`${id}-title`} className="max-w-4xl">
       <CardHeader className="flex flex-col gap-1">

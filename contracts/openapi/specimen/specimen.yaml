@@ -955,8 +955,9 @@ paths:
         sample of the lab at a site the staff member disposes of samples at; SPECIMEN_NOT_DISPOSABLE
         when one is neither accepted, stored nor rejected; SPECIMEN_TESTS_PENDING when a test on one
         isn't validated yet; SPECIMEN_CRITICAL_ALERT_OPEN when nobody was told of a critical value measured
-        on one; SPECIMEN_REPORT_UNSIGNED when the report of one's visit is to be signed or amended. Either
-        all are disposed of, or none.
+        on one; SPECIMEN_REPORT_UNSIGNED when the report of one's visit is to be signed or amended. Its
+        `errors` name each such sample, as `specimenIds[0]`, with why: `not-disposable`, or a
+        KeepReason. Either all are disposed of, or none.
       x-permission: specimen.sample.dispose
       parameters:
         - $ref: '../common/parameters.yaml#/IdempotencyKey'

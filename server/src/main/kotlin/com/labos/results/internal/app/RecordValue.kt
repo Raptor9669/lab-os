@@ -140,7 +140,7 @@ internal class RecordValue(
             )
         val factor = entry.dilutionFactor.takeIf { entry.kind == RevisionKind.DILUTION }
         val measured = factor?.let { ResultRules.diluted(value, it) } ?: value
-        val evaluation = ResultRules.evaluate(measured, definition, test.patient)
+        val evaluation = ResultRules.evaluate(measured, definition, test.patient).also(ResultRules::checkPossible)
         return Revision(
             number = parameter.revisions.size + 1,
             value = value,
